@@ -2,15 +2,17 @@ import { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Card, CardContent, Chip, Drawer, FormControl, Grid, IconButton, InputLabel,
+  Alert, Box, Button, Card, CardContent, Chip, Divider, Drawer, FormControl, IconButton, InputLabel,
   LinearProgress, MenuItem, Select, Stack, Tooltip, Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import LinkOffIcon from '@mui/icons-material/LinkOff';
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { useAuth } from '../store/auth';
+import { errorMessage } from '../lib/format';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
-import type { Port, SwitchModel, Vlan } from '../types';
+import type { Outlet, PatchPanel, Port, SwitchModel, Vlan } from '../types';
 
 function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
   const color = portStatusColor[port.status];
@@ -163,6 +165,15 @@ export function SwitchDetail() {
                 )}
               </Stack>
 
+              {canEdit && (
+                <>
+                  <Divider sx={{ mb: 2 }} />
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>Verkabelung</Typography>
+                  <PortCabling port={selected} switchId={id} />
+                  <Divider sx={{ my: 2 }} />
+                </>
+              )}
+
               <Typography variant="subtitle2" sx={{ mb: 1 }}>Verbindungskette</Typography>
               {chain.length > 1 ? (
                 <ConnectionChain steps={chain} />
@@ -174,6 +185,130 @@ export function SwitchDetail() {
         </Box>
       </Drawer>
     </Box>
+  );
+}
+
+// Verkabelungssteuerung: Switch-Port <-> Patchfeld-Port <-> Datendose verbinden/trennen.
+function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
+  const qc = useQueryClient();
+  const [panelId, setPanelId] = useState<number | ''>('');
+  const [ppPortId, setPpPortId] = useState<number | ''>('');
+  const [outletId, setOutletId] = useState<number | ''>('');
+  const [error, setError] = useState<string>();
+
+  const { data: panels } = useQuery({
+    queryKey: ['patchpanels'],
+    queryFn: async () => (await api.get<PatchPanel[]>('/patchpanels')).data,
+  });
+  const { data: panel } = useQuery({
+    queryKey: ['patchpanel', panelId],
+    queryFn: async () => (await api.get<PatchPanel>(`/patchpanels/${panelId}`)).data,
+    enabled: panelId !== '',
+  });
+  const { data: outlets } = useQuery({
+    queryKey: ['outlets'],
+    queryFn: async () => (await api.get<Outlet[]>('/outlets')).data,
+  });
+
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ['switch', switchId] });
+    qc.invalidateQueries({ queryKey: ['dashboard'] });
+  };
+
+  const linkPanel = useMutation({
+    mutationFn: async (patchPanelPortId: number | null) =>
+      (await api.patch(`/ports/${port.id}`, { patchPanelPortId })).data,
+    onSuccess: () => { invalidate(); setPanelId(''); setPpPortId(''); setError(undefined); },
+    onError: (e) => setError(errorMessage(e)),
+  });
+  const linkOutlet = useMutation({
+    mutationFn: async ({ portId, outlet }: { portId: number; outlet: number | null }) =>
+      (await api.patch(`/patchpanels/ports/${portId}/link`, { outletId: outlet })).data,
+    onSuccess: () => { invalidate(); setOutletId(''); setError(undefined); },
+    onError: (e) => setError(errorMessage(e)),
+  });
+
+  const pp = port.patchPanelPort;
+  // Freie Patchfeld-Ports des gewaehlten Patchfelds (ohne bereits belegten Switch-Port).
+  const freePorts = (panel?.ports ?? []).filter((p) => !p.switchPort);
+  const busy = linkPanel.isPending || linkOutlet.isPending;
+
+  return (
+    <Stack spacing={1.5}>
+      {error && <Alert severity="error" onClose={() => setError(undefined)}>{error}</Alert>}
+
+      {pp ? (
+        <>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="body2" sx={{ flex: 1 }}>
+              🟰 {pp.patchPanel?.name ?? 'Patchfeld'} · Port {pp.number}
+            </Typography>
+            <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={busy}
+              onClick={() => linkPanel.mutate(null)}>
+              Patchfeld trennen
+            </Button>
+          </Box>
+
+          {pp.outlet ? (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 2 }}>
+              <Typography variant="body2" sx={{ flex: 1 }}>🔲 Dose {pp.outlet.label}</Typography>
+              <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={busy}
+                onClick={() => linkOutlet.mutate({ portId: pp.id, outlet: null })}>
+                Dose trennen
+              </Button>
+            </Box>
+          ) : (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 2 }}>
+              <FormControl size="small" sx={{ flex: 1 }}>
+                <InputLabel>Datendose</InputLabel>
+                <Select label="Datendose" value={outletId}
+                  onChange={(e) => setOutletId(e.target.value === '' ? '' : Number(e.target.value))}>
+                  <MenuItem value=""><em>—</em></MenuItem>
+                  {outlets?.map((o) => (
+                    <MenuItem key={o.id} value={o.id}>{o.label}{o.room?.name ? ` (${o.room.name})` : ''}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <Button size="small" variant="contained" disabled={busy || outletId === ''}
+                onClick={() => linkOutlet.mutate({ portId: pp.id, outlet: Number(outletId) })}>
+                Verbinden
+              </Button>
+            </Box>
+          )}
+        </>
+      ) : (
+        <>
+          <Typography variant="caption" color="text.secondary">
+            Diesen Switch-Port mit einem Patchfeld-Port verbinden:
+          </Typography>
+          <FormControl size="small" fullWidth>
+            <InputLabel>Patchfeld</InputLabel>
+            <Select label="Patchfeld" value={panelId}
+              onChange={(e) => { setPanelId(e.target.value === '' ? '' : Number(e.target.value)); setPpPortId(''); }}>
+              <MenuItem value=""><em>—</em></MenuItem>
+              {panels?.map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
+            </Select>
+          </FormControl>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <FormControl size="small" sx={{ flex: 1 }} disabled={panelId === ''}>
+              <InputLabel>Port</InputLabel>
+              <Select label="Port" value={ppPortId}
+                onChange={(e) => setPpPortId(e.target.value === '' ? '' : Number(e.target.value))}>
+                <MenuItem value=""><em>—</em></MenuItem>
+                {freePorts.map((p) => <MenuItem key={p.id} value={p.id}>Port {p.number}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <Button size="small" variant="contained" disabled={busy || ppPortId === ''}
+              onClick={() => linkPanel.mutate(Number(ppPortId))}>
+              Verbinden
+            </Button>
+          </Box>
+          {panelId !== '' && freePorts.length === 0 && (
+            <Typography variant="caption" color="text.secondary">Keine freien Ports in diesem Patchfeld.</Typography>
+          )}
+        </>
+      )}
+    </Stack>
   );
 }
 
