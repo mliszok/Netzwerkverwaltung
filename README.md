@@ -200,6 +200,12 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - ✅ Dashboard mit Kennzahlen + automatischer Konsistenzprüfung
 - ✅ Änderungshistorie / Auditlog
 - ✅ Dark/Light Mode, responsives Layout
+- ✅ Vollständige Verwaltungs-UIs (Anlegen/Bearbeiten/Löschen) für alle Stammdaten
+- ✅ Mandantenfähigkeit (Multi-Tenancy) inkl. Umschalter und Standard-Mandant
+- ✅ Port-Verkabelung + Direktanschluss von Geräten; automatischer Port-Status
+- ✅ Einstellungen: eigenes Konto, Benutzer- und Mandantenverwaltung
+- ✅ Dokumenten-Export (Portliste & Patchplan als CSV/Excel/PDF)
+- ✅ e2e-Testsuite (Jest) + CI (GitHub Actions)
 
 ## Roadmap (laut Spezifikation, noch offen)
 
@@ -207,9 +213,8 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - Automatische Topologieerkennung (LLDP/CDP) + React-Flow-Topologieansicht
 - Monitoring-Integration (PRTG/Zabbix/Checkmk/LibreNMS)
 - Patchplanung (Entwurf → Genehmigt → Umgesetzt)
-- Dokumentengenerator (PDF/Excel/CSV) und QR-Code-System
+- QR-Code-System (Etiketten für Dosen/Geräte/Racks)
 - Grafische Rack-Editoransicht (Drag & Drop)
-- Vollständige Verwaltungs-UIs (Anlegen/Bearbeiten) für alle Stammdaten
 
 ---
 

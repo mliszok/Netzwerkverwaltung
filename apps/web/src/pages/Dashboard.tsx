@@ -4,6 +4,7 @@ import {
   ListItemText, Stack, Typography,
 } from '@mui/material';
 import { api } from '../api/client';
+import { ExportMenu } from '../components/ExportMenu';
 import type { ConsistencyReport, DashboardStats } from '../types';
 
 function Kpi({ label, value, color }: { label: string; value: number; color?: string }) {
@@ -47,7 +48,11 @@ export function Dashboard() {
 
   return (
     <Box>
-      <Typography variant="h5" sx={{ mb: 2 }}>Dashboard</Typography>
+      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+        <Typography variant="h5">Dashboard</Typography>
+        <Box sx={{ flex: 1 }} />
+        <ExportMenu basePath="/export/connections" baseName="patchplan" label="Patchplan exportieren" />
+      </Stack>
 
       <Grid container spacing={2}>
         {kpis.map((k) => (

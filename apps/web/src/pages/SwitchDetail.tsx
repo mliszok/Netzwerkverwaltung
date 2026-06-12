@@ -11,6 +11,7 @@ import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { useAuth } from '../store/auth';
 import { errorMessage } from '../lib/format';
+import { ExportMenu } from '../components/ExportMenu';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import type { Device, Outlet, PatchPanel, Port, SwitchModel, Vlan } from '../types';
 
@@ -89,7 +90,15 @@ export function SwitchDetail() {
 
   return (
     <Box>
-      <Typography variant="h5" sx={{ mb: 0.5 }}>{sw.hostname}</Typography>
+      <Stack direction="row" alignItems="center" sx={{ mb: 0.5 }}>
+        <Typography variant="h5">{sw.hostname}</Typography>
+        <Box sx={{ flex: 1 }} />
+        <ExportMenu
+          basePath={`/export/switches/${id}/ports`}
+          baseName={`portliste-${sw.hostname}`}
+          label="Portliste exportieren"
+        />
+      </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {sw.vendor} {sw.model} · {sw.managementIp} · SN {sw.serialNumber ?? '-'} · FW {sw.firmware ?? '-'}
         {sw.rack ? ` · Rack ${sw.rack.name}` : ''}
