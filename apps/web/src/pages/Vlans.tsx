@@ -11,6 +11,7 @@ import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { errorMessage } from '../lib/format';
 import type { Vlan } from '../types';
 
 interface VlanForm {
@@ -29,13 +30,6 @@ function toForm(v: Vlan): VlanForm {
     color: v.color ?? '#1976d2',
     description: v.description ?? '',
   };
-}
-
-function errorMessage(e: unknown): string {
-  const resp = (e as { response?: { data?: { message?: string | string[] } } })?.response;
-  const msg = resp?.data?.message;
-  if (Array.isArray(msg)) return msg.join(', ');
-  return msg ?? 'Unbekannter Fehler';
 }
 
 export function Vlans() {

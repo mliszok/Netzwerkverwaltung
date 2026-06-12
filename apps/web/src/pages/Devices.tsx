@@ -12,6 +12,7 @@ import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { errorMessage, roomLabel } from '../lib/format';
 import type { Device, DeviceType, Outlet, Room } from '../types';
 
 const TYPES: { value: DeviceType; label: string }[] = [
@@ -27,12 +28,6 @@ const TYPES: { value: DeviceType; label: string }[] = [
   { value: 'OTHER', label: 'Sonstiges' },
 ];
 const typeLabel = (t: DeviceType) => TYPES.find((x) => x.value === t)?.label ?? t;
-
-const roomLabel = (r: Room) => {
-  const parts = [r.floor?.building?.site?.name, r.floor?.building?.name, r.floor?.name, r.name]
-    .filter(Boolean);
-  return parts.join(' / ');
-};
 
 interface DeviceForm {
   name: string;
@@ -55,12 +50,6 @@ function toForm(d: Device): DeviceForm {
   };
 }
 
-function errorMessage(e: unknown): string {
-  const resp = (e as { response?: { data?: { message?: string | string[] } } })?.response;
-  const msg = resp?.data?.message;
-  if (Array.isArray(msg)) return msg.join(', ');
-  return msg ?? 'Unbekannter Fehler';
-}
 
 export function Devices() {
   const navigate = useNavigate();

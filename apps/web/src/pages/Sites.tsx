@@ -13,6 +13,7 @@ import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { errorMessage } from '../lib/format';
 import type { Building, Floor, Room, Site } from '../types';
 
 type Kind = 'site' | 'building' | 'floor' | 'room';
@@ -72,13 +73,6 @@ const useCtx = () => {
   if (!c) throw new Error('SitesCtx fehlt');
   return c;
 };
-
-function errorMessage(e: unknown): string {
-  const resp = (e as { response?: { data?: { message?: string | string[] } } })?.response;
-  const msg = resp?.data?.message;
-  if (Array.isArray(msg)) return msg.join(', ');
-  return msg ?? 'Unbekannter Fehler';
-}
 
 /** Kleiner Aktions-Block (Hinzufügen / Bearbeiten / Löschen), der bei Hover sichtbar wird. */
 function RowActions({

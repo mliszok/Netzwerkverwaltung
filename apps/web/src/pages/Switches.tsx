@@ -13,6 +13,7 @@ import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { errorMessage } from '../lib/format';
 import type { Rack, SwitchModel } from '../types';
 
 interface SwitchForm {
@@ -46,13 +47,6 @@ function toForm(sw: SwitchModel): SwitchForm {
     portCount: String(sw.portCount),
     description: sw.description ?? '',
   };
-}
-
-function errorMessage(e: unknown): string {
-  const resp = (e as { response?: { data?: { message?: string | string[] } } })?.response;
-  const msg = resp?.data?.message;
-  if (Array.isArray(msg)) return msg.join(', ');
-  return msg ?? 'Unbekannter Fehler';
 }
 
 export function Switches() {
