@@ -1,0 +1,199 @@
+# Netzwerkverwaltung – Netzwerkdokumentation & Patchmanagement
+
+Webbasierte Plattform zur Dokumentation von Netzwerkhardware, Verkabelung,
+VLANs und Patchverbindungen. Diese Version ist ein **lauffähiger vertikaler
+Schnitt**: ein vollständiges Monorepo (NestJS + PostgreSQL + React) mit einer
+durchgängig umgesetzten Kernfunktion – der Verbindungskette
+
+```
+Switch-Port → Patchfeld → Datendose → Endgerät
+```
+
+inklusive grafischer Switchansicht, globaler Suche, Dashboard mit
+Konsistenzprüfung und rollenbasierter Authentifizierung (JWT + RBAC).
+
+---
+
+## Technologie
+
+| Bereich      | Stack                                                        |
+| ------------ | ----------------------------------------------------------- |
+| Frontend     | React 18, TypeScript, Vite, Material UI, Zustand, React Query |
+| Backend      | NestJS 10, TypeScript, Prisma ORM                            |
+| Datenbank    | PostgreSQL 16                                                |
+| Auth         | JWT (Access + Refresh), rollenbasiert (ADMIN/TECHNICIAN/READER) |
+
+---
+
+## Voraussetzungen installieren
+
+Auf diesem Rechner waren **Node.js, npm und git nicht installiert**. Bitte
+zuerst nachholen (PowerShell als normaler Benutzer; `winget` ist unter Windows 11
+vorhanden):
+
+```powershell
+winget install OpenJS.NodeJS.LTS      # Node.js 20 LTS (inkl. npm)
+winget install Git.Git                # git (optional, fuer Versionsverwaltung)
+```
+
+Für die Datenbank gibt es zwei Wege – **einen** auswählen:
+
+**A) Docker (empfohlen, am einfachsten):**
+
+```powershell
+winget install Docker.DockerDesktop
+```
+
+**B) PostgreSQL nativ:**
+
+```powershell
+winget install PostgreSQL.PostgreSQL.16
+```
+
+> Nach der Installation PowerShell **neu starten**, damit `node`, `npm`,
+> `git` und `docker` im PATH verfügbar sind. Prüfen mit:
+> `node -v` · `npm -v` · `docker -v`
+
+---
+
+## Einrichtung
+
+Im Projektverzeichnis (`Netzwerkverwaltung/`):
+
+```powershell
+# 1) .env aus Vorlage erstellen
+Copy-Item .env.example .env
+
+# 2) Abhaengigkeiten installieren (installiert API + Web ueber Workspaces)
+npm install
+
+# 3) Datenbank starten
+#    Variante A (Docker): Falls die Docker-Engine nicht laeuft, zuerst
+#    "Docker Desktop" starten und ein paar Sekunden warten.
+docker compose up -d
+#    Variante B (native PostgreSQL): Datenbank + Benutzer passend zur
+#    DATABASE_URL in .env anlegen, z.B. ueber pgAdmin oder psql.
+
+# 4) Datenbankschema anlegen und Beispieldaten einspielen
+#    Beim ALLERERSTEN Mal einen Migrationsnamen vorgeben (sonst fragt Prisma
+#    interaktiv danach und blockiert in nicht-interaktiven Shells):
+npm run db:migrate -- --name init
+npm run db:seed         # Admin-Benutzer + Beispiel-Verbindungskette
+
+# Spaeter (Schema geaendert): einfach `npm run db:migrate` und den
+# gewuenschten Namen eingeben, wenn Prisma danach fragt.
+```
+
+Die `db:*`-Skripte laden die `.env` aus dem Projekt-Root automatisch
+(via `dotenv-cli`), egal aus welchem Verzeichnis sie gestartet werden.
+Falls der Prisma-Client separat benötigt wird: `npm run db:generate`.
+
+---
+
+## Starten
+
+```powershell
+npm run dev
+```
+
+Startet Backend und Frontend parallel:
+
+- **Frontend:** http://localhost:5173
+- **API:**      http://localhost:3000/api
+
+Einzeln startbar mit `npm run dev:api` bzw. `npm run dev:web`.
+
+### Anmeldung (Demo-Zugang aus dem Seed)
+
+```
+E-Mail:   admin@example.com
+Passwort: admin123
+```
+
+Nach dem Login die Beispieldaten ausprobieren:
+**Switches → SW-OG2-01** öffnen, auf **Port 24** klicken und die vollständige
+Verbindungskette bis zum „Telefon Empfang" verfolgen. Alternativ oben die
+**globale Suche** nutzen, z. B. `D-214-02`, `10.10.120.42` oder `VLAN 120`.
+
+---
+
+## Projektstruktur
+
+```
+Netzwerkverwaltung/
+├─ package.json              # npm-Workspaces + Sammel-Skripte
+├─ docker-compose.yml        # PostgreSQL fuer die Entwicklung
+├─ .env.example              # Vorlage fuer Umgebungsvariablen
+├─ apps/
+│  ├─ api/                   # NestJS-Backend
+│  │  ├─ prisma/
+│  │  │  ├─ schema.prisma    # Datenmodell (Quelle der Wahrheit)
+│  │  │  └─ seed.ts          # Beispieldaten
+│  │  └─ src/
+│  │     ├─ auth/            # Login, JWT, Refresh
+│  │     ├─ common/          # RBAC-Guards & Decorators
+│  │     ├─ locations/       # sites/buildings/floors/rooms
+│  │     ├─ racks, switches, ports, vlans,
+│  │     │  patchpanels, outlets, devices
+│  │     ├─ search/          # globale Suche
+│  │     ├─ dashboard/       # Kennzahlen + Konsistenzpruefung
+│  │     └─ audit/           # Aenderungshistorie
+│  └─ web/                   # React-Frontend
+│     └─ src/
+│        ├─ api/             # axios-Client (mit Token-Refresh)
+│        ├─ store/           # Zustand (auth, ui/theme)
+│        ├─ components/      # Layout, ConnectionChain
+│        └─ pages/           # Dashboard, Sites, SwitchDetail, ...
+```
+
+---
+
+## REST-API (Auswahl)
+
+Alle Routen unter dem Präfix `/api`. Geschützt per JWT; Schreibzugriff nur für
+TECHNICIAN/ADMIN, Löschen nur für ADMIN.
+
+| Methode | Pfad                         | Zweck                                  |
+| ------- | ---------------------------- | -------------------------------------- |
+| POST    | `/auth/login`                | Anmeldung (Access + Refresh Token)     |
+| POST    | `/auth/refresh`              | Access-Token erneuern                  |
+| GET     | `/dashboard`                 | Kennzahlen                             |
+| GET     | `/dashboard/consistency`     | Konsistenzprüfung / Dokumentationsfehler |
+| GET     | `/search?q=...`              | Globale Suche                          |
+| GET     | `/switches/:id`              | Switch inkl. Ports + Verbindungskette  |
+| PATCH   | `/ports/:id`                 | Port ändern (VLAN/Status, mit Auditlog)|
+| GET     | `/devices/:id`               | Endgerät inkl. Kette zum Switch-Port   |
+| CRUD    | `/sites` `/racks` `/vlans` `/patchpanels` `/outlets` `/devices` … | Stammdaten |
+
+---
+
+## Bereits umgesetzt
+
+- ✅ Auth mit JWT + Refresh-Token, RBAC (3 Rollen)
+- ✅ Vollständiges Datenmodell (Standort-Hierarchie, Hardware, Verbindungskette)
+- ✅ Grafische Switchansicht mit farbcodierten Ports + Hover-Details
+- ✅ Verbindungskette in „3 Klicks" (anklickbar, bidirektional navigierbar)
+- ✅ Globale Suche (Switch, Port, VLAN, Raum, Dose, IP, MAC, Seriennummer)
+- ✅ Dashboard mit Kennzahlen + automatischer Konsistenzprüfung
+- ✅ Änderungshistorie / Auditlog
+- ✅ Dark/Light Mode, responsives Layout
+
+## Roadmap (laut Spezifikation, noch offen)
+
+- Konfigurationsimport (Datei + SSH) für Cisco/Aruba/UniFi u. a.
+- Automatische Topologieerkennung (LLDP/CDP) + React-Flow-Topologieansicht
+- Monitoring-Integration (PRTG/Zabbix/Checkmk/LibreNMS)
+- Patchplanung (Entwurf → Genehmigt → Umgesetzt)
+- Dokumentengenerator (PDF/Excel/CSV) und QR-Code-System
+- Grafische Rack-Editoransicht (Drag & Drop)
+- Vollständige Verwaltungs-UIs (Anlegen/Bearbeiten) für alle Stammdaten
+
+---
+
+## Hinweise zur Weiterentwicklung
+
+- **Datenmodell ändern:** `apps/api/prisma/schema.prisma` anpassen, dann
+  `npm run db:migrate` ausführen.
+- **Prisma Studio** (DB im Browser ansehen): `npm run db:studio`.
+- Das Frontend liest die API-URL aus `VITE_API_URL` (in `.env`).
+```

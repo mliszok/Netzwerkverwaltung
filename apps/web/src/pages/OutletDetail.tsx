@@ -1,0 +1,72 @@
+import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Box, Card, CardContent, Grid, LinearProgress, Typography } from '@mui/material';
+import { api } from '../api/client';
+import { portStatusColor, portStatusLabel } from '../theme';
+import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
+import type { Outlet } from '../types';
+
+export function OutletDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { data: outlet, isLoading } = useQuery({
+    queryKey: ['outlet', id],
+    queryFn: async () => (await api.get<Outlet>(`/outlets/${id}`)).data,
+  });
+
+  if (isLoading || !outlet) return <LinearProgress />;
+
+  const steps: ChainStep[] = [];
+  const device = outlet.devices?.[0];
+  if (device) {
+    steps.push({ icon: '💻', label: 'Endgeraet', value: device.name, sub: device.ipAddress ?? undefined, onClick: () => navigate(`/devices/${device.id}`) });
+  }
+  steps.push({ icon: '🔲', label: 'Datendose', value: outlet.label, sub: outlet.room?.name });
+
+  const pp = outlet.patchPanelPort;
+  if (pp) {
+    steps.push({ icon: '🟰', label: 'Patchfeld', value: `${pp.patchPanel?.name ?? 'Patchfeld'} · Port ${pp.number}` });
+    const sp = pp.switchPort;
+    if (sp) {
+      steps.push({
+        icon: '🔌',
+        label: 'Switch-Port',
+        value: `${sp.switch?.hostname ?? ''} ${sp.name}`,
+        sub: `${portStatusLabel[sp.status]}${sp.vlan ? ` · VLAN ${sp.vlan.vlanId} ${sp.vlan.name}` : ''}`,
+        color: portStatusColor[sp.status],
+        onClick: sp.switch ? () => navigate(`/switches/${sp.switch!.id}`) : undefined,
+      });
+    }
+  }
+
+  return (
+    <Box>
+      <Typography variant="h5" sx={{ mb: 2 }}>Datendose {outlet.label}</Typography>
+      <Grid container spacing={2}>
+        <Grid item xs={12} md={5}>
+          <Card>
+            <CardContent>
+              <Typography variant="h6" gutterBottom>Stammdaten</Typography>
+              <Field label="Bezeichnung" value={outlet.label} />
+              <Field label="Beschreibung" value={outlet.description} />
+              <Field label="Raum" value={outlet.room?.name} />
+            </CardContent>
+          </Card>
+        </Grid>
+        <Grid item xs={12} md={7}>
+          <Typography variant="h6" sx={{ mb: 1 }}>Verbindungskette</Typography>
+          <ConnectionChain steps={steps} />
+        </Grid>
+      </Grid>
+    </Box>
+  );
+}
+
+function Field({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2">{value ?? '-'}</Typography>
+    </Box>
+  );
+}

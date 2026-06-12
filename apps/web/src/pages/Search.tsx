@@ -1,0 +1,61 @@
+import { useState } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import {
+  Box, Card, CardActionArea, CardContent, Chip, LinearProgress, Stack, TextField, Typography,
+} from '@mui/material';
+import { api } from '../api/client';
+import type { SearchResult } from '../types';
+
+const path = (r: SearchResult) => {
+  switch (r.type) {
+    case 'switch': return `/switches/${r.id}`;
+    case 'device': return `/devices/${r.id}`;
+    case 'outlet': return `/outlets/${r.id}`;
+    case 'vlan': return `/vlans`;
+    default: return '#';
+  }
+};
+
+export function SearchPage() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [q, setQ] = useState(params.get('q') ?? '');
+
+  const { data, isFetching } = useQuery({
+    queryKey: ['search', q],
+    queryFn: async () => (await api.get<SearchResult[]>('/search', { params: { q } })).data,
+    enabled: q.trim().length > 0,
+  });
+
+  return (
+    <Box>
+      <Typography variant="h5" sx={{ mb: 2 }}>Suche</Typography>
+      <TextField
+        fullWidth
+        autoFocus
+        placeholder="Switch, Port, VLAN, Raum, Dose, Patchfeld, IP, MAC, Seriennummer ..."
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        sx={{ mb: 2 }}
+      />
+      {isFetching && <LinearProgress sx={{ mb: 2 }} />}
+      <Stack spacing={1}>
+        {data?.map((r) => (
+          <Card key={`${r.type}-${r.id}`}>
+            <CardActionArea onClick={() => navigate(path(r))}>
+              <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1.5 }}>
+                <Chip label={r.type} size="small" color="primary" variant="outlined" />
+                <Box>
+                  <Typography variant="subtitle1">{r.title}</Typography>
+                  <Typography variant="body2" color="text.secondary">{r.subtitle}</Typography>
+                </Box>
+              </CardContent>
+            </CardActionArea>
+          </Card>
+        ))}
+        {data?.length === 0 && q && <Typography color="text.secondary">Keine Treffer.</Typography>}
+      </Stack>
+    </Box>
+  );
+}

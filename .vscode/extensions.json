@@ -1,0 +1,9 @@
+{
+  "// Empfohlene Extensions": "VS Code schlaegt diese beim Oeffnen des Projekts vor.",
+  "recommendations": [
+    "Prisma.prisma",
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "ms-azuretools.vscode-docker"
+  ]
+}

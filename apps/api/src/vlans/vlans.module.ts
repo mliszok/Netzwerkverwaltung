@@ -1,0 +1,74 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Injectable,
+  Module,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { PrismaService } from '../prisma/prisma.service';
+import { Roles } from '../common/decorators/roles.decorator';
+
+class CreateVlanDto {
+  @IsInt() @Min(1) @Max(4094) vlanId: number;
+  @IsString() name: string;
+  @IsOptional() @IsString() color?: string;
+  @IsOptional() @IsString() description?: string;
+}
+class UpdateVlanDto {
+  @IsOptional() @IsInt() @Min(1) @Max(4094) vlanId?: number;
+  @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsString() color?: string;
+  @IsOptional() @IsString() description?: string;
+}
+
+@Injectable()
+class VlansService {
+  constructor(private prisma: PrismaService) {}
+
+  findAll() {
+    return this.prisma.vlan.findMany({
+      orderBy: { vlanId: 'asc' },
+      include: { _count: { select: { ports: true } } },
+    });
+  }
+
+  async findOne(id: number) {
+    const vlan = await this.prisma.vlan.findUnique({
+      where: { id },
+      include: {
+        ports: { include: { switch: { select: { id: true, hostname: true } } }, orderBy: { id: 'asc' } },
+      },
+    });
+    if (!vlan) throw new NotFoundException('VLAN nicht gefunden');
+    return vlan;
+  }
+
+  create(dto: CreateVlanDto) { return this.prisma.vlan.create({ data: dto }); }
+  update(id: number, dto: UpdateVlanDto) { return this.prisma.vlan.update({ where: { id }, data: dto }); }
+  remove(id: number) { return this.prisma.vlan.delete({ where: { id } }); }
+}
+
+@Controller('vlans')
+class VlansController {
+  constructor(private readonly svc: VlansService) {}
+
+  @Get() findAll() { return this.svc.findAll(); }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.findOne(id); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateVlanDto) { return this.svc.create(dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateVlanDto) { return this.svc.update(id, dto); }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
+}
+
+@Module({
+  controllers: [VlansController],
+  providers: [VlansService],
+})
+export class VlansModule {}

@@ -1,0 +1,109 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Injectable,
+  Module,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Query,
+} from '@nestjs/common';
+import { PortMode, PortStatus, Role } from '@prisma/client';
+import { IsArray, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from '../audit/audit.module';
+import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
+
+class UpdatePortDto {
+  @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsEnum(PortMode) mode?: PortMode;
+  @IsOptional() @IsEnum(PortStatus) status?: PortStatus;
+  @IsOptional() @IsString() speed?: string;
+  @IsOptional() @IsString() duplex?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) macAddresses?: string[];
+  @IsOptional() @IsInt() vlanId?: number | null;
+  @IsOptional() @IsInt() patchPanelPortId?: number | null;
+}
+
+const portChainInclude = {
+  switch: { select: { id: true, hostname: true } },
+  vlan: true,
+  patchPanelPort: {
+    include: {
+      patchPanel: true,
+      outlet: {
+        include: {
+          room: { include: { floor: { include: { building: { include: { site: true } } } } } },
+          devices: true,
+        },
+      },
+    },
+  },
+};
+
+@Injectable()
+class PortsService {
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+  ) {}
+
+  findAll(switchId?: number, vlanId?: number) {
+    return this.prisma.port.findMany({
+      where: {
+        switchId: switchId ?? undefined,
+        vlanId: vlanId ?? undefined,
+      },
+      orderBy: { id: 'asc' },
+      include: portChainInclude,
+    });
+  }
+
+  async findOne(id: number) {
+    const port = await this.prisma.port.findUnique({ where: { id }, include: portChainInclude });
+    if (!port) throw new NotFoundException('Port nicht gefunden');
+    return port;
+  }
+
+  async update(id: number, dto: UpdatePortDto, userId?: number) {
+    const before = await this.findOne(id);
+    const updated = await this.prisma.port.update({
+      where: { id },
+      data: dto,
+      include: portChainInclude,
+    });
+    await this.audit.log({
+      userId,
+      objectType: 'Port',
+      objectId: id,
+      action: 'UPDATE',
+      oldValue: { vlanId: before.vlanId, status: before.status, description: before.description, mode: before.mode },
+      newValue: { vlanId: updated.vlanId, status: updated.status, description: updated.description, mode: updated.mode },
+    });
+    return updated;
+  }
+}
+
+@Controller('ports')
+class PortsController {
+  constructor(private readonly svc: PortsService) {}
+
+  @Get() findAll(@Query('switchId') switchId?: string, @Query('vlanId') vlanId?: string) {
+    return this.svc.findAll(switchId ? Number(switchId) : undefined, vlanId ? Number(vlanId) : undefined);
+  }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.findOne(id); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id')
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePortDto, @CurrentUser() user: JwtUser) {
+    return this.svc.update(id, dto, user.id);
+  }
+}
+
+@Module({
+  controllers: [PortsController],
+  providers: [PortsService],
+})
+export class PortsModule {}

@@ -1,0 +1,26 @@
+# Startet nur die PostgreSQL-Datenbank fuer die lokale Entwicklung.
+# Verwendung:  docker compose up -d
+# Falls kein Docker vorhanden ist, kann PostgreSQL auch nativ installiert werden
+# (siehe README.md). Die Werte muessen dann zur DATABASE_URL in .env passen.
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: netzwerkverwaltung-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-netadmin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-netadmin}
+      POSTGRES_DB: ${POSTGRES_DB:-netzwerkverwaltung}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-netadmin} -d ${POSTGRES_DB:-netzwerkverwaltung}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

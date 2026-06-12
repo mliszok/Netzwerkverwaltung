@@ -1,0 +1,143 @@
+/**
+ * Seed-Skript: legt einen Admin-Benutzer und eine durchgehende Beispiel-
+ * Verbindungskette an (Standort -> ... -> Switch-Port -> Patchfeld -> Dose ->
+ * Telefon), damit das System sofort mit realistischen Daten ausprobierbar ist.
+ *
+ * Ausfuehren:  npm run prisma:seed  (im Workspace apps/api)
+ */
+import { PrismaClient, Role, PortMode, PortStatus, DeviceType } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
+
+const prisma = new PrismaClient();
+
+async function main() {
+  // --- Admin-Benutzer ---
+  const adminEmail = 'admin@example.com';
+  const adminPassword = 'admin123';
+  await prisma.user.upsert({
+    where: { email: adminEmail },
+    update: {},
+    create: {
+      email: adminEmail,
+      name: 'Administrator',
+      passwordHash: await bcrypt.hash(adminPassword, 10),
+      role: Role.ADMIN,
+    },
+  });
+  console.log(`Admin-Benutzer: ${adminEmail} / ${adminPassword}`);
+
+  // --- VLANs ---
+  const vlanData = [
+    { vlanId: 10, name: 'Management', color: '#9c27b0', description: 'Netzwerk-Management' },
+    { vlanId: 20, name: 'Clients', color: '#2e7d32', description: 'Arbeitsplaetze' },
+    { vlanId: 120, name: 'Voice', color: '#ed6c02', description: 'VoIP-Telefonie' },
+  ];
+  const vlans: Record<number, number> = {};
+  for (const v of vlanData) {
+    const vlan = await prisma.vlan.upsert({
+      where: { vlanId: v.vlanId },
+      update: {},
+      create: v,
+    });
+    vlans[v.vlanId] = vlan.id;
+  }
+
+  // --- Standort-Hierarchie ---
+  const site = await prisma.site.create({ data: { name: 'Hamburg', address: 'Beispielstr. 1, 20095 Hamburg' } });
+  const building = await prisma.building.create({ data: { name: 'Hauptgebaeude', siteId: site.id } });
+  const floor = await prisma.floor.create({ data: { name: '2. Obergeschoss', level: 2, buildingId: building.id } });
+  const room = await prisma.room.create({ data: { name: 'Raum 2.14', description: 'Empfang', floorId: floor.id } });
+
+  // --- Rack ---
+  const rack = await prisma.rack.create({ data: { name: 'Rack OG2-A', heightUnits: 42, roomId: room.id } });
+
+  // --- Switch mit 48 Ports ---
+  const sw = await prisma.switch.create({
+    data: {
+      hostname: 'SW-OG2-01',
+      vendor: 'Cisco',
+      model: 'Catalyst 9200',
+      managementIp: '10.10.10.5',
+      serialNumber: 'FCW1234A1B2',
+      firmware: '17.9.3',
+      rackId: rack.id,
+      rackPosition: 20,
+      portCount: 48,
+      description: 'Access Switch OG2',
+    },
+  });
+
+  // Alle 48 Ports anlegen (standardmaessig frei)
+  for (let i = 1; i <= 48; i++) {
+    await prisma.port.create({
+      data: {
+        name: `Gi1/0/${i}`,
+        switchId: sw.id,
+        mode: PortMode.ACCESS,
+        status: PortStatus.FREE,
+        speed: '1G',
+        duplex: 'auto',
+        vlanId: vlans[20],
+      },
+    });
+  }
+  // Uplink auf Port 48
+  await prisma.port.update({
+    where: { switchId_name: { switchId: sw.id, name: 'Gi1/0/48' } },
+    data: { description: 'Uplink Core', mode: PortMode.TRUNK, status: PortStatus.UPLINK, vlanId: vlans[10] },
+  });
+
+  // --- Patchfeld mit 48 Ports ---
+  const panel = await prisma.patchPanel.create({
+    data: { name: 'PF-A', rackId: rack.id, rackPosition: 22, portCount: 48 },
+  });
+  for (let i = 1; i <= 48; i++) {
+    await prisma.patchPanelPort.create({ data: { number: i, patchPanelId: panel.id } });
+  }
+
+  // --- Datendose ---
+  const outlet = await prisma.outlet.create({
+    data: { label: 'D-214-02', description: 'Arbeitsplatz Empfang', roomId: room.id },
+  });
+
+  // --- Verbindungskette verdrahten ---
+  // Patchfeld-Port 24 <-> Dose D-214-02
+  const ppPort24 = await prisma.patchPanelPort.update({
+    where: { patchPanelId_number: { patchPanelId: panel.id, number: 24 } },
+    data: { outletId: outlet.id },
+  });
+  // Switch-Port Gi1/0/24 <-> Patchfeld-Port 24, VLAN Voice, aktiv
+  await prisma.port.update({
+    where: { switchId_name: { switchId: sw.id, name: 'Gi1/0/24' } },
+    data: {
+      description: 'Empfang Telefon',
+      status: PortStatus.ACTIVE,
+      vlanId: vlans[120],
+      patchPanelPortId: ppPort24.id,
+    },
+  });
+
+  // --- Endgeraet (Telefon) an der Dose ---
+  await prisma.device.create({
+    data: {
+      name: 'Telefon Empfang',
+      type: DeviceType.PHONE,
+      ipAddress: '10.10.120.42',
+      macAddress: 'AA:BB:CC:DD:EE:24',
+      roomId: room.id,
+      outletId: outlet.id,
+    },
+  });
+
+  console.log('Beispiel-Verbindungskette angelegt: SW-OG2-01 Gi1/0/24 -> PF-A:24 -> D-214-02 -> Telefon Empfang');
+}
+
+main()
+  .then(async () => {
+    await prisma.$disconnect();
+  })
+  .catch(async (e) => {
+    console.error(e);
+    await prisma.$disconnect();
+    process.exit(1);
+  });

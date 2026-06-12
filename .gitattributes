@@ -1,0 +1,8 @@
+# Zeilenenden normalisieren: im Repo immer LF, beim Auschecken OS-spezifisch.
+* text=auto eol=lf
+
+# Binärdateien unangetastet lassen.
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary

@@ -1,0 +1,121 @@
+import { useQuery } from '@tanstack/react-query';
+import {
+  Alert, Box, Card, CardContent, Chip, Grid, LinearProgress, List, ListItem,
+  ListItemText, Stack, Typography,
+} from '@mui/material';
+import { api } from '../api/client';
+import type { ConsistencyReport, DashboardStats } from '../types';
+
+function Kpi({ label, value, color }: { label: string; value: number; color?: string }) {
+  return (
+    <Card>
+      <CardContent>
+        <Typography variant="h4" sx={{ fontWeight: 700, color }}>{value}</Typography>
+        <Typography variant="body2" color="text.secondary">{label}</Typography>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function Dashboard() {
+  const { data: stats } = useQuery({
+    queryKey: ['dashboard'],
+    queryFn: async () => (await api.get<DashboardStats>('/dashboard')).data,
+  });
+  const { data: consistency } = useQuery({
+    queryKey: ['consistency'],
+    queryFn: async () => (await api.get<ConsistencyReport>('/dashboard/consistency')).data,
+  });
+
+  if (!stats) return <LinearProgress />;
+
+  const usage = stats.ports ? Math.round((stats.usedPorts / stats.ports) * 100) : 0;
+
+  const kpis = [
+    { label: 'Standorte', value: stats.sites },
+    { label: 'Racks', value: stats.racks },
+    { label: 'Switches', value: stats.switches },
+    { label: 'Ports', value: stats.ports },
+    { label: 'Belegte Ports', value: stats.usedPorts, color: '#2e7d32' },
+    { label: 'Freie Ports', value: stats.freePorts, color: '#757575' },
+    { label: 'VLANs', value: stats.vlans },
+    { label: 'Datendosen', value: stats.outlets },
+    { label: 'Patchfelder', value: stats.patchPanels },
+    { label: 'Endgeraete', value: stats.devices },
+    { label: 'Fehler', value: stats.errors, color: stats.errors ? '#c62828' : undefined },
+  ];
+
+  return (
+    <Box>
+      <Typography variant="h5" sx={{ mb: 2 }}>Dashboard</Typography>
+
+      <Grid container spacing={2}>
+        {kpis.map((k) => (
+          <Grid item xs={6} sm={4} md={3} lg={2} key={k.label}>
+            <Kpi {...k} />
+          </Grid>
+        ))}
+      </Grid>
+
+      <Grid container spacing={2} sx={{ mt: 1 }}>
+        <Grid item xs={12} md={4}>
+          <Card>
+            <CardContent>
+              <Typography variant="h6" gutterBottom>Portauslastung</Typography>
+              <Typography variant="h3" sx={{ fontWeight: 700 }}>{usage}%</Typography>
+              <LinearProgress variant="determinate" value={usage} sx={{ height: 10, borderRadius: 5, my: 1 }} />
+              <Typography variant="body2" color="text.secondary">
+                {stats.usedPorts} von {stats.ports} Ports belegt
+              </Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item xs={12} md={4}>
+          <Card>
+            <CardContent>
+              <Typography variant="h6" gutterBottom>Konsistenzpruefung</Typography>
+              {!consistency ? (
+                <LinearProgress />
+              ) : consistency.count === 0 ? (
+                <Alert severity="success">Keine Dokumentationsfehler gefunden.</Alert>
+              ) : (
+                <Stack spacing={1}>
+                  <Alert severity="warning">{consistency.count} Hinweise gefunden</Alert>
+                  {consistency.issues.slice(0, 5).map((iss, i) => (
+                    <Box key={i} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
+                      <Chip size="small" label={iss.type} color="warning" variant="outlined" />
+                      <Typography variant="body2">{iss.message}</Typography>
+                    </Box>
+                  ))}
+                </Stack>
+              )}
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item xs={12} md={4}>
+          <Card>
+            <CardContent>
+              <Typography variant="h6" gutterBottom>Letzte Aenderungen</Typography>
+              {stats.recentChanges.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">Noch keine Aenderungen.</Typography>
+              ) : (
+                <List dense>
+                  {stats.recentChanges.map((c) => (
+                    <ListItem key={c.id} disableGutters>
+                      <ListItemText
+                        primary={`${c.objectType} #${c.objectId} – ${c.action}`}
+                        secondary={`${c.user?.name ?? 'System'} · ${new Date(c.createdAt).toLocaleString('de-DE')}`}
+                      />
+                    </ListItem>
+                  ))}
+                </List>
+              )}
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
+    </Box>
+  );
+}

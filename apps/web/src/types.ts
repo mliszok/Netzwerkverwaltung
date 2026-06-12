@@ -1,0 +1,182 @@
+// Gemeinsame Typdefinitionen, abgeleitet vom Prisma-Schema des Backends.
+
+export type Role = 'ADMIN' | 'TECHNICIAN' | 'READER';
+export type PortMode = 'ACCESS' | 'TRUNK';
+export type PortStatus = 'ACTIVE' | 'FREE' | 'RESERVED' | 'ERROR' | 'UPLINK';
+export type DeviceType =
+  | 'PC' | 'NOTEBOOK' | 'PRINTER' | 'PHONE' | 'ACCESS_POINT'
+  | 'CAMERA' | 'SERVER' | 'NAS' | 'IOT' | 'OTHER';
+
+export interface User {
+  id: number;
+  email: string;
+  name: string;
+  role: Role;
+}
+
+export interface Vlan {
+  id: number;
+  vlanId: number;
+  name: string;
+  color: string;
+  description?: string | null;
+  _count?: { ports: number };
+}
+
+export interface Site {
+  id: number;
+  name: string;
+  address?: string | null;
+  _count?: { buildings: number };
+  buildings?: Building[];
+}
+export interface Building {
+  id: number;
+  name: string;
+  siteId: number;
+  site?: Site;
+  floors?: Floor[];
+  _count?: { floors: number };
+}
+export interface Floor {
+  id: number;
+  name: string;
+  level?: number | null;
+  buildingId: number;
+  building?: Building;
+  rooms?: Room[];
+  _count?: { rooms: number };
+}
+export interface Room {
+  id: number;
+  name: string;
+  description?: string | null;
+  floorId: number;
+  floor?: Floor;
+  _count?: { outlets: number; devices: number; racks: number };
+}
+
+export interface Rack {
+  id: number;
+  name: string;
+  heightUnits: number;
+  description?: string | null;
+  roomId?: number | null;
+  room?: Room;
+  switches?: SwitchModel[];
+  patchPanels?: PatchPanel[];
+  _count?: { switches: number; patchPanels: number };
+}
+
+export interface SwitchModel {
+  id: number;
+  hostname: string;
+  vendor?: string | null;
+  model?: string | null;
+  managementIp?: string | null;
+  serialNumber?: string | null;
+  firmware?: string | null;
+  rackId?: number | null;
+  rackPosition?: number | null;
+  portCount: number;
+  description?: string | null;
+  rack?: Rack;
+  ports?: Port[];
+  _count?: { ports: number };
+}
+
+export interface Port {
+  id: number;
+  name: string;
+  description?: string | null;
+  mode: PortMode;
+  status: PortStatus;
+  speed?: string | null;
+  duplex?: string | null;
+  macAddresses: string[];
+  switchId: number;
+  switch?: { id: number; hostname: string };
+  vlanId?: number | null;
+  vlan?: Vlan | null;
+  patchPanelPortId?: number | null;
+  patchPanelPort?: PatchPanelPort | null;
+}
+
+export interface PatchPanel {
+  id: number;
+  name: string;
+  rackId?: number | null;
+  rackPosition?: number | null;
+  portCount: number;
+  ports?: PatchPanelPort[];
+  _count?: { ports: number };
+}
+export interface PatchPanelPort {
+  id: number;
+  number: number;
+  patchPanelId: number;
+  patchPanel?: PatchPanel;
+  switchPort?: Port | null;
+  outletId?: number | null;
+  outlet?: Outlet | null;
+}
+
+export interface Outlet {
+  id: number;
+  label: string;
+  description?: string | null;
+  roomId?: number | null;
+  room?: Room;
+  devices?: Device[];
+  patchPanelPort?: PatchPanelPort | null;
+}
+
+export interface Device {
+  id: number;
+  name: string;
+  type: DeviceType;
+  ipAddress?: string | null;
+  macAddress?: string | null;
+  roomId?: number | null;
+  room?: Room;
+  outletId?: number | null;
+  outlet?: Outlet | null;
+}
+
+export interface SearchResult {
+  type: 'switch' | 'port' | 'vlan' | 'room' | 'outlet' | 'patchpanel' | 'device';
+  id: number;
+  title: string;
+  subtitle: string;
+}
+
+export interface DashboardStats {
+  sites: number;
+  racks: number;
+  switches: number;
+  ports: number;
+  usedPorts: number;
+  freePorts: number;
+  vlans: number;
+  outlets: number;
+  patchPanels: number;
+  devices: number;
+  errors: number;
+  recentChanges: AuditEntry[];
+}
+
+export interface AuditEntry {
+  id: number;
+  objectType: string;
+  objectId: string;
+  action: string;
+  oldValue?: unknown;
+  newValue?: unknown;
+  createdAt: string;
+  user?: { name: string } | null;
+}
+
+export interface ConsistencyReport {
+  count: number;
+  issues: { type: string; message: string; objectType: string; objectId: number }[];
+}

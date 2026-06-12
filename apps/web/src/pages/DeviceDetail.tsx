@@ -1,0 +1,79 @@
+import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Box, Card, CardContent, Grid, LinearProgress, Typography } from '@mui/material';
+import { api } from '../api/client';
+import { portStatusColor, portStatusLabel } from '../theme';
+import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
+import type { Device } from '../types';
+
+const typeLabel: Record<string, string> = {
+  PC: 'PC', NOTEBOOK: 'Notebook', PRINTER: 'Drucker', PHONE: 'Telefon',
+  ACCESS_POINT: 'Access Point', CAMERA: 'Kamera', SERVER: 'Server', NAS: 'NAS',
+  IOT: 'IoT-Geraet', OTHER: 'Sonstiges',
+};
+
+export function DeviceDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { data: device, isLoading } = useQuery({
+    queryKey: ['device', id],
+    queryFn: async () => (await api.get<Device>(`/devices/${id}`)).data,
+  });
+
+  if (isLoading || !device) return <LinearProgress />;
+
+  const steps: ChainStep[] = [];
+  steps.push({ icon: '💻', label: 'Endgeraet', value: device.name, sub: `${typeLabel[device.type]}${device.ipAddress ? ` · ${device.ipAddress}` : ''}` });
+
+  const outlet = device.outlet;
+  if (outlet) {
+    steps.push({ icon: '🔲', label: 'Datendose', value: outlet.label, sub: outlet.room?.name, onClick: () => navigate(`/outlets/${outlet.id}`) });
+    const pp = outlet.patchPanelPort;
+    if (pp) {
+      steps.push({ icon: '🟰', label: 'Patchfeld', value: `${pp.patchPanel?.name ?? 'Patchfeld'} · Port ${pp.number}` });
+      const sp = pp.switchPort;
+      if (sp) {
+        steps.push({
+          icon: '🔌',
+          label: 'Switch-Port',
+          value: `${sp.switch?.hostname ?? ''} ${sp.name}`,
+          sub: `${portStatusLabel[sp.status]}${sp.vlan ? ` · VLAN ${sp.vlan.vlanId} ${sp.vlan.name}` : ''}`,
+          color: portStatusColor[sp.status],
+          onClick: sp.switch ? () => navigate(`/switches/${sp.switch!.id}`) : undefined,
+        });
+      }
+    }
+  }
+
+  return (
+    <Box>
+      <Typography variant="h5" sx={{ mb: 2 }}>{device.name}</Typography>
+      <Grid container spacing={2}>
+        <Grid item xs={12} md={5}>
+          <Card>
+            <CardContent>
+              <Typography variant="h6" gutterBottom>Stammdaten</Typography>
+              <Field label="Typ" value={typeLabel[device.type]} />
+              <Field label="IP-Adresse" value={device.ipAddress} />
+              <Field label="MAC-Adresse" value={device.macAddress} />
+              <Field label="Raum" value={device.room?.name} />
+            </CardContent>
+          </Card>
+        </Grid>
+        <Grid item xs={12} md={7}>
+          <Typography variant="h6" sx={{ mb: 1 }}>Verbindungskette</Typography>
+          <ConnectionChain steps={steps} />
+        </Grid>
+      </Grid>
+    </Box>
+  );
+}
+
+function Field({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2">{value ?? '-'}</Typography>
+    </Box>
+  );
+}

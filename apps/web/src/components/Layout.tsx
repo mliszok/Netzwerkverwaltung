@@ -1,0 +1,151 @@
+import { useState, type ReactNode } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import {
+  AppBar, Autocomplete, Avatar, Box, CircularProgress, Drawer, IconButton, List, ListItemButton,
+  ListItemIcon, ListItemText, TextField, Toolbar, Tooltip, Typography, Chip,
+} from '@mui/material';
+import DashboardIcon from '@mui/icons-material/Dashboard';
+import PlaceIcon from '@mui/icons-material/Place';
+import RouterIcon from '@mui/icons-material/Router';
+import LanIcon from '@mui/icons-material/Lan';
+import SearchIcon from '@mui/icons-material/Search';
+import LightModeIcon from '@mui/icons-material/LightMode';
+import DarkModeIcon from '@mui/icons-material/DarkMode';
+import LogoutIcon from '@mui/icons-material/Logout';
+import { useUi } from '../store/ui';
+import { useAuth } from '../store/auth';
+import { api } from '../api/client';
+import type { SearchResult } from '../types';
+
+const drawerWidth = 240;
+
+const nav = [
+  { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
+  { label: 'Standorte', path: '/sites', icon: <PlaceIcon /> },
+  { label: 'Switches', path: '/switches', icon: <RouterIcon /> },
+  { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
+  { label: 'Suche', path: '/search', icon: <SearchIcon /> },
+];
+
+const resultPath = (r: SearchResult) => {
+  switch (r.type) {
+    case 'switch': return `/switches/${r.id}`;
+    case 'port': return `/switches?port=${r.id}`;
+    case 'vlan': return `/vlans`;
+    case 'device': return `/devices/${r.id}`;
+    case 'outlet': return `/outlets/${r.id}`;
+    default: return `/search?q=${encodeURIComponent(r.title)}`;
+  }
+};
+
+export function Layout({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { mode, toggleMode } = useUi();
+  const { user, logout } = useAuth();
+
+  const [options, setOptions] = useState<SearchResult[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const onSearch = async (q: string) => {
+    if (q.trim().length < 1) {
+      setOptions([]);
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data } = await api.get<SearchResult[]>('/search', { params: { q } });
+      setOptions(data);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Box sx={{ display: 'flex' }}>
+      <AppBar position="fixed" color="default" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
+        <Toolbar sx={{ gap: 2 }}>
+          <Typography variant="h6" sx={{ fontWeight: 700, color: 'primary.main' }}>
+            Netzwerkverwaltung
+          </Typography>
+          <Autocomplete
+            sx={{ flexGrow: 1, maxWidth: 560 }}
+            size="small"
+            options={options}
+            filterOptions={(x) => x}
+            loading={loading}
+            getOptionLabel={(o) => (typeof o === 'string' ? o : o.title)}
+            onInputChange={(_, v) => onSearch(v)}
+            onChange={(_, v) => v && typeof v !== 'string' && navigate(resultPath(v))}
+            renderOption={(props, o) => (
+              <Box component="li" {...props} key={`${o.type}-${o.id}`}>
+                <Chip label={o.type} size="small" sx={{ mr: 1 }} />
+                <Box>
+                  <Typography variant="body2">{o.title}</Typography>
+                  <Typography variant="caption" color="text.secondary">{o.subtitle}</Typography>
+                </Box>
+              </Box>
+            )}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                placeholder="Globale Suche: Switch, Port, VLAN, Dose, IP, MAC ..."
+                InputProps={{
+                  ...params.InputProps,
+                  startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                  endAdornment: (
+                    <>
+                      {loading ? <CircularProgress size={16} /> : null}
+                      {params.InputProps.endAdornment}
+                    </>
+                  ),
+                }}
+              />
+            )}
+          />
+          <Box sx={{ flexGrow: 1 }} />
+          <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
+            <IconButton onClick={toggleMode}>{mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}</IconButton>
+          </Tooltip>
+          <Chip label={user?.role} size="small" color="primary" variant="outlined" />
+          <Tooltip title={user?.name ?? ''}>
+            <Avatar sx={{ width: 32, height: 32 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
+          </Tooltip>
+          <Tooltip title="Abmelden">
+            <IconButton onClick={logout}><LogoutIcon /></IconButton>
+          </Tooltip>
+        </Toolbar>
+      </AppBar>
+
+      <Drawer
+        variant="permanent"
+        sx={{
+          width: drawerWidth,
+          flexShrink: 0,
+          [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box' },
+        }}
+      >
+        <Toolbar />
+        <Box sx={{ overflow: 'auto' }}>
+          <List>
+            {nav.map((item) => (
+              <ListItemButton
+                key={item.path}
+                selected={location.pathname === item.path}
+                onClick={() => navigate(item.path)}
+              >
+                <ListItemIcon>{item.icon}</ListItemIcon>
+                <ListItemText primary={item.label} />
+              </ListItemButton>
+            ))}
+          </List>
+        </Box>
+      </Drawer>
+
+      <Box component="main" sx={{ flexGrow: 1, p: 3, width: `calc(100% - ${drawerWidth}px)` }}>
+        <Toolbar />
+        {children}
+      </Box>
+    </Box>
+  );
+}

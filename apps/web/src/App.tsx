@@ -1,0 +1,62 @@
+import { useEffect, useMemo } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { CssBaseline, ThemeProvider, CircularProgress, Box } from '@mui/material';
+import { buildTheme } from './theme';
+import { useUi } from './store/ui';
+import { useAuth } from './store/auth';
+import { Layout } from './components/Layout';
+import { Login } from './pages/Login';
+import { Dashboard } from './pages/Dashboard';
+import { Sites } from './pages/Sites';
+import { Switches } from './pages/Switches';
+import { SwitchDetail } from './pages/SwitchDetail';
+import { Vlans } from './pages/Vlans';
+import { SearchPage } from './pages/Search';
+import { DeviceDetail } from './pages/DeviceDetail';
+import { OutletDetail } from './pages/OutletDetail';
+
+function ProtectedRoutes() {
+  const user = useAuth((s) => s.user);
+  if (!user) return <Navigate to="/login" replace />;
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/sites" element={<Sites />} />
+        <Route path="/switches" element={<Switches />} />
+        <Route path="/switches/:id" element={<SwitchDetail />} />
+        <Route path="/vlans" element={<Vlans />} />
+        <Route path="/search" element={<SearchPage />} />
+        <Route path="/devices/:id" element={<DeviceDetail />} />
+        <Route path="/outlets/:id" element={<OutletDetail />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Layout>
+  );
+}
+
+export default function App() {
+  const mode = useUi((s) => s.mode);
+  const theme = useMemo(() => buildTheme(mode), [mode]);
+  const { loadMe, loading, user } = useAuth();
+
+  useEffect(() => {
+    loadMe();
+  }, [loadMe]);
+
+  return (
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <Routes>
+          <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+          <Route path="/*" element={<ProtectedRoutes />} />
+        </Routes>
+      )}
+    </ThemeProvider>
+  );
+}

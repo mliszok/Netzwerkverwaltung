@@ -1,0 +1,70 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { Roles } from '../common/decorators/roles.decorator';
+import { LocationsService } from './locations.service';
+import {
+  CreateBuildingDto,
+  CreateFloorDto,
+  CreateRoomDto,
+  CreateSiteDto,
+  UpdateBuildingDto,
+  UpdateFloorDto,
+  UpdateRoomDto,
+  UpdateSiteDto,
+} from './dto';
+
+const WRITE = [Role.ADMIN, Role.TECHNICIAN];
+
+@Controller('sites')
+export class SitesController {
+  constructor(private readonly svc: LocationsService) {}
+
+  @Get() findAll() { return this.svc.sites(); }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.site(id); }
+  @Roles(...WRITE) @Post() create(@Body() dto: CreateSiteDto) { return this.svc.createSite(dto); }
+  @Roles(...WRITE) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSiteDto) { return this.svc.updateSite(id, dto); }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.deleteSite(id); }
+}
+
+@Controller('buildings')
+export class BuildingsController {
+  constructor(private readonly svc: LocationsService) {}
+
+  @Get() findAll(@Query('siteId') siteId?: string) { return this.svc.buildings(siteId ? Number(siteId) : undefined); }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.building(id); }
+  @Roles(...WRITE) @Post() create(@Body() dto: CreateBuildingDto) { return this.svc.createBuilding(dto); }
+  @Roles(...WRITE) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateBuildingDto) { return this.svc.updateBuilding(id, dto); }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.deleteBuilding(id); }
+}
+
+@Controller('floors')
+export class FloorsController {
+  constructor(private readonly svc: LocationsService) {}
+
+  @Get() findAll(@Query('buildingId') buildingId?: string) { return this.svc.floors(buildingId ? Number(buildingId) : undefined); }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.floor(id); }
+  @Roles(...WRITE) @Post() create(@Body() dto: CreateFloorDto) { return this.svc.createFloor(dto); }
+  @Roles(...WRITE) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateFloorDto) { return this.svc.updateFloor(id, dto); }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.deleteFloor(id); }
+}
+
+@Controller('rooms')
+export class RoomsController {
+  constructor(private readonly svc: LocationsService) {}
+
+  @Get() findAll(@Query('floorId') floorId?: string) { return this.svc.rooms(floorId ? Number(floorId) : undefined); }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.room(id); }
+  @Roles(...WRITE) @Post() create(@Body() dto: CreateRoomDto) { return this.svc.createRoom(dto); }
+  @Roles(...WRITE) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateRoomDto) { return this.svc.updateRoom(id, dto); }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.deleteRoom(id); }
+}

@@ -1,0 +1,277 @@
+// Prisma-Schema fuer das Netzwerkdokumentations- und Patchmanagement-System.
+// Modelliert die Standort-Hierarchie, Hardware und die vollstaendige
+// Verbindungskette: Geraet -> Dose -> Patchfeld-Port -> Switch-Port -> Switch.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Benutzer & Rollen
+// ---------------------------------------------------------------------------
+
+enum Role {
+  ADMIN
+  TECHNICIAN
+  READER
+}
+
+model User {
+  id           Int        @id @default(autoincrement())
+  email        String     @unique
+  name         String
+  passwordHash String
+  role         Role       @default(READER)
+  refreshToken String? // gehashter aktueller Refresh-Token
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  auditLogs    AuditLog[]
+}
+
+// ---------------------------------------------------------------------------
+// Standort-Hierarchie: Standort -> Gebaeude -> Etage -> Raum
+// ---------------------------------------------------------------------------
+
+model Site {
+  id        Int        @id @default(autoincrement())
+  name      String
+  address   String?
+  buildings Building[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model Building {
+  id        Int      @id @default(autoincrement())
+  name      String
+  site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  siteId    Int
+  floors    Floor[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Floor {
+  id         Int      @id @default(autoincrement())
+  name       String
+  level      Int? // numerische Etage, z.B. 2 fuer 2. OG
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  buildingId Int
+  rooms      Room[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Room {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  floor       Floor    @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  floorId     Int
+  racks       Rack[]
+  outlets     Outlet[]
+  devices     Device[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Racks
+// ---------------------------------------------------------------------------
+
+model Rack {
+  id          Int          @id @default(autoincrement())
+  name        String
+  heightUnits Int          @default(42) // Hoeheneinheiten (U)
+  description String?
+  room        Room?        @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  roomId      Int?
+  switches    Switch[]
+  patchPanels PatchPanel[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// VLANs
+// ---------------------------------------------------------------------------
+
+model Vlan {
+  id          Int      @id @default(autoincrement())
+  vlanId      Int      @unique // die eigentliche VLAN-ID (1-4094)
+  name        String
+  color       String   @default("#1976d2")
+  description String?
+  ports       Port[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Switches & Ports
+// ---------------------------------------------------------------------------
+
+model Switch {
+  id           Int      @id @default(autoincrement())
+  hostname     String
+  vendor       String?
+  model        String?
+  managementIp String?
+  serialNumber String?
+  firmware     String?
+  rack         Rack?    @relation(fields: [rackId], references: [id], onDelete: SetNull)
+  rackId       Int?
+  rackPosition Int? // unterste Hoeheneinheit im Rack
+  portCount    Int      @default(48)
+  description  String?
+  ports        Port[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+enum PortMode {
+  ACCESS
+  TRUNK
+}
+
+enum PortStatus {
+  ACTIVE // gruen
+  FREE // grau
+  RESERVED // gelb
+  ERROR // rot
+  UPLINK // blau (Trunk/Uplink)
+}
+
+model Port {
+  id          Int        @id @default(autoincrement())
+  name        String // z.B. Gi1/0/24
+  description String?
+  mode        PortMode   @default(ACCESS)
+  status      PortStatus @default(FREE)
+  speed       String? // z.B. 1G, 10G
+  duplex      String? // full / half / auto
+  macAddresses String[]  @default([])
+
+  switch   Switch @relation(fields: [switchId], references: [id], onDelete: Cascade)
+  switchId Int
+
+  vlan   Vlan? @relation(fields: [vlanId], references: [id], onDelete: SetNull)
+  vlanId Int?
+
+  // 1:1-Verknuepfung zum Patchfeld-Port (Gegenstelle in der Verkabelung)
+  patchPanelPort   PatchPanelPort? @relation(fields: [patchPanelPortId], references: [id], onDelete: SetNull)
+  patchPanelPortId Int?            @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([switchId, name])
+}
+
+// ---------------------------------------------------------------------------
+// Patchfelder & Patchfeld-Ports
+// ---------------------------------------------------------------------------
+
+model PatchPanel {
+  id           Int              @id @default(autoincrement())
+  name         String
+  rack         Rack?            @relation(fields: [rackId], references: [id], onDelete: SetNull)
+  rackId       Int?
+  rackPosition Int?
+  portCount    Int              @default(48)
+  ports        PatchPanelPort[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+model PatchPanelPort {
+  id           Int        @id @default(autoincrement())
+  number       Int // Portnummer auf dem Patchfeld
+  patchPanel   PatchPanel @relation(fields: [patchPanelId], references: [id], onDelete: Cascade)
+  patchPanelId Int
+
+  // Gegenstelle Switch-Port (1:1, Rueckseite der Backreferenz auf Port)
+  switchPort Port?
+
+  // Gegenstelle Datendose (1:1)
+  outlet   Outlet? @relation(fields: [outletId], references: [id], onDelete: SetNull)
+  outletId Int?    @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([patchPanelId, number])
+}
+
+// ---------------------------------------------------------------------------
+// Datendosen
+// ---------------------------------------------------------------------------
+
+model Outlet {
+  id          Int      @id @default(autoincrement())
+  label       String // z.B. D-214-02
+  description String?
+  room        Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  roomId      Int?
+
+  // Rueckreferenz auf den Patchfeld-Port (1:1)
+  patchPanelPort PatchPanelPort?
+
+  devices   Device[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Endgeraete
+// ---------------------------------------------------------------------------
+
+enum DeviceType {
+  PC
+  NOTEBOOK
+  PRINTER
+  PHONE
+  ACCESS_POINT
+  CAMERA
+  SERVER
+  NAS
+  IOT
+  OTHER
+}
+
+model Device {
+  id         Int        @id @default(autoincrement())
+  name       String
+  type       DeviceType @default(OTHER)
+  ipAddress  String?
+  macAddress String?
+  room       Room?      @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  roomId     Int?
+  outlet     Outlet?    @relation(fields: [outletId], references: [id], onDelete: SetNull)
+  outletId   Int?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Auditlog / Historie
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId     Int?
+  objectType String // z.B. "Port"
+  objectId   String // ID des betroffenen Objekts
+  action     String // CREATE | UPDATE | DELETE
+  oldValue   Json?
+  newValue   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([objectType, objectId])
+}
