@@ -16,6 +16,7 @@ import { DeviceType, Role } from '@prisma/client';
 import { IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { TenantContext } from '../common/tenant/tenant-context.service';
 
 class CreateDeviceDto {
   @IsString() name: string;
@@ -51,25 +52,38 @@ const deviceChainInclude = {
 
 @Injectable()
 class DevicesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
 
   findAll(roomId?: number, type?: DeviceType) {
     return this.prisma.device.findMany({
-      where: { roomId: roomId ?? undefined, type: type ?? undefined },
+      where: { tenantId: this.tenant.requireTenantId(), roomId: roomId ?? undefined, type: type ?? undefined },
       orderBy: { name: 'asc' },
       include: { room: true, outlet: true },
     });
   }
 
   async findOne(id: number) {
-    const device = await this.prisma.device.findUnique({ where: { id }, include: deviceChainInclude });
+    const device = await this.prisma.device.findFirst({
+      where: { id, tenantId: this.tenant.requireTenantId() },
+      include: deviceChainInclude,
+    });
     if (!device) throw new NotFoundException('Geraet nicht gefunden');
     return device;
   }
 
-  create(dto: CreateDeviceDto) { return this.prisma.device.create({ data: dto }); }
-  update(id: number, dto: UpdateDeviceDto) { return this.prisma.device.update({ where: { id }, data: dto }); }
-  remove(id: number) { return this.prisma.device.delete({ where: { id } }); }
+  create(dto: CreateDeviceDto) {
+    return this.prisma.device.create({ data: { ...dto, tenantId: this.tenant.requireTenantId() } });
+  }
+
+  async update(id: number, dto: UpdateDeviceDto) {
+    await this.findOne(id);
+    return this.prisma.device.update({ where: { id }, data: dto });
+  }
+
+  async remove(id: number) {
+    await this.findOne(id);
+    return this.prisma.device.delete({ where: { id } });
+  }
 }
 
 @Controller('devices')

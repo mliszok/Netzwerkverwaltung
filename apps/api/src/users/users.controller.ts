@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { IsEmail, IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsArray, IsEmail, IsEnum, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { UsersService } from './users.service';
@@ -10,6 +10,7 @@ class CreateUserDto {
   @IsEmail() email: string;
   @IsString() @MinLength(6) password: string;
   @IsOptional() @IsEnum(Role) role?: Role;
+  @IsOptional() @IsArray() @IsInt({ each: true }) tenantIds?: number[];
 }
 
 class UpdateUserDto {
@@ -17,6 +18,7 @@ class UpdateUserDto {
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsEnum(Role) role?: Role;
   @IsOptional() @IsString() @MinLength(6) password?: string;
+  @IsOptional() @IsArray() @IsInt({ each: true }) tenantIds?: number[];
 }
 
 // Selbst-Update: ohne Rolle (Benutzer darf seine eigene Rolle nicht aendern).

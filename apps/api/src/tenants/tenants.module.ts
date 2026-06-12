@@ -1,0 +1,93 @@
+import {
+  Body, ConflictException, Controller, Delete, Get, Injectable, Module, NotFoundException,
+  Param, ParseIntPipe, Patch, Post,
+} from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { IsString, MinLength } from 'class-validator';
+import { PrismaService } from '../prisma/prisma.service';
+import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
+
+class CreateTenantDto {
+  @IsString() @MinLength(1) name: string;
+}
+class UpdateTenantDto {
+  @IsString() @MinLength(1) name: string;
+}
+
+// Entitaeten, die einen Mandanten belegen – fuer die Loesch-Schutzpruefung.
+const tenantCountSelect = {
+  _count: {
+    select: {
+      sites: true, buildings: true, floors: true, rooms: true, racks: true,
+      vlans: true, switches: true, patchPanels: true, outlets: true, devices: true,
+      users: true,
+    },
+  },
+};
+
+@Injectable()
+class TenantsService {
+  constructor(private prisma: PrismaService) {}
+
+  /** Mandanten, auf die der Benutzer Zugriff hat (Admin: alle). */
+  list(user: JwtUser) {
+    const where = user.role === Role.ADMIN ? {} : { users: { some: { userId: user.id } } };
+    return this.prisma.tenant.findMany({
+      where,
+      orderBy: { name: 'asc' },
+      include: tenantCountSelect,
+    });
+  }
+
+  create(dto: CreateTenantDto) {
+    return this.prisma.tenant.create({ data: { name: dto.name.trim() } });
+  }
+
+  async update(id: number, dto: UpdateTenantDto) {
+    await this.get(id);
+    return this.prisma.tenant.update({ where: { id }, data: { name: dto.name.trim() } });
+  }
+
+  private async get(id: number) {
+    const t = await this.prisma.tenant.findUnique({ where: { id }, include: tenantCountSelect });
+    if (!t) throw new NotFoundException('Mandant nicht gefunden');
+    return t;
+  }
+
+  async remove(id: number) {
+    const t = await this.get(id);
+    const c = t._count;
+    const data = c.sites + c.buildings + c.floors + c.rooms + c.racks + c.vlans +
+      c.switches + c.patchPanels + c.outlets + c.devices;
+    if (data > 0) {
+      throw new ConflictException('Mandant enthaelt noch Daten und kann nicht geloescht werden.');
+    }
+    const total = await this.prisma.tenant.count();
+    if (total <= 1) {
+      throw new ConflictException('Der letzte Mandant kann nicht geloescht werden.');
+    }
+    await this.prisma.tenant.delete({ where: { id } });
+    return { success: true };
+  }
+}
+
+@Controller('tenants')
+class TenantsController {
+  constructor(private readonly svc: TenantsService) {}
+
+  @Get() list(@CurrentUser() user: JwtUser) { return this.svc.list(user); }
+  @Roles(Role.ADMIN) @Post() create(@Body() dto: CreateTenantDto) { return this.svc.create(dto); }
+  @Roles(Role.ADMIN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateTenantDto) {
+    return this.svc.update(id, dto);
+  }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.remove(id);
+  }
+}
+
+@Module({
+  controllers: [TenantsController],
+  providers: [TenantsService],
+})
+export class TenantsModule {}

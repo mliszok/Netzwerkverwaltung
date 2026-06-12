@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
+import { TenantContext } from '../common/tenant/tenant-context.service';
 
 class UpdatePortDto {
   @IsOptional() @IsString() name?: string;
@@ -50,6 +51,7 @@ class PortsService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private tenant: TenantContext,
   ) {}
 
   findAll(switchId?: number, vlanId?: number) {
@@ -57,6 +59,7 @@ class PortsService {
       where: {
         switchId: switchId ?? undefined,
         vlanId: vlanId ?? undefined,
+        switch: { tenantId: this.tenant.requireTenantId() },
       },
       orderBy: { id: 'asc' },
       include: portChainInclude,
@@ -64,13 +67,23 @@ class PortsService {
   }
 
   async findOne(id: number) {
-    const port = await this.prisma.port.findUnique({ where: { id }, include: portChainInclude });
+    const port = await this.prisma.port.findFirst({
+      where: { id, switch: { tenantId: this.tenant.requireTenantId() } },
+      include: portChainInclude,
+    });
     if (!port) throw new NotFoundException('Port nicht gefunden');
     return port;
   }
 
   async update(id: number, dto: UpdatePortDto, userId?: number) {
     const before = await this.findOne(id);
+    // Verkabelungsziel muss zum selben Mandanten gehoeren.
+    if (dto.patchPanelPortId != null) {
+      const target = await this.prisma.patchPanelPort.findFirst({
+        where: { id: dto.patchPanelPortId, patchPanel: { tenantId: this.tenant.requireTenantId() } },
+      });
+      if (!target) throw new NotFoundException('Patchfeld-Port nicht gefunden');
+    }
     const updated = await this.prisma.port.update({
       where: { id },
       data: dto,

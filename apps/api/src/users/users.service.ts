@@ -10,20 +10,32 @@ const publicSelect = {
   role: true,
   createdAt: true,
   updatedAt: true,
+  tenants: { select: { tenant: { select: { id: true, name: true } } } },
 };
+
+type RawUser = {
+  tenants: { tenant: { id: number; name: string } }[];
+  [k: string]: unknown;
+};
+
+// Wandelt die UserTenant-Verknuepfung in eine flache tenants-Liste um.
+function shape(u: RawUser) {
+  return { ...u, tenants: u.tenants.map((t) => t.tenant) };
+}
 
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService) {}
 
-  findAll() {
-    return this.prisma.user.findMany({ select: publicSelect, orderBy: { id: 'asc' } });
+  async findAll() {
+    const users = await this.prisma.user.findMany({ select: publicSelect, orderBy: { id: 'asc' } });
+    return users.map(shape);
   }
 
   async findOne(id: number) {
     const user = await this.prisma.user.findUnique({ where: { id }, select: publicSelect });
     if (!user) throw new NotFoundException('Benutzer nicht gefunden');
-    return user;
+    return shape(user);
   }
 
   /** Wirft, falls die E-Mail bereits einem anderen Benutzer gehoert. */
@@ -34,22 +46,26 @@ export class UsersService {
     }
   }
 
-  async create(dto: { name: string; email: string; password: string; role?: Role }) {
+  async create(dto: { name: string; email: string; password: string; role?: Role; tenantIds?: number[] }) {
     await this.assertEmailFree(dto.email);
-    return this.prisma.user.create({
+    const user = await this.prisma.user.create({
       data: {
         name: dto.name,
         email: dto.email,
         role: dto.role ?? Role.READER,
         passwordHash: await bcrypt.hash(dto.password, 10),
+        tenants: dto.tenantIds?.length
+          ? { create: dto.tenantIds.map((tenantId) => ({ tenantId })) }
+          : undefined,
       },
       select: publicSelect,
     });
+    return shape(user);
   }
 
   async update(
     id: number,
-    dto: { name?: string; email?: string; role?: Role; password?: string },
+    dto: { name?: string; email?: string; role?: Role; password?: string; tenantIds?: number[] },
   ) {
     await this.findOne(id);
     if (dto.email !== undefined) await this.assertEmailFree(dto.email, id);
@@ -58,10 +74,15 @@ export class UsersService {
     if (dto.email !== undefined) data.email = dto.email;
     if (dto.role !== undefined) data.role = dto.role;
     if (dto.password) data.passwordHash = await bcrypt.hash(dto.password, 10);
-    return this.prisma.user.update({ where: { id }, data, select: publicSelect });
+    // Mandanten-Zuordnung komplett ersetzen, wenn angegeben.
+    if (dto.tenantIds !== undefined) {
+      data.tenants = { deleteMany: {}, create: dto.tenantIds.map((tenantId) => ({ tenantId })) };
+    }
+    const user = await this.prisma.user.update({ where: { id }, data, select: publicSelect });
+    return shape(user);
   }
 
-  /** Selbst-Update: erlaubt Name/E-Mail/Passwort, aber keine Rollenaenderung. */
+  /** Selbst-Update: erlaubt Name/E-Mail/Passwort, aber keine Rollen-/Mandantenaenderung. */
   updateSelf(id: number, dto: { name?: string; email?: string; password?: string }) {
     return this.update(id, { name: dto.name, email: dto.email, password: dto.password });
   }

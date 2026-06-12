@@ -16,6 +16,7 @@ import { PortMode, PortStatus, Role } from '@prisma/client';
 import { IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { TenantContext } from '../common/tenant/tenant-context.service';
 
 class CreateSwitchDto {
   @IsString() hostname: string;
@@ -59,11 +60,11 @@ const portChainInclude = {
 
 @Injectable()
 class SwitchesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
 
   findAll(rackId?: number) {
     return this.prisma.switch.findMany({
-      where: rackId ? { rackId } : undefined,
+      where: { tenantId: this.tenant.requireTenantId(), rackId: rackId ?? undefined },
       orderBy: { hostname: 'asc' },
       include: {
         rack: { include: { room: true } },
@@ -73,8 +74,8 @@ class SwitchesService {
   }
 
   async findOne(id: number) {
-    const sw = await this.prisma.switch.findUnique({
-      where: { id },
+    const sw = await this.prisma.switch.findFirst({
+      where: { id, tenantId: this.tenant.requireTenantId() },
       include: {
         rack: { include: { room: { include: { floor: { include: { building: { include: { site: true } } } } } } } },
         ports: { include: portChainInclude, orderBy: { id: 'asc' } },
@@ -86,7 +87,9 @@ class SwitchesService {
 
   async create(dto: CreateSwitchDto) {
     const portCount = dto.portCount ?? 48;
-    const sw = await this.prisma.switch.create({ data: { ...dto, portCount } });
+    const sw = await this.prisma.switch.create({
+      data: { ...dto, portCount, tenantId: this.tenant.requireTenantId() },
+    });
     // Ports automatisch erzeugen (standardmaessig frei).
     await this.prisma.port.createMany({
       data: Array.from({ length: portCount }, (_, i) => ({
@@ -99,11 +102,13 @@ class SwitchesService {
     return this.findOne(sw.id);
   }
 
-  update(id: number, dto: UpdateSwitchDto) {
+  async update(id: number, dto: UpdateSwitchDto) {
+    await this.findOne(id);
     return this.prisma.switch.update({ where: { id }, data: dto });
   }
 
-  remove(id: number) {
+  async remove(id: number) {
+    await this.findOne(id);
     return this.prisma.switch.delete({ where: { id } });
   }
 }

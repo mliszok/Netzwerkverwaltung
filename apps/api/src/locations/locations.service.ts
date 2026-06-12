@@ -1,25 +1,32 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantContext } from '../common/tenant/tenant-context.service';
 
 /**
  * Gemeinsamer Service fuer die Standort-Hierarchie
- * Standort -> Gebaeude -> Etage -> Raum.
+ * Standort -> Gebaeude -> Etage -> Raum. Alle Operationen sind auf den aktiven
+ * Mandanten beschraenkt.
  */
 @Injectable()
 export class LocationsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+
+  private get tid() {
+    return this.tenant.requireTenantId();
+  }
 
   // ---- Sites ----
   sites() {
     return this.prisma.site.findMany({
+      where: { tenantId: this.tid },
       orderBy: { name: 'asc' },
       include: { _count: { select: { buildings: true } } },
     });
   }
 
   async site(id: number) {
-    const site = await this.prisma.site.findUnique({
-      where: { id },
+    const site = await this.prisma.site.findFirst({
+      where: { id, tenantId: this.tid },
       include: { buildings: { orderBy: { name: 'asc' } } },
     });
     if (!site) throw new NotFoundException('Standort nicht gefunden');
@@ -27,81 +34,91 @@ export class LocationsService {
   }
 
   createSite(data: { name: string; address?: string }) {
-    return this.prisma.site.create({ data });
+    return this.prisma.site.create({ data: { ...data, tenantId: this.tid } });
   }
 
-  updateSite(id: number, data: { name?: string; address?: string }) {
+  async updateSite(id: number, data: { name?: string; address?: string }) {
+    await this.site(id);
     return this.prisma.site.update({ where: { id }, data });
   }
 
-  deleteSite(id: number) {
+  async deleteSite(id: number) {
+    await this.site(id);
     return this.prisma.site.delete({ where: { id } });
   }
 
   // ---- Buildings ----
   buildings(siteId?: number) {
     return this.prisma.building.findMany({
-      where: siteId ? { siteId } : undefined,
+      where: { tenantId: this.tid, siteId: siteId ?? undefined },
       orderBy: { name: 'asc' },
       include: { site: true, _count: { select: { floors: true } } },
     });
   }
 
   async building(id: number) {
-    const b = await this.prisma.building.findUnique({
-      where: { id },
+    const b = await this.prisma.building.findFirst({
+      where: { id, tenantId: this.tid },
       include: { site: true, floors: { orderBy: { level: 'asc' } } },
     });
     if (!b) throw new NotFoundException('Gebaeude nicht gefunden');
     return b;
   }
 
-  createBuilding(data: { name: string; siteId: number }) {
-    return this.prisma.building.create({ data });
+  async createBuilding(data: { name: string; siteId: number }) {
+    await this.site(data.siteId); // Standort muss zum Mandanten gehoeren
+    return this.prisma.building.create({ data: { ...data, tenantId: this.tid } });
   }
 
-  updateBuilding(id: number, data: { name?: string; siteId?: number }) {
+  async updateBuilding(id: number, data: { name?: string; siteId?: number }) {
+    await this.building(id);
+    if (data.siteId !== undefined) await this.site(data.siteId);
     return this.prisma.building.update({ where: { id }, data });
   }
 
-  deleteBuilding(id: number) {
+  async deleteBuilding(id: number) {
+    await this.building(id);
     return this.prisma.building.delete({ where: { id } });
   }
 
   // ---- Floors ----
   floors(buildingId?: number) {
     return this.prisma.floor.findMany({
-      where: buildingId ? { buildingId } : undefined,
+      where: { tenantId: this.tid, buildingId: buildingId ?? undefined },
       orderBy: { level: 'asc' },
       include: { building: true, _count: { select: { rooms: true } } },
     });
   }
 
   async floor(id: number) {
-    const f = await this.prisma.floor.findUnique({
-      where: { id },
+    const f = await this.prisma.floor.findFirst({
+      where: { id, tenantId: this.tid },
       include: { building: { include: { site: true } }, rooms: { orderBy: { name: 'asc' } } },
     });
     if (!f) throw new NotFoundException('Etage nicht gefunden');
     return f;
   }
 
-  createFloor(data: { name: string; level?: number; buildingId: number }) {
-    return this.prisma.floor.create({ data });
+  async createFloor(data: { name: string; level?: number; buildingId: number }) {
+    await this.building(data.buildingId);
+    return this.prisma.floor.create({ data: { ...data, tenantId: this.tid } });
   }
 
-  updateFloor(id: number, data: { name?: string; level?: number; buildingId?: number }) {
+  async updateFloor(id: number, data: { name?: string; level?: number; buildingId?: number }) {
+    await this.floor(id);
+    if (data.buildingId !== undefined) await this.building(data.buildingId);
     return this.prisma.floor.update({ where: { id }, data });
   }
 
-  deleteFloor(id: number) {
+  async deleteFloor(id: number) {
+    await this.floor(id);
     return this.prisma.floor.delete({ where: { id } });
   }
 
   // ---- Rooms ----
   rooms(floorId?: number) {
     return this.prisma.room.findMany({
-      where: floorId ? { floorId } : undefined,
+      where: { tenantId: this.tid, floorId: floorId ?? undefined },
       orderBy: { name: 'asc' },
       include: {
         floor: { include: { building: { include: { site: true } } } },
@@ -111,8 +128,8 @@ export class LocationsService {
   }
 
   async room(id: number) {
-    const r = await this.prisma.room.findUnique({
-      where: { id },
+    const r = await this.prisma.room.findFirst({
+      where: { id, tenantId: this.tid },
       include: {
         floor: { include: { building: { include: { site: true } } } },
         racks: true,
@@ -124,15 +141,19 @@ export class LocationsService {
     return r;
   }
 
-  createRoom(data: { name: string; description?: string; floorId: number }) {
-    return this.prisma.room.create({ data });
+  async createRoom(data: { name: string; description?: string; floorId: number }) {
+    await this.floor(data.floorId);
+    return this.prisma.room.create({ data: { ...data, tenantId: this.tid } });
   }
 
-  updateRoom(id: number, data: { name?: string; description?: string; floorId?: number }) {
+  async updateRoom(id: number, data: { name?: string; description?: string; floorId?: number }) {
+    await this.room(id);
+    if (data.floorId !== undefined) await this.floor(data.floorId);
     return this.prisma.room.update({ where: { id }, data });
   }
 
-  deleteRoom(id: number) {
+  async deleteRoom(id: number) {
+    await this.room(id);
     return this.prisma.room.delete({ where: { id } });
   }
 }
