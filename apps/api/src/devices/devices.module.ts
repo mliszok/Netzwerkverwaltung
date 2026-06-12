@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -94,8 +95,19 @@ class DevicesService {
     if (!port) throw new NotFoundException('Switch-Port nicht gefunden');
   }
 
+  // Ein Gerät ist entweder über eine Dose ODER direkt am Switch-Port verbunden,
+  // niemals beides gleichzeitig.
+  private assertSingleConnection(portId: number | null, outletId: number | null) {
+    if (portId != null && outletId != null) {
+      throw new BadRequestException(
+        'Ein Gerät kann nicht gleichzeitig an einer Dose und direkt an einem Switch-Port angeschlossen sein.',
+      );
+    }
+  }
+
   async create(dto: CreateDeviceDto) {
     const tenantId = this.tenant.requireTenantId();
+    this.assertSingleConnection(dto.portId ?? null, dto.outletId ?? null);
     await this.assertPort(dto.portId, tenantId);
     const device = await this.prisma.device.create({ data: { ...dto, tenantId } });
     await this.refreshPorts(device);
@@ -104,6 +116,10 @@ class DevicesService {
 
   async update(id: number, dto: UpdateDeviceDto) {
     const before = await this.findOne(id);
+    // Effektive Anschlusswerte nach dem Update gegen Doppelanschluss prüfen.
+    const effPort = dto.portId !== undefined ? dto.portId : before.portId;
+    const effOutlet = dto.outletId !== undefined ? dto.outletId : before.outletId;
+    this.assertSingleConnection(effPort, effOutlet);
     await this.assertPort(dto.portId, this.tenant.requireTenantId());
     const updated = await this.prisma.device.update({ where: { id }, data: dto });
     // alte und neue Anschlussstellen aktualisieren
