@@ -1,0 +1,205 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import * as bcrypt from 'bcryptjs';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+
+/**
+ * e2e-Tests fuer die sicherheitskritischen Kernmechanismen:
+ * Auth/RBAC, Mandanten-Isolation, automatischer Port-Status und Verkabelung.
+ * Laeuft gegen eine eigene Testdatenbank (.env.test).
+ */
+describe('Netzwerkverwaltung API (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  let t1: number;
+  let t2: number;
+  let adminToken: string;
+  let techToken: string;
+  let readerToken: string;
+
+  const login = async (email: string, password: string) => {
+    const res = await request(app.getHttpServer()).post('/api/auth/login').send({ email, password });
+    return res.body.accessToken as string;
+  };
+
+  // Hilfsfunktionen fuer authentifizierte Requests inkl. Mandant.
+  const get = (path: string, token: string, tenant?: number) => {
+    const r = request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`);
+    return tenant !== undefined ? r.set('X-Tenant-Id', String(tenant)) : r;
+  };
+  const post = (path: string, token: string, body: object, tenant?: number) => {
+    const r = request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${token}`).send(body);
+    return tenant !== undefined ? r.set('X-Tenant-Id', String(tenant)) : r;
+  };
+  const patch = (path: string, token: string, body: object, tenant?: number) => {
+    const r = request(app.getHttpServer()).patch(path).set('Authorization', `Bearer ${token}`).send(body);
+    return tenant !== undefined ? r.set('X-Tenant-Id', String(tenant)) : r;
+  };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    // Sicherheitsnetz: niemals gegen eine andere als die Testdatenbank laufen.
+    if (!(process.env.DATABASE_URL ?? '').includes('netzwerkverwaltung_test')) {
+      throw new Error(`Abbruch: DATABASE_URL zeigt nicht auf die Testdatenbank: ${process.env.DATABASE_URL}`);
+    }
+
+    // Datenbank leeren (deterministischer Startzustand).
+    await prisma.$executeRawUnsafe(
+      'TRUNCATE "Device","Outlet","Port","PatchPanelPort","Switch","PatchPanel","Rack","Room","Floor","Building","Site","Vlan","UserTenant","User","Tenant","AuditLog" RESTART IDENTITY CASCADE',
+    );
+
+    const ten1 = await prisma.tenant.create({ data: { name: 'T1' } });
+    const ten2 = await prisma.tenant.create({ data: { name: 'T2' } });
+    t1 = ten1.id;
+    t2 = ten2.id;
+
+    await prisma.user.create({
+      data: { email: 'admin@test.de', name: 'Admin', role: 'ADMIN', passwordHash: await bcrypt.hash('admin123', 10) },
+    });
+    await prisma.user.create({
+      data: {
+        email: 'tech@test.de', name: 'Tech', role: 'TECHNICIAN',
+        passwordHash: await bcrypt.hash('tech123', 10), tenants: { create: [{ tenantId: t1 }] },
+      },
+    });
+    await prisma.user.create({
+      data: {
+        email: 'reader@test.de', name: 'Reader', role: 'READER',
+        passwordHash: await bcrypt.hash('reader123', 10), tenants: { create: [{ tenantId: t1 }] },
+      },
+    });
+
+    adminToken = await login('admin@test.de', 'admin123');
+    techToken = await login('tech@test.de', 'tech123');
+    readerToken = await login('reader@test.de', 'reader123');
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  describe('Auth & RBAC', () => {
+    it('Login liefert ein Token', () => {
+      expect(adminToken).toBeTruthy();
+      expect(techToken).toBeTruthy();
+    });
+
+    it('register akzeptiert kein role-Feld (verhindert Rechte-Eskalation)', async () => {
+      await post('/api/auth/register', adminToken, { email: 'x@y.de', name: 'X', password: 'secret1', role: 'ADMIN' })
+        .expect(400);
+    });
+
+    it('Reader darf nicht schreiben (403), Techniker schon (201)', async () => {
+      await post('/api/vlans', readerToken, { vlanId: 10, name: 'Mgmt' }, t1).expect(403);
+      const res = await post('/api/vlans', techToken, { vlanId: 10, name: 'Mgmt' }, t1).expect(201);
+      expect(res.body.vlanId).toBe(10);
+    });
+
+    it('Nur Admin darf löschen', async () => {
+      const v = await post('/api/vlans', techToken, { vlanId: 11, name: 'Tmp' }, t1).expect(201);
+      await request(app.getHttpServer()).delete(`/api/vlans/${v.body.id}`)
+        .set('Authorization', `Bearer ${techToken}`).set('X-Tenant-Id', String(t1)).expect(403);
+      await request(app.getHttpServer()).delete(`/api/vlans/${v.body.id}`)
+        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1)).expect(200);
+    });
+  });
+
+  describe('Mandanten-Isolation', () => {
+    let siteT1: number;
+
+    it('ohne X-Tenant-Id wird der Datenzugriff abgelehnt (400)', async () => {
+      await get('/api/sites', adminToken).expect(400);
+    });
+
+    it('in T1 angelegte Daten sind in T2 nicht sichtbar', async () => {
+      const res = await post('/api/sites', adminToken, { name: 'Standort-T1' }, t1).expect(201);
+      siteT1 = res.body.id;
+      const inT1 = await get('/api/sites', adminToken, t1).expect(200);
+      const inT2 = await get('/api/sites', adminToken, t2).expect(200);
+      expect(inT1.body.map((s: { id: number }) => s.id)).toContain(siteT1);
+      expect(inT2.body.map((s: { id: number }) => s.id)).not.toContain(siteT1);
+    });
+
+    it('Detailzugriff über Mandantengrenze hinweg liefert 404', async () => {
+      await get(`/api/sites/${siteT1}`, adminToken, t2).expect(404);
+      await get(`/api/sites/${siteT1}`, adminToken, t1).expect(200);
+    });
+
+    it('Reader ohne Zugriff auf T2 erhält 403', async () => {
+      await get('/api/sites', readerToken, t1).expect(200);
+      await get('/api/sites', readerToken, t2).expect(403);
+    });
+
+    it('VLAN-ID darf in zwei Mandanten gleich sein', async () => {
+      // VLAN 10 existiert bereits in T1 (oben). In T2 erneut anlegbar.
+      await post('/api/vlans', adminToken, { vlanId: 10, name: 'Mgmt-T2' }, t2).expect(201);
+    });
+  });
+
+  describe('Port-Status-Automatik', () => {
+    let switchId: number;
+    let portId: number;
+    let deviceId: number;
+
+    beforeAll(async () => {
+      const sw = await post('/api/switches', adminToken, { hostname: 'sw-test', portCount: 2 }, t1).expect(201);
+      switchId = sw.body.id;
+      portId = sw.body.ports[0].id;
+      const dev = await post('/api/devices', adminToken, { name: 'PC-Test', type: 'PC' }, t1).expect(201);
+      deviceId = dev.body.id;
+    });
+
+    const portStatus = async () => {
+      const sw = await get(`/api/switches/${switchId}`, adminToken, t1).expect(200);
+      return sw.body.ports.find((p: { id: number }) => p.id === portId).status;
+    };
+
+    it('frischer Port ist FREE', async () => {
+      expect(await portStatus()).toBe('FREE');
+    });
+
+    it('manuelles Setzen des Status ist nicht möglich (400)', async () => {
+      await patch(`/api/ports/${portId}`, adminToken, { status: 'ACTIVE' }, t1).expect(400);
+    });
+
+    it('Gerät direkt anschließen -> ACTIVE, trennen -> FREE', async () => {
+      await patch(`/api/devices/${deviceId}`, adminToken, { portId }, t1).expect(200);
+      expect(await portStatus()).toBe('ACTIVE');
+      await patch(`/api/devices/${deviceId}`, adminToken, { portId: null }, t1).expect(200);
+      expect(await portStatus()).toBe('FREE');
+    });
+
+    it('mode TRUNK -> UPLINK, ACCESS -> FREE', async () => {
+      await patch(`/api/ports/${portId}`, adminToken, { mode: 'TRUNK' }, t1).expect(200);
+      expect(await portStatus()).toBe('UPLINK');
+      await patch(`/api/ports/${portId}`, adminToken, { mode: 'ACCESS' }, t1).expect(200);
+      expect(await portStatus()).toBe('FREE');
+    });
+
+    it('Verkabelung Port->Patchfeld->Dose + Gerät an Dose -> ACTIVE', async () => {
+      const panel = await post('/api/patchpanels', adminToken, { name: 'pp-test', portCount: 2 }, t1).expect(201);
+      const ppPortId = panel.body.ports[0].id;
+      const outlet = await post('/api/outlets', adminToken, { label: 'DO-test' }, t1).expect(201);
+
+      await patch(`/api/ports/${portId}`, adminToken, { patchPanelPortId: ppPortId }, t1).expect(200);
+      await patch(`/api/patchpanels/ports/${ppPortId}/link`, adminToken, { outletId: outlet.body.id }, t1).expect(200);
+      expect(await portStatus()).toBe('FREE'); // noch kein Gerät an der Dose
+
+      await patch(`/api/devices/${deviceId}`, adminToken, { outletId: outlet.body.id }, t1).expect(200);
+      expect(await portStatus()).toBe('ACTIVE');
+
+      // aufräumen: Gerät von der Dose lösen
+      await patch(`/api/devices/${deviceId}`, adminToken, { outletId: null }, t1).expect(200);
+      expect(await portStatus()).toBe('FREE');
+    });
+  });
+});

@@ -117,6 +117,29 @@ Verbindungskette bis zum „Telefon Empfang" verfolgen. Alternativ oben die
 
 ---
 
+## Tests
+
+End-to-end-Tests (Jest + Supertest) sichern die kritischen Mechanismen ab:
+Auth/RBAC, Mandanten-Isolation und die automatische Port-Status-Ableitung.
+Sie laufen gegen eine **eigene Testdatenbank** (`.env.test`), die Dev-Daten
+bleiben unberührt.
+
+```powershell
+# 1) Einmalig: Testdatenbank anlegen (über den laufenden Postgres-Container)
+docker exec netzwerkverwaltung-db psql -U netadmin -d postgres -c "CREATE DATABASE netzwerkverwaltung_test"
+
+# 2) Migrationen auf die Testdatenbank anwenden
+npm run test:e2e:deploy --workspace apps/api
+
+# 3) Tests ausführen
+npm run test:e2e --workspace apps/api
+```
+
+Der Testlauf leert die Testdatenbank zu Beginn und bricht zur Sicherheit ab,
+falls `DATABASE_URL` nicht auf `netzwerkverwaltung_test` zeigt.
+
+---
+
 ## Projektstruktur
 
 ```

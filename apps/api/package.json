@@ -12,7 +12,9 @@
     "prisma:migrate": "dotenv -e ../../.env -- prisma migrate dev",
     "prisma:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
     "prisma:seed": "dotenv -e ../../.env -- ts-node prisma/seed.ts",
-    "prisma:studio": "dotenv -e ../../.env -- prisma studio"
+    "prisma:studio": "dotenv -e ../../.env -- prisma studio",
+    "test:e2e:deploy": "dotenv -e ../../.env.test -- prisma migrate deploy",
+    "test:e2e": "dotenv -e ../../.env.test -- jest --config ./test/jest-e2e.json --runInBand"
   },
   "prisma": {
     "seed": "dotenv -e ../../.env -- ts-node prisma/seed.ts"
@@ -36,12 +38,18 @@
   "devDependencies": {
     "@nestjs/cli": "^10.4.4",
     "@nestjs/schematics": "^10.1.4",
+    "@nestjs/testing": "^10.4.22",
     "@types/bcryptjs": "^2.4.6",
     "@types/express": "^4.17.21",
+    "@types/jest": "^29.5.14",
     "@types/node": "^20.16.5",
     "@types/passport-jwt": "^4.0.1",
+    "@types/supertest": "^6.0.3",
     "dotenv-cli": "^11.0.0",
+    "jest": "^29.7.0",
     "prisma": "^5.19.1",
+    "supertest": "^7.2.2",
+    "ts-jest": "^29.4.11",
     "ts-node": "^10.9.2",
     "typescript": "^5.5.4"
   }
