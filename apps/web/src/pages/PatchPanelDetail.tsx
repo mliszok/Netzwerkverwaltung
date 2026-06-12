@@ -88,7 +88,7 @@ export function PatchPanelDetail() {
       </Card>
 
       <Drawer anchor="right" open={!!selected} onClose={() => setSelectedId(null)}>
-        <Box sx={{ width: 420, p: 3 }}>
+        <Box sx={{ width: 420, p: 3, height: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
           {selected && (
             <PortPanel
               panelName={panel.name}

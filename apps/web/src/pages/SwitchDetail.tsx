@@ -118,7 +118,7 @@ export function SwitchDetail() {
 
       {/* Detail-Panel als Drawer */}
       <Drawer anchor="right" open={!!selected} onClose={() => setSelectedId(null)}>
-        <Box sx={{ width: 420, p: 3 }}>
+        <Box sx={{ width: 420, p: 3, height: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
           {selected && (
             <>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
@@ -340,7 +340,10 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
               onChange={(e) => setDeviceId(e.target.value === '' ? '' : Number(e.target.value))}>
               <MenuItem value=""><em>—</em></MenuItem>
               {devices?.map((d) => (
-                <MenuItem key={d.id} value={d.id}>{d.name}{d.ipAddress ? ` (${d.ipAddress})` : ''}</MenuItem>
+                <MenuItem key={d.id} value={d.id}>
+                  {d.name}
+                  {d.outlet ? ` · Dose ${d.outlet.label}` : d.ipAddress ? ` · ${d.ipAddress}` : ''}
+                </MenuItem>
               ))}
             </Select>
           </FormControl>
