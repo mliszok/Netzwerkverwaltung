@@ -17,6 +17,7 @@ import { IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { PortStatusService } from '../common/port-status/port-status.service';
 
 class CreateDeviceDto {
   @IsString() name: string;
@@ -56,7 +57,18 @@ const deviceChainInclude = {
 
 @Injectable()
 class DevicesService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+    private portStatus: PortStatusService,
+  ) {}
+
+  // Aktualisiert den abgeleiteten Status der Ports, die von einem Geraet
+  // (direkt ueber portId oder ueber die Dose) betroffen sind.
+  private async refreshPorts(d: { portId?: number | null; outletId?: number | null }) {
+    await this.portStatus.recompute(d.portId);
+    await this.portStatus.recomputeForOutlet(d.outletId);
+  }
 
   findAll(roomId?: number, type?: DeviceType) {
     return this.prisma.device.findMany({
@@ -85,18 +97,26 @@ class DevicesService {
   async create(dto: CreateDeviceDto) {
     const tenantId = this.tenant.requireTenantId();
     await this.assertPort(dto.portId, tenantId);
-    return this.prisma.device.create({ data: { ...dto, tenantId } });
+    const device = await this.prisma.device.create({ data: { ...dto, tenantId } });
+    await this.refreshPorts(device);
+    return device;
   }
 
   async update(id: number, dto: UpdateDeviceDto) {
-    await this.findOne(id);
+    const before = await this.findOne(id);
     await this.assertPort(dto.portId, this.tenant.requireTenantId());
-    return this.prisma.device.update({ where: { id }, data: dto });
+    const updated = await this.prisma.device.update({ where: { id }, data: dto });
+    // alte und neue Anschlussstellen aktualisieren
+    await this.refreshPorts(before);
+    await this.refreshPorts(updated);
+    return updated;
   }
 
   async remove(id: number) {
-    await this.findOne(id);
-    return this.prisma.device.delete({ where: { id } });
+    const before = await this.findOne(id);
+    await this.prisma.device.delete({ where: { id } });
+    await this.refreshPorts(before);
+    return { success: true };
   }
 }
 

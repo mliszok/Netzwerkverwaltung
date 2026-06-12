@@ -5,6 +5,7 @@ import { join } from 'path';
 
 import { PrismaModule } from './prisma/prisma.module';
 import { TenantModule } from './common/tenant/tenant.module';
+import { PortStatusModule } from './common/port-status/port-status.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
@@ -34,6 +35,7 @@ import { TenantContextMiddleware } from './common/tenant/tenant-context.middlewa
     }),
     PrismaModule,
     TenantModule,
+    PortStatusModule,
     AuditModule,
     AuthModule,
     UsersModule,

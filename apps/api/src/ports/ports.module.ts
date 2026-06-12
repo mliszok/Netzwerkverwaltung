@@ -10,19 +10,21 @@ import {
   Patch,
   Query,
 } from '@nestjs/common';
-import { PortMode, PortStatus, Role } from '@prisma/client';
+import { PortMode, Role } from '@prisma/client';
 import { IsArray, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { PortStatusService } from '../common/port-status/port-status.service';
 
+// Der Status (FREE/ACTIVE/UPLINK) wird automatisch abgeleitet und ist hier
+// nicht setzbar. Manuell steuerbar ist nur mode (ACCESS bzw. TRUNK/Uplink).
 class UpdatePortDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsEnum(PortMode) mode?: PortMode;
-  @IsOptional() @IsEnum(PortStatus) status?: PortStatus;
   @IsOptional() @IsString() speed?: string;
   @IsOptional() @IsString() duplex?: string;
   @IsOptional() @IsArray() @IsString({ each: true }) macAddresses?: string[];
@@ -53,6 +55,7 @@ class PortsService {
     private prisma: PrismaService,
     private audit: AuditService,
     private tenant: TenantContext,
+    private portStatus: PortStatusService,
   ) {}
 
   findAll(switchId?: number, vlanId?: number) {
@@ -85,11 +88,10 @@ class PortsService {
       });
       if (!target) throw new NotFoundException('Patchfeld-Port nicht gefunden');
     }
-    const updated = await this.prisma.port.update({
-      where: { id },
-      data: dto,
-      include: portChainInclude,
-    });
+    await this.prisma.port.update({ where: { id }, data: dto });
+    // Status automatisch ableiten (z.B. mode-Wechsel oder neue Verkabelung).
+    await this.portStatus.recompute(id);
+    const updated = await this.findOne(id);
     await this.audit.log({
       userId,
       objectType: 'Port',

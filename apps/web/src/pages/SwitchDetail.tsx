@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Divider, Drawer, FormControl, IconButton, InputLabel,
-  LinearProgress, MenuItem, Select, Stack, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Divider, Drawer, FormControl, FormControlLabel,
+  IconButton, InputLabel, LinearProgress, MenuItem, Select, Stack, Switch, Tooltip, Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
@@ -129,18 +129,27 @@ export function SwitchDetail() {
               <Stack spacing={2} sx={{ mb: 3 }}>
                 {canEdit ? (
                   <>
-                    <FormControl size="small" fullWidth>
-                      <InputLabel>Status</InputLabel>
-                      <Select
-                        label="Status"
-                        value={selected.status}
-                        onChange={(e) => updatePort.mutate({ portId: selected.id, body: { status: e.target.value as Port['status'] } })}
-                      >
-                        {Object.keys(portStatusLabel).map((s) => (
-                          <MenuItem key={s} value={s}>{portStatusLabel[s]}</MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography variant="body2" color="text.secondary">Status:</Typography>
+                      <Chip
+                        size="small"
+                        label={portStatusLabel[selected.status]}
+                        sx={{ bgcolor: portStatusColor[selected.status], color: '#fff' }}
+                      />
+                      <Typography variant="caption" color="text.secondary">(automatisch)</Typography>
+                    </Box>
+                    <FormControlLabel
+                      control={(
+                        <Switch
+                          checked={selected.mode === 'TRUNK'}
+                          onChange={(e) => updatePort.mutate({
+                            portId: selected.id,
+                            body: { mode: (e.target.checked ? 'TRUNK' : 'ACCESS') as Port['mode'] },
+                          })}
+                        />
+                      )}
+                      label="Als Trunk/Uplink"
+                    />
                     <FormControl size="small" fullWidth>
                       <InputLabel>VLAN</InputLabel>
                       <Select

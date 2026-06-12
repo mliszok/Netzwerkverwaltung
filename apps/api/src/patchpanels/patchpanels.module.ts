@@ -17,6 +17,7 @@ import { IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { PortStatusService } from '../common/port-status/port-status.service';
 
 class CreatePatchPanelDto {
   @IsString() name: string;
@@ -40,7 +41,11 @@ const panelPortInclude = {
 
 @Injectable()
 class PatchPanelsService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+    private portStatus: PortStatusService,
+  ) {}
 
   findAll(rackId?: number) {
     return this.prisma.patchPanel.findMany({
@@ -92,11 +97,14 @@ class PatchPanelsService {
       const outlet = await this.prisma.outlet.findFirst({ where: { id: dto.outletId, tenantId } });
       if (!outlet) throw new NotFoundException('Datendose nicht gefunden');
     }
-    return this.prisma.patchPanelPort.update({
+    const result = await this.prisma.patchPanelPort.update({
       where: { id: portId },
       data: { outletId: dto.outletId ?? null },
       include: panelPortInclude,
     });
+    // Status des dahinterliegenden Switch-Ports neu ableiten.
+    await this.portStatus.recomputeForPatchPanelPort(portId);
+    return result;
   }
 }
 
