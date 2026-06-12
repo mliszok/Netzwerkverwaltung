@@ -20,6 +20,7 @@ import { OutletsModule } from './outlets/outlets.module';
 import { DevicesModule } from './devices/devices.module';
 import { SearchModule } from './search/search.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { ExportModule } from './export/export.module';
 
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -50,6 +51,7 @@ import { TenantContextMiddleware } from './common/tenant/tenant-context.middlewa
     DevicesModule,
     SearchModule,
     DashboardModule,
+    ExportModule,
   ],
   providers: [
     // JWT-Schutz global, dann RBAC, dann Mandanten-Kontext setzen

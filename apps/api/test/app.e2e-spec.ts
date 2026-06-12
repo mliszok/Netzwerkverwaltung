@@ -278,4 +278,23 @@ describe('Netzwerkverwaltung API (e2e)', () => {
         .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1)).expect(409);
     });
   });
+
+  describe('Export', () => {
+    it('ohne X-Tenant-Id wird der Export abgelehnt (400)', async () => {
+      await get('/api/export/connections?format=csv', adminToken).expect(400);
+    });
+
+    it('Patchplan-Export liefert alle drei Formate mit korrektem Content-Type', async () => {
+      await get('/api/export/connections?format=csv', adminToken, t1).expect(200).expect('Content-Type', /csv/);
+      await get('/api/export/connections?format=xlsx', adminToken, t1).expect(200).expect('Content-Type', /spreadsheetml/);
+      await get('/api/export/connections?format=pdf', adminToken, t1).expect(200).expect('Content-Type', /pdf/);
+    });
+
+    it('Portlisten-CSV enthält die Kopfzeile', async () => {
+      const res = await get('/api/export/ports?format=csv', adminToken, t1).expect(200);
+      const text = res.text ?? Buffer.from(res.body).toString('utf8');
+      expect(text).toContain('Switch');
+      expect(text).toContain('Endgerät');
+    });
+  });
 });
