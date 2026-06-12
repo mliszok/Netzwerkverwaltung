@@ -7,8 +7,11 @@ import {
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import PlaceIcon from '@mui/icons-material/Place';
 import RouterIcon from '@mui/icons-material/Router';
+import DnsIcon from '@mui/icons-material/Dns';
+import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
 import LanIcon from '@mui/icons-material/Lan';
 import DevicesIcon from '@mui/icons-material/Devices';
+import PowerIcon from '@mui/icons-material/Power';
 import SearchIcon from '@mui/icons-material/Search';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
@@ -24,7 +27,10 @@ const nav = [
   { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
   { label: 'Standorte', path: '/sites', icon: <PlaceIcon /> },
   { label: 'Switches', path: '/switches', icon: <RouterIcon /> },
+  { label: 'Racks', path: '/racks', icon: <DnsIcon /> },
+  { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },
   { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
+  { label: 'Datendosen', path: '/outlets', icon: <PowerIcon /> },
   { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
   { label: 'Suche', path: '/search', icon: <SearchIcon /> },
 ];

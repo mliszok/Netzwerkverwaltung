@@ -106,6 +106,7 @@ export interface PatchPanel {
   id: number;
   name: string;
   rackId?: number | null;
+  rack?: Rack | null;
   rackPosition?: number | null;
   portCount: number;
   ports?: PatchPanelPort[];

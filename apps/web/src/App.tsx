@@ -12,6 +12,9 @@ import { Switches } from './pages/Switches';
 import { SwitchDetail } from './pages/SwitchDetail';
 import { Vlans } from './pages/Vlans';
 import { Devices } from './pages/Devices';
+import { Racks } from './pages/Racks';
+import { Outlets } from './pages/Outlets';
+import { PatchPanels } from './pages/PatchPanels';
 import { SearchPage } from './pages/Search';
 import { DeviceDetail } from './pages/DeviceDetail';
 import { OutletDetail } from './pages/OutletDetail';
@@ -26,8 +29,11 @@ function ProtectedRoutes() {
         <Route path="/sites" element={<Sites />} />
         <Route path="/switches" element={<Switches />} />
         <Route path="/switches/:id" element={<SwitchDetail />} />
+        <Route path="/racks" element={<Racks />} />
+        <Route path="/patchpanels" element={<PatchPanels />} />
         <Route path="/vlans" element={<Vlans />} />
         <Route path="/devices" element={<Devices />} />
+        <Route path="/outlets" element={<Outlets />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/devices/:id" element={<DeviceDetail />} />
         <Route path="/outlets/:id" element={<OutletDetail />} />

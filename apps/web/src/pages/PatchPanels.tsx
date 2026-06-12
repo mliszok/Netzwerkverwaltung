@@ -1,0 +1,184 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack, Table,
+  TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+} from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
+import { api } from '../api/client';
+import { useAuth } from '../store/auth';
+import { FormDialog } from '../components/FormDialog';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { errorMessage } from '../lib/format';
+import type { PatchPanel, Rack } from '../types';
+
+interface PanelForm {
+  name: string;
+  rackId: string;
+  rackPosition: string;
+  portCount: string;
+}
+const EMPTY: PanelForm = { name: '', rackId: '', rackPosition: '', portCount: '24' };
+
+function toForm(p: PatchPanel): PanelForm {
+  return {
+    name: p.name,
+    rackId: p.rackId != null ? String(p.rackId) : '',
+    rackPosition: p.rackPosition != null ? String(p.rackPosition) : '',
+    portCount: String(p.portCount),
+  };
+}
+
+export function PatchPanels() {
+  const role = useAuth((s) => s.user?.role);
+  const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
+  const canDelete = role === 'ADMIN';
+  const qc = useQueryClient();
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['patchpanels'],
+    queryFn: async () => (await api.get<PatchPanel[]>('/patchpanels')).data,
+  });
+  const { data: racks } = useQuery({
+    queryKey: ['racks'],
+    queryFn: async () => (await api.get<Rack[]>('/racks')).data,
+    enabled: canWrite,
+  });
+
+  const [editing, setEditing] = useState<{ id?: number } | null>(null);
+  const [form, setForm] = useState<PanelForm>(EMPTY);
+  const [formError, setFormError] = useState<string>();
+  const [toDelete, setToDelete] = useState<PatchPanel | null>(null);
+  const [deleteError, setDeleteError] = useState<string>();
+
+  const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
+  const openEdit = (p: PatchPanel) => { setForm(toForm(p)); setFormError(undefined); setEditing({ id: p.id }); };
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
+      const payload: Record<string, unknown> = {
+        name: form.name.trim(),
+        rackId: num(form.rackId),
+        rackPosition: num(form.rackPosition),
+      };
+      // portCount nur beim Anlegen (Update-DTO kennt es nicht).
+      if (!editing?.id) payload.portCount = num(form.portCount);
+      if (editing?.id) await api.patch(`/patchpanels/${editing.id}`, payload);
+      else await api.post('/patchpanels', payload);
+    },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['patchpanels'] }); setEditing(null); },
+    onError: (e) => setFormError(errorMessage(e)),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => { await api.delete(`/patchpanels/${id}`); },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['patchpanels'] }); setToDelete(null); },
+    onError: (e) => setDeleteError(errorMessage(e)),
+  });
+
+  const handleSubmit = async () => {
+    setFormError(undefined);
+    if (!form.name.trim()) { setFormError('Name ist erforderlich.'); return; }
+    await saveMutation.mutateAsync();
+  };
+
+  return (
+    <Box>
+      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+        <Typography variant="h5">Patchfelder</Typography>
+        <Box sx={{ flex: 1 }} />
+        {canWrite && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neues Patchfeld</Button>
+        )}
+      </Stack>
+      <Card>
+        <CardContent>
+          {isLoading ? (
+            <LinearProgress />
+          ) : (
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Rack</TableCell>
+                  <TableCell align="right">Position (HE)</TableCell>
+                  <TableCell align="right">Ports</TableCell>
+                  {canWrite && <TableCell align="right">Aktionen</TableCell>}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data?.map((p) => (
+                  <TableRow key={p.id} hover>
+                    <TableCell>{p.name}</TableCell>
+                    <TableCell>{p.rack?.name ?? '-'}</TableCell>
+                    <TableCell align="right">{p.rackPosition ?? '-'}</TableCell>
+                    <TableCell align="right"><Chip size="small" label={p._count?.ports ?? p.portCount} /></TableCell>
+                    {canWrite && (
+                      <TableCell align="right">
+                        <Tooltip title="Bearbeiten">
+                          <IconButton size="small" onClick={() => openEdit(p)}><EditIcon fontSize="small" /></IconButton>
+                        </Tooltip>
+                        {canDelete && (
+                          <Tooltip title="Löschen">
+                            <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(p); }}>
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <FormDialog
+        open={editing !== null}
+        title={editing?.id ? 'Patchfeld bearbeiten' : 'Neues Patchfeld'}
+        onSubmit={handleSubmit}
+        onCancel={() => setEditing(null)}
+        loading={saveMutation.isPending}
+        error={formError}
+      >
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField label="Name" value={form.name} required fullWidth autoFocus
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+          <Stack direction="row" spacing={2}>
+            <TextField select label="Rack" value={form.rackId} fullWidth
+              onChange={(e) => setForm((f) => ({ ...f, rackId: e.target.value }))}>
+              <MenuItem value="">— keines —</MenuItem>
+              {racks?.map((r) => <MenuItem key={r.id} value={String(r.id)}>{r.name}</MenuItem>)}
+            </TextField>
+            <TextField label="Position (HE)" type="number" value={form.rackPosition} fullWidth
+              onChange={(e) => setForm((f) => ({ ...f, rackPosition: e.target.value }))} />
+          </Stack>
+          {!editing?.id && (
+            <TextField label="Port-Anzahl" type="number" value={form.portCount} fullWidth
+              helperText="Legt die Ports beim Anlegen an"
+              onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))} />
+          )}
+        </Stack>
+      </FormDialog>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Patchfeld löschen"
+        message={toDelete
+          ? `Patchfeld „${toDelete.name}" mit ${toDelete._count?.ports ?? toDelete.portCount} Ports wirklich löschen? Alle Ports und deren Verbindungen werden mit entfernt.`
+          : ''}
+        destructive
+        confirmLabel="Löschen"
+        loading={deleteMutation.isPending}
+        error={deleteError}
+        onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
+        onCancel={() => setToDelete(null)}
+      />
+    </Box>
+  );
+}
