@@ -202,4 +202,80 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       expect(await portStatus()).toBe('FREE');
     });
   });
+
+  describe('Verkabelung – mandantenübergreifendes Tampering', () => {
+    it('Switch-Port nicht mit Patchfeld-Port eines fremden Mandanten verbindbar (404)', async () => {
+      const swT1 = await post('/api/switches', adminToken, { hostname: 'sw-tamper', portCount: 1 }, t1).expect(201);
+      const portT1 = swT1.body.ports[0].id;
+      const panelT2 = await post('/api/patchpanels', adminToken, { name: 'pp-T2', portCount: 1 }, t2).expect(201);
+      const ppPortT2 = panelT2.body.ports[0].id;
+      await patch(`/api/ports/${portT1}`, adminToken, { patchPanelPortId: ppPortT2 }, t1).expect(404);
+    });
+
+    it('Gerät nicht direkt an Switch-Port eines fremden Mandanten anschließbar (404)', async () => {
+      const swT2 = await post('/api/switches', adminToken, { hostname: 'sw-T2', portCount: 1 }, t2).expect(201);
+      const portT2 = swT2.body.ports[0].id;
+      const devT1 = await post('/api/devices', adminToken, { name: 'dev-tamper', type: 'PC' }, t1).expect(201);
+      await patch(`/api/devices/${devT1.body.id}`, adminToken, { portId: portT2 }, t1).expect(404);
+    });
+
+    it('Patchfeld-Port nicht mit Dose eines fremden Mandanten verknüpfbar (404)', async () => {
+      const panelT1 = await post('/api/patchpanels', adminToken, { name: 'pp-link', portCount: 1 }, t1).expect(201);
+      const ppPortT1 = panelT1.body.ports[0].id;
+      const outletT2 = await post('/api/outlets', adminToken, { label: 'do-T2' }, t2).expect(201);
+      await patch(`/api/patchpanels/ports/${ppPortT1}/link`, adminToken, { outletId: outletT2.body.id }, t1).expect(404);
+    });
+  });
+
+  describe('Benutzerverwaltung', () => {
+    it('Nicht-Admin darf die Benutzerliste nicht abrufen (403)', async () => {
+      await get('/api/users', readerToken, t1).expect(403);
+      await get('/api/users', adminToken, t1).expect(200);
+    });
+
+    it('Admin legt Benutzer mit Mandanten-Zuordnung an', async () => {
+      const res = await post('/api/users', adminToken,
+        { name: 'Neu', email: 'neu@test.de', password: 'secret1', role: 'TECHNICIAN', tenantIds: [t1] }, t1).expect(201);
+      expect(res.body.tenants.map((t: { id: number }) => t.id)).toContain(t1);
+      expect(res.body).not.toHaveProperty('passwordHash');
+      await request(app.getHttpServer()).delete(`/api/users/${res.body.id}`)
+        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1)).expect(200);
+    });
+
+    it('Selbst-Update ändert den Namen, aber keine Rolle', async () => {
+      await patch('/api/users/me', readerToken, { name: 'Leser neu' }, t1).expect(200);
+      await patch('/api/users/me', readerToken, { role: 'ADMIN' }, t1).expect(400);
+    });
+
+    it('Standard-Mandant nur für zugängliche Mandanten setzbar', async () => {
+      await patch('/api/users/me', readerToken, { defaultTenantId: t1 }, t1).expect(200);
+      await patch('/api/users/me', readerToken, { defaultTenantId: t2 }, t1).expect(403);
+    });
+  });
+
+  describe('Mandantenverwaltung', () => {
+    it('Nicht-Admin darf keine Mandanten anlegen (403)', async () => {
+      await post('/api/tenants', readerToken, { name: 'X' }, t1).expect(403);
+    });
+
+    it('Reader sieht nur zugewiesene Mandanten, Admin alle', async () => {
+      const r = await get('/api/tenants', readerToken).expect(200);
+      expect(r.body.map((t: { id: number }) => t.id)).toEqual([t1]);
+      const a = await get('/api/tenants', adminToken).expect(200);
+      expect(a.body.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('Anlegen, Umbenennen und Löschen eines leeren Mandanten', async () => {
+      const created = await post('/api/tenants', adminToken, { name: 'Temp' }, t1).expect(201);
+      await patch(`/api/tenants/${created.body.id}`, adminToken, { name: 'Temp-2' }, t1).expect(200);
+      await request(app.getHttpServer()).delete(`/api/tenants/${created.body.id}`)
+        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1)).expect(200);
+    });
+
+    it('Mandant mit Daten lässt sich nicht löschen (409)', async () => {
+      // t1 enthält Daten aus vorigen Tests.
+      await request(app.getHttpServer()).delete(`/api/tenants/${t1}`)
+        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1)).expect(409);
+    });
+  });
 });
