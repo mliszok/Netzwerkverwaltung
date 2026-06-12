@@ -1,24 +1,158 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Card, CardActionArea, CardContent, Chip, Grid, LinearProgress, Typography,
+  Box, Button, Card, CardActionArea, CardContent, Chip, Grid, IconButton, LinearProgress,
+  MenuItem, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import RouterIcon from '@mui/icons-material/Router';
+import AddIcon from '@mui/icons-material/Add';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
 import { api } from '../api/client';
-import type { SwitchModel } from '../types';
+import { useAuth } from '../store/auth';
+import { FormDialog } from '../components/FormDialog';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import type { Rack, SwitchModel } from '../types';
+
+interface SwitchForm {
+  hostname: string;
+  vendor: string;
+  model: string;
+  managementIp: string;
+  serialNumber: string;
+  firmware: string;
+  rackId: string;
+  rackPosition: string;
+  portCount: string;
+  description: string;
+}
+
+const EMPTY: SwitchForm = {
+  hostname: '', vendor: '', model: '', managementIp: '', serialNumber: '', firmware: '',
+  rackId: '', rackPosition: '', portCount: '', description: '',
+};
+
+function toForm(sw: SwitchModel): SwitchForm {
+  return {
+    hostname: sw.hostname,
+    vendor: sw.vendor ?? '',
+    model: sw.model ?? '',
+    managementIp: sw.managementIp ?? '',
+    serialNumber: sw.serialNumber ?? '',
+    firmware: sw.firmware ?? '',
+    rackId: sw.rackId != null ? String(sw.rackId) : '',
+    rackPosition: sw.rackPosition != null ? String(sw.rackPosition) : '',
+    portCount: String(sw.portCount),
+    description: sw.description ?? '',
+  };
+}
+
+function errorMessage(e: unknown): string {
+  const resp = (e as { response?: { data?: { message?: string | string[] } } })?.response;
+  const msg = resp?.data?.message;
+  if (Array.isArray(msg)) return msg.join(', ');
+  return msg ?? 'Unbekannter Fehler';
+}
 
 export function Switches() {
   const navigate = useNavigate();
+  const role = useAuth((s) => s.user?.role);
+  const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
+  const canDelete = role === 'ADMIN';
+  const qc = useQueryClient();
+
   const { data, isLoading } = useQuery({
     queryKey: ['switches'],
     queryFn: async () => (await api.get<SwitchModel[]>('/switches')).data,
   });
 
+  const { data: racks } = useQuery({
+    queryKey: ['racks'],
+    queryFn: async () => (await api.get<Rack[]>('/racks')).data,
+    enabled: canWrite,
+  });
+
+  const [editing, setEditing] = useState<{ id?: number } | null>(null);
+  const [form, setForm] = useState<SwitchForm>(EMPTY);
+  const [formError, setFormError] = useState<string>();
+  const [toDelete, setToDelete] = useState<SwitchModel | null>(null);
+  const [deleteError, setDeleteError] = useState<string>();
+
+  const openCreate = () => {
+    setForm(EMPTY);
+    setFormError(undefined);
+    setEditing({});
+  };
+  const openEdit = (sw: SwitchModel) => {
+    setForm(toForm(sw));
+    setFormError(undefined);
+    setEditing({ id: sw.id });
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
+      const str = (s: string) => (s.trim() === '' ? undefined : s.trim());
+      const payload: Record<string, unknown> = {
+        hostname: form.hostname.trim(),
+        vendor: str(form.vendor),
+        model: str(form.model),
+        managementIp: str(form.managementIp),
+        serialNumber: str(form.serialNumber),
+        firmware: str(form.firmware),
+        rackId: num(form.rackId),
+        rackPosition: num(form.rackPosition),
+        description: str(form.description),
+      };
+      // portCount nur beim Anlegen setzen (Update-DTO kennt es nicht).
+      if (!editing?.id) payload.portCount = num(form.portCount);
+      if (editing?.id) {
+        await api.patch(`/switches/${editing.id}`, payload);
+      } else {
+        await api.post('/switches', payload);
+      }
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['switches'] });
+      setEditing(null);
+    },
+    onError: (e) => setFormError(errorMessage(e)),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await api.delete(`/switches/${id}`);
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['switches'] });
+      setToDelete(null);
+    },
+    onError: (e) => setDeleteError(errorMessage(e)),
+  });
+
+  const handleSubmit = async () => {
+    setFormError(undefined);
+    if (!form.hostname.trim()) {
+      setFormError('Hostname ist erforderlich.');
+      return;
+    }
+    await saveMutation.mutateAsync();
+  };
+
   if (isLoading) return <LinearProgress />;
 
   return (
     <Box>
-      <Typography variant="h5" sx={{ mb: 2 }}>Switches</Typography>
+      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+        <Typography variant="h5">Switches</Typography>
+        <Box sx={{ flex: 1 }} />
+        {canWrite && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+            Neuer Switch
+          </Button>
+        )}
+      </Stack>
       <Grid container spacing={2}>
         {data?.map((sw) => (
           <Grid item xs={12} sm={6} md={4} key={sw.id}>
@@ -27,7 +161,7 @@ export function Switches() {
                 <CardContent>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                     <RouterIcon color="primary" />
-                    <Typography variant="h6">{sw.hostname}</Typography>
+                    <Typography variant="h6" sx={{ flex: 1 }}>{sw.hostname}</Typography>
                   </Box>
                   <Typography variant="body2" color="text.secondary">
                     {sw.vendor} {sw.model}
@@ -41,10 +175,140 @@ export function Switches() {
                   </Box>
                 </CardContent>
               </CardActionArea>
+              {canWrite && (
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 1, pb: 1, gap: 0.25 }}>
+                  <Tooltip title="Bearbeiten">
+                    <IconButton size="small" onClick={() => openEdit(sw)}>
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  {canDelete && (
+                    <Tooltip title="Löschen">
+                      <IconButton
+                        size="small"
+                        color="error"
+                        onClick={() => { setDeleteError(undefined); setToDelete(sw); }}
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </Box>
+              )}
             </Card>
           </Grid>
         ))}
       </Grid>
+
+      <FormDialog
+        open={editing !== null}
+        title={editing?.id ? 'Switch bearbeiten' : 'Neuer Switch'}
+        onSubmit={handleSubmit}
+        onCancel={() => setEditing(null)}
+        loading={saveMutation.isPending}
+        error={formError}
+      >
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField
+            label="Hostname"
+            value={form.hostname}
+            onChange={(e) => setForm((f) => ({ ...f, hostname: e.target.value }))}
+            required
+            fullWidth
+            autoFocus
+          />
+          <Stack direction="row" spacing={2}>
+            <TextField
+              label="Hersteller"
+              value={form.vendor}
+              onChange={(e) => setForm((f) => ({ ...f, vendor: e.target.value }))}
+              fullWidth
+            />
+            <TextField
+              label="Modell"
+              value={form.model}
+              onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
+              fullWidth
+            />
+          </Stack>
+          <Stack direction="row" spacing={2}>
+            <TextField
+              label="Management-IP"
+              value={form.managementIp}
+              onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))}
+              fullWidth
+            />
+            <TextField
+              label="Firmware"
+              value={form.firmware}
+              onChange={(e) => setForm((f) => ({ ...f, firmware: e.target.value }))}
+              fullWidth
+            />
+          </Stack>
+          <TextField
+            label="Seriennummer"
+            value={form.serialNumber}
+            onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))}
+            fullWidth
+          />
+          <Stack direction="row" spacing={2}>
+            <TextField
+              select
+              label="Rack"
+              value={form.rackId}
+              onChange={(e) => setForm((f) => ({ ...f, rackId: e.target.value }))}
+              fullWidth
+            >
+              <MenuItem value="">— keines —</MenuItem>
+              {racks?.map((r) => (
+                <MenuItem key={r.id} value={String(r.id)}>{r.name}</MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              label="Position (HE)"
+              type="number"
+              value={form.rackPosition}
+              onChange={(e) => setForm((f) => ({ ...f, rackPosition: e.target.value }))}
+              fullWidth
+            />
+          </Stack>
+          {!editing?.id && (
+            <TextField
+              label="Port-Anzahl"
+              type="number"
+              value={form.portCount}
+              onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
+              helperText="Legt die Ports beim Anlegen an"
+              fullWidth
+            />
+          )}
+          <TextField
+            label="Beschreibung"
+            value={form.description}
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+            multiline
+            minRows={2}
+            fullWidth
+          />
+        </Stack>
+      </FormDialog>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Switch löschen"
+        message={
+          toDelete
+            ? `Switch „${toDelete.hostname}" mit ${toDelete._count?.ports ?? toDelete.portCount} Ports wirklich löschen? ` +
+              'Alle Ports und deren Verbindungen werden mit entfernt.'
+            : ''
+        }
+        destructive
+        confirmLabel="Löschen"
+        loading={deleteMutation.isPending}
+        error={deleteError}
+        onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
+        onCancel={() => setToDelete(null)}
+      />
     </Box>
   );
 }
