@@ -12,9 +12,9 @@ export interface ChainStep {
 }
 
 /**
- * Stellt die vollstaendige Verbindungskette dar:
- * Switch-Port -> Patchfeld -> Datendose -> Endgeraet (oder umgekehrt).
- * Jedes Element ist anklickbar und fuehrt zur jeweiligen Detailansicht.
+ * Stellt die vollständige Verbindungskette dar:
+ * Switch-Port -> Patchfeld -> Datendose -> Endgerät (oder umgekehrt).
+ * Jedes Element ist anklickbar und führt zur jeweiligen Detailansicht.
  */
 export function ConnectionChain({ steps }: { steps: ChainStep[] }) {
   return (

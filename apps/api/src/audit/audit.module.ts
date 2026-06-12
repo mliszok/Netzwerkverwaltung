@@ -13,7 +13,7 @@ import { PrismaService } from '../prisma/prisma.service';
 export class AuditService {
   constructor(private prisma: PrismaService) {}
 
-  /** Schreibt einen Audit-Eintrag (Historie aller Aenderungen). */
+  /** Schreibt einen Audit-Eintrag (Historie aller Änderungen). */
   log(params: {
     userId?: number;
     objectType: string;

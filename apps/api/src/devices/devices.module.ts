@@ -38,7 +38,7 @@ class UpdateDeviceDto {
   @IsOptional() @IsInt() portId?: number | null;
 }
 
-// Vollstaendige Verbindungskette ausgehend vom Endgeraet.
+// Vollständige Verbindungskette ausgehend vom Endgerät.
 const deviceChainInclude = {
   room: { include: { floor: { include: { building: { include: { site: true } } } } } },
   outlet: {
@@ -63,8 +63,8 @@ class DevicesService {
     private portStatus: PortStatusService,
   ) {}
 
-  // Aktualisiert den abgeleiteten Status der Ports, die von einem Geraet
-  // (direkt ueber portId oder ueber die Dose) betroffen sind.
+  // Aktualisiert den abgeleiteten Status der Ports, die von einem Gerät
+  // (direkt über portId oder über die Dose) betroffen sind.
   private async refreshPorts(d: { portId?: number | null; outletId?: number | null }) {
     await this.portStatus.recompute(d.portId);
     await this.portStatus.recomputeForOutlet(d.outletId);
@@ -83,11 +83,11 @@ class DevicesService {
       where: { id, tenantId: this.tenant.requireTenantId() },
       include: deviceChainInclude,
     });
-    if (!device) throw new NotFoundException('Geraet nicht gefunden');
+    if (!device) throw new NotFoundException('Gerät nicht gefunden');
     return device;
   }
 
-  // Sicherstellen, dass ein direkt zugeordneter Switch-Port zum Mandanten gehoert.
+  // Sicherstellen, dass ein direkt zugeordneter Switch-Port zum Mandanten gehört.
   private async assertPort(portId: number | null | undefined, tenantId: number) {
     if (portId == null) return;
     const port = await this.prisma.port.findFirst({ where: { id: portId, switch: { tenantId } } });

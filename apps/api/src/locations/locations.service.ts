@@ -3,9 +3,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 
 /**
- * Gemeinsamer Service fuer die Standort-Hierarchie
- * Standort -> Gebaeude -> Etage -> Raum. Alle Operationen sind auf den aktiven
- * Mandanten beschraenkt.
+ * Gemeinsamer Service für die Standort-Hierarchie
+ * Standort -> Gebäude -> Etage -> Raum. Alle Operationen sind auf den aktiven
+ * Mandanten beschränkt.
  */
 @Injectable()
 export class LocationsService {
@@ -61,12 +61,12 @@ export class LocationsService {
       where: { id, tenantId: this.tid },
       include: { site: true, floors: { orderBy: { level: 'asc' } } },
     });
-    if (!b) throw new NotFoundException('Gebaeude nicht gefunden');
+    if (!b) throw new NotFoundException('Gebäude nicht gefunden');
     return b;
   }
 
   async createBuilding(data: { name: string; siteId: number }) {
-    await this.site(data.siteId); // Standort muss zum Mandanten gehoeren
+    await this.site(data.siteId); // Standort muss zum Mandanten gehören
     return this.prisma.building.create({ data: { ...data, tenantId: this.tid } });
   }
 

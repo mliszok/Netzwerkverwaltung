@@ -21,7 +21,7 @@ type RawUser = {
   [k: string]: unknown;
 };
 
-// Wandelt die UserTenant-Verknuepfung in eine flache tenants-Liste um.
+// Wandelt die UserTenant-Verknüpfung in eine flache tenants-Liste um.
 function shape(u: RawUser) {
   return { ...u, tenants: u.tenants.map((t) => t.tenant) };
 }
@@ -41,7 +41,7 @@ export class UsersService {
     return shape(user);
   }
 
-  /** Wirft, falls die E-Mail bereits einem anderen Benutzer gehoert. */
+  /** Wirft, falls die E-Mail bereits einem anderen Benutzer gehört. */
   private async assertEmailFree(email: string, exceptId?: number) {
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing && existing.id !== exceptId) {
@@ -89,7 +89,7 @@ export class UsersService {
     return shape(user);
   }
 
-  /** Stellt sicher, dass der Benutzer auf den gewuenschten Standard-Mandanten zugreifen darf. */
+  /** Stellt sicher, dass der Benutzer auf den gewünschten Standard-Mandanten zugreifen darf. */
   private async assertTenantAccess(userId: number, tenantId: number) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     if (user?.role === Role.ADMIN) {

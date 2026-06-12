@@ -4,7 +4,7 @@ import { Role } from '@prisma/client';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 
 /**
- * Prueft rollenbasierte Berechtigungen (RBAC). Greift nur, wenn eine Route
+ * Prüft rollenbasierte Berechtigungen (RBAC). Greift nur, wenn eine Route
  * mit @Roles(...) annotiert ist. ADMIN hat immer Zugriff.
  */
 @Injectable()

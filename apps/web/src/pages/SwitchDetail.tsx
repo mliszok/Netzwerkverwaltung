@@ -170,7 +170,7 @@ export function SwitchDetail() {
                     </FormControl>
                   </>
                 ) : (
-                  <Alert severity="info">Nur Lesezugriff – Aenderungen erfordern die Rolle Techniker oder Administrator.</Alert>
+                  <Alert severity="info">Nur Lesezugriff – Änderungen erfordern die Rolle Techniker oder Administrator.</Alert>
                 )}
               </Stack>
 
@@ -242,7 +242,7 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
     onSuccess: () => { invalidate(); setOutletId(''); setError(undefined); },
     onError: (e) => setError(errorMessage(e)),
   });
-  // Geraet direkt am Switch-Port an-/abklemmen (setzt Device.portId).
+  // Gerät direkt am Switch-Port an-/abklemmen (setzt Device.portId).
   const linkDevice = useMutation({
     mutationFn: async ({ devId, portId }: { devId: number; portId: number | null }) =>
       (await api.patch(`/devices/${devId}`, { portId })).data,
@@ -251,7 +251,7 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
   });
 
   const pp = port.patchPanelPort;
-  // Freie Patchfeld-Ports des gewaehlten Patchfelds (ohne bereits belegten Switch-Port).
+  // Freie Patchfeld-Ports des gewählten Patchfelds (ohne bereits belegten Switch-Port).
   const freePorts = (panel?.ports ?? []).filter((p) => !p.switchPort);
   const busy = linkPanel.isPending || linkOutlet.isPending || linkDevice.isPending;
 
@@ -332,7 +332,7 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
       )}
 
       <Divider />
-      <Typography variant="caption" color="text.secondary">Direkt angeschlossenes Endgeraet:</Typography>
+      <Typography variant="caption" color="text.secondary">Direkt angeschlossenes Endgerät:</Typography>
       {port.device ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Typography variant="body2" sx={{ flex: 1 }}>💻 {port.device.name}</Typography>
@@ -344,8 +344,8 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
       ) : (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <FormControl size="small" sx={{ flex: 1 }}>
-            <InputLabel>Geraet</InputLabel>
-            <Select label="Geraet" value={deviceId}
+            <InputLabel>Gerät</InputLabel>
+            <Select label="Gerät" value={deviceId}
               onChange={(e) => setDeviceId(e.target.value === '' ? '' : Number(e.target.value))}>
               <MenuItem value=""><em>—</em></MenuItem>
               {devices?.map((d) => (
@@ -358,7 +358,7 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
           </FormControl>
           <Button size="small" variant="contained" disabled={busy || deviceId === ''}
             onClick={() => linkDevice.mutate({ devId: Number(deviceId), portId: port.id })}>
-            Anschliessen
+            Anschließen
           </Button>
         </Box>
       )}
@@ -377,11 +377,11 @@ function buildChain(port: Port, sw: SwitchModel, navigate: (p: string) => void):
     color: portStatusColor[port.status],
   });
 
-  // Direkt am Port angeschlossenes Geraet (ohne Verkabelung)
+  // Direkt am Port angeschlossenes Gerät (ohne Verkabelung)
   if (port.device) {
     steps.push({
       icon: '💻',
-      label: 'Endgeraet (direkt)',
+      label: 'Endgerät (direkt)',
       value: port.device.name,
       sub: port.device.ipAddress ?? undefined,
       onClick: () => navigate(`/devices/${port.device!.id}`),
@@ -408,7 +408,7 @@ function buildChain(port: Port, sw: SwitchModel, navigate: (p: string) => void):
       if (device) {
         steps.push({
           icon: '💻',
-          label: 'Endgeraet',
+          label: 'Endgerät',
           value: device.name,
           sub: device.ipAddress ?? undefined,
           onClick: () => navigate(`/devices/${device.id}`),

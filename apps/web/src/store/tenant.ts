@@ -4,7 +4,7 @@ import type { Tenant } from '../types';
 
 const KEY = 'nv_tenant';
 
-// Der aktuell gewaehlte Mandant wird in localStorage gehalten, damit der
+// Der aktuell gewählte Mandant wird in localStorage gehalten, damit der
 // Axios-Interceptor ihn ohne Store-Import als X-Tenant-Id-Header senden kann.
 export const tenantStorage = {
   get(): number | null {

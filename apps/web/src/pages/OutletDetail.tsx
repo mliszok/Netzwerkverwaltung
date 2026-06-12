@@ -19,7 +19,7 @@ export function OutletDetail() {
   const steps: ChainStep[] = [];
   const device = outlet.devices?.[0];
   if (device) {
-    steps.push({ icon: '💻', label: 'Endgeraet', value: device.name, sub: device.ipAddress ?? undefined, onClick: () => navigate(`/devices/${device.id}`) });
+    steps.push({ icon: '💻', label: 'Endgerät', value: device.name, sub: device.ipAddress ?? undefined, onClick: () => navigate(`/devices/${device.id}`) });
   }
   steps.push({ icon: '🔲', label: 'Datendose', value: outlet.label, sub: outlet.room?.name });
 

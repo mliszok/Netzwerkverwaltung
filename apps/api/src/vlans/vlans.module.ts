@@ -58,7 +58,7 @@ class VlansService {
   }
 
   async update(id: number, dto: UpdateVlanDto) {
-    await this.findOne(id); // stellt Mandanten-Zugehoerigkeit sicher
+    await this.findOne(id); // stellt Mandanten-Zugehörigkeit sicher
     return this.prisma.vlan.update({ where: { id }, data: dto });
   }
 

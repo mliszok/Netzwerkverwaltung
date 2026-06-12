@@ -15,7 +15,7 @@ class UpdateTenantDto {
   @IsString() @MinLength(1) name: string;
 }
 
-// Entitaeten, die einen Mandanten belegen – fuer die Loesch-Schutzpruefung.
+// Entitäten, die einen Mandanten belegen – für die Loesch-Schutzprüfung.
 const tenantCountSelect = {
   _count: {
     select: {
@@ -61,11 +61,11 @@ class TenantsService {
     const data = c.sites + c.buildings + c.floors + c.rooms + c.racks + c.vlans +
       c.switches + c.patchPanels + c.outlets + c.devices;
     if (data > 0) {
-      throw new ConflictException('Mandant enthaelt noch Daten und kann nicht geloescht werden.');
+      throw new ConflictException('Mandant enthält noch Daten und kann nicht gelöscht werden.');
     }
     const total = await this.prisma.tenant.count();
     if (total <= 1) {
-      throw new ConflictException('Der letzte Mandant kann nicht geloescht werden.');
+      throw new ConflictException('Der letzte Mandant kann nicht gelöscht werden.');
     }
     await this.prisma.tenant.delete({ where: { id } });
     return { success: true };

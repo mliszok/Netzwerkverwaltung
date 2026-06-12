@@ -8,24 +8,24 @@ export interface TenantStore {
 }
 
 /**
- * Haelt den aktuell ausgewaehlten Mandanten pro Request bereit (ueber
- * AsyncLocalStorage), damit Services Queries scopen koennen, ohne dass jede
+ * Hält den aktuell ausgewählten Mandanten pro Request bereit (über
+ * AsyncLocalStorage), damit Services Queries scopen können, ohne dass jede
  * Controller-/Service-Signatur die tenantId durchreichen muss.
  *
- * Der Kontext wird von der TenantContextMiddleware mit run() eroeffnet
- * (mutierbarer Store) und vom TenantGuard via set() befuellt – run() in einer
+ * Der Kontext wird von der TenantContextMiddleware mit run() eröffnet
+ * (mutierbarer Store) und vom TenantGuard via set() befüllt – run() in einer
  * Middleware ist zuverlaessiger als enterWith() in einem Guard.
  */
 @Injectable()
 export class TenantContext {
   private readonly als = new AsyncLocalStorage<TenantStore>();
 
-  /** Oeffnet einen frischen Kontext fuer den Request. */
+  /** Oeffnet einen frischen Kontext für den Request. */
   run(cb: () => void) {
     this.als.run({ tenantId: null, isAdmin: false, userId: 0 }, cb);
   }
 
-  /** Befuellt den aktuellen Kontext (durch den Guard). */
+  /** Befüllt den aktuellen Kontext (durch den Guard). */
   set(store: Partial<TenantStore>) {
     const current = this.als.getStore();
     if (current) Object.assign(current, store);
@@ -39,11 +39,11 @@ export class TenantContext {
     return this.als.getStore()?.isAdmin ?? false;
   }
 
-  /** Liefert die aktive tenantId oder wirft, wenn kein Mandant gewaehlt ist. */
+  /** Liefert die aktive tenantId oder wirft, wenn kein Mandant gewählt ist. */
   requireTenantId(): number {
     const id = this.tenantId;
     if (id == null) {
-      throw new BadRequestException('Kein Mandant ausgewaehlt (Header X-Tenant-Id fehlt).');
+      throw new BadRequestException('Kein Mandant ausgewählt (Header X-Tenant-Id fehlt).');
     }
     return id;
   }

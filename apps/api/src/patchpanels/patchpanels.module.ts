@@ -85,9 +85,9 @@ class PatchPanelsService {
     return this.prisma.patchPanel.delete({ where: { id } });
   }
 
-  /** Verknuepft einen Patchfeld-Port mit einer Datendose (oder loest die Verbindung). */
+  /** Verknüpft einen Patchfeld-Port mit einer Datendose (oder löst die Verbindung). */
   async linkPort(portId: number, dto: LinkPortDto) {
-    // Sicherstellen, dass Patchfeld-Port (und ggf. Dose) zum aktiven Mandanten gehoeren.
+    // Sicherstellen, dass Patchfeld-Port (und ggf. Dose) zum aktiven Mandanten gehören.
     const tenantId = this.tenant.requireTenantId();
     const port = await this.prisma.patchPanelPort.findFirst({
       where: { id: portId, patchPanel: { tenantId } },

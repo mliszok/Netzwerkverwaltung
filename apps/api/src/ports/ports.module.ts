@@ -81,7 +81,7 @@ class PortsService {
 
   async update(id: number, dto: UpdatePortDto, userId?: number) {
     const before = await this.findOne(id);
-    // Verkabelungsziel muss zum selben Mandanten gehoeren.
+    // Verkabelungsziel muss zum selben Mandanten gehören.
     if (dto.patchPanelPortId != null) {
       const target = await this.prisma.patchPanelPort.findFirst({
         where: { id: dto.patchPanelPortId, patchPanel: { tenantId: this.tenant.requireTenantId() } },

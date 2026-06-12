@@ -21,7 +21,7 @@ class UpdateUserDto {
   @IsOptional() @IsArray() @IsInt({ each: true }) tenantIds?: number[];
 }
 
-// Selbst-Update: ohne Rolle (Benutzer darf seine eigene Rolle nicht aendern).
+// Selbst-Update: ohne Rolle (Benutzer darf seine eigene Rolle nicht ändern).
 class UpdateSelfDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsEmail() email?: string;

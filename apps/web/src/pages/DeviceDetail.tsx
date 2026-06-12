@@ -9,7 +9,7 @@ import type { Device } from '../types';
 const typeLabel: Record<string, string> = {
   PC: 'PC', NOTEBOOK: 'Notebook', PRINTER: 'Drucker', PHONE: 'Telefon',
   ACCESS_POINT: 'Access Point', CAMERA: 'Kamera', SERVER: 'Server', NAS: 'NAS',
-  IOT: 'IoT-Geraet', OTHER: 'Sonstiges',
+  IOT: 'IoT-Gerät', OTHER: 'Sonstiges',
 };
 
 export function DeviceDetail() {
@@ -23,7 +23,7 @@ export function DeviceDetail() {
   if (isLoading || !device) return <LinearProgress />;
 
   const steps: ChainStep[] = [];
-  steps.push({ icon: '💻', label: 'Endgeraet', value: device.name, sub: `${typeLabel[device.type]}${device.ipAddress ? ` · ${device.ipAddress}` : ''}` });
+  steps.push({ icon: '💻', label: 'Endgerät', value: device.name, sub: `${typeLabel[device.type]}${device.ipAddress ? ` · ${device.ipAddress}` : ''}` });
 
   // Direkter Switch-Port-Anschluss (ohne strukturierte Verkabelung)
   if (device.port) {

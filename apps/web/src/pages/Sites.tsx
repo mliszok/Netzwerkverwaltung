@@ -123,7 +123,7 @@ function RoomRow({ room }: { room: Room }) {
         <Box sx={{ display: 'flex', gap: 0.5, mr: 1 }}>
           <Chip size="small" label={`${room._count.racks} Racks`} />
           <Chip size="small" label={`${room._count.outlets} Dosen`} />
-          <Chip size="small" label={`${room._count.devices} Geraete`} />
+          <Chip size="small" label={`${room._count.devices} Geräte`} />
         </Box>
       )}
       <RowActions
@@ -146,7 +146,7 @@ function FloorRow({ floor }: { floor: Floor }) {
     <>
       <ListItemButton sx={{ pl: 6 }} onClick={() => setOpen((o) => !o)}>
         {open ? <ExpandMore /> : <ChevronRight />}
-        <ListItemText primary={`🏢 ${floor.name}`} secondary={`${floor._count?.rooms ?? 0} Raeume`} />
+        <ListItemText primary={`🏢 ${floor.name}`} secondary={`${floor._count?.rooms ?? 0} Räume`} />
         <RowActions
           childKind="room"
           parentId={floor.id}
@@ -206,7 +206,7 @@ function SiteRow({ site }: { site: Site }) {
         <IconButton size="small">{open ? <ExpandMore /> : <ChevronRight />}</IconButton>
         <ListItemText
           primary={`📍 ${site.name}`}
-          secondary={site.address ?? `${site._count?.buildings ?? 0} Gebaeude`}
+          secondary={site.address ?? `${site._count?.buildings ?? 0} Gebäude`}
         />
         <RowActions
           childKind="building"

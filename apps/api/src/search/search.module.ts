@@ -14,8 +14,8 @@ class SearchService {
   constructor(private prisma: PrismaService, private tenant: TenantContext) {}
 
   /**
-   * Globale Suche ueber Switchname, Port, VLAN, Raum, Datendose, Patchfeld,
-   * IP-Adresse, MAC-Adresse und Seriennummer – beschraenkt auf den Mandanten.
+   * Globale Suche über Switchname, Port, VLAN, Raum, Datendose, Patchfeld,
+   * IP-Adresse, MAC-Adresse und Seriennummer – beschränkt auf den Mandanten.
    */
   async search(q: string): Promise<SearchResult[]> {
     const term = q.trim();

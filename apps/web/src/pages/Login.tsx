@@ -16,7 +16,7 @@ export function Login() {
     try {
       await login(email, password);
     } catch {
-      setError('Anmeldung fehlgeschlagen. Bitte Zugangsdaten pruefen.');
+      setError('Anmeldung fehlgeschlagen. Bitte Zugangsdaten prüfen.');
     } finally {
       setBusy(false);
     }

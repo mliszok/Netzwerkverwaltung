@@ -8,9 +8,9 @@ import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { TenantContext } from './tenant-context.service';
 
 /**
- * Liest den X-Tenant-Id-Header, prueft den Zugriff des Benutzers (Admin darf
- * jeden Mandanten waehlen, sonst nur zugewiesene) und legt den Mandanten im
- * TenantContext ab. Laeuft NACH dem JWT- und Rollen-Guard.
+ * Liest den X-Tenant-Id-Header, prüft den Zugriff des Benutzers (Admin darf
+ * jeden Mandanten wählen, sonst nur zugewiesene) und legt den Mandanten im
+ * TenantContext ab. Läuft NACH dem JWT- und Rollen-Guard.
  */
 @Injectable()
 export class TenantGuard implements CanActivate {
@@ -38,7 +38,7 @@ export class TenantGuard implements CanActivate {
     if (raw !== undefined && raw !== '') {
       tenantId = Number(raw);
       if (!Number.isInteger(tenantId)) {
-        throw new BadRequestException('Ungueltige X-Tenant-Id');
+        throw new BadRequestException('Ungültige X-Tenant-Id');
       }
       if (isAdmin) {
         const exists = await this.prisma.tenant.findUnique({ where: { id: tenantId } });

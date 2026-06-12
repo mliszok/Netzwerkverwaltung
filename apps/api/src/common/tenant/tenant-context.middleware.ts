@@ -3,8 +3,8 @@ import { NextFunction, Request, Response } from 'express';
 import { TenantContext } from './tenant-context.service';
 
 /**
- * Eroeffnet pro Request einen TenantContext (AsyncLocalStorage). Laeuft vor den
- * Guards; der TenantGuard befuellt den Store anschliessend mit dem aktiven
+ * Eröffnet pro Request einen TenantContext (AsyncLocalStorage). Läuft vor den
+ * Guards; der TenantGuard befüllt den Store anschliessend mit dem aktiven
  * Mandanten. run() umschliesst next(), damit der Kontext bis in die Handler/
  * Services propagiert.
  */

@@ -42,7 +42,7 @@ class UpdateSwitchDto {
   @IsOptional() @IsString() description?: string;
 }
 
-// Vollstaendige Verbindungskette eines Ports fuer die Detailansicht.
+// Vollständige Verbindungskette eines Ports für die Detailansicht.
 const portChainInclude = {
   vlan: true,
   device: true,
@@ -91,7 +91,7 @@ class SwitchesService {
     const sw = await this.prisma.switch.create({
       data: { ...dto, portCount, tenantId: this.tenant.requireTenantId() },
     });
-    // Ports automatisch erzeugen (standardmaessig frei).
+    // Ports automatisch erzeugen (standardmäßig frei).
     await this.prisma.port.createMany({
       data: Array.from({ length: portCount }, (_, i) => ({
         name: `Gi1/0/${i + 1}`,

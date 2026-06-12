@@ -57,7 +57,7 @@ class DashboardService {
   }
 
   /**
-   * Konsistenzpruefung: erkennt typische Dokumentationsfehler.
+   * Konsistenzprüfung: erkennt typische Dokumentationsfehler.
    */
   async consistency() {
     const tenantId = this.tenant.requireTenantId();
@@ -104,14 +104,14 @@ class DashboardService {
       });
     }
 
-    // Geraete ohne Datendose
+    // Geräte ohne Datendose
     const devicesWithoutOutlet = await this.prisma.device.findMany({
       where: { outletId: null, tenantId },
     });
     for (const d of devicesWithoutOutlet) {
       issues.push({
         type: 'GERAET_OHNE_DOSE',
-        message: `Geraet ${d.name} ist keiner Datendose zugeordnet`,
+        message: `Gerät ${d.name} ist keiner Datendose zugeordnet`,
         objectType: 'Device',
         objectId: d.id,
       });

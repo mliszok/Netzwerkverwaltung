@@ -16,7 +16,7 @@ import type { Outlet, PatchPanel, PatchPanelPort } from '../types';
 
 // Farbe einer Patchfeld-Port-Kachel je nach Belegung.
 function portColor(p: PatchPanelPort): string {
-  if (p.switchPort && p.outlet) return '#2e7d32'; // durchgaengig verbunden
+  if (p.switchPort && p.outlet) return '#2e7d32'; // durchgängig verbunden
   if (p.switchPort || p.outlet) return '#ed6c02'; // nur eine Seite
   return '#757575'; // frei
 }
@@ -140,7 +140,7 @@ function PortPanel({
     onError: (e) => setError(errorMessage(e)),
   });
 
-  // Verbindungskette: Switch-Port -> Patchfeld-Port -> Dose -> Geraet
+  // Verbindungskette: Switch-Port -> Patchfeld-Port -> Dose -> Gerät
   const chain: ChainStep[] = [];
   const sp = port.switchPort;
   if (sp) {
@@ -159,7 +159,7 @@ function PortPanel({
     chain.push({ icon: '🔲', label: 'Datendose', value: outlet.label, sub: outlet.room?.name, onClick: () => navigate(`/outlets/${outlet.id}`) });
     const device = outlet.devices?.[0];
     if (device) {
-      chain.push({ icon: '💻', label: 'Endgeraet', value: device.name, sub: device.ipAddress ?? undefined, onClick: () => navigate(`/devices/${device.id}`) });
+      chain.push({ icon: '💻', label: 'Endgerät', value: device.name, sub: device.ipAddress ?? undefined, onClick: () => navigate(`/devices/${device.id}`) });
     }
   }
 

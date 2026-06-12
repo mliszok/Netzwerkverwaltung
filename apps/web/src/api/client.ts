@@ -24,7 +24,7 @@ export const tokenStore = {
   },
 };
 
-// Access-Token und aktiven Mandanten an jede Anfrage anhaengen.
+// Access-Token und aktiven Mandanten an jede Anfrage anhängen.
 api.interceptors.request.use((config) => {
   const token = tokenStore.access;
   if (token) {

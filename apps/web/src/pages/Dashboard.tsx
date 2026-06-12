@@ -41,7 +41,7 @@ export function Dashboard() {
     { label: 'VLANs', value: stats.vlans },
     { label: 'Datendosen', value: stats.outlets },
     { label: 'Patchfelder', value: stats.patchPanels },
-    { label: 'Endgeraete', value: stats.devices },
+    { label: 'Endgeräte', value: stats.devices },
     { label: 'Fehler', value: stats.errors, color: stats.errors ? '#c62828' : undefined },
   ];
 
@@ -74,7 +74,7 @@ export function Dashboard() {
         <Grid item xs={12} md={4}>
           <Card>
             <CardContent>
-              <Typography variant="h6" gutterBottom>Konsistenzpruefung</Typography>
+              <Typography variant="h6" gutterBottom>Konsistenzprüfung</Typography>
               {!consistency ? (
                 <LinearProgress />
               ) : consistency.count === 0 ? (
@@ -97,9 +97,9 @@ export function Dashboard() {
         <Grid item xs={12} md={4}>
           <Card>
             <CardContent>
-              <Typography variant="h6" gutterBottom>Letzte Aenderungen</Typography>
+              <Typography variant="h6" gutterBottom>Letzte Änderungen</Typography>
               {stats.recentChanges.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">Noch keine Aenderungen.</Typography>
+                <Typography variant="body2" color="text.secondary">Noch keine Änderungen.</Typography>
               ) : (
                 <List dense>
                   {stats.recentChanges.map((c) => (

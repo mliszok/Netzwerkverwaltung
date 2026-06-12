@@ -19,8 +19,8 @@ export class AuthService {
     if (existing) {
       throw new ForbiddenException('E-Mail bereits vergeben');
     }
-    // Oeffentliche Selbstregistrierung legt immer nur READER an; Rollen vergibt
-    // ausschliesslich ein Admin ueber die Benutzerverwaltung (POST /users).
+    // Öffentliche Selbstregistrierung legt immer nur READER an; Rollen vergibt
+    // ausschließlich ein Admin über die Benutzerverwaltung (POST /users).
     const user = await this.prisma.user.create({
       data: {
         email: dto.email,
@@ -35,7 +35,7 @@ export class AuthService {
   async login(dto: LoginDto) {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
     if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
-      throw new UnauthorizedException('Ungueltige Anmeldedaten');
+      throw new UnauthorizedException('Ungültige Anmeldedaten');
     }
     return this.issueTokens(user);
   }
@@ -47,15 +47,15 @@ export class AuthService {
         secret: this.config.get<string>('JWT_REFRESH_SECRET', 'dev-refresh-secret'),
       });
     } catch {
-      throw new UnauthorizedException('Refresh-Token ungueltig');
+      throw new UnauthorizedException('Refresh-Token ungültig');
     }
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user || !user.refreshToken) {
-      throw new UnauthorizedException('Refresh-Token ungueltig');
+      throw new UnauthorizedException('Refresh-Token ungültig');
     }
     const matches = await bcrypt.compare(refreshToken, user.refreshToken);
     if (!matches) {
-      throw new UnauthorizedException('Refresh-Token ungueltig');
+      throw new UnauthorizedException('Refresh-Token ungültig');
     }
     return this.issueTokens(user);
   }
