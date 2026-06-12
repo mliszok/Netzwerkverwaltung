@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import {
   Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
@@ -32,6 +33,7 @@ function toForm(p: PatchPanel): PanelForm {
 }
 
 export function PatchPanels() {
+  const navigate = useNavigate();
   const role = useAuth((s) => s.user?.role);
   const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
   const canDelete = role === 'ADMIN';
@@ -111,13 +113,13 @@ export function PatchPanels() {
               </TableHead>
               <TableBody>
                 {data?.map((p) => (
-                  <TableRow key={p.id} hover>
+                  <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/patchpanels/${p.id}`)}>
                     <TableCell>{p.name}</TableCell>
                     <TableCell>{p.rack?.name ?? '-'}</TableCell>
                     <TableCell align="right">{p.rackPosition ?? '-'}</TableCell>
                     <TableCell align="right"><Chip size="small" label={p._count?.ports ?? p.portCount} /></TableCell>
                     {canWrite && (
-                      <TableCell align="right">
+                      <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                         <Tooltip title="Bearbeiten">
                           <IconButton size="small" onClick={() => openEdit(p)}><EditIcon fontSize="small" /></IconButton>
                         </Tooltip>

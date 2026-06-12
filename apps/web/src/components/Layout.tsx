@@ -62,9 +62,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
 
   const switchTenant = (id: number) => {
+    if (id === currentId) return;
     setCurrent(id);
-    // Alle mandantenabhaengigen Daten neu laden.
-    qc.clear();
+    // Alle mandantenabhaengigen Daten neu laden – aktive Queries (z.B. das
+    // gerade sichtbare Dashboard) werden sofort neu abgerufen, inaktive beim
+    // naechsten Aufruf. refetchType 'all' erfasst auch nicht sichtbare.
+    qc.invalidateQueries({ refetchType: 'all' });
   };
 
   const onSearch = async (q: string) => {
