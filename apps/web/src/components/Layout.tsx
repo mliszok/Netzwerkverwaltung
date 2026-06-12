@@ -15,6 +15,7 @@ import PowerIcon from '@mui/icons-material/Power';
 import SearchIcon from '@mui/icons-material/Search';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
+import SettingsIcon from '@mui/icons-material/Settings';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
@@ -114,6 +115,9 @@ export function Layout({ children }: { children: ReactNode }) {
           <Box sx={{ flexGrow: 1 }} />
           <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
             <IconButton onClick={toggleMode}>{mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}</IconButton>
+          </Tooltip>
+          <Tooltip title="Einstellungen">
+            <IconButton onClick={() => navigate('/settings')}><SettingsIcon /></IconButton>
           </Tooltip>
           <Chip label={user?.role} size="small" color="primary" variant="outlined" />
           <Tooltip title={user?.name ?? ''}>

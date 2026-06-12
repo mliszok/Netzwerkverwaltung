@@ -19,12 +19,14 @@ export class AuthService {
     if (existing) {
       throw new ForbiddenException('E-Mail bereits vergeben');
     }
+    // Oeffentliche Selbstregistrierung legt immer nur READER an; Rollen vergibt
+    // ausschliesslich ein Admin ueber die Benutzerverwaltung (POST /users).
     const user = await this.prisma.user.create({
       data: {
         email: dto.email,
         name: dto.name,
         passwordHash: await bcrypt.hash(dto.password, 10),
-        role: dto.role ?? Role.READER,
+        role: Role.READER,
       },
     });
     return this.issueTokens(user);

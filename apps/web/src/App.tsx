@@ -15,6 +15,7 @@ import { Devices } from './pages/Devices';
 import { Racks } from './pages/Racks';
 import { Outlets } from './pages/Outlets';
 import { PatchPanels } from './pages/PatchPanels';
+import { Settings } from './pages/Settings';
 import { SearchPage } from './pages/Search';
 import { DeviceDetail } from './pages/DeviceDetail';
 import { OutletDetail } from './pages/OutletDetail';
@@ -34,6 +35,7 @@ function ProtectedRoutes() {
         <Route path="/vlans" element={<Vlans />} />
         <Route path="/devices" element={<Devices />} />
         <Route path="/outlets" element={<Outlets />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/devices/:id" element={<DeviceDetail />} />
         <Route path="/outlets/:id" element={<OutletDetail />} />
