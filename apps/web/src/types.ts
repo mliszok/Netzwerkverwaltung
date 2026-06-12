@@ -23,6 +23,7 @@ export interface User {
   name: string;
   role: Role;
   tenants?: { id: number; name: string }[];
+  defaultTenantId?: number | null;
 }
 
 export interface Vlan {

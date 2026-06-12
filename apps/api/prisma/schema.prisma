@@ -32,6 +32,9 @@ model User {
   updatedAt    DateTime     @updatedAt
   auditLogs    AuditLog[]
   tenants      UserTenant[]
+  // Bevorzugter Mandant, der beim Anmelden geladen wird (optional)
+  defaultTenant   Tenant? @relation(fields: [defaultTenantId], references: [id], onDelete: SetNull)
+  defaultTenantId Int?
 }
 
 // ---------------------------------------------------------------------------
@@ -44,6 +47,7 @@ model Tenant {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   users       UserTenant[]
+  defaultForUsers User[]
   sites       Site[]
   buildings   Building[]
   floors      Floor[]

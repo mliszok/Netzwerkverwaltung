@@ -26,6 +26,8 @@ class UpdateSelfDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsString() @MinLength(6) password?: string;
+  // Standard-Mandant: number setzt, null entfernt die Vorauswahl.
+  @IsOptional() @IsInt() defaultTenantId?: number | null;
 }
 
 @Controller('users')

@@ -21,7 +21,7 @@ interface TenantState {
   tenants: Tenant[];
   currentId: number | null;
   ready: boolean;
-  load: () => Promise<void>;
+  load: (preferred?: number | null) => Promise<void>;
   setCurrent: (id: number) => void;
   reset: () => void;
 }
@@ -30,10 +30,15 @@ export const useTenant = create<TenantState>((set, get) => ({
   tenants: [],
   currentId: tenantStorage.get(),
   ready: false,
-  async load() {
+  // Auswahl-Priorität: Standard-Mandant des Benutzers -> zuletzt verwendeter
+  // (localStorage) -> erster zugänglicher.
+  async load(preferred) {
     const { data } = await api.get<Tenant[]>('/tenants');
-    let cur = get().currentId;
-    if (!data.find((t) => t.id === cur)) cur = data[0]?.id ?? null;
+    const has = (id: number | null | undefined) => id != null && data.some((t) => t.id === id);
+    let cur: number | null = null;
+    if (has(preferred)) cur = preferred!;
+    else if (has(get().currentId)) cur = get().currentId;
+    else cur = data[0]?.id ?? null;
     tenantStorage.set(cur);
     set({ tenants: data, currentId: cur, ready: true });
   },

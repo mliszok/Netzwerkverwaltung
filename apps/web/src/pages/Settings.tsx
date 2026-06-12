@@ -28,6 +28,11 @@ const roleLabel = (r: Role) => ROLES.find((x) => x.value === r)?.label ?? r;
 function AccountTab() {
   const user = useAuth((s) => s.user);
   const loadMe = useAuth((s) => s.loadMe);
+  const tenants = useTenant((s) => s.tenants);
+  const setDefaultTenant = useMutation({
+    mutationFn: async (id: number | null) => { await api.patch('/users/me', { defaultTenantId: id }); },
+    onSuccess: () => loadMe(),
+  });
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [password, setPassword] = useState('');
@@ -65,6 +70,20 @@ function AccountTab() {
           {success && <Alert severity="success" onClose={() => setSuccess(false)}>Änderungen gespeichert.</Alert>}
           <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} fullWidth />
           <TextField label="E-Mail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth />
+          {tenants.length > 0 && (
+            <TextField
+              select
+              label="Standard-Mandant"
+              value={user?.defaultTenantId ?? ''}
+              helperText="Wird beim Anmelden automatisch geladen; ohne Auswahl der zuletzt verwendete."
+              disabled={setDefaultTenant.isPending}
+              onChange={(e) => setDefaultTenant.mutate(e.target.value === '' ? null : Number(e.target.value))}
+              fullWidth
+            >
+              <MenuItem value=""><em>— keiner (zuletzt verwendeter) —</em></MenuItem>
+              {tenants.map((t) => <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}
+            </TextField>
+          )}
           <Typography variant="subtitle2" color="text.secondary">Passwort ändern (leer lassen, um es beizubehalten)</Typography>
           <TextField label="Neues Passwort" type="password" value={password}
             onChange={(e) => setPassword(e.target.value)} fullWidth autoComplete="new-password" />

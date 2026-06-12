@@ -67,9 +67,10 @@ export default function App() {
     loadMe();
   }, [loadMe]);
 
-  // Nach erfolgreicher Anmeldung die zugaenglichen Mandanten laden.
+  // Nach erfolgreicher Anmeldung die zugaenglichen Mandanten laden und den
+  // bevorzugten Standard-Mandanten des Benutzers vorauswaehlen.
   useEffect(() => {
-    if (user) loadTenants().catch(() => undefined);
+    if (user) loadTenants(user.defaultTenantId ?? null).catch(() => undefined);
     else resetTenants();
   }, [user, loadTenants, resetTenants]);
 
