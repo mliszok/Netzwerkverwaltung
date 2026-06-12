@@ -357,10 +357,11 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
             <Select label="Gerät" value={deviceId}
               onChange={(e) => setDeviceId(e.target.value === '' ? '' : Number(e.target.value))}>
               <MenuItem value=""><em>—</em></MenuItem>
-              {devices?.map((d) => (
+              {/* Geräte an einer Dose sind bereits strukturiert verbunden und
+                  stehen für den Direktanschluss nicht zur Verfügung. */}
+              {devices?.filter((d) => d.outletId == null).map((d) => (
                 <MenuItem key={d.id} value={d.id}>
-                  {d.name}
-                  {d.outlet ? ` · Dose ${d.outlet.label}` : d.ipAddress ? ` · ${d.ipAddress}` : ''}
+                  {d.name}{d.ipAddress ? ` · ${d.ipAddress}` : ''}
                 </MenuItem>
               ))}
             </Select>

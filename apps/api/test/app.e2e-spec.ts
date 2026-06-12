@@ -279,6 +279,25 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
   });
 
+  describe('Geräte-Anschlussregeln', () => {
+    it('Gerät an einer Dose ist nicht direkt am Switch-Port anschließbar (400)', async () => {
+      const sw = await post('/api/switches', adminToken, { hostname: 'sw-rule', portCount: 1 }, t1).expect(201);
+      const portId = sw.body.ports[0].id;
+      const outlet = await post('/api/outlets', adminToken, { label: 'do-rule' }, t1).expect(201);
+      const dev = await post('/api/devices', adminToken,
+        { name: 'dev-rule', type: 'PC', outletId: outlet.body.id }, t1).expect(201);
+      await patch(`/api/devices/${dev.body.id}`, adminToken, { portId }, t1).expect(400);
+    });
+
+    it('Anlegen mit Dose UND Direktanschluss gleichzeitig wird abgelehnt (400)', async () => {
+      const sw = await post('/api/switches', adminToken, { hostname: 'sw-rule2', portCount: 1 }, t1).expect(201);
+      const portId = sw.body.ports[0].id;
+      const outlet = await post('/api/outlets', adminToken, { label: 'do-rule2' }, t1).expect(201);
+      await post('/api/devices', adminToken,
+        { name: 'dev-rule2', type: 'PC', outletId: outlet.body.id, portId }, t1).expect(400);
+    });
+  });
+
   describe('Export', () => {
     it('ohne X-Tenant-Id wird der Export abgelehnt (400)', async () => {
       await get('/api/export/connections?format=csv', adminToken).expect(400);
