@@ -15,6 +15,7 @@ import { Role } from '@prisma/client';
 import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { TenantContext } from '../common/tenant/tenant-context.service';
 
 class CreateVlanDto {
   @IsInt() @Min(1) @Max(4094) vlanId: number;
@@ -31,18 +32,19 @@ class UpdateVlanDto {
 
 @Injectable()
 class VlansService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
 
   findAll() {
     return this.prisma.vlan.findMany({
+      where: { tenantId: this.tenant.requireTenantId() },
       orderBy: { vlanId: 'asc' },
       include: { _count: { select: { ports: true } } },
     });
   }
 
   async findOne(id: number) {
-    const vlan = await this.prisma.vlan.findUnique({
-      where: { id },
+    const vlan = await this.prisma.vlan.findFirst({
+      where: { id, tenantId: this.tenant.requireTenantId() },
       include: {
         ports: { include: { switch: { select: { id: true, hostname: true } } }, orderBy: { id: 'asc' } },
       },
@@ -51,9 +53,19 @@ class VlansService {
     return vlan;
   }
 
-  create(dto: CreateVlanDto) { return this.prisma.vlan.create({ data: dto }); }
-  update(id: number, dto: UpdateVlanDto) { return this.prisma.vlan.update({ where: { id }, data: dto }); }
-  remove(id: number) { return this.prisma.vlan.delete({ where: { id } }); }
+  create(dto: CreateVlanDto) {
+    return this.prisma.vlan.create({ data: { ...dto, tenantId: this.tenant.requireTenantId() } });
+  }
+
+  async update(id: number, dto: UpdateVlanDto) {
+    await this.findOne(id); // stellt Mandanten-Zugehörigkeit sicher
+    return this.prisma.vlan.update({ where: { id }, data: dto });
+  }
+
+  async remove(id: number) {
+    await this.findOne(id);
+    return this.prisma.vlan.delete({ where: { id } });
+  }
 }
 
 @Controller('vlans')

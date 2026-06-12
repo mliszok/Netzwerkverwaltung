@@ -1,12 +1,15 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { join } from 'path';
 
 import { PrismaModule } from './prisma/prisma.module';
+import { TenantModule } from './common/tenant/tenant.module';
+import { PortStatusModule } from './common/port-status/port-status.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
+import { TenantsModule } from './tenants/tenants.module';
 import { LocationsModule } from './locations/locations.module';
 import { RacksModule } from './racks/racks.module';
 import { VlansModule } from './vlans/vlans.module';
@@ -20,6 +23,8 @@ import { DashboardModule } from './dashboard/dashboard.module';
 
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { TenantGuard } from './common/tenant/tenant.guard';
+import { TenantContextMiddleware } from './common/tenant/tenant-context.middleware';
 
 @Module({
   imports: [
@@ -29,9 +34,12 @@ import { RolesGuard } from './common/guards/roles.guard';
       envFilePath: [join(__dirname, '..', '..', '..', '.env'), '.env'],
     }),
     PrismaModule,
+    TenantModule,
+    PortStatusModule,
     AuditModule,
     AuthModule,
     UsersModule,
+    TenantsModule,
     LocationsModule,
     RacksModule,
     VlansModule,
@@ -44,9 +52,14 @@ import { RolesGuard } from './common/guards/roles.guard';
     DashboardModule,
   ],
   providers: [
-    // JWT-Schutz global, dann RBAC
+    // JWT-Schutz global, dann RBAC, dann Mandanten-Kontext setzen
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: TenantGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(TenantContextMiddleware).forRoutes('*');
+  }
+}

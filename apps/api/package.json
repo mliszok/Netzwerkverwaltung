@@ -5,8 +5,8 @@
   "description": "NestJS REST-API fuer das Netzwerkverwaltungssystem",
   "scripts": {
     "build": "nest build",
-    "start": "nest start",
-    "start:dev": "nest start --watch",
+    "start": "dotenv -e ../../.env -- nest start",
+    "start:dev": "dotenv -e ../../.env -- nest start --watch",
     "start:prod": "node dist/main.js",
     "prisma:generate": "dotenv -e ../../.env -- prisma generate",
     "prisma:migrate": "dotenv -e ../../.env -- prisma migrate dev",

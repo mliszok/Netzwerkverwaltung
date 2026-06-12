@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
+} from '@nestjs/common';
 import { Role } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -8,35 +10,108 @@ const publicSelect = {
   email: true,
   name: true,
   role: true,
+  defaultTenantId: true,
   createdAt: true,
   updatedAt: true,
+  tenants: { select: { tenant: { select: { id: true, name: true } } } },
 };
+
+type RawUser = {
+  tenants: { tenant: { id: number; name: string } }[];
+  [k: string]: unknown;
+};
+
+// Wandelt die UserTenant-Verknüpfung in eine flache tenants-Liste um.
+function shape(u: RawUser) {
+  return { ...u, tenants: u.tenants.map((t) => t.tenant) };
+}
 
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService) {}
 
-  findAll() {
-    return this.prisma.user.findMany({ select: publicSelect, orderBy: { id: 'asc' } });
+  async findAll() {
+    const users = await this.prisma.user.findMany({ select: publicSelect, orderBy: { id: 'asc' } });
+    return users.map(shape);
   }
 
   async findOne(id: number) {
     const user = await this.prisma.user.findUnique({ where: { id }, select: publicSelect });
     if (!user) throw new NotFoundException('Benutzer nicht gefunden');
-    return user;
+    return shape(user);
+  }
+
+  /** Wirft, falls die E-Mail bereits einem anderen Benutzer gehört. */
+  private async assertEmailFree(email: string, exceptId?: number) {
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing && existing.id !== exceptId) {
+      throw new ConflictException('E-Mail bereits vergeben');
+    }
+  }
+
+  async create(dto: { name: string; email: string; password: string; role?: Role; tenantIds?: number[] }) {
+    await this.assertEmailFree(dto.email);
+    const user = await this.prisma.user.create({
+      data: {
+        name: dto.name,
+        email: dto.email,
+        role: dto.role ?? Role.READER,
+        passwordHash: await bcrypt.hash(dto.password, 10),
+        tenants: dto.tenantIds?.length
+          ? { create: dto.tenantIds.map((tenantId) => ({ tenantId })) }
+          : undefined,
+      },
+      select: publicSelect,
+    });
+    return shape(user);
   }
 
   async update(
     id: number,
-    dto: { name?: string; email?: string; role?: Role; password?: string },
+    dto: {
+      name?: string; email?: string; role?: Role; password?: string;
+      tenantIds?: number[]; defaultTenantId?: number | null;
+    },
   ) {
     await this.findOne(id);
+    if (dto.email !== undefined) await this.assertEmailFree(dto.email, id);
     const data: Record<string, unknown> = {};
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.email !== undefined) data.email = dto.email;
     if (dto.role !== undefined) data.role = dto.role;
     if (dto.password) data.passwordHash = await bcrypt.hash(dto.password, 10);
-    return this.prisma.user.update({ where: { id }, data, select: publicSelect });
+    if (dto.defaultTenantId !== undefined) data.defaultTenantId = dto.defaultTenantId;
+    // Mandanten-Zuordnung komplett ersetzen, wenn angegeben.
+    if (dto.tenantIds !== undefined) {
+      data.tenants = { deleteMany: {}, create: dto.tenantIds.map((tenantId) => ({ tenantId })) };
+    }
+    const user = await this.prisma.user.update({ where: { id }, data, select: publicSelect });
+    return shape(user);
+  }
+
+  /** Stellt sicher, dass der Benutzer auf den gewünschten Standard-Mandanten zugreifen darf. */
+  private async assertTenantAccess(userId: number, tenantId: number) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (user?.role === Role.ADMIN) {
+      const t = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
+      if (!t) throw new BadRequestException('Mandant existiert nicht');
+      return;
+    }
+    const member = await this.prisma.userTenant.findUnique({
+      where: { userId_tenantId: { userId, tenantId } },
+    });
+    if (!member) throw new ForbiddenException('Kein Zugriff auf diesen Mandanten');
+  }
+
+  /** Selbst-Update: Name/E-Mail/Passwort und Standard-Mandant, aber keine Rolle. */
+  async updateSelf(
+    id: number,
+    dto: { name?: string; email?: string; password?: string; defaultTenantId?: number | null },
+  ) {
+    if (dto.defaultTenantId != null) await this.assertTenantAccess(id, dto.defaultTenantId);
+    return this.update(id, {
+      name: dto.name, email: dto.email, password: dto.password, defaultTenantId: dto.defaultTenantId,
+    });
   }
 
   async remove(id: number) {

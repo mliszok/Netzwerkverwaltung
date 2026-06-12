@@ -16,6 +16,7 @@ import { Role } from '@prisma/client';
 import { IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { TenantContext } from '../common/tenant/tenant-context.service';
 
 class CreateRackDto {
   @IsString() name: string;
@@ -32,11 +33,11 @@ class UpdateRackDto {
 
 @Injectable()
 class RacksService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
 
   findAll(roomId?: number) {
     return this.prisma.rack.findMany({
-      where: roomId ? { roomId } : undefined,
+      where: { tenantId: this.tenant.requireTenantId(), roomId: roomId ?? undefined },
       orderBy: { name: 'asc' },
       include: {
         room: { include: { floor: { include: { building: { include: { site: true } } } } } },
@@ -46,8 +47,8 @@ class RacksService {
   }
 
   async findOne(id: number) {
-    const rack = await this.prisma.rack.findUnique({
-      where: { id },
+    const rack = await this.prisma.rack.findFirst({
+      where: { id, tenantId: this.tenant.requireTenantId() },
       include: {
         room: { include: { floor: { include: { building: { include: { site: true } } } } } },
         switches: { orderBy: { rackPosition: 'asc' } },
@@ -58,9 +59,19 @@ class RacksService {
     return rack;
   }
 
-  create(dto: CreateRackDto) { return this.prisma.rack.create({ data: dto }); }
-  update(id: number, dto: UpdateRackDto) { return this.prisma.rack.update({ where: { id }, data: dto }); }
-  remove(id: number) { return this.prisma.rack.delete({ where: { id } }); }
+  create(dto: CreateRackDto) {
+    return this.prisma.rack.create({ data: { ...dto, tenantId: this.tenant.requireTenantId() } });
+  }
+
+  async update(id: number, dto: UpdateRackDto) {
+    await this.findOne(id);
+    return this.prisma.rack.update({ where: { id }, data: dto });
+  }
+
+  async remove(id: number) {
+    await this.findOne(id);
+    return this.prisma.rack.delete({ where: { id } });
+  }
 }
 
 @Controller('racks')

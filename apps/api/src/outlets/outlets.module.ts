@@ -16,6 +16,7 @@ import { Role } from '@prisma/client';
 import { IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { TenantContext } from '../common/tenant/tenant-context.service';
 
 class CreateOutletDto {
   @IsString() label: string;
@@ -41,25 +42,38 @@ const outletInclude = {
 
 @Injectable()
 class OutletsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
 
   findAll(roomId?: number) {
     return this.prisma.outlet.findMany({
-      where: roomId ? { roomId } : undefined,
+      where: { tenantId: this.tenant.requireTenantId(), roomId: roomId ?? undefined },
       orderBy: { label: 'asc' },
       include: { room: true, devices: true, patchPanelPort: { include: { patchPanel: true } } },
     });
   }
 
   async findOne(id: number) {
-    const outlet = await this.prisma.outlet.findUnique({ where: { id }, include: outletInclude });
+    const outlet = await this.prisma.outlet.findFirst({
+      where: { id, tenantId: this.tenant.requireTenantId() },
+      include: outletInclude,
+    });
     if (!outlet) throw new NotFoundException('Datendose nicht gefunden');
     return outlet;
   }
 
-  create(dto: CreateOutletDto) { return this.prisma.outlet.create({ data: dto }); }
-  update(id: number, dto: UpdateOutletDto) { return this.prisma.outlet.update({ where: { id }, data: dto }); }
-  remove(id: number) { return this.prisma.outlet.delete({ where: { id } }); }
+  create(dto: CreateOutletDto) {
+    return this.prisma.outlet.create({ data: { ...dto, tenantId: this.tenant.requireTenantId() } });
+  }
+
+  async update(id: number, dto: UpdateOutletDto) {
+    await this.findOne(id);
+    return this.prisma.outlet.update({ where: { id }, data: dto });
+  }
+
+  async remove(id: number) {
+    await this.findOne(id);
+    return this.prisma.outlet.delete({ where: { id } });
+  }
 }
 
 @Controller('outlets')

@@ -24,11 +24,16 @@ export const tokenStore = {
   },
 };
 
-// Access-Token an jede Anfrage anhaengen.
+// Access-Token und aktiven Mandanten an jede Anfrage anhängen.
 api.interceptors.request.use((config) => {
   const token = tokenStore.access;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  // Direkt aus localStorage gelesen, um einen Store-Import (Zyklus) zu vermeiden.
+  const tenant = localStorage.getItem('nv_tenant');
+  if (tenant) {
+    config.headers['X-Tenant-Id'] = tenant;
   }
   return config;
 });

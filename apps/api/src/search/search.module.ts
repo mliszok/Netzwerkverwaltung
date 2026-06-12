@@ -1,5 +1,6 @@
 import { Controller, Get, Injectable, Module, Query } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantContext } from '../common/tenant/tenant-context.service';
 
 export interface SearchResult {
   type: 'switch' | 'port' | 'vlan' | 'room' | 'outlet' | 'patchpanel' | 'device';
@@ -10,45 +11,46 @@ export interface SearchResult {
 
 @Injectable()
 class SearchService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
 
   /**
-   * Globale Suche ueber Switchname, Port, VLAN, Raum, Datendose, Patchfeld,
-   * IP-Adresse, MAC-Adresse und Seriennummer.
+   * Globale Suche über Switchname, Port, VLAN, Raum, Datendose, Patchfeld,
+   * IP-Adresse, MAC-Adresse und Seriennummer – beschränkt auf den Mandanten.
    */
   async search(q: string): Promise<SearchResult[]> {
     const term = q.trim();
     if (!term) return [];
+    const tenantId = this.tenant.requireTenantId();
     const like = { contains: term, mode: 'insensitive' as const };
     const results: SearchResult[] = [];
 
     const [switches, ports, vlans, rooms, outlets, panels, devices] = await Promise.all([
       this.prisma.switch.findMany({
-        where: { OR: [{ hostname: like }, { managementIp: like }, { serialNumber: like }, { model: like }] },
+        where: { tenantId, OR: [{ hostname: like }, { managementIp: like }, { serialNumber: like }, { model: like }] },
         take: 10,
       }),
       this.prisma.port.findMany({
-        where: { OR: [{ name: like }, { description: like }, { macAddresses: { has: term } }] },
+        where: { switch: { tenantId }, OR: [{ name: like }, { description: like }, { macAddresses: { has: term } }] },
         include: { switch: { select: { hostname: true } } },
         take: 10,
       }),
       this.prisma.vlan.findMany({
-        where: { OR: [{ name: like }, { description: like }, ...(Number.isInteger(Number(term)) ? [{ vlanId: Number(term) }] : [])] },
+        where: { tenantId, OR: [{ name: like }, { description: like }, ...(Number.isInteger(Number(term)) ? [{ vlanId: Number(term) }] : [])] },
         take: 10,
       }),
       this.prisma.room.findMany({
-        where: { OR: [{ name: like }, { description: like }] },
+        where: { tenantId, OR: [{ name: like }, { description: like }] },
         include: { floor: { include: { building: { include: { site: true } } } } },
         take: 10,
       }),
       this.prisma.outlet.findMany({
-        where: { OR: [{ label: like }, { description: like }] },
+        where: { tenantId, OR: [{ label: like }, { description: like }] },
         include: { room: true },
         take: 10,
       }),
-      this.prisma.patchPanel.findMany({ where: { name: like }, take: 10 }),
+      this.prisma.patchPanel.findMany({ where: { tenantId, name: like }, take: 10 }),
       this.prisma.device.findMany({
-        where: { OR: [{ name: like }, { ipAddress: like }, { macAddress: like }] },
+        where: { tenantId, OR: [{ name: like }, { ipAddress: like }, { macAddress: like }] },
         include: { room: true },
         take: 10,
       }),

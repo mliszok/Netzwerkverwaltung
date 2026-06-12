@@ -4,7 +4,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
 /**
- * Globaler JWT-Guard. Schuetzt standardmaessig alle Routen, ausser sie sind
+ * Globaler JWT-Guard. Schützt standardmäßig alle Routen, ausser sie sind
  * mit @Public() markiert.
  */
 @Injectable()

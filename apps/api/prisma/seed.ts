@@ -14,7 +14,7 @@ async function main() {
   // --- Admin-Benutzer ---
   const adminEmail = 'admin@example.com';
   const adminPassword = 'admin123';
-  await prisma.user.upsert({
+  const admin = await prisma.user.upsert({
     where: { email: adminEmail },
     update: {},
     create: {
@@ -26,6 +26,19 @@ async function main() {
   });
   console.log(`Admin-Benutzer: ${adminEmail} / ${adminPassword}`);
 
+  // --- Standard-Mandant + Admin-Zuordnung ---
+  const tenant = await prisma.tenant.upsert({
+    where: { name: 'Standard-Mandant' },
+    update: {},
+    create: { name: 'Standard-Mandant' },
+  });
+  await prisma.userTenant.upsert({
+    where: { userId_tenantId: { userId: admin.id, tenantId: tenant.id } },
+    update: {},
+    create: { userId: admin.id, tenantId: tenant.id },
+  });
+  const tenantId = tenant.id;
+
   // --- VLANs ---
   const vlanData = [
     { vlanId: 10, name: 'Management', color: '#9c27b0', description: 'Netzwerk-Management' },
@@ -35,21 +48,21 @@ async function main() {
   const vlans: Record<number, number> = {};
   for (const v of vlanData) {
     const vlan = await prisma.vlan.upsert({
-      where: { vlanId: v.vlanId },
+      where: { tenantId_vlanId: { tenantId, vlanId: v.vlanId } },
       update: {},
-      create: v,
+      create: { ...v, tenantId },
     });
     vlans[v.vlanId] = vlan.id;
   }
 
   // --- Standort-Hierarchie ---
-  const site = await prisma.site.create({ data: { name: 'Hamburg', address: 'Beispielstr. 1, 20095 Hamburg' } });
-  const building = await prisma.building.create({ data: { name: 'Hauptgebaeude', siteId: site.id } });
-  const floor = await prisma.floor.create({ data: { name: '2. Obergeschoss', level: 2, buildingId: building.id } });
-  const room = await prisma.room.create({ data: { name: 'Raum 2.14', description: 'Empfang', floorId: floor.id } });
+  const site = await prisma.site.create({ data: { name: 'Hamburg', address: 'Beispielstr. 1, 20095 Hamburg', tenantId } });
+  const building = await prisma.building.create({ data: { name: 'Hauptgebaeude', siteId: site.id, tenantId } });
+  const floor = await prisma.floor.create({ data: { name: '2. Obergeschoss', level: 2, buildingId: building.id, tenantId } });
+  const room = await prisma.room.create({ data: { name: 'Raum 2.14', description: 'Empfang', floorId: floor.id, tenantId } });
 
   // --- Rack ---
-  const rack = await prisma.rack.create({ data: { name: 'Rack OG2-A', heightUnits: 42, roomId: room.id } });
+  const rack = await prisma.rack.create({ data: { name: 'Rack OG2-A', heightUnits: 42, roomId: room.id, tenantId } });
 
   // --- Switch mit 48 Ports ---
   const sw = await prisma.switch.create({
@@ -64,6 +77,7 @@ async function main() {
       rackPosition: 20,
       portCount: 48,
       description: 'Access Switch OG2',
+      tenantId,
     },
   });
 
@@ -89,7 +103,7 @@ async function main() {
 
   // --- Patchfeld mit 48 Ports ---
   const panel = await prisma.patchPanel.create({
-    data: { name: 'PF-A', rackId: rack.id, rackPosition: 22, portCount: 48 },
+    data: { name: 'PF-A', rackId: rack.id, rackPosition: 22, portCount: 48, tenantId },
   });
   for (let i = 1; i <= 48; i++) {
     await prisma.patchPanelPort.create({ data: { number: i, patchPanelId: panel.id } });
@@ -97,7 +111,7 @@ async function main() {
 
   // --- Datendose ---
   const outlet = await prisma.outlet.create({
-    data: { label: 'D-214-02', description: 'Arbeitsplatz Empfang', roomId: room.id },
+    data: { label: 'D-214-02', description: 'Arbeitsplatz Empfang', roomId: room.id, tenantId },
   });
 
   // --- Verbindungskette verdrahten ---
@@ -126,6 +140,7 @@ async function main() {
       macAddress: 'AA:BB:CC:DD:EE:24',
       roomId: room.id,
       outletId: outlet.id,
+      tenantId,
     },
   });
 

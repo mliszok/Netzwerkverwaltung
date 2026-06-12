@@ -1,19 +1,27 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
-  AppBar, Autocomplete, Avatar, Box, CircularProgress, Drawer, IconButton, List, ListItemButton,
-  ListItemIcon, ListItemText, TextField, Toolbar, Tooltip, Typography, Chip,
+  AppBar, Autocomplete, Avatar, Box, CircularProgress, Drawer, FormControl, IconButton, InputLabel,
+  List, ListItemButton, ListItemIcon, ListItemText, MenuItem, Select, TextField, Toolbar, Tooltip,
+  Typography, Chip,
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import PlaceIcon from '@mui/icons-material/Place';
 import RouterIcon from '@mui/icons-material/Router';
+import DnsIcon from '@mui/icons-material/Dns';
+import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
 import LanIcon from '@mui/icons-material/Lan';
+import DevicesIcon from '@mui/icons-material/Devices';
+import PowerIcon from '@mui/icons-material/Power';
 import SearchIcon from '@mui/icons-material/Search';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
+import SettingsIcon from '@mui/icons-material/Settings';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
+import { useTenant } from '../store/tenant';
 import { api } from '../api/client';
 import type { SearchResult } from '../types';
 
@@ -23,7 +31,11 @@ const nav = [
   { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
   { label: 'Standorte', path: '/sites', icon: <PlaceIcon /> },
   { label: 'Switches', path: '/switches', icon: <RouterIcon /> },
+  { label: 'Racks', path: '/racks', icon: <DnsIcon /> },
+  { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },
   { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
+  { label: 'Datendosen', path: '/outlets', icon: <PowerIcon /> },
+  { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
   { label: 'Suche', path: '/search', icon: <SearchIcon /> },
 ];
 
@@ -41,11 +53,22 @@ const resultPath = (r: SearchResult) => {
 export function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const qc = useQueryClient();
   const { mode, toggleMode } = useUi();
   const { user, logout } = useAuth();
+  const { tenants, currentId, setCurrent } = useTenant();
 
   const [options, setOptions] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+
+  const switchTenant = (id: number) => {
+    if (id === currentId) return;
+    setCurrent(id);
+    // Alle mandantenabhängigen Daten neu laden – aktive Queries (z.B. das
+    // gerade sichtbare Dashboard) werden sofort neu abgerufen, inaktive beim
+    // nächsten Aufruf. refetchType 'all' erfasst auch nicht sichtbare.
+    qc.invalidateQueries({ refetchType: 'all' });
+  };
 
   const onSearch = async (q: string) => {
     if (q.trim().length < 1) {
@@ -104,8 +127,26 @@ export function Layout({ children }: { children: ReactNode }) {
             )}
           />
           <Box sx={{ flexGrow: 1 }} />
+          {tenants.length > 0 && (
+            <FormControl size="small" sx={{ minWidth: 170 }}>
+              <InputLabel id="tenant-switch-label">Mandant</InputLabel>
+              <Select
+                labelId="tenant-switch-label"
+                label="Mandant"
+                value={currentId ?? ''}
+                onChange={(e) => switchTenant(Number(e.target.value))}
+              >
+                {tenants.map((t) => (
+                  <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
           <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
             <IconButton onClick={toggleMode}>{mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}</IconButton>
+          </Tooltip>
+          <Tooltip title="Einstellungen">
+            <IconButton onClick={() => navigate('/settings')}><SettingsIcon /></IconButton>
           </Tooltip>
           <Chip label={user?.role} size="small" color="primary" variant="outlined" />
           <Tooltip title={user?.name ?? ''}>

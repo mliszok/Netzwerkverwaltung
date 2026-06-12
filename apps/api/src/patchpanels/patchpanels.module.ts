@@ -16,6 +16,8 @@ import { Role } from '@prisma/client';
 import { IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { TenantContext } from '../common/tenant/tenant-context.service';
+import { PortStatusService } from '../common/port-status/port-status.service';
 
 class CreatePatchPanelDto {
   @IsString() name: string;
@@ -39,19 +41,23 @@ const panelPortInclude = {
 
 @Injectable()
 class PatchPanelsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+    private portStatus: PortStatusService,
+  ) {}
 
   findAll(rackId?: number) {
     return this.prisma.patchPanel.findMany({
-      where: rackId ? { rackId } : undefined,
+      where: { tenantId: this.tenant.requireTenantId(), rackId: rackId ?? undefined },
       orderBy: { name: 'asc' },
       include: { rack: true, _count: { select: { ports: true } } },
     });
   }
 
   async findOne(id: number) {
-    const panel = await this.prisma.patchPanel.findUnique({
-      where: { id },
+    const panel = await this.prisma.patchPanel.findFirst({
+      where: { id, tenantId: this.tenant.requireTenantId() },
       include: { rack: true, ports: { include: panelPortInclude, orderBy: { number: 'asc' } } },
     });
     if (!panel) throw new NotFoundException('Patchfeld nicht gefunden');
@@ -60,28 +66,45 @@ class PatchPanelsService {
 
   async create(dto: CreatePatchPanelDto) {
     const portCount = dto.portCount ?? 48;
-    const panel = await this.prisma.patchPanel.create({ data: { ...dto, portCount } });
+    const panel = await this.prisma.patchPanel.create({
+      data: { ...dto, portCount, tenantId: this.tenant.requireTenantId() },
+    });
     await this.prisma.patchPanelPort.createMany({
       data: Array.from({ length: portCount }, (_, i) => ({ number: i + 1, patchPanelId: panel.id })),
     });
     return this.findOne(panel.id);
   }
 
-  update(id: number, dto: UpdatePatchPanelDto) {
+  async update(id: number, dto: UpdatePatchPanelDto) {
+    await this.findOne(id);
     return this.prisma.patchPanel.update({ where: { id }, data: dto });
   }
 
-  remove(id: number) {
+  async remove(id: number) {
+    await this.findOne(id);
     return this.prisma.patchPanel.delete({ where: { id } });
   }
 
-  /** Verknuepft einen Patchfeld-Port mit einer Datendose (oder loest die Verbindung). */
-  linkPort(portId: number, dto: LinkPortDto) {
-    return this.prisma.patchPanelPort.update({
+  /** Verknüpft einen Patchfeld-Port mit einer Datendose (oder löst die Verbindung). */
+  async linkPort(portId: number, dto: LinkPortDto) {
+    // Sicherstellen, dass Patchfeld-Port (und ggf. Dose) zum aktiven Mandanten gehören.
+    const tenantId = this.tenant.requireTenantId();
+    const port = await this.prisma.patchPanelPort.findFirst({
+      where: { id: portId, patchPanel: { tenantId } },
+    });
+    if (!port) throw new NotFoundException('Patchfeld-Port nicht gefunden');
+    if (dto.outletId != null) {
+      const outlet = await this.prisma.outlet.findFirst({ where: { id: dto.outletId, tenantId } });
+      if (!outlet) throw new NotFoundException('Datendose nicht gefunden');
+    }
+    const result = await this.prisma.patchPanelPort.update({
       where: { id: portId },
       data: { outletId: dto.outletId ?? null },
       include: panelPortInclude,
     });
+    // Status des dahinterliegenden Switch-Ports neu ableiten.
+    await this.portStatus.recomputeForPatchPanelPort(portId);
+    return result;
   }
 }
 

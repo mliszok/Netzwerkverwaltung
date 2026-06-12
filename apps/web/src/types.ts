@@ -7,11 +7,23 @@ export type DeviceType =
   | 'PC' | 'NOTEBOOK' | 'PRINTER' | 'PHONE' | 'ACCESS_POINT'
   | 'CAMERA' | 'SERVER' | 'NAS' | 'IOT' | 'OTHER';
 
+export interface Tenant {
+  id: number;
+  name: string;
+  _count?: {
+    sites: number; buildings: number; floors: number; rooms: number; racks: number;
+    vlans: number; switches: number; patchPanels: number; outlets: number; devices: number;
+    users: number;
+  };
+}
+
 export interface User {
   id: number;
   email: string;
   name: string;
   role: Role;
+  tenants?: { id: number; name: string }[];
+  defaultTenantId?: number | null;
 }
 
 export interface Vlan {
@@ -100,12 +112,14 @@ export interface Port {
   vlan?: Vlan | null;
   patchPanelPortId?: number | null;
   patchPanelPort?: PatchPanelPort | null;
+  device?: Device | null;
 }
 
 export interface PatchPanel {
   id: number;
   name: string;
   rackId?: number | null;
+  rack?: Rack | null;
   rackPosition?: number | null;
   portCount: number;
   ports?: PatchPanelPort[];
@@ -141,6 +155,8 @@ export interface Device {
   room?: Room;
   outletId?: number | null;
   outlet?: Outlet | null;
+  portId?: number | null;
+  port?: Port | null;
 }
 
 export interface SearchResult {

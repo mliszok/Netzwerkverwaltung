@@ -4,6 +4,7 @@ import { CssBaseline, ThemeProvider, CircularProgress, Box } from '@mui/material
 import { buildTheme } from './theme';
 import { useUi } from './store/ui';
 import { useAuth } from './store/auth';
+import { useTenant } from './store/tenant';
 import { Layout } from './components/Layout';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
@@ -11,13 +12,27 @@ import { Sites } from './pages/Sites';
 import { Switches } from './pages/Switches';
 import { SwitchDetail } from './pages/SwitchDetail';
 import { Vlans } from './pages/Vlans';
+import { Devices } from './pages/Devices';
+import { Racks } from './pages/Racks';
+import { Outlets } from './pages/Outlets';
+import { PatchPanels } from './pages/PatchPanels';
+import { PatchPanelDetail } from './pages/PatchPanelDetail';
+import { Settings } from './pages/Settings';
 import { SearchPage } from './pages/Search';
 import { DeviceDetail } from './pages/DeviceDetail';
 import { OutletDetail } from './pages/OutletDetail';
 
 function ProtectedRoutes() {
   const user = useAuth((s) => s.user);
+  const tenantReady = useTenant((s) => s.ready);
   if (!user) return <Navigate to="/login" replace />;
+  if (!tenantReady) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
   return (
     <Layout>
       <Routes>
@@ -25,7 +40,13 @@ function ProtectedRoutes() {
         <Route path="/sites" element={<Sites />} />
         <Route path="/switches" element={<Switches />} />
         <Route path="/switches/:id" element={<SwitchDetail />} />
+        <Route path="/racks" element={<Racks />} />
+        <Route path="/patchpanels" element={<PatchPanels />} />
+        <Route path="/patchpanels/:id" element={<PatchPanelDetail />} />
         <Route path="/vlans" element={<Vlans />} />
+        <Route path="/devices" element={<Devices />} />
+        <Route path="/outlets" element={<Outlets />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/devices/:id" element={<DeviceDetail />} />
         <Route path="/outlets/:id" element={<OutletDetail />} />
@@ -39,10 +60,19 @@ export default function App() {
   const mode = useUi((s) => s.mode);
   const theme = useMemo(() => buildTheme(mode), [mode]);
   const { loadMe, loading, user } = useAuth();
+  const loadTenants = useTenant((s) => s.load);
+  const resetTenants = useTenant((s) => s.reset);
 
   useEffect(() => {
     loadMe();
   }, [loadMe]);
+
+  // Nach erfolgreicher Anmeldung die zugänglichen Mandanten laden und den
+  // bevorzugten Standard-Mandanten des Benutzers vorauswählen.
+  useEffect(() => {
+    if (user) loadTenants(user.defaultTenantId ?? null).catch(() => undefined);
+    else resetTenants();
+  }, [user, loadTenants, resetTenants]);
 
   return (
     <ThemeProvider theme={theme}>

@@ -1,0 +1,179 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import {
+  Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack, Table,
+  TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+} from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
+import { api } from '../api/client';
+import { useAuth } from '../store/auth';
+import { FormDialog } from '../components/FormDialog';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { errorMessage, roomLabel } from '../lib/format';
+import type { Outlet, Room } from '../types';
+
+interface OutletForm {
+  label: string;
+  roomId: string;
+  description: string;
+}
+const EMPTY: OutletForm = { label: '', roomId: '', description: '' };
+
+function toForm(o: Outlet): OutletForm {
+  return {
+    label: o.label,
+    roomId: o.roomId != null ? String(o.roomId) : '',
+    description: o.description ?? '',
+  };
+}
+
+export function Outlets() {
+  const navigate = useNavigate();
+  const role = useAuth((s) => s.user?.role);
+  const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
+  const canDelete = role === 'ADMIN';
+  const qc = useQueryClient();
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['outlets'],
+    queryFn: async () => (await api.get<Outlet[]>('/outlets')).data,
+  });
+  const { data: rooms } = useQuery({
+    queryKey: ['rooms'],
+    queryFn: async () => (await api.get<Room[]>('/rooms')).data,
+    enabled: canWrite,
+  });
+
+  const [editing, setEditing] = useState<{ id?: number } | null>(null);
+  const [form, setForm] = useState<OutletForm>(EMPTY);
+  const [formError, setFormError] = useState<string>();
+  const [toDelete, setToDelete] = useState<Outlet | null>(null);
+  const [deleteError, setDeleteError] = useState<string>();
+
+  const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
+  const openEdit = (o: Outlet) => { setForm(toForm(o)); setFormError(undefined); setEditing({ id: o.id }); };
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const payload = {
+        label: form.label.trim(),
+        roomId: form.roomId.trim() === '' ? undefined : Number(form.roomId),
+        description: form.description.trim() || undefined,
+      };
+      if (editing?.id) await api.patch(`/outlets/${editing.id}`, payload);
+      else await api.post('/outlets', payload);
+    },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['outlets'] }); setEditing(null); },
+    onError: (e) => setFormError(errorMessage(e)),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => { await api.delete(`/outlets/${id}`); },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['outlets'] }); setToDelete(null); },
+    onError: (e) => setDeleteError(errorMessage(e)),
+  });
+
+  const handleSubmit = async () => {
+    setFormError(undefined);
+    if (!form.label.trim()) { setFormError('Bezeichnung ist erforderlich.'); return; }
+    await saveMutation.mutateAsync();
+  };
+
+  return (
+    <Box>
+      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+        <Typography variant="h5">Datendosen</Typography>
+        <Box sx={{ flex: 1 }} />
+        {canWrite && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neue Datendose</Button>
+        )}
+      </Stack>
+      <Card>
+        <CardContent>
+          {isLoading ? (
+            <LinearProgress />
+          ) : (
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Bezeichnung</TableCell>
+                  <TableCell>Raum</TableCell>
+                  <TableCell>Patchfeld-Port</TableCell>
+                  <TableCell align="right">Geräte</TableCell>
+                  {canWrite && <TableCell align="right">Aktionen</TableCell>}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data?.map((o) => (
+                  <TableRow key={o.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/outlets/${o.id}`)}>
+                    <TableCell>{o.label}</TableCell>
+                    <TableCell>{o.room?.name ?? '-'}</TableCell>
+                    <TableCell>
+                      {o.patchPanelPort
+                        ? `${o.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${o.patchPanelPort.number}`
+                        : '-'}
+                    </TableCell>
+                    <TableCell align="right"><Chip size="small" label={o.devices?.length ?? 0} /></TableCell>
+                    {canWrite && (
+                      <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                        <Tooltip title="Bearbeiten">
+                          <IconButton size="small" onClick={() => openEdit(o)}><EditIcon fontSize="small" /></IconButton>
+                        </Tooltip>
+                        {canDelete && (
+                          <Tooltip title="Löschen">
+                            <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(o); }}>
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <FormDialog
+        open={editing !== null}
+        title={editing?.id ? 'Datendose bearbeiten' : 'Neue Datendose'}
+        onSubmit={handleSubmit}
+        onCancel={() => setEditing(null)}
+        loading={saveMutation.isPending}
+        error={formError}
+      >
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField label="Bezeichnung" value={form.label} required fullWidth autoFocus
+            onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
+          <TextField select label="Raum" value={form.roomId} fullWidth
+            onChange={(e) => setForm((f) => ({ ...f, roomId: e.target.value }))}>
+            <MenuItem value="">— keiner —</MenuItem>
+            {rooms?.map((r) => <MenuItem key={r.id} value={String(r.id)}>{roomLabel(r)}</MenuItem>)}
+          </TextField>
+          <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+        </Stack>
+      </FormDialog>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Datendose löschen"
+        message={toDelete
+          ? `Datendose „${toDelete.label}" wirklich löschen?` +
+            (toDelete.devices?.length ? ` Es sind noch ${toDelete.devices.length} Gerät(e) zugeordnet.` : '')
+          : ''}
+        destructive
+        confirmLabel="Löschen"
+        loading={deleteMutation.isPending}
+        error={deleteError}
+        onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
+        onCancel={() => setToDelete(null)}
+      />
+    </Box>
+  );
+}

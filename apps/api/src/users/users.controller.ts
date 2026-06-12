@@ -1,15 +1,33 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { IsEmail, IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsArray, IsEmail, IsEnum, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { UsersService } from './users.service';
+
+class CreateUserDto {
+  @IsString() name: string;
+  @IsEmail() email: string;
+  @IsString() @MinLength(6) password: string;
+  @IsOptional() @IsEnum(Role) role?: Role;
+  @IsOptional() @IsArray() @IsInt({ each: true }) tenantIds?: number[];
+}
 
 class UpdateUserDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsEnum(Role) role?: Role;
   @IsOptional() @IsString() @MinLength(6) password?: string;
+  @IsOptional() @IsArray() @IsInt({ each: true }) tenantIds?: number[];
+}
+
+// Selbst-Update: ohne Rolle (Benutzer darf seine eigene Rolle nicht ändern).
+class UpdateSelfDto {
+  @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsEmail() email?: string;
+  @IsOptional() @IsString() @MinLength(6) password?: string;
+  // Standard-Mandant: number setzt, null entfernt die Vorauswahl.
+  @IsOptional() @IsInt() defaultTenantId?: number | null;
 }
 
 @Controller('users')
@@ -21,10 +39,21 @@ export class UsersController {
     return this.users.findOne(user.id);
   }
 
+  @Patch('me')
+  updateMe(@CurrentUser() user: JwtUser, @Body() dto: UpdateSelfDto) {
+    return this.users.updateSelf(user.id, dto);
+  }
+
   @Roles(Role.ADMIN)
   @Get()
   findAll() {
     return this.users.findAll();
+  }
+
+  @Roles(Role.ADMIN)
+  @Post()
+  create(@Body() dto: CreateUserDto) {
+    return this.users.create(dto);
   }
 
   @Roles(Role.ADMIN)

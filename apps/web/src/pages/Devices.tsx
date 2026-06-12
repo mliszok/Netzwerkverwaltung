@@ -1,0 +1,292 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import {
+  Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack, Table,
+  TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+} from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
+import { api } from '../api/client';
+import { useAuth } from '../store/auth';
+import { FormDialog } from '../components/FormDialog';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { errorMessage, roomLabel } from '../lib/format';
+import type { Device, DeviceType, Outlet, Room } from '../types';
+
+const TYPES: { value: DeviceType; label: string }[] = [
+  { value: 'PC', label: 'PC' },
+  { value: 'NOTEBOOK', label: 'Notebook' },
+  { value: 'PRINTER', label: 'Drucker' },
+  { value: 'PHONE', label: 'Telefon' },
+  { value: 'ACCESS_POINT', label: 'Access Point' },
+  { value: 'CAMERA', label: 'Kamera' },
+  { value: 'SERVER', label: 'Server' },
+  { value: 'NAS', label: 'NAS' },
+  { value: 'IOT', label: 'IoT-Gerät' },
+  { value: 'OTHER', label: 'Sonstiges' },
+];
+const typeLabel = (t: DeviceType) => TYPES.find((x) => x.value === t)?.label ?? t;
+
+interface DeviceForm {
+  name: string;
+  type: DeviceType;
+  ipAddress: string;
+  macAddress: string;
+  roomId: string;
+  outletId: string;
+}
+const EMPTY: DeviceForm = { name: '', type: 'PC', ipAddress: '', macAddress: '', roomId: '', outletId: '' };
+
+function toForm(d: Device): DeviceForm {
+  return {
+    name: d.name,
+    type: d.type,
+    ipAddress: d.ipAddress ?? '',
+    macAddress: d.macAddress ?? '',
+    roomId: d.roomId != null ? String(d.roomId) : '',
+    outletId: d.outletId != null ? String(d.outletId) : '',
+  };
+}
+
+
+export function Devices() {
+  const navigate = useNavigate();
+  const role = useAuth((s) => s.user?.role);
+  const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
+  const canDelete = role === 'ADMIN';
+  const qc = useQueryClient();
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['devices'],
+    queryFn: async () => (await api.get<Device[]>('/devices')).data,
+  });
+  const { data: rooms } = useQuery({
+    queryKey: ['rooms'],
+    queryFn: async () => (await api.get<Room[]>('/rooms')).data,
+    enabled: canWrite,
+  });
+  const { data: outlets } = useQuery({
+    queryKey: ['outlets'],
+    queryFn: async () => (await api.get<Outlet[]>('/outlets')).data,
+    enabled: canWrite,
+  });
+
+  const [editing, setEditing] = useState<{ id?: number } | null>(null);
+  const [form, setForm] = useState<DeviceForm>(EMPTY);
+  const [formError, setFormError] = useState<string>();
+  const [toDelete, setToDelete] = useState<Device | null>(null);
+  const [deleteError, setDeleteError] = useState<string>();
+
+  const openCreate = () => {
+    setForm(EMPTY);
+    setFormError(undefined);
+    setEditing({});
+  };
+  const openEdit = (d: Device) => {
+    setForm(toForm(d));
+    setFormError(undefined);
+    setEditing({ id: d.id });
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const str = (s: string) => (s.trim() === '' ? undefined : s.trim());
+      const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
+      const payload = {
+        name: form.name.trim(),
+        type: form.type,
+        ipAddress: str(form.ipAddress),
+        macAddress: str(form.macAddress),
+        roomId: num(form.roomId),
+        outletId: num(form.outletId),
+      };
+      if (editing?.id) {
+        await api.patch(`/devices/${editing.id}`, payload);
+      } else {
+        await api.post('/devices', payload);
+      }
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['devices'] });
+      setEditing(null);
+    },
+    onError: (e) => setFormError(errorMessage(e)),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await api.delete(`/devices/${id}`);
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['devices'] });
+      setToDelete(null);
+    },
+    onError: (e) => setDeleteError(errorMessage(e)),
+  });
+
+  const handleSubmit = async () => {
+    setFormError(undefined);
+    if (!form.name.trim()) {
+      setFormError('Name ist erforderlich.');
+      return;
+    }
+    await saveMutation.mutateAsync();
+  };
+
+  return (
+    <Box>
+      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+        <Typography variant="h5">Geräte</Typography>
+        <Box sx={{ flex: 1 }} />
+        {canWrite && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+            Neues Gerät
+          </Button>
+        )}
+      </Stack>
+      <Card>
+        <CardContent>
+          {isLoading ? (
+            <LinearProgress />
+          ) : (
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Typ</TableCell>
+                  <TableCell>IP-Adresse</TableCell>
+                  <TableCell>MAC-Adresse</TableCell>
+                  <TableCell>Raum</TableCell>
+                  <TableCell>Datendose</TableCell>
+                  {canWrite && <TableCell align="right">Aktionen</TableCell>}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data?.map((d) => (
+                  <TableRow
+                    key={d.id}
+                    hover
+                    sx={{ cursor: 'pointer' }}
+                    onClick={() => navigate(`/devices/${d.id}`)}
+                  >
+                    <TableCell>{d.name}</TableCell>
+                    <TableCell><Chip size="small" label={typeLabel(d.type)} /></TableCell>
+                    <TableCell>{d.ipAddress ?? '-'}</TableCell>
+                    <TableCell>{d.macAddress ?? '-'}</TableCell>
+                    <TableCell>{d.room?.name ?? '-'}</TableCell>
+                    <TableCell>{d.outlet?.label ?? '-'}</TableCell>
+                    {canWrite && (
+                      <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                        <Tooltip title="Bearbeiten">
+                          <IconButton size="small" onClick={() => openEdit(d)}>
+                            <EditIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        {canDelete && (
+                          <Tooltip title="Löschen">
+                            <IconButton
+                              size="small"
+                              color="error"
+                              onClick={() => { setDeleteError(undefined); setToDelete(d); }}
+                            >
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <FormDialog
+        open={editing !== null}
+        title={editing?.id ? 'Gerät bearbeiten' : 'Neues Gerät'}
+        onSubmit={handleSubmit}
+        onCancel={() => setEditing(null)}
+        loading={saveMutation.isPending}
+        error={formError}
+      >
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField
+            label="Name"
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            required
+            fullWidth
+            autoFocus
+          />
+          <TextField
+            select
+            label="Typ"
+            value={form.type}
+            onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as DeviceType }))}
+            fullWidth
+          >
+            {TYPES.map((t) => (
+              <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>
+            ))}
+          </TextField>
+          <Stack direction="row" spacing={2}>
+            <TextField
+              label="IP-Adresse"
+              value={form.ipAddress}
+              onChange={(e) => setForm((f) => ({ ...f, ipAddress: e.target.value }))}
+              fullWidth
+            />
+            <TextField
+              label="MAC-Adresse"
+              value={form.macAddress}
+              onChange={(e) => setForm((f) => ({ ...f, macAddress: e.target.value }))}
+              fullWidth
+            />
+          </Stack>
+          <TextField
+            select
+            label="Raum"
+            value={form.roomId}
+            onChange={(e) => setForm((f) => ({ ...f, roomId: e.target.value }))}
+            fullWidth
+          >
+            <MenuItem value="">— keiner —</MenuItem>
+            {rooms?.map((r) => (
+              <MenuItem key={r.id} value={String(r.id)}>{roomLabel(r)}</MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="Datendose"
+            value={form.outletId}
+            onChange={(e) => setForm((f) => ({ ...f, outletId: e.target.value }))}
+            fullWidth
+          >
+            <MenuItem value="">— keine —</MenuItem>
+            {outlets?.map((o) => (
+              <MenuItem key={o.id} value={String(o.id)}>
+                {o.label}{o.room?.name ? ` (${o.room.name})` : ''}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Stack>
+      </FormDialog>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Gerät löschen"
+        message={toDelete ? `Gerät „${toDelete.name}" wirklich löschen?` : ''}
+        destructive
+        confirmLabel="Löschen"
+        loading={deleteMutation.isPending}
+        error={deleteError}
+        onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
+        onCancel={() => setToDelete(null)}
+      />
+    </Box>
+  );
+}

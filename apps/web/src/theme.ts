@@ -1,6 +1,6 @@
 import { createTheme, type PaletteMode } from '@mui/material';
 
-/** Erzeugt das MUI-Theme fuer Dark- bzw. Light-Mode. */
+/** Erzeugt das MUI-Theme für Dark- bzw. Light-Mode. */
 export const buildTheme = (mode: PaletteMode) =>
   createTheme({
     palette: {
@@ -25,7 +25,7 @@ export const buildTheme = (mode: PaletteMode) =>
 
 // Farbschema der Port-Status (entspricht der Spezifikation).
 export const portStatusColor: Record<string, string> = {
-  ACTIVE: '#2e7d32', // gruen = aktiv
+  ACTIVE: '#2e7d32', // grün = aktiv
   FREE: '#757575', // grau = frei
   RESERVED: '#f9a825', // gelb = reserviert
   ERROR: '#c62828', // rot = Fehler

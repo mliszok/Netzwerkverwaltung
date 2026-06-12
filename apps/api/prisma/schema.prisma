@@ -22,15 +22,52 @@ enum Role {
 }
 
 model User {
-  id           Int        @id @default(autoincrement())
-  email        String     @unique
+  id           Int          @id @default(autoincrement())
+  email        String       @unique
   name         String
   passwordHash String
-  role         Role       @default(READER)
+  role         Role         @default(READER)
   refreshToken String? // gehashter aktueller Refresh-Token
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
   auditLogs    AuditLog[]
+  tenants      UserTenant[]
+  // Bevorzugter Mandant, der beim Anmelden geladen wird (optional)
+  defaultTenant   Tenant? @relation(fields: [defaultTenantId], references: [id], onDelete: SetNull)
+  defaultTenantId Int?
+}
+
+// ---------------------------------------------------------------------------
+// Mandanten (Tenants) und Benutzer-Zuordnung
+// ---------------------------------------------------------------------------
+
+model Tenant {
+  id          Int          @id @default(autoincrement())
+  name        String       @unique
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  users       UserTenant[]
+  defaultForUsers User[]
+  sites       Site[]
+  buildings   Building[]
+  floors      Floor[]
+  rooms       Room[]
+  racks       Rack[]
+  vlans       Vlan[]
+  switches    Switch[]
+  patchPanels PatchPanel[]
+  outlets     Outlet[]
+  devices     Device[]
+}
+
+// n:m – welche Benutzer auf welche Mandanten zugreifen duerfen.
+model UserTenant {
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId Int
+
+  @@id([userId, tenantId])
 }
 
 // ---------------------------------------------------------------------------
@@ -41,6 +78,8 @@ model Site {
   id        Int        @id @default(autoincrement())
   name      String
   address   String?
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  tenantId  Int
   buildings Building[]
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
@@ -51,6 +90,8 @@ model Building {
   name      String
   site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
   siteId    Int
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId  Int
   floors    Floor[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -62,6 +103,8 @@ model Floor {
   level      Int? // numerische Etage, z.B. 2 fuer 2. OG
   building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
   buildingId Int
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId   Int
   rooms      Room[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -73,6 +116,8 @@ model Room {
   description String?
   floor       Floor    @relation(fields: [floorId], references: [id], onDelete: Cascade)
   floorId     Int
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId    Int
   racks       Rack[]
   outlets     Outlet[]
   devices     Device[]
@@ -91,6 +136,8 @@ model Rack {
   description String?
   room        Room?        @relation(fields: [roomId], references: [id], onDelete: SetNull)
   roomId      Int?
+  tenant      Tenant       @relation(fields: [tenantId], references: [id])
+  tenantId    Int
   switches    Switch[]
   patchPanels PatchPanel[]
   createdAt   DateTime     @default(now())
@@ -103,13 +150,17 @@ model Rack {
 
 model Vlan {
   id          Int      @id @default(autoincrement())
-  vlanId      Int      @unique // die eigentliche VLAN-ID (1-4094)
+  vlanId      Int // die eigentliche VLAN-ID (1-4094)
   name        String
   color       String   @default("#1976d2")
   description String?
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId    Int
   ports       Port[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, vlanId]) // VLAN-ID ist pro Mandant eindeutig
 }
 
 // ---------------------------------------------------------------------------
@@ -129,6 +180,8 @@ model Switch {
   rackPosition Int? // unterste Hoeheneinheit im Rack
   portCount    Int      @default(48)
   description  String?
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId     Int
   ports        Port[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -167,6 +220,9 @@ model Port {
   patchPanelPort   PatchPanelPort? @relation(fields: [patchPanelPortId], references: [id], onDelete: SetNull)
   patchPanelPortId Int?            @unique
 
+  // Optional: direkt am Switch-Port angeschlossenes Endgeraet (ohne Verkabelung)
+  device Device?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -184,6 +240,8 @@ model PatchPanel {
   rackId       Int?
   rackPosition Int?
   portCount    Int              @default(48)
+  tenant       Tenant           @relation(fields: [tenantId], references: [id])
+  tenantId     Int
   ports        PatchPanelPort[]
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
@@ -218,6 +276,8 @@ model Outlet {
   description String?
   room        Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
   roomId      Int?
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId    Int
 
   // Rueckreferenz auf den Patchfeld-Port (1:1)
   patchPanelPort PatchPanelPort?
@@ -254,6 +314,11 @@ model Device {
   roomId     Int?
   outlet     Outlet?    @relation(fields: [outletId], references: [id], onDelete: SetNull)
   outletId   Int?
+  // Optional: direkter Anschluss an einen Switch-Port (1:1)
+  port       Port?      @relation(fields: [portId], references: [id], onDelete: SetNull)
+  portId     Int?       @unique
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  tenantId   Int
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
 }

@@ -1,12 +1,15 @@
 import { Controller, Get, Injectable, Module } from '@nestjs/common';
 import { PortStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantContext } from '../common/tenant/tenant-context.service';
 
 @Injectable()
 class DashboardService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
 
   async stats() {
+    const tenantId = this.tenant.requireTenantId();
+    const portWhere = { switch: { tenantId } };
     const [
       sites,
       racks,
@@ -20,16 +23,16 @@ class DashboardService {
       errors,
       recentChanges,
     ] = await Promise.all([
-      this.prisma.site.count(),
-      this.prisma.rack.count(),
-      this.prisma.switch.count(),
-      this.prisma.port.count(),
-      this.prisma.port.count({ where: { status: { not: PortStatus.FREE } } }),
-      this.prisma.vlan.count(),
-      this.prisma.outlet.count(),
-      this.prisma.patchPanel.count(),
-      this.prisma.device.count(),
-      this.prisma.port.count({ where: { status: PortStatus.ERROR } }),
+      this.prisma.site.count({ where: { tenantId } }),
+      this.prisma.rack.count({ where: { tenantId } }),
+      this.prisma.switch.count({ where: { tenantId } }),
+      this.prisma.port.count({ where: portWhere }),
+      this.prisma.port.count({ where: { ...portWhere, status: { not: PortStatus.FREE } } }),
+      this.prisma.vlan.count({ where: { tenantId } }),
+      this.prisma.outlet.count({ where: { tenantId } }),
+      this.prisma.patchPanel.count({ where: { tenantId } }),
+      this.prisma.device.count({ where: { tenantId } }),
+      this.prisma.port.count({ where: { ...portWhere, status: PortStatus.ERROR } }),
       this.prisma.auditLog.findMany({
         take: 10,
         orderBy: { createdAt: 'desc' },
@@ -54,14 +57,15 @@ class DashboardService {
   }
 
   /**
-   * Konsistenzpruefung: erkennt typische Dokumentationsfehler.
+   * Konsistenzprüfung: erkennt typische Dokumentationsfehler.
    */
   async consistency() {
+    const tenantId = this.tenant.requireTenantId();
     const issues: { type: string; message: string; objectType: string; objectId: number }[] = [];
 
     // Aktive Ports ohne dokumentierte Gegenstelle (Patchfeld)
     const activeWithoutPatch = await this.prisma.port.findMany({
-      where: { status: PortStatus.ACTIVE, patchPanelPortId: null },
+      where: { status: PortStatus.ACTIVE, patchPanelPortId: null, switch: { tenantId } },
       include: { switch: { select: { hostname: true } } },
     });
     for (const p of activeWithoutPatch) {
@@ -75,7 +79,7 @@ class DashboardService {
 
     // Ports ohne VLAN-Zuordnung, die aktiv sind
     const activeWithoutVlan = await this.prisma.port.findMany({
-      where: { status: PortStatus.ACTIVE, vlanId: null },
+      where: { status: PortStatus.ACTIVE, vlanId: null, switch: { tenantId } },
       include: { switch: { select: { hostname: true } } },
     });
     for (const p of activeWithoutVlan) {
@@ -89,7 +93,7 @@ class DashboardService {
 
     // Datendosen ohne Patchfeld-Anbindung
     const unlinkedOutlets = await this.prisma.outlet.findMany({
-      where: { patchPanelPort: null },
+      where: { patchPanelPort: null, tenantId },
     });
     for (const o of unlinkedOutlets) {
       issues.push({
@@ -100,14 +104,14 @@ class DashboardService {
       });
     }
 
-    // Geraete ohne Datendose
+    // Geräte ohne Datendose
     const devicesWithoutOutlet = await this.prisma.device.findMany({
-      where: { outletId: null },
+      where: { outletId: null, tenantId },
     });
     for (const d of devicesWithoutOutlet) {
       issues.push({
         type: 'GERAET_OHNE_DOSE',
-        message: `Geraet ${d.name} ist keiner Datendose zugeordnet`,
+        message: `Gerät ${d.name} ist keiner Datendose zugeordnet`,
         objectType: 'Device',
         objectId: d.id,
       });

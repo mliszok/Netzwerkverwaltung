@@ -24,6 +24,6 @@ async function bootstrap() {
   const port = config.get<number>('API_PORT', 3000);
   await app.listen(port);
   // eslint-disable-next-line no-console
-  console.log(`API laeuft auf http://localhost:${port}/api`);
+  console.log(`API läuft auf http://localhost:${port}/api`);
 }
 bootstrap();

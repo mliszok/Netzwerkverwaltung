@@ -16,6 +16,8 @@ import { DeviceType, Role } from '@prisma/client';
 import { IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { TenantContext } from '../common/tenant/tenant-context.service';
+import { PortStatusService } from '../common/port-status/port-status.service';
 
 class CreateDeviceDto {
   @IsString() name: string;
@@ -24,6 +26,7 @@ class CreateDeviceDto {
   @IsOptional() @IsString() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number;
+  @IsOptional() @IsInt() portId?: number | null;
 }
 class UpdateDeviceDto {
   @IsOptional() @IsString() name?: string;
@@ -32,9 +35,10 @@ class UpdateDeviceDto {
   @IsOptional() @IsString() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number | null;
+  @IsOptional() @IsInt() portId?: number | null;
 }
 
-// Vollstaendige Verbindungskette ausgehend vom Endgeraet.
+// Vollständige Verbindungskette ausgehend vom Endgerät.
 const deviceChainInclude = {
   room: { include: { floor: { include: { building: { include: { site: true } } } } } },
   outlet: {
@@ -47,29 +51,73 @@ const deviceChainInclude = {
       },
     },
   },
+  // direkter Switch-Port-Anschluss (ohne Verkabelung)
+  port: { include: { switch: { select: { id: true, hostname: true } }, vlan: true } },
 };
 
 @Injectable()
 class DevicesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+    private portStatus: PortStatusService,
+  ) {}
+
+  // Aktualisiert den abgeleiteten Status der Ports, die von einem Gerät
+  // (direkt über portId oder über die Dose) betroffen sind.
+  private async refreshPorts(d: { portId?: number | null; outletId?: number | null }) {
+    await this.portStatus.recompute(d.portId);
+    await this.portStatus.recomputeForOutlet(d.outletId);
+  }
 
   findAll(roomId?: number, type?: DeviceType) {
     return this.prisma.device.findMany({
-      where: { roomId: roomId ?? undefined, type: type ?? undefined },
+      where: { tenantId: this.tenant.requireTenantId(), roomId: roomId ?? undefined, type: type ?? undefined },
       orderBy: { name: 'asc' },
       include: { room: true, outlet: true },
     });
   }
 
   async findOne(id: number) {
-    const device = await this.prisma.device.findUnique({ where: { id }, include: deviceChainInclude });
-    if (!device) throw new NotFoundException('Geraet nicht gefunden');
+    const device = await this.prisma.device.findFirst({
+      where: { id, tenantId: this.tenant.requireTenantId() },
+      include: deviceChainInclude,
+    });
+    if (!device) throw new NotFoundException('Gerät nicht gefunden');
     return device;
   }
 
-  create(dto: CreateDeviceDto) { return this.prisma.device.create({ data: dto }); }
-  update(id: number, dto: UpdateDeviceDto) { return this.prisma.device.update({ where: { id }, data: dto }); }
-  remove(id: number) { return this.prisma.device.delete({ where: { id } }); }
+  // Sicherstellen, dass ein direkt zugeordneter Switch-Port zum Mandanten gehört.
+  private async assertPort(portId: number | null | undefined, tenantId: number) {
+    if (portId == null) return;
+    const port = await this.prisma.port.findFirst({ where: { id: portId, switch: { tenantId } } });
+    if (!port) throw new NotFoundException('Switch-Port nicht gefunden');
+  }
+
+  async create(dto: CreateDeviceDto) {
+    const tenantId = this.tenant.requireTenantId();
+    await this.assertPort(dto.portId, tenantId);
+    const device = await this.prisma.device.create({ data: { ...dto, tenantId } });
+    await this.refreshPorts(device);
+    return device;
+  }
+
+  async update(id: number, dto: UpdateDeviceDto) {
+    const before = await this.findOne(id);
+    await this.assertPort(dto.portId, this.tenant.requireTenantId());
+    const updated = await this.prisma.device.update({ where: { id }, data: dto });
+    // alte und neue Anschlussstellen aktualisieren
+    await this.refreshPorts(before);
+    await this.refreshPorts(updated);
+    return updated;
+  }
+
+  async remove(id: number) {
+    const before = await this.findOne(id);
+    await this.prisma.device.delete({ where: { id } });
+    await this.refreshPorts(before);
+    return { success: true };
+  }
 }
 
 @Controller('devices')
