@@ -9,10 +9,11 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
+import { useTenant } from '../store/tenant';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { errorMessage } from '../lib/format';
-import type { Role, User } from '../types';
+import type { Role, Tenant, User } from '../types';
 
 const ROLES: { value: Role; label: string }[] = [
   { value: 'ADMIN', label: 'Administrator' },
@@ -81,8 +82,8 @@ function AccountTab() {
 // ---------------------------------------------------------------------------
 // Tab "Benutzer" – Verwaltung durch Admin
 // ---------------------------------------------------------------------------
-interface UserForm { name: string; email: string; role: Role; password: string; }
-const EMPTY_USER: UserForm = { name: '', email: '', role: 'READER', password: '' };
+interface UserForm { name: string; email: string; role: Role; password: string; tenantIds: number[]; }
+const EMPTY_USER: UserForm = { name: '', email: '', role: 'READER', password: '', tenantIds: [] };
 
 function UsersTab() {
   const me = useAuth((s) => s.user);
@@ -91,6 +92,11 @@ function UsersTab() {
     queryKey: ['users'],
     queryFn: async () => (await api.get<User[]>('/users')).data,
   });
+  const { data: tenants } = useQuery({
+    queryKey: ['tenants'],
+    queryFn: async () => (await api.get<Tenant[]>('/tenants')).data,
+  });
+  const tenantName = (id: number) => tenants?.find((t) => t.id === id)?.name ?? `#${id}`;
 
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
   const [form, setForm] = useState<UserForm>(EMPTY_USER);
@@ -100,13 +106,15 @@ function UsersTab() {
 
   const openCreate = () => { setForm(EMPTY_USER); setFormError(undefined); setEditing({}); };
   const openEdit = (u: User) => {
-    setForm({ name: u.name, email: u.email, role: u.role, password: '' });
+    setForm({ name: u.name, email: u.email, role: u.role, password: '', tenantIds: u.tenants?.map((t) => t.id) ?? [] });
     setFormError(undefined); setEditing({ id: u.id });
   };
 
   const save = useMutation({
     mutationFn: async () => {
-      const body: Record<string, unknown> = { name: form.name.trim(), email: form.email.trim(), role: form.role };
+      const body: Record<string, unknown> = {
+        name: form.name.trim(), email: form.email.trim(), role: form.role, tenantIds: form.tenantIds,
+      };
       if (form.password) body.password = form.password;
       if (editing?.id) await api.patch(`/users/${editing.id}`, body);
       else await api.post('/users', body);
@@ -146,6 +154,7 @@ function UsersTab() {
                 <TableCell>Name</TableCell>
                 <TableCell>E-Mail</TableCell>
                 <TableCell>Rolle</TableCell>
+                <TableCell>Mandanten</TableCell>
                 <TableCell align="right">Aktionen</TableCell>
               </TableRow>
             </TableHead>
@@ -155,6 +164,13 @@ function UsersTab() {
                   <TableCell>{u.name}{u.id === me?.id && <Chip size="small" label="Sie" sx={{ ml: 1 }} />}</TableCell>
                   <TableCell>{u.email}</TableCell>
                   <TableCell><Chip size="small" label={roleLabel(u.role)} color={u.role === 'ADMIN' ? 'primary' : 'default'} /></TableCell>
+                  <TableCell>
+                    {u.role === 'ADMIN'
+                      ? <Chip size="small" variant="outlined" label="alle" />
+                      : (u.tenants?.length
+                          ? u.tenants.map((t) => <Chip key={t.id} size="small" label={t.name} sx={{ mr: 0.5 }} />)
+                          : <Typography variant="caption" color="text.secondary">—</Typography>)}
+                  </TableCell>
                   <TableCell align="right">
                     <Tooltip title="Bearbeiten">
                       <IconButton size="small" onClick={() => openEdit(u)}><EditIcon fontSize="small" /></IconButton>
@@ -192,6 +208,29 @@ function UsersTab() {
             onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as Role }))}>
             {ROLES.map((r) => <MenuItem key={r.value} value={r.value}>{r.label}</MenuItem>)}
           </TextField>
+          {form.role === 'ADMIN' ? (
+            <Typography variant="caption" color="text.secondary">
+              Administratoren haben Zugriff auf alle Mandanten.
+            </Typography>
+          ) : (
+            <TextField
+              select
+              label="Mandanten"
+              value={form.tenantIds.map(String)}
+              SelectProps={{
+                multiple: true,
+                renderValue: (sel) => (sel as string[]).map((id) => tenantName(Number(id))).join(', ') || '—',
+              }}
+              helperText="Auf welche Mandanten dieser Benutzer zugreifen darf"
+              fullWidth
+              onChange={(e) => {
+                const val = e.target.value as unknown as string[];
+                setForm((f) => ({ ...f, tenantIds: val.map(Number) }));
+              }}
+            >
+              {tenants?.map((t) => <MenuItem key={t.id} value={String(t.id)}>{t.name}</MenuItem>)}
+            </TextField>
+          )}
           <TextField label={editing?.id ? 'Neues Passwort (optional)' : 'Passwort'} type="password"
             value={form.password} fullWidth autoComplete="new-password"
             required={!editing?.id}
@@ -214,6 +253,120 @@ function UsersTab() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Tab "Mandanten" – Verwaltung durch Admin
+// ---------------------------------------------------------------------------
+function TenantsTab() {
+  const qc = useQueryClient();
+  const reloadStore = useTenant((s) => s.load);
+  const { data, isLoading } = useQuery({
+    queryKey: ['tenants'],
+    queryFn: async () => (await api.get<Tenant[]>('/tenants')).data,
+  });
+
+  const [editing, setEditing] = useState<{ id?: number } | null>(null);
+  const [name, setName] = useState('');
+  const [formError, setFormError] = useState<string>();
+  const [toDelete, setToDelete] = useState<Tenant | null>(null);
+  const [deleteError, setDeleteError] = useState<string>();
+
+  const refresh = async () => { await qc.invalidateQueries({ queryKey: ['tenants'] }); await reloadStore(); };
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (editing?.id) await api.patch(`/tenants/${editing.id}`, { name: name.trim() });
+      else await api.post('/tenants', { name: name.trim() });
+    },
+    onSuccess: async () => { await refresh(); setEditing(null); },
+    onError: (e) => setFormError(errorMessage(e)),
+  });
+  const del = useMutation({
+    mutationFn: async (id: number) => { await api.delete(`/tenants/${id}`); },
+    onSuccess: async () => { await refresh(); setToDelete(null); },
+    onError: (e) => setDeleteError(errorMessage(e)),
+  });
+
+  const dataCount = (t: Tenant) => {
+    const c = t._count;
+    if (!c) return 0;
+    return c.sites + c.racks + c.switches + c.vlans + c.patchPanels + c.outlets + c.devices;
+  };
+
+  if (isLoading) return <LinearProgress />;
+
+  return (
+    <Box>
+      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+        <Typography variant="h6">Mandanten</Typography>
+        <Box sx={{ flex: 1 }} />
+        <Button variant="contained" startIcon={<AddIcon />}
+          onClick={() => { setName(''); setFormError(undefined); setEditing({}); }}>
+          Neuer Mandant
+        </Button>
+      </Stack>
+      <Card>
+        <CardContent>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Name</TableCell>
+                <TableCell align="right">Objekte</TableCell>
+                <TableCell align="right">Benutzer</TableCell>
+                <TableCell align="right">Aktionen</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {data?.map((t) => (
+                <TableRow key={t.id} hover>
+                  <TableCell>{t.name}</TableCell>
+                  <TableCell align="right">{dataCount(t)}</TableCell>
+                  <TableCell align="right">{t._count?.users ?? 0}</TableCell>
+                  <TableCell align="right">
+                    <Tooltip title="Umbenennen">
+                      <IconButton size="small" onClick={() => { setName(t.name); setFormError(undefined); setEditing({ id: t.id }); }}>
+                        <EditIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title="Löschen">
+                      <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(t); }}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <FormDialog
+        open={editing !== null}
+        title={editing?.id ? 'Mandant umbenennen' : 'Neuer Mandant'}
+        onSubmit={async () => { setFormError(undefined); if (!name.trim()) { setFormError('Name ist erforderlich.'); return; } save.mutate(); }}
+        onCancel={() => setEditing(null)}
+        loading={save.isPending}
+        error={formError}
+      >
+        <TextField label="Name" value={name} required fullWidth autoFocus sx={{ mt: 1 }}
+          onChange={(e) => setName(e.target.value)} />
+      </FormDialog>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Mandant löschen"
+        message={toDelete ? `Mandant „${toDelete.name}" wirklich löschen? Das ist nur möglich, wenn er keine Daten mehr enthält.` : ''}
+        destructive
+        confirmLabel="Löschen"
+        loading={del.isPending}
+        error={deleteError}
+        onConfirm={async () => { if (toDelete) await del.mutateAsync(toDelete.id); }}
+        onCancel={() => setToDelete(null)}
+      />
+    </Box>
+  );
+}
+
 export function Settings() {
   const role = useAuth((s) => s.user?.role);
   const isAdmin = role === 'ADMIN';
@@ -225,9 +378,11 @@ export function Settings() {
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
         <Tab label="Mein Konto" />
         {isAdmin && <Tab label="Benutzer" />}
+        {isAdmin && <Tab label="Mandanten" />}
       </Tabs>
       {tab === 0 && <AccountTab />}
       {isAdmin && tab === 1 && <UsersTab />}
+      {isAdmin && tab === 2 && <TenantsTab />}
     </Box>
   );
 }

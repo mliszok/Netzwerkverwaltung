@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
-  AppBar, Autocomplete, Avatar, Box, CircularProgress, Drawer, IconButton, List, ListItemButton,
-  ListItemIcon, ListItemText, TextField, Toolbar, Tooltip, Typography, Chip,
+  AppBar, Autocomplete, Avatar, Box, CircularProgress, Drawer, FormControl, IconButton, InputLabel,
+  List, ListItemButton, ListItemIcon, ListItemText, MenuItem, Select, TextField, Toolbar, Tooltip,
+  Typography, Chip,
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import PlaceIcon from '@mui/icons-material/Place';
@@ -19,6 +21,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
+import { useTenant } from '../store/tenant';
 import { api } from '../api/client';
 import type { SearchResult } from '../types';
 
@@ -50,11 +53,19 @@ const resultPath = (r: SearchResult) => {
 export function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const qc = useQueryClient();
   const { mode, toggleMode } = useUi();
   const { user, logout } = useAuth();
+  const { tenants, currentId, setCurrent } = useTenant();
 
   const [options, setOptions] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+
+  const switchTenant = (id: number) => {
+    setCurrent(id);
+    // Alle mandantenabhaengigen Daten neu laden.
+    qc.clear();
+  };
 
   const onSearch = async (q: string) => {
     if (q.trim().length < 1) {
@@ -113,6 +124,21 @@ export function Layout({ children }: { children: ReactNode }) {
             )}
           />
           <Box sx={{ flexGrow: 1 }} />
+          {tenants.length > 0 && (
+            <FormControl size="small" sx={{ minWidth: 170 }}>
+              <InputLabel id="tenant-switch-label">Mandant</InputLabel>
+              <Select
+                labelId="tenant-switch-label"
+                label="Mandant"
+                value={currentId ?? ''}
+                onChange={(e) => switchTenant(Number(e.target.value))}
+              >
+                {tenants.map((t) => (
+                  <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
           <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
             <IconButton onClick={toggleMode}>{mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}</IconButton>
           </Tooltip>

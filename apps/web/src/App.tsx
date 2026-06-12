@@ -4,6 +4,7 @@ import { CssBaseline, ThemeProvider, CircularProgress, Box } from '@mui/material
 import { buildTheme } from './theme';
 import { useUi } from './store/ui';
 import { useAuth } from './store/auth';
+import { useTenant } from './store/tenant';
 import { Layout } from './components/Layout';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
@@ -22,7 +23,15 @@ import { OutletDetail } from './pages/OutletDetail';
 
 function ProtectedRoutes() {
   const user = useAuth((s) => s.user);
+  const tenantReady = useTenant((s) => s.ready);
   if (!user) return <Navigate to="/login" replace />;
+  if (!tenantReady) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
   return (
     <Layout>
       <Routes>
@@ -49,10 +58,18 @@ export default function App() {
   const mode = useUi((s) => s.mode);
   const theme = useMemo(() => buildTheme(mode), [mode]);
   const { loadMe, loading, user } = useAuth();
+  const loadTenants = useTenant((s) => s.load);
+  const resetTenants = useTenant((s) => s.reset);
 
   useEffect(() => {
     loadMe();
   }, [loadMe]);
+
+  // Nach erfolgreicher Anmeldung die zugaenglichen Mandanten laden.
+  useEffect(() => {
+    if (user) loadTenants().catch(() => undefined);
+    else resetTenants();
+  }, [user, loadTenants, resetTenants]);
 
   return (
     <ThemeProvider theme={theme}>
