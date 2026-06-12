@@ -45,6 +45,7 @@ class UpdateSwitchDto {
 // Vollstaendige Verbindungskette eines Ports fuer die Detailansicht.
 const portChainInclude = {
   vlan: true,
+  device: true,
   patchPanelPort: {
     include: {
       patchPanel: true,

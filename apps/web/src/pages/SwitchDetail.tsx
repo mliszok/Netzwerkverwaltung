@@ -12,7 +12,7 @@ import { portStatusColor, portStatusLabel } from '../theme';
 import { useAuth } from '../store/auth';
 import { errorMessage } from '../lib/format';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
-import type { Outlet, PatchPanel, Port, SwitchModel, Vlan } from '../types';
+import type { Device, Outlet, PatchPanel, Port, SwitchModel, Vlan } from '../types';
 
 function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
   const color = portStatusColor[port.status];
@@ -209,10 +209,16 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
     queryKey: ['outlets'],
     queryFn: async () => (await api.get<Outlet[]>('/outlets')).data,
   });
+  const { data: devices } = useQuery({
+    queryKey: ['devices'],
+    queryFn: async () => (await api.get<Device[]>('/devices')).data,
+  });
+  const [deviceId, setDeviceId] = useState<number | ''>('');
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['switch', switchId] });
     qc.invalidateQueries({ queryKey: ['dashboard'] });
+    qc.invalidateQueries({ queryKey: ['devices'] });
   };
 
   const linkPanel = useMutation({
@@ -227,11 +233,18 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
     onSuccess: () => { invalidate(); setOutletId(''); setError(undefined); },
     onError: (e) => setError(errorMessage(e)),
   });
+  // Geraet direkt am Switch-Port an-/abklemmen (setzt Device.portId).
+  const linkDevice = useMutation({
+    mutationFn: async ({ devId, portId }: { devId: number; portId: number | null }) =>
+      (await api.patch(`/devices/${devId}`, { portId })).data,
+    onSuccess: () => { invalidate(); setDeviceId(''); setError(undefined); },
+    onError: (e) => setError(errorMessage(e)),
+  });
 
   const pp = port.patchPanelPort;
   // Freie Patchfeld-Ports des gewaehlten Patchfelds (ohne bereits belegten Switch-Port).
   const freePorts = (panel?.ports ?? []).filter((p) => !p.switchPort);
-  const busy = linkPanel.isPending || linkOutlet.isPending;
+  const busy = linkPanel.isPending || linkOutlet.isPending || linkDevice.isPending;
 
   return (
     <Stack spacing={1.5}>
@@ -308,6 +321,35 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
           )}
         </>
       )}
+
+      <Divider />
+      <Typography variant="caption" color="text.secondary">Direkt angeschlossenes Endgeraet:</Typography>
+      {port.device ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="body2" sx={{ flex: 1 }}>💻 {port.device.name}</Typography>
+          <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={busy}
+            onClick={() => linkDevice.mutate({ devId: port.device!.id, portId: null })}>
+            Trennen
+          </Button>
+        </Box>
+      ) : (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <FormControl size="small" sx={{ flex: 1 }}>
+            <InputLabel>Geraet</InputLabel>
+            <Select label="Geraet" value={deviceId}
+              onChange={(e) => setDeviceId(e.target.value === '' ? '' : Number(e.target.value))}>
+              <MenuItem value=""><em>—</em></MenuItem>
+              {devices?.map((d) => (
+                <MenuItem key={d.id} value={d.id}>{d.name}{d.ipAddress ? ` (${d.ipAddress})` : ''}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <Button size="small" variant="contained" disabled={busy || deviceId === ''}
+            onClick={() => linkDevice.mutate({ devId: Number(deviceId), portId: port.id })}>
+            Anschliessen
+          </Button>
+        </Box>
+      )}
     </Stack>
   );
 }
@@ -322,6 +364,17 @@ function buildChain(port: Port, sw: SwitchModel, navigate: (p: string) => void):
     sub: `${portStatusLabel[port.status]}${port.vlan ? ` · VLAN ${port.vlan.vlanId} ${port.vlan.name}` : ''}`,
     color: portStatusColor[port.status],
   });
+
+  // Direkt am Port angeschlossenes Geraet (ohne Verkabelung)
+  if (port.device) {
+    steps.push({
+      icon: '💻',
+      label: 'Endgeraet (direkt)',
+      value: port.device.name,
+      sub: port.device.ipAddress ?? undefined,
+      onClick: () => navigate(`/devices/${port.device!.id}`),
+    });
+  }
 
   const pp = port.patchPanelPort;
   if (pp) {

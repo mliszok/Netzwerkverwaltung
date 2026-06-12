@@ -25,6 +25,7 @@ class CreateDeviceDto {
   @IsOptional() @IsString() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number;
+  @IsOptional() @IsInt() portId?: number | null;
 }
 class UpdateDeviceDto {
   @IsOptional() @IsString() name?: string;
@@ -33,6 +34,7 @@ class UpdateDeviceDto {
   @IsOptional() @IsString() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number | null;
+  @IsOptional() @IsInt() portId?: number | null;
 }
 
 // Vollstaendige Verbindungskette ausgehend vom Endgeraet.
@@ -48,6 +50,8 @@ const deviceChainInclude = {
       },
     },
   },
+  // direkter Switch-Port-Anschluss (ohne Verkabelung)
+  port: { include: { switch: { select: { id: true, hostname: true } }, vlan: true } },
 };
 
 @Injectable()
@@ -71,12 +75,22 @@ class DevicesService {
     return device;
   }
 
-  create(dto: CreateDeviceDto) {
-    return this.prisma.device.create({ data: { ...dto, tenantId: this.tenant.requireTenantId() } });
+  // Sicherstellen, dass ein direkt zugeordneter Switch-Port zum Mandanten gehoert.
+  private async assertPort(portId: number | null | undefined, tenantId: number) {
+    if (portId == null) return;
+    const port = await this.prisma.port.findFirst({ where: { id: portId, switch: { tenantId } } });
+    if (!port) throw new NotFoundException('Switch-Port nicht gefunden');
+  }
+
+  async create(dto: CreateDeviceDto) {
+    const tenantId = this.tenant.requireTenantId();
+    await this.assertPort(dto.portId, tenantId);
+    return this.prisma.device.create({ data: { ...dto, tenantId } });
   }
 
   async update(id: number, dto: UpdateDeviceDto) {
     await this.findOne(id);
+    await this.assertPort(dto.portId, this.tenant.requireTenantId());
     return this.prisma.device.update({ where: { id }, data: dto });
   }
 

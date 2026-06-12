@@ -111,6 +111,7 @@ export interface Port {
   vlan?: Vlan | null;
   patchPanelPortId?: number | null;
   patchPanelPort?: PatchPanelPort | null;
+  device?: Device | null;
 }
 
 export interface PatchPanel {
@@ -153,6 +154,8 @@ export interface Device {
   room?: Room;
   outletId?: number | null;
   outlet?: Outlet | null;
+  portId?: number | null;
+  port?: Port | null;
 }
 
 export interface SearchResult {

@@ -25,6 +25,18 @@ export function DeviceDetail() {
   const steps: ChainStep[] = [];
   steps.push({ icon: '💻', label: 'Endgeraet', value: device.name, sub: `${typeLabel[device.type]}${device.ipAddress ? ` · ${device.ipAddress}` : ''}` });
 
+  // Direkter Switch-Port-Anschluss (ohne strukturierte Verkabelung)
+  if (device.port) {
+    steps.push({
+      icon: '🔌',
+      label: 'Switch-Port (direkt)',
+      value: `${device.port.switch?.hostname ?? ''} ${device.port.name}`,
+      sub: `${portStatusLabel[device.port.status]}${device.port.vlan ? ` · VLAN ${device.port.vlan.vlanId} ${device.port.vlan.name}` : ''}`,
+      color: portStatusColor[device.port.status],
+      onClick: device.port.switch ? () => navigate(`/switches/${device.port!.switch!.id}`) : undefined,
+    });
+  }
+
   const outlet = device.outlet;
   if (outlet) {
     steps.push({ icon: '🔲', label: 'Datendose', value: outlet.label, sub: outlet.room?.name, onClick: () => navigate(`/outlets/${outlet.id}`) });

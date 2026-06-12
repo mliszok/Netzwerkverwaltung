@@ -33,6 +33,7 @@ class UpdatePortDto {
 const portChainInclude = {
   switch: { select: { id: true, hostname: true } },
   vlan: true,
+  device: true,
   patchPanelPort: {
     include: {
       patchPanel: true,

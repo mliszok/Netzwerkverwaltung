@@ -216,6 +216,9 @@ model Port {
   patchPanelPort   PatchPanelPort? @relation(fields: [patchPanelPortId], references: [id], onDelete: SetNull)
   patchPanelPortId Int?            @unique
 
+  // Optional: direkt am Switch-Port angeschlossenes Endgeraet (ohne Verkabelung)
+  device Device?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -307,6 +310,9 @@ model Device {
   roomId     Int?
   outlet     Outlet?    @relation(fields: [outletId], references: [id], onDelete: SetNull)
   outletId   Int?
+  // Optional: direkter Anschluss an einen Switch-Port (1:1)
+  port       Port?      @relation(fields: [portId], references: [id], onDelete: SetNull)
+  portId     Int?       @unique
   tenant     Tenant     @relation(fields: [tenantId], references: [id])
   tenantId   Int
   createdAt  DateTime   @default(now())
