@@ -178,6 +178,7 @@ model Switch {
   rack         Rack?    @relation(fields: [rackId], references: [id], onDelete: SetNull)
   rackId       Int?
   rackPosition Int? // unterste Hoeheneinheit im Rack
+  rackUnits    Int      @default(1) // Bauhoehe in Hoeheneinheiten (HE)
   portCount    Int      @default(48)
   description  String?
   tenant       Tenant   @relation(fields: [tenantId], references: [id])
@@ -239,6 +240,7 @@ model PatchPanel {
   rack         Rack?            @relation(fields: [rackId], references: [id], onDelete: SetNull)
   rackId       Int?
   rackPosition Int?
+  rackUnits    Int              @default(1) // Bauhoehe in Hoeheneinheiten (HE)
   portCount    Int              @default(48)
   tenant       Tenant           @relation(fields: [tenantId], references: [id])
   tenantId     Int

@@ -13,7 +13,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { IsInt, IsOptional, IsString } from 'class-validator';
+import { IsInt, IsOptional, IsString, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
@@ -23,12 +23,14 @@ class CreatePatchPanelDto {
   @IsString() name: string;
   @IsOptional() @IsInt() rackId?: number;
   @IsOptional() @IsInt() rackPosition?: number;
+  @IsOptional() @IsInt() @Min(1) rackUnits?: number;
   @IsOptional() @IsInt() portCount?: number;
 }
 class UpdatePatchPanelDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsInt() rackId?: number;
   @IsOptional() @IsInt() rackPosition?: number;
+  @IsOptional() @IsInt() @Min(1) rackUnits?: number;
 }
 class LinkPortDto {
   @IsOptional() @IsInt() outletId?: number | null;

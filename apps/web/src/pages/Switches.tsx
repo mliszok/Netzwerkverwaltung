@@ -25,13 +25,14 @@ interface SwitchForm {
   firmware: string;
   rackId: string;
   rackPosition: string;
+  rackUnits: string;
   portCount: string;
   description: string;
 }
 
 const EMPTY: SwitchForm = {
   hostname: '', vendor: '', model: '', managementIp: '', serialNumber: '', firmware: '',
-  rackId: '', rackPosition: '', portCount: '', description: '',
+  rackId: '', rackPosition: '', rackUnits: '1', portCount: '', description: '',
 };
 
 function toForm(sw: SwitchModel): SwitchForm {
@@ -44,6 +45,7 @@ function toForm(sw: SwitchModel): SwitchForm {
     firmware: sw.firmware ?? '',
     rackId: sw.rackId != null ? String(sw.rackId) : '',
     rackPosition: sw.rackPosition != null ? String(sw.rackPosition) : '',
+    rackUnits: String(sw.rackUnits ?? 1),
     portCount: String(sw.portCount),
     description: sw.description ?? '',
   };
@@ -97,6 +99,7 @@ export function Switches() {
         firmware: str(form.firmware),
         rackId: num(form.rackId),
         rackPosition: num(form.rackPosition),
+        rackUnits: num(form.rackUnits),
         description: str(form.description),
       };
       // portCount nur beim Anlegen setzen (Update-DTO kennt es nicht).
@@ -263,6 +266,13 @@ export function Switches() {
               type="number"
               value={form.rackPosition}
               onChange={(e) => setForm((f) => ({ ...f, rackPosition: e.target.value }))}
+              fullWidth
+            />
+            <TextField
+              label="Höhe (HE)"
+              type="number"
+              value={form.rackUnits}
+              onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))}
               fullWidth
             />
           </Stack>

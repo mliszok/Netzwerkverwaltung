@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack, Table,
@@ -7,6 +8,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
@@ -36,6 +38,7 @@ export function Racks() {
   const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
   const canDelete = role === 'ADMIN';
   const qc = useQueryClient();
+  const navigate = useNavigate();
 
   const { data, isLoading } = useQuery({
     queryKey: ['racks'],
@@ -109,31 +112,34 @@ export function Racks() {
                   <TableCell align="right">HE</TableCell>
                   <TableCell align="right">Switches</TableCell>
                   <TableCell align="right">Patchfelder</TableCell>
-                  {canWrite && <TableCell align="right">Aktionen</TableCell>}
+                  <TableCell align="right">Aktionen</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {data?.map((r) => (
-                  <TableRow key={r.id} hover>
+                  <TableRow key={r.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/racks/${r.id}`)}>
                     <TableCell>{r.name}</TableCell>
                     <TableCell>{r.room ? roomLabel(r.room) : '-'}</TableCell>
                     <TableCell align="right">{r.heightUnits}</TableCell>
                     <TableCell align="right"><Chip size="small" label={r._count?.switches ?? 0} /></TableCell>
                     <TableCell align="right"><Chip size="small" label={r._count?.patchPanels ?? 0} /></TableCell>
-                    {canWrite && (
-                      <TableCell align="right">
+                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                      <Tooltip title="Rack-Ansicht öffnen">
+                        <IconButton size="small" onClick={() => navigate(`/racks/${r.id}`)}><ViewModuleIcon fontSize="small" /></IconButton>
+                      </Tooltip>
+                      {canWrite && (
                         <Tooltip title="Bearbeiten">
                           <IconButton size="small" onClick={() => openEdit(r)}><EditIcon fontSize="small" /></IconButton>
                         </Tooltip>
-                        {canDelete && (
-                          <Tooltip title="Löschen">
-                            <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(r); }}>
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                      </TableCell>
-                    )}
+                      )}
+                      {canDelete && (
+                        <Tooltip title="Löschen">
+                          <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(r); }}>
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
