@@ -9,12 +9,21 @@ import RouterIcon from '@mui/icons-material/Router';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import QrCode2Icon from '@mui/icons-material/QrCode2';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { errorMessage } from '../lib/format';
 import type { Rack, SwitchModel } from '../types';
+
+const switchLabel = (sw: SwitchModel): QrLabel => ({
+  id: sw.id,
+  title: sw.hostname,
+  sub: [[sw.vendor, sw.model].filter(Boolean).join(' '), sw.managementIp].filter(Boolean).join(' · '),
+  path: `/switches/${sw.id}`,
+});
 
 interface SwitchForm {
   hostname: string;
@@ -74,6 +83,7 @@ export function Switches() {
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<SwitchModel | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
+  const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
 
   const openCreate = () => {
     setForm(EMPTY);
@@ -144,6 +154,10 @@ export function Switches() {
       <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="h5">Switches</Typography>
         <Box sx={{ flex: 1 }} />
+        <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
+          onClick={() => setQr({ title: 'QR-Etiketten – Switches', labels: (data ?? []).map(switchLabel) })}>
+          Etiketten drucken
+        </Button>
         {canWrite && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
             Neuer Switch
@@ -172,26 +186,34 @@ export function Switches() {
                   </Box>
                 </CardContent>
               </CardActionArea>
-              {canWrite && (
-                <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 1, pb: 1, gap: 0.25 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 1, pb: 1, gap: 0.25 }}>
+                <Tooltip title="QR-Etikett">
+                  <IconButton
+                    size="small"
+                    onClick={() => setQr({ title: `QR-Etikett – ${sw.hostname}`, labels: [switchLabel(sw)] })}
+                  >
+                    <QrCode2Icon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                {canWrite && (
                   <Tooltip title="Bearbeiten">
                     <IconButton size="small" onClick={() => openEdit(sw)}>
                       <EditIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
-                  {canDelete && (
-                    <Tooltip title="Löschen">
-                      <IconButton
-                        size="small"
-                        color="error"
-                        onClick={() => { setDeleteError(undefined); setToDelete(sw); }}
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                </Box>
-              )}
+                )}
+                {canDelete && (
+                  <Tooltip title="Löschen">
+                    <IconButton
+                      size="small"
+                      color="error"
+                      onClick={() => { setDeleteError(undefined); setToDelete(sw); }}
+                    >
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Box>
             </Card>
           </Grid>
         ))}
@@ -312,6 +334,13 @@ export function Switches() {
         error={deleteError}
         onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
         onCancel={() => setToDelete(null)}
+      />
+
+      <QrLabelsDialog
+        open={qr !== null}
+        title={qr?.title ?? ''}
+        labels={qr?.labels ?? []}
+        onClose={() => setQr(null)}
       />
     </Box>
   );
