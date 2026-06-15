@@ -19,15 +19,17 @@ interface PanelForm {
   name: string;
   rackId: string;
   rackPosition: string;
+  rackUnits: string;
   portCount: string;
 }
-const EMPTY: PanelForm = { name: '', rackId: '', rackPosition: '', portCount: '24' };
+const EMPTY: PanelForm = { name: '', rackId: '', rackPosition: '', rackUnits: '1', portCount: '24' };
 
 function toForm(p: PatchPanel): PanelForm {
   return {
     name: p.name,
     rackId: p.rackId != null ? String(p.rackId) : '',
     rackPosition: p.rackPosition != null ? String(p.rackPosition) : '',
+    rackUnits: String(p.rackUnits ?? 1),
     portCount: String(p.portCount),
   };
 }
@@ -65,6 +67,7 @@ export function PatchPanels() {
         name: form.name.trim(),
         rackId: num(form.rackId),
         rackPosition: num(form.rackPosition),
+        rackUnits: num(form.rackUnits),
       };
       // portCount nur beim Anlegen (Update-DTO kennt es nicht).
       if (!editing?.id) payload.portCount = num(form.portCount);
@@ -159,6 +162,8 @@ export function PatchPanels() {
             </TextField>
             <TextField label="Position (HE)" type="number" value={form.rackPosition} fullWidth
               onChange={(e) => setForm((f) => ({ ...f, rackPosition: e.target.value }))} />
+            <TextField label="Höhe (HE)" type="number" value={form.rackUnits} fullWidth
+              onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))} />
           </Stack>
           {!editing?.id && (
             <TextField label="Port-Anzahl" type="number" value={form.portCount} fullWidth

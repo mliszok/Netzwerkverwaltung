@@ -90,6 +90,7 @@ export interface SwitchModel {
   firmware?: string | null;
   rackId?: number | null;
   rackPosition?: number | null;
+  rackUnits: number;
   portCount: number;
   description?: string | null;
   rack?: Rack;
@@ -121,6 +122,7 @@ export interface PatchPanel {
   rackId?: number | null;
   rack?: Rack | null;
   rackPosition?: number | null;
+  rackUnits: number;
   portCount: number;
   ports?: PatchPanelPort[];
   _count?: { ports: number };
