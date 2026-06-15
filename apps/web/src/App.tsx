@@ -4,7 +4,7 @@ import { CssBaseline, ThemeProvider, CircularProgress, Box } from '@mui/material
 import { buildTheme } from './theme';
 import { useUi } from './store/ui';
 import { useAuth } from './store/auth';
-import { useTenant } from './store/tenant';
+import { useTenant, useCurrentTenant } from './store/tenant';
 import { Layout } from './components/Layout';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
@@ -15,6 +15,8 @@ import { Vlans } from './pages/Vlans';
 import { Devices } from './pages/Devices';
 import { Racks } from './pages/Racks';
 import { RackDetail } from './pages/RackDetail';
+import { PatchPlans } from './pages/PatchPlans';
+import { PatchPlanDetail } from './pages/PatchPlanDetail';
 import { Outlets } from './pages/Outlets';
 import { PatchPanels } from './pages/PatchPanels';
 import { PatchPanelDetail } from './pages/PatchPanelDetail';
@@ -26,6 +28,8 @@ import { OutletDetail } from './pages/OutletDetail';
 function ProtectedRoutes() {
   const user = useAuth((s) => s.user);
   const tenantReady = useTenant((s) => s.ready);
+  const currentTenant = useCurrentTenant();
+  const patchPlanning = currentTenant?.patchPlanningEnabled ?? false;
   if (!user) return <Navigate to="/login" replace />;
   if (!tenantReady) {
     return (
@@ -43,6 +47,8 @@ function ProtectedRoutes() {
         <Route path="/switches/:id" element={<SwitchDetail />} />
         <Route path="/racks" element={<Racks />} />
         <Route path="/racks/:id" element={<RackDetail />} />
+        {patchPlanning && <Route path="/patchplans" element={<PatchPlans />} />}
+        {patchPlanning && <Route path="/patchplans/:id" element={<PatchPlanDetail />} />}
         <Route path="/patchpanels" element={<PatchPanels />} />
         <Route path="/patchpanels/:id" element={<PatchPanelDetail />} />
         <Route path="/vlans" element={<Vlans />} />

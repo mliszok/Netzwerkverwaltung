@@ -8,10 +8,12 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import QrCode2Icon from '@mui/icons-material/QrCode2';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { errorMessage, roomLabel } from '../lib/format';
 import type { Device, DeviceType, Outlet, Room } from '../types';
 
@@ -28,6 +30,9 @@ const TYPES: { value: DeviceType; label: string }[] = [
   { value: 'OTHER', label: 'Sonstiges' },
 ];
 const typeLabel = (t: DeviceType) => TYPES.find((x) => x.value === t)?.label ?? t;
+const deviceLabel = (d: Device): QrLabel => ({
+  id: d.id, title: d.name, sub: [typeLabel(d.type), d.ipAddress].filter(Boolean).join(' · '), path: `/devices/${d.id}`,
+});
 
 interface DeviceForm {
   name: string;
@@ -78,6 +83,7 @@ export function Devices() {
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<Device | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
+  const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
 
   const openCreate = () => {
     setForm(EMPTY);
@@ -140,6 +146,10 @@ export function Devices() {
       <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="h5">Geräte</Typography>
         <Box sx={{ flex: 1 }} />
+        <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
+          onClick={() => setQr({ title: 'QR-Etiketten – Geräte', labels: (data ?? []).map(deviceLabel) })}>
+          Etiketten drucken
+        </Button>
         {canWrite && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
             Neues Gerät
@@ -160,7 +170,7 @@ export function Devices() {
                   <TableCell>MAC-Adresse</TableCell>
                   <TableCell>Raum</TableCell>
                   <TableCell>Datendose</TableCell>
-                  {canWrite && <TableCell align="right">Aktionen</TableCell>}
+                  <TableCell align="right">Aktionen</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -177,26 +187,31 @@ export function Devices() {
                     <TableCell>{d.macAddress ?? '-'}</TableCell>
                     <TableCell>{d.room?.name ?? '-'}</TableCell>
                     <TableCell>{d.outlet?.label ?? '-'}</TableCell>
-                    {canWrite && (
-                      <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                      <Tooltip title="QR-Etikett">
+                        <IconButton size="small" onClick={() => setQr({ title: `QR-Etikett – ${d.name}`, labels: [deviceLabel(d)] })}>
+                          <QrCode2Icon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      {canWrite && (
                         <Tooltip title="Bearbeiten">
                           <IconButton size="small" onClick={() => openEdit(d)}>
                             <EditIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
-                        {canDelete && (
-                          <Tooltip title="Löschen">
-                            <IconButton
-                              size="small"
-                              color="error"
-                              onClick={() => { setDeleteError(undefined); setToDelete(d); }}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                      </TableCell>
-                    )}
+                      )}
+                      {canDelete && (
+                        <Tooltip title="Löschen">
+                          <IconButton
+                            size="small"
+                            color="error"
+                            onClick={() => { setDeleteError(undefined); setToDelete(d); }}
+                          >
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -286,6 +301,13 @@ export function Devices() {
         error={deleteError}
         onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
         onCancel={() => setToDelete(null)}
+      />
+
+      <QrLabelsDialog
+        open={qr !== null}
+        title={qr?.title ?? ''}
+        labels={qr?.labels ?? []}
+        onClose={() => setQr(null)}
       />
     </Box>
   );

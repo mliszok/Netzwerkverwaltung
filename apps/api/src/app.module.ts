@@ -18,6 +18,7 @@ import { PortsModule } from './ports/ports.module';
 import { PatchPanelsModule } from './patchpanels/patchpanels.module';
 import { OutletsModule } from './outlets/outlets.module';
 import { DevicesModule } from './devices/devices.module';
+import { PatchPlansModule } from './patchplans/patchplans.module';
 import { SearchModule } from './search/search.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { ExportModule } from './export/export.module';
@@ -49,6 +50,7 @@ import { TenantContextMiddleware } from './common/tenant/tenant-context.middlewa
     PatchPanelsModule,
     OutletsModule,
     DevicesModule,
+    PatchPlansModule,
     SearchModule,
     DashboardModule,
     ExportModule,

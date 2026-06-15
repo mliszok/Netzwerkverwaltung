@@ -51,3 +51,7 @@ export const useTenant = create<TenantState>((set, get) => ({
     set({ tenants: [], currentId: null, ready: false });
   },
 }));
+
+/** Der aktuell ausgewählte Mandant (oder null). */
+export const useCurrentTenant = () =>
+  useTenant((s) => s.tenants.find((t) => t.id === s.currentId) ?? null);

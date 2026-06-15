@@ -9,12 +9,18 @@ import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ViewModuleIcon from '@mui/icons-material/ViewModule';
+import QrCode2Icon from '@mui/icons-material/QrCode2';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { errorMessage, roomLabel } from '../lib/format';
 import type { Rack, Room } from '../types';
+
+const rackLabel = (r: Rack): QrLabel => ({
+  id: r.id, title: r.name, sub: r.room ? roomLabel(r.room) : undefined, path: `/racks/${r.id}`,
+});
 
 interface RackForm {
   name: string;
@@ -55,6 +61,7 @@ export function Racks() {
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<Rack | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
+  const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
   const openEdit = (r: Rack) => { setForm(toForm(r)); setFormError(undefined); setEditing({ id: r.id }); };
@@ -95,6 +102,10 @@ export function Racks() {
       <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="h5">Racks</Typography>
         <Box sx={{ flex: 1 }} />
+        <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
+          onClick={() => setQr({ title: 'QR-Etiketten – Racks', labels: (data ?? []).map(rackLabel) })}>
+          Etiketten drucken
+        </Button>
         {canWrite && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neues Rack</Button>
         )}
@@ -126,6 +137,11 @@ export function Racks() {
                     <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                       <Tooltip title="Rack-Ansicht öffnen">
                         <IconButton size="small" onClick={() => navigate(`/racks/${r.id}`)}><ViewModuleIcon fontSize="small" /></IconButton>
+                      </Tooltip>
+                      <Tooltip title="QR-Etikett">
+                        <IconButton size="small" onClick={() => setQr({ title: `QR-Etikett – ${r.name}`, labels: [rackLabel(r)] })}>
+                          <QrCode2Icon fontSize="small" />
+                        </IconButton>
                       </Tooltip>
                       {canWrite && (
                         <Tooltip title="Bearbeiten">
@@ -186,6 +202,13 @@ export function Racks() {
         error={deleteError}
         onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
         onCancel={() => setToDelete(null)}
+      />
+
+      <QrLabelsDialog
+        open={qr !== null}
+        title={qr?.title ?? ''}
+        labels={qr?.labels ?? []}
+        onClose={() => setQr(null)}
       />
     </Box>
   );

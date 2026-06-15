@@ -32,6 +32,7 @@ model User {
   updatedAt    DateTime     @updatedAt
   auditLogs    AuditLog[]
   tenants      UserTenant[]
+  patchPlans   PatchPlan[]
   // Bevorzugter Mandant, der beim Anmelden geladen wird (optional)
   defaultTenant   Tenant? @relation(fields: [defaultTenantId], references: [id], onDelete: SetNull)
   defaultTenantId Int?
@@ -44,6 +45,8 @@ model User {
 model Tenant {
   id          Int          @id @default(autoincrement())
   name        String       @unique
+  // Optionales Tool "Patchplanung" pro Mandant einzeln aktivierbar (Admin).
+  patchPlanningEnabled Boolean @default(false)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   users       UserTenant[]
@@ -58,6 +61,7 @@ model Tenant {
   patchPanels PatchPanel[]
   outlets     Outlet[]
   devices     Device[]
+  patchPlans  PatchPlan[]
 }
 
 // n:m – welche Benutzer auf welche Mandanten zugreifen duerfen.
@@ -224,6 +228,8 @@ model Port {
   // Optional: direkt am Switch-Port angeschlossenes Endgeraet (ohne Verkabelung)
   device Device?
 
+  patchPlanItems PatchPlanItem[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -261,6 +267,8 @@ model PatchPanelPort {
   // Gegenstelle Datendose (1:1)
   outlet   Outlet? @relation(fields: [outletId], references: [id], onDelete: SetNull)
   outletId Int?    @unique
+
+  patchPlanItems PatchPlanItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -341,4 +349,54 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([objectType, objectId])
+}
+
+// ---------------------------------------------------------------------------
+// Patchplanung (optionales Tool, pro Mandant aktivierbar)
+// ---------------------------------------------------------------------------
+
+enum PatchPlanStatus {
+  DRAFT // Entwurf
+  APPROVED // Genehmigt
+  IMPLEMENTED // Umgesetzt
+}
+
+enum PatchPlanAction {
+  CONNECT // Switch-Port mit Patchfeld-Port verbinden
+  DISCONNECT // bestehende Verbindung des Switch-Ports trennen
+}
+
+model PatchPlan {
+  id            Int             @id @default(autoincrement())
+  title         String
+  description   String?
+  status        PatchPlanStatus @default(DRAFT)
+  tenant        Tenant          @relation(fields: [tenantId], references: [id])
+  tenantId      Int
+  createdBy     User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdById   Int?
+  approvedAt    DateTime?
+  implementedAt DateTime?
+  items         PatchPlanItem[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model PatchPlanItem {
+  id     Int             @id @default(autoincrement())
+  plan   PatchPlan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+  planId Int
+  action PatchPlanAction @default(CONNECT)
+
+  // Zu patchender Switch-Port (bei CONNECT und DISCONNECT erforderlich).
+  switchPort   Port @relation(fields: [switchPortId], references: [id], onDelete: Cascade)
+  switchPortId Int
+
+  // Ziel-Patchfeld-Port (nur bei CONNECT gesetzt).
+  patchPanelPort   PatchPanelPort? @relation(fields: [patchPanelPortId], references: [id], onDelete: SetNull)
+  patchPanelPortId Int?
+
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
