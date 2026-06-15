@@ -12,6 +12,9 @@ Switch-Port → Patchfeld → Datendose → Endgerät
 inklusive grafischer Switchansicht, globaler Suche, Dashboard mit
 Konsistenzprüfung und rollenbasierter Authentifizierung (JWT + RBAC).
 
+> 📘 **Installation:** [INSTALL.md](INSTALL.md) ·
+> 📗 **Benutzeranleitung:** [BENUTZERANLEITUNG.md](BENUTZERANLEITUNG.md)
+
 ---
 
 ## Technologie
@@ -25,38 +28,24 @@ Konsistenzprüfung und rollenbasierter Authentifizierung (JWT + RBAC).
 
 ---
 
-## Voraussetzungen installieren
+## Schnellstart
 
-Auf diesem Rechner waren **Node.js, npm und git nicht installiert**. Bitte
-zuerst nachholen (PowerShell als normaler Benutzer; `winget` ist unter Windows 11
-vorhanden):
+> 📘 Eine **ausführliche, plattformübergreifende Installationsanleitung**
+> (Windows / macOS / Linux, Produktiv-Build, Fehlerbehebung) findest du in
+> **[INSTALL.md](INSTALL.md)**.
 
-```powershell
-winget install OpenJS.NodeJS.LTS      # Node.js 20 LTS (inkl. npm)
-winget install Git.Git                # git (optional, fuer Versionsverwaltung)
-```
+### Voraussetzungen
 
-Für die Datenbank gibt es zwei Wege – **einen** auswählen:
+| Software       | Version       | Zweck                                  |
+| -------------- | ------------- | -------------------------------------- |
+| Node.js        | ≥ 20 LTS      | Laufzeit für API & Frontend (inkl. npm)|
+| Git            | aktuell       | Repository klonen                      |
+| PostgreSQL     | 16            | Datenbank – per Docker oder nativ      |
+| Docker         | aktuell (opt.)| einfachster Weg für PostgreSQL         |
 
-**A) Docker (empfohlen, am einfachsten):**
+Prüfen mit `node -v` · `npm -v` · `git --version` · `docker -v`.
 
-```powershell
-winget install Docker.DockerDesktop
-```
-
-**B) PostgreSQL nativ:**
-
-```powershell
-winget install PostgreSQL.PostgreSQL.16
-```
-
-> Nach der Installation PowerShell **neu starten**, damit `node`, `npm`,
-> `git` und `docker` im PATH verfügbar sind. Prüfen mit:
-> `node -v` · `npm -v` · `docker -v`
-
----
-
-## Einrichtung
+### Einrichtung
 
 Im Projektverzeichnis (`Netzwerkverwaltung/`):
 
@@ -186,7 +175,9 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 | GET     | `/switches/:id`              | Switch inkl. Ports + Verbindungskette  |
 | PATCH   | `/ports/:id`                 | Port ändern (VLAN/Status, mit Auditlog)|
 | GET     | `/devices/:id`               | Endgerät inkl. Kette zum Switch-Port   |
-| CRUD    | `/sites` `/racks` `/vlans` `/patchpanels` `/outlets` `/devices` … | Stammdaten |
+| GET     | `/export/ports` `/export/switches/:id/ports` `/export/connections` | Portlisten & Patchplan als CSV/Excel/PDF |
+| GET/POST/PATCH | `/patchplans` (`:id/approve`, `:id/implement`, …) | Patchplanung (Entwurf → Genehmigt → Umgesetzt) |
+| CRUD    | `/sites` `/racks` `/vlans` `/patchpanels` `/outlets` `/devices` `/tenants` `/users` … | Stammdaten |
 
 ---
 
@@ -207,7 +198,7 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - ✅ Dokumenten-Export (Portliste & Patchplan als CSV/Excel/PDF)
 - ✅ e2e-Testsuite (Jest) + CI (GitHub Actions)
 - ✅ Grafische Rack-Editoransicht (Drag & Drop, mit Höheneinheiten)
-- ✅ QR-Code-Etiketten (Dosen/Geräte/Racks) mit Deep-Link & Druckansicht
+- ✅ QR-Code-Etiketten (Switches/Dosen/Geräte/Racks) mit Deep-Link & Druckansicht
 - ✅ Patchplanung (Entwurf → Genehmigt → Umgesetzt) – optionales Tool, pro Mandant aktivierbar
 
 ## Roadmap (laut Spezifikation, noch offen)
