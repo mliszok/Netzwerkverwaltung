@@ -206,6 +206,7 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - ✅ Einstellungen: eigenes Konto, Benutzer- und Mandantenverwaltung
 - ✅ Dokumenten-Export (Portliste & Patchplan als CSV/Excel/PDF)
 - ✅ e2e-Testsuite (Jest) + CI (GitHub Actions)
+- ✅ Grafische Rack-Editoransicht (Drag & Drop, mit Höheneinheiten)
 
 ## Roadmap (laut Spezifikation, noch offen)
 
@@ -214,7 +215,6 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - Monitoring-Integration (PRTG/Zabbix/Checkmk/LibreNMS)
 - Patchplanung (Entwurf → Genehmigt → Umgesetzt)
 - QR-Code-System (Etiketten für Dosen/Geräte/Racks)
-- Grafische Rack-Editoransicht (Drag & Drop)
 
 ---
 
