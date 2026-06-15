@@ -11,6 +11,7 @@ import PlaceIcon from '@mui/icons-material/Place';
 import RouterIcon from '@mui/icons-material/Router';
 import DnsIcon from '@mui/icons-material/Dns';
 import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
+import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import LanIcon from '@mui/icons-material/Lan';
 import DevicesIcon from '@mui/icons-material/Devices';
 import PowerIcon from '@mui/icons-material/Power';
@@ -21,18 +22,20 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
-import { useTenant } from '../store/tenant';
+import { useTenant, useCurrentTenant } from '../store/tenant';
 import { api } from '../api/client';
 import type { SearchResult } from '../types';
 
 const drawerWidth = 240;
 
+// Marker `feature` schaltet einen Eintrag nur frei, wenn das Tool aktiv ist.
 const nav = [
   { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
   { label: 'Standorte', path: '/sites', icon: <PlaceIcon /> },
   { label: 'Switches', path: '/switches', icon: <RouterIcon /> },
   { label: 'Racks', path: '/racks', icon: <DnsIcon /> },
   { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },
+  { label: 'Patchplanung', path: '/patchplans', icon: <AccountTreeIcon />, feature: 'patchPlanning' as const },
   { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
   { label: 'Datendosen', path: '/outlets', icon: <PowerIcon /> },
   { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
@@ -57,6 +60,9 @@ export function Layout({ children }: { children: ReactNode }) {
   const { mode, toggleMode } = useUi();
   const { user, logout } = useAuth();
   const { tenants, currentId, setCurrent } = useTenant();
+  const currentTenant = useCurrentTenant();
+  const navItems = nav.filter((item) =>
+    item.feature === 'patchPlanning' ? !!currentTenant?.patchPlanningEnabled : true);
 
   const [options, setOptions] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -169,7 +175,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <Toolbar />
         <Box sx={{ overflow: 'auto' }}>
           <List>
-            {nav.map((item) => (
+            {navItems.map((item) => (
               <ListItemButton
                 key={item.path}
                 selected={location.pathname === item.path}

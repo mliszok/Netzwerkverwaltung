@@ -207,14 +207,14 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - ✅ Dokumenten-Export (Portliste & Patchplan als CSV/Excel/PDF)
 - ✅ e2e-Testsuite (Jest) + CI (GitHub Actions)
 - ✅ Grafische Rack-Editoransicht (Drag & Drop, mit Höheneinheiten)
+- ✅ QR-Code-Etiketten (Dosen/Geräte/Racks) mit Deep-Link & Druckansicht
+- ✅ Patchplanung (Entwurf → Genehmigt → Umgesetzt) – optionales Tool, pro Mandant aktivierbar
 
 ## Roadmap (laut Spezifikation, noch offen)
 
 - Konfigurationsimport (Datei + SSH) für Cisco/Aruba/UniFi u. a.
 - Automatische Topologieerkennung (LLDP/CDP) + React-Flow-Topologieansicht
 - Monitoring-Integration (PRTG/Zabbix/Checkmk/LibreNMS)
-- Patchplanung (Entwurf → Genehmigt → Umgesetzt)
-- QR-Code-System (Etiketten für Dosen/Geräte/Racks)
 
 ---
 

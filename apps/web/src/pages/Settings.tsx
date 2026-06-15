@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack,
-  Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
+  Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -304,6 +304,11 @@ function TenantsTab() {
     onSuccess: async () => { await refresh(); setToDelete(null); },
     onError: (e) => setDeleteError(errorMessage(e)),
   });
+  const toggleFeature = useMutation({
+    mutationFn: async (v: { id: number; patchPlanningEnabled: boolean }) =>
+      { await api.patch(`/tenants/${v.id}`, { patchPlanningEnabled: v.patchPlanningEnabled }); },
+    onSuccess: async () => { await refresh(); },
+  });
 
   const dataCount = (t: Tenant) => {
     const c = t._count;
@@ -331,6 +336,7 @@ function TenantsTab() {
                 <TableCell>Name</TableCell>
                 <TableCell align="right">Objekte</TableCell>
                 <TableCell align="right">Benutzer</TableCell>
+                <TableCell align="center">Patchplanung</TableCell>
                 <TableCell align="right">Aktionen</TableCell>
               </TableRow>
             </TableHead>
@@ -340,6 +346,16 @@ function TenantsTab() {
                   <TableCell>{t.name}</TableCell>
                   <TableCell align="right">{dataCount(t)}</TableCell>
                   <TableCell align="right">{t._count?.users ?? 0}</TableCell>
+                  <TableCell align="center">
+                    <Tooltip title="Optionales Tool Patchplanung für diesen Mandanten aktivieren">
+                      <Switch
+                        size="small"
+                        checked={t.patchPlanningEnabled}
+                        disabled={toggleFeature.isPending}
+                        onChange={(e) => toggleFeature.mutate({ id: t.id, patchPlanningEnabled: e.target.checked })}
+                      />
+                    </Tooltip>
+                  </TableCell>
                   <TableCell align="right">
                     <Tooltip title="Umbenennen">
                       <IconButton size="small" onClick={() => { setName(t.name); setFormError(undefined); setEditing({ id: t.id }); }}>

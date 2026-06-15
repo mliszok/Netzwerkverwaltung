@@ -10,6 +10,7 @@ export type DeviceType =
 export interface Tenant {
   id: number;
   name: string;
+  patchPlanningEnabled: boolean;
   _count?: {
     sites: number; buildings: number; floors: number; rooms: number; racks: number;
     vlans: number; switches: number; patchPanels: number; outlets: number; devices: number;
@@ -197,4 +198,31 @@ export interface AuditEntry {
 export interface ConsistencyReport {
   count: number;
   issues: { type: string; message: string; objectType: string; objectId: number }[];
+}
+
+export type PatchPlanStatus = 'DRAFT' | 'APPROVED' | 'IMPLEMENTED';
+export type PatchPlanAction = 'CONNECT' | 'DISCONNECT';
+
+export interface PatchPlanItem {
+  id: number;
+  action: PatchPlanAction;
+  switchPortId: number;
+  switchPort?: Port & { switch?: { id: number; hostname: string } };
+  patchPanelPortId?: number | null;
+  patchPanelPort?: (PatchPanelPort & { patchPanel?: { id: number; name: string } }) | null;
+  note?: string | null;
+}
+
+export interface PatchPlan {
+  id: number;
+  title: string;
+  description?: string | null;
+  status: PatchPlanStatus;
+  createdBy?: { id: number; name: string } | null;
+  approvedAt?: string | null;
+  implementedAt?: string | null;
+  items?: PatchPlanItem[];
+  createdAt: string;
+  updatedAt: string;
+  _count?: { items: number };
 }

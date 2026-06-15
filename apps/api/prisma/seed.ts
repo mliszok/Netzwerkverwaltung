@@ -29,8 +29,8 @@ async function main() {
   // --- Standard-Mandant + Admin-Zuordnung ---
   const tenant = await prisma.tenant.upsert({
     where: { name: 'Standard-Mandant' },
-    update: {},
-    create: { name: 'Standard-Mandant' },
+    update: { patchPlanningEnabled: true },
+    create: { name: 'Standard-Mandant', patchPlanningEnabled: true },
   });
   await prisma.userTenant.upsert({
     where: { userId_tenantId: { userId: admin.id, tenantId: tenant.id } },

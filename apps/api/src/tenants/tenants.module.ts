@@ -3,7 +3,7 @@ import {
   Param, ParseIntPipe, Patch, Post,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { IsString, MinLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
@@ -12,7 +12,8 @@ class CreateTenantDto {
   @IsString() @MinLength(1) name: string;
 }
 class UpdateTenantDto {
-  @IsString() @MinLength(1) name: string;
+  @IsOptional() @IsString() @MinLength(1) name?: string;
+  @IsOptional() @IsBoolean() patchPlanningEnabled?: boolean;
 }
 
 // Entitäten, die einen Mandanten belegen – für die Loesch-Schutzprüfung.
@@ -46,7 +47,10 @@ class TenantsService {
 
   async update(id: number, dto: UpdateTenantDto) {
     await this.get(id);
-    return this.prisma.tenant.update({ where: { id }, data: { name: dto.name.trim() } });
+    const data: { name?: string; patchPlanningEnabled?: boolean } = {};
+    if (dto.name !== undefined) data.name = dto.name.trim();
+    if (dto.patchPlanningEnabled !== undefined) data.patchPlanningEnabled = dto.patchPlanningEnabled;
+    return this.prisma.tenant.update({ where: { id }, data });
   }
 
   private async get(id: number) {

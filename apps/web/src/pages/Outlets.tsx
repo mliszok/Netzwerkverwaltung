@@ -8,12 +8,16 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import QrCode2Icon from '@mui/icons-material/QrCode2';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { errorMessage, roomLabel } from '../lib/format';
 import type { Outlet, Room } from '../types';
+
+const outletLabel = (o: Outlet): QrLabel => ({ id: o.id, title: o.label, sub: o.room?.name, path: `/outlets/${o.id}` });
 
 interface OutletForm {
   label: string;
@@ -52,6 +56,7 @@ export function Outlets() {
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<Outlet | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
+  const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
   const openEdit = (o: Outlet) => { setForm(toForm(o)); setFormError(undefined); setEditing({ id: o.id }); };
@@ -87,6 +92,10 @@ export function Outlets() {
       <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="h5">Datendosen</Typography>
         <Box sx={{ flex: 1 }} />
+        <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
+          onClick={() => setQr({ title: 'QR-Etiketten – Datendosen', labels: (data ?? []).map(outletLabel) })}>
+          Etiketten drucken
+        </Button>
         {canWrite && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neue Datendose</Button>
         )}
@@ -103,7 +112,7 @@ export function Outlets() {
                   <TableCell>Raum</TableCell>
                   <TableCell>Patchfeld-Port</TableCell>
                   <TableCell align="right">Geräte</TableCell>
-                  {canWrite && <TableCell align="right">Aktionen</TableCell>}
+                  <TableCell align="right">Aktionen</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -117,20 +126,25 @@ export function Outlets() {
                         : '-'}
                     </TableCell>
                     <TableCell align="right"><Chip size="small" label={o.devices?.length ?? 0} /></TableCell>
-                    {canWrite && (
-                      <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                      <Tooltip title="QR-Etikett">
+                        <IconButton size="small" onClick={() => setQr({ title: `QR-Etikett – ${o.label}`, labels: [outletLabel(o)] })}>
+                          <QrCode2Icon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      {canWrite && (
                         <Tooltip title="Bearbeiten">
                           <IconButton size="small" onClick={() => openEdit(o)}><EditIcon fontSize="small" /></IconButton>
                         </Tooltip>
-                        {canDelete && (
-                          <Tooltip title="Löschen">
-                            <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(o); }}>
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                      </TableCell>
-                    )}
+                      )}
+                      {canDelete && (
+                        <Tooltip title="Löschen">
+                          <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(o); }}>
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -173,6 +187,13 @@ export function Outlets() {
         error={deleteError}
         onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
         onCancel={() => setToDelete(null)}
+      />
+
+      <QrLabelsDialog
+        open={qr !== null}
+        title={qr?.title ?? ''}
+        labels={qr?.labels ?? []}
+        onClose={() => setQr(null)}
       />
     </Box>
   );
