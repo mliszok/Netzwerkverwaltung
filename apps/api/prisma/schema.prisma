@@ -27,6 +27,7 @@ model User {
   passwordHash String
   role         Role         @default(READER)
   refreshToken String? // gehashter aktueller Refresh-Token
+  lastLoginAt  DateTime? // Zeitpunkt des letzten erfolgreichen Logins (null = noch nie)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   auditLogs    AuditLog[]

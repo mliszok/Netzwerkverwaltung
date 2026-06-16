@@ -37,7 +37,13 @@ export class AuthService {
     if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
       throw new UnauthorizedException('Ungültige Anmeldedaten');
     }
-    return this.issueTokens(user);
+    return this.issueTokens(user, true);
+  }
+
+  /** True, solange sich noch kein Benutzer jemals erfolgreich angemeldet hat. */
+  async isFirstLogin() {
+    const count = await this.prisma.user.count({ where: { lastLoginAt: { not: null } } });
+    return { firstLogin: count === 0 };
   }
 
   async refresh(refreshToken: string) {
@@ -65,7 +71,7 @@ export class AuthService {
     return { success: true };
   }
 
-  private async issueTokens(user: User) {
+  private async issueTokens(user: User, markLogin = false) {
     const payload = { sub: user.id, email: user.email, role: user.role };
     const accessToken = await this.jwt.signAsync(payload, {
       secret: this.config.get<string>('JWT_ACCESS_SECRET', 'dev-access-secret'),
@@ -77,7 +83,8 @@ export class AuthService {
     });
     await this.prisma.user.update({
       where: { id: user.id },
-      data: { refreshToken: await bcrypt.hash(refreshToken, 10) },
+      // lastLoginAt nur bei echtem Login setzen (nicht bei Refresh/Registrierung).
+      data: { refreshToken: await bcrypt.hash(refreshToken, 10), ...(markLogin ? { lastLoginAt: new Date() } : {}) },
     });
     return {
       accessToken,

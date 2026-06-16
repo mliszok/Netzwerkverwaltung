@@ -1,13 +1,31 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
+import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 
 export function Login() {
   const login = useAuth((s) => s.login);
-  const [email, setEmail] = useState('admin@example.com');
-  const [password, setPassword] = useState('admin123');
+  // Demo-Zugangsdaten nur beim allerersten System-Login (noch nie jemand angemeldet).
+  const { data } = useQuery({
+    queryKey: ['first-login'],
+    queryFn: async () => (await api.get<{ firstLogin: boolean }>('/auth/first-login')).data,
+    staleTime: Infinity,
+  });
+  const isFirstLogin = data?.firstLogin ?? false;
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // Vorbefüllen, sobald „erster Login" bekannt ist – aber Eingaben nicht überschreiben.
+  useEffect(() => {
+    if (isFirstLogin) {
+      setEmail((e) => e || 'admin@example.com');
+      setPassword((p) => p || 'admin123');
+    }
+  }, [isFirstLogin]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,9 +65,11 @@ export function Login() {
             <Button type="submit" variant="contained" size="large" disabled={busy}>
               {busy ? 'Anmelden ...' : 'Anmelden'}
             </Button>
-            <Typography variant="caption" color="text.secondary" align="center">
-              Demo: admin@example.com / admin123
-            </Typography>
+            {isFirstLogin && (
+              <Typography variant="caption" color="text.secondary" align="center">
+                Demo: admin@example.com / admin123
+              </Typography>
+            )}
           </Stack>
         </CardContent>
       </Card>
