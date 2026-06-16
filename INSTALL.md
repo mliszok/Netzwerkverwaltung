@@ -264,91 +264,76 @@ API-URL setzen.
 
 ## 11. Deployment auf QNAP Container Station
 
-Das Projekt bringt ein fertiges Container-Setup mit: PostgreSQL, API (NestJS)
-und Web (nginx) in **einem** `docker-compose.prod.yml`. Die API wendet beim
-Start automatisch die Migrationen an; nginx liefert die Weboberfläche aus und
-leitet `/api` intern an den API-Container weiter (gleiche Origin → kein CORS).
+Komplett über die **Container-Station-GUI**, ohne SSH und ohne öffentliches
+Repository. Container Station baut die Images direkt auf dem NAS aus dem
+hochgeladenen Projektordner. PostgreSQL, API (NestJS) und Web (nginx) laufen in
+einem Stack; die API wendet beim Start automatisch die Migrationen an, nginx
+liefert die Oberfläche aus und leitet `/api` intern an die API weiter (gleiche
+Origin → kein CORS).
 
-Beteiligte Dateien: [`docker-compose.prod.yml`](docker-compose.prod.yml),
-[`apps/api/Dockerfile`](apps/api/Dockerfile),
-[`apps/web/Dockerfile`](apps/web/Dockerfile),
-[`apps/web/nginx.conf`](apps/web/nginx.conf),
-[`.env.production.example`](.env.production.example).
+Maßgebliche Datei: [`docker-compose.cs.yml`](docker-compose.cs.yml) (Werte sind
+direkt eingetragen, da die GUI keine `.env`-Variablen ersetzt).
 
 ### 11.1 Voraussetzungen
 
-- QNAP NAS mit **Container Station 3** (aus dem App Center installiert).
-- Genügend freier RAM (Richtwert ≥ 2 GB) und Speicher.
-- Die Images bauen Multi-Arch (Intel **und** ARM-QNAPs werden unterstützt).
+- QNAP NAS mit **Container Station 3** (App Center → installieren → einmal öffnen).
+- Freier RAM (Richtwert ≥ 2 GB) und Speicher. Intel- **und** ARM-NAS möglich.
 
-### 11.2 Projekt auf das NAS bringen
+### 11.2 Projektordner auf das NAS laden (privates Repo, GUI)
 
-Einen Ordner auf einer Freigabe anlegen, z. B. `/share/Container/netzwerkverwaltung`,
-und das Repository dorthin bringen – per **File Station** (Upload) oder via SSH:
+1. Auf GitHub (angemeldet) das Repository öffnen → grüner Button **Code → Download ZIP**.
+2. ZIP auf dem PC entpacken → es entsteht der Ordner `Netzwerkverwaltung`.
+3. **File Station** öffnen → Freigabe `Container` wählen → den Ordner
+   `Netzwerkverwaltung` per Drag & Drop hochladen.
+   Ergebnis-Pfad z. B. `/share/Container/Netzwerkverwaltung`
+   (genauen Pfad via Rechtsklick → **Eigenschaften** prüfen).
 
-```bash
-git clone <REPOSITORY-URL> /share/Container/netzwerkverwaltung
-cd /share/Container/netzwerkverwaltung
-```
+### 11.3 Compose-Datei anpassen
 
-### 11.3 `.env` für die Produktion anlegen
+In File Station `docker-compose.cs.yml` im hochgeladenen Ordner per Doppelklick
+im **Texteditor** öffnen und die mit `<-- AENDERN` markierten Stellen setzen:
 
-Vorlage kopieren und Werte anpassen (Passwort + JWT-Geheimnisse zwingend ändern):
+- **Build-Pfad** (`context:`, zweimal) auf den tatsächlichen Ordnerpfad aus 11.2.
+- **DB-Passwort** an beiden Stellen (`POSTGRES_PASSWORD` **und** in `DATABASE_URL`) – identisch!
+- **JWT-Geheimnisse** (zwei lange Zufallswerte). Erzeugen z. B. auf
+  https://www.random.org/strings/ oder einen langen zufälligen Text eingeben.
+- `RUN_SEED: "true"` für den **ersten** Start belassen.
 
-```bash
-cp .env.production.example .env
-# Geheimnisse erzeugen:
-docker run --rm node:20-alpine node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-```
+Speichern.
 
-`WEB_PORT` ist der Port, unter dem die Oberfläche auf dem NAS erreichbar ist
-(Standard `8080`). Für den **allerersten** Start `RUN_SEED=true` setzen.
+### 11.4 Anwendung in Container Station erstellen
 
-### 11.4 Starten
+1. Container Station → links **Anwendungen** → **Erstellen**.
+2. Einen Namen vergeben (z. B. `netzwerkverwaltung`).
+3. Den **kompletten Inhalt** der angepassten `docker-compose.cs.yml` in das
+   YAML-Feld einfügen.
+4. **Erstellen / Validieren** klicken. Container Station baut nun die Images
+   (dauert beim ersten Mal einige Minuten) und startet die drei Container.
 
-**Variante A – Container Station GUI:** Anwendung → **Erstellen** → den Inhalt
-von `docker-compose.prod.yml` einfügen, als Arbeitsverzeichnis den o. g.
-Projektordner wählen (damit die Build-Kontexte gefunden werden) → **Erstellen**.
-
-**Variante B – SSH (robust, empfohlen):**
-
-```bash
-cd /share/Container/netzwerkverwaltung
-docker compose -f docker-compose.prod.yml up -d --build
-```
-
-Container Station baut die Images, startet die DB, wartet auf deren
-Gesundheitscheck, wendet die Migrationen an (und legt bei `RUN_SEED=true` den
-Admin-Benutzer an) und startet danach API und Web.
+Den Fortschritt zeigt die Anwendung unter **Container → `nv-api` → Protokoll**;
+warte auf die Zeile **„Nest application successfully started"**.
 
 ### 11.5 Aufrufen & absichern
 
-- Oberfläche: `http://<NAS-IP>:8080`
-- Erst-Login (aus dem Seed): `admin@example.com` / `admin123` →
-  **sofort das Passwort ändern** und in der `.env` `RUN_SEED=false` setzen.
+- Oberfläche im Browser: `http://<NAS-IP>:8080`
+- Erst-Login (aus dem Seed): `admin@example.com` / `admin123`
+- **Sofort:** Passwort ändern (Einstellungen → eigenes Konto). Dann in
+  `docker-compose.cs.yml` `RUN_SEED: "false"` setzen und die Anwendung in
+  Container Station **neu erstellen/aktualisieren**.
 
 ### 11.6 Updates einspielen
 
-```bash
-cd /share/Container/netzwerkverwaltung
-git pull
-docker compose -f docker-compose.prod.yml up -d --build
-```
+1. Neues **ZIP** von GitHub laden, entpacken.
+2. In File Station den Ordnerinhalt überschreiben (deine angepasste
+   `docker-compose.cs.yml` ggf. vorher sichern bzw. erneut anpassen).
+3. Container Station → Anwendung → **Neu erstellen / Aktualisieren** (rebuild).
 
-Neue DB-Migrationen werden beim Neustart der API automatisch angewendet; das
-Postgres-Volume `nv-pgdata` bleibt erhalten.
+Neue DB-Migrationen laufen beim API-Neustart automatisch; das Postgres-Volume
+`nv-pgdata` bleibt erhalten.
 
-### 11.7 Nützliche Befehle
-
-```bash
-docker compose -f docker-compose.prod.yml ps          # Status
-docker compose -f docker-compose.prod.yml logs -f api  # API-Logs
-docker compose -f docker-compose.prod.yml down         # stoppen (Daten bleiben)
-docker compose -f docker-compose.prod.yml down -v      # stoppen + Daten löschen
-```
-
-> **Datensicherung:** Es genügt, das Volume `nv-pgdata` zu sichern, z. B.
-> `docker exec nv-db pg_dump -U netadmin netzwerkverwaltung > backup.sql`.
+> **Datensicherung:** Es genügt, das Volume `nv-pgdata` zu sichern. In Container
+> Station unter **Container → `nv-db` → Terminal** lässt sich z. B.
+> `pg_dump -U netadmin netzwerkverwaltung > /tmp/backup.sql` ausführen.
 
 ---
 
