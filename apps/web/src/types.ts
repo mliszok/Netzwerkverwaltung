@@ -142,6 +142,7 @@ export interface Outlet {
   id: number;
   label: string;
   description?: string | null;
+  defective: boolean;
   roomId?: number | null;
   room?: Room;
   devices?: Device[];

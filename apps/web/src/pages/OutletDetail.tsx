@@ -1,6 +1,7 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Box, Card, CardContent, Grid, LinearProgress, Typography } from '@mui/material';
+import { Box, Card, CardContent, Chip, Grid, LinearProgress, Typography } from '@mui/material';
+import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
@@ -41,7 +42,10 @@ export function OutletDetail() {
 
   return (
     <Box>
-      <Typography variant="h5" sx={{ mb: 2 }}>Datendose {outlet.label}</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
+        <Typography variant="h5">Datendose {outlet.label}</Typography>
+        {outlet.defective && <Chip color="error" icon={<ReportProblemIcon />} label="Defekt" />}
+      </Box>
       <Grid container spacing={2}>
         <Grid item xs={12} md={5}>
           <Card>
@@ -50,6 +54,7 @@ export function OutletDetail() {
               <Field label="Bezeichnung" value={outlet.label} />
               <Field label="Beschreibung" value={outlet.description} />
               <Field label="Raum" value={outlet.room?.name} />
+              <Field label="Status" value={outlet.defective ? 'Defekt' : 'Funktionsfähig'} />
             </CardContent>
           </Card>
         </Grid>

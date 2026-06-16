@@ -34,7 +34,7 @@ class DashboardService {
       this.prisma.device.count({ where: { tenantId } }),
       this.prisma.port.count({ where: { ...portWhere, status: PortStatus.ERROR } }),
       this.prisma.auditLog.findMany({
-        take: 10,
+        take: 5,
         orderBy: { createdAt: 'desc' },
         include: { user: { select: { name: true } } },
       }),

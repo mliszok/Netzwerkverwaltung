@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link as RouterLink } from 'react-router-dom';
 import {
-  Alert, Box, Card, CardContent, Chip, Grid, LinearProgress, List, ListItem,
+  Alert, Box, Card, CardContent, Chip, Grid, LinearProgress, Link, List, ListItem,
   ListItemText, Stack, Typography,
 } from '@mui/material';
 import { api } from '../api/client';
@@ -102,7 +103,10 @@ export function Dashboard() {
         <Grid item xs={12} md={4}>
           <Card>
             <CardContent>
-              <Typography variant="h6" gutterBottom>Letzte Änderungen</Typography>
+              <Stack direction="row" alignItems="baseline" justifyContent="space-between">
+                <Typography variant="h6" gutterBottom>Letzte Änderungen</Typography>
+                <Link component={RouterLink} to="/changes" variant="body2" underline="hover">Alle anzeigen</Link>
+              </Stack>
               {stats.recentChanges.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">Noch keine Änderungen.</Typography>
               ) : (

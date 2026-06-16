@@ -24,6 +24,7 @@ import { Settings } from './pages/Settings';
 import { SearchPage } from './pages/Search';
 import { DeviceDetail } from './pages/DeviceDetail';
 import { OutletDetail } from './pages/OutletDetail';
+import { Changes } from './pages/Changes';
 
 function ProtectedRoutes() {
   const user = useAuth((s) => s.user);
@@ -56,6 +57,7 @@ function ProtectedRoutes() {
         <Route path="/outlets" element={<Outlets />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/search" element={<SearchPage />} />
+        <Route path="/changes" element={<Changes />} />
         <Route path="/devices/:id" element={<DeviceDetail />} />
         <Route path="/outlets/:id" element={<OutletDetail />} />
         <Route path="*" element={<Navigate to="/" replace />} />

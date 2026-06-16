@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack, Table,
-  TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Box, Button, Card, CardContent, Chip, FormControlLabel, IconButton, LinearProgress, MenuItem,
+  Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
+import ReportProblemIcon from '@mui/icons-material/ReportProblem';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
@@ -23,14 +25,16 @@ interface OutletForm {
   label: string;
   roomId: string;
   description: string;
+  defective: boolean;
 }
-const EMPTY: OutletForm = { label: '', roomId: '', description: '' };
+const EMPTY: OutletForm = { label: '', roomId: '', description: '', defective: false };
 
 function toForm(o: Outlet): OutletForm {
   return {
     label: o.label,
     roomId: o.roomId != null ? String(o.roomId) : '',
     description: o.description ?? '',
+    defective: o.defective,
   };
 }
 
@@ -67,12 +71,18 @@ export function Outlets() {
         label: form.label.trim(),
         roomId: form.roomId.trim() === '' ? undefined : Number(form.roomId),
         description: form.description.trim() || undefined,
+        defective: form.defective,
       };
       if (editing?.id) await api.patch(`/outlets/${editing.id}`, payload);
       else await api.post('/outlets', payload);
     },
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['outlets'] }); setEditing(null); },
     onError: (e) => setFormError(errorMessage(e)),
+  });
+
+  const toggleDefectiveMutation = useMutation({
+    mutationFn: async (o: Outlet) => { await api.patch(`/outlets/${o.id}`, { defective: !o.defective }); },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['outlets'] }); },
   });
 
   const deleteMutation = useMutation({
@@ -111,6 +121,7 @@ export function Outlets() {
                   <TableCell>Bezeichnung</TableCell>
                   <TableCell>Raum</TableCell>
                   <TableCell>Patchfeld-Port</TableCell>
+                  <TableCell>Status</TableCell>
                   <TableCell align="right">Geräte</TableCell>
                   <TableCell align="right">Aktionen</TableCell>
                 </TableRow>
@@ -118,12 +129,17 @@ export function Outlets() {
               <TableBody>
                 {data?.map((o) => (
                   <TableRow key={o.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/outlets/${o.id}`)}>
-                    <TableCell>{o.label}</TableCell>
+                    <TableCell sx={o.defective ? { textDecoration: 'line-through', color: 'text.disabled' } : undefined}>{o.label}</TableCell>
                     <TableCell>{o.room?.name ?? '-'}</TableCell>
                     <TableCell>
                       {o.patchPanelPort
                         ? `${o.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${o.patchPanelPort.number}`
                         : '-'}
+                    </TableCell>
+                    <TableCell>
+                      {o.defective
+                        ? <Chip size="small" color="error" icon={<ReportProblemIcon />} label="Defekt" />
+                        : <Chip size="small" color="success" variant="outlined" label="OK" />}
                     </TableCell>
                     <TableCell align="right"><Chip size="small" label={o.devices?.length ?? 0} /></TableCell>
                     <TableCell align="right" onClick={(e) => e.stopPropagation()}>
@@ -132,6 +148,15 @@ export function Outlets() {
                           <QrCode2Icon fontSize="small" />
                         </IconButton>
                       </Tooltip>
+                      {canWrite && (
+                        <Tooltip title={o.defective ? 'Als funktionsfähig markieren' : 'Als defekt markieren'}>
+                          <IconButton size="small" color={o.defective ? 'success' : 'warning'}
+                            disabled={toggleDefectiveMutation.isPending}
+                            onClick={() => toggleDefectiveMutation.mutate(o)}>
+                            {o.defective ? <CheckCircleIcon fontSize="small" /> : <ReportProblemIcon fontSize="small" />}
+                          </IconButton>
+                        </Tooltip>
+                      )}
                       {canWrite && (
                         <Tooltip title="Bearbeiten">
                           <IconButton size="small" onClick={() => openEdit(o)}><EditIcon fontSize="small" /></IconButton>
@@ -171,6 +196,10 @@ export function Outlets() {
           </TextField>
           <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+          <FormControlLabel
+            control={<Switch color="error" checked={form.defective}
+              onChange={(e) => setForm((f) => ({ ...f, defective: e.target.checked }))} />}
+            label="Als defekt markiert" />
         </Stack>
       </FormDialog>
 
