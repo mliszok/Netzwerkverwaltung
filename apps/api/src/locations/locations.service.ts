@@ -27,7 +27,12 @@ export class LocationsService {
   async site(id: number) {
     const site = await this.prisma.site.findFirst({
       where: { id, tenantId: this.tid },
-      include: { buildings: { orderBy: { name: 'asc' } } },
+      include: {
+        buildings: {
+          orderBy: { name: 'asc' },
+          include: { _count: { select: { floors: true } } },
+        },
+      },
     });
     if (!site) throw new NotFoundException('Standort nicht gefunden');
     return site;
@@ -59,7 +64,13 @@ export class LocationsService {
   async building(id: number) {
     const b = await this.prisma.building.findFirst({
       where: { id, tenantId: this.tid },
-      include: { site: true, floors: { orderBy: { level: 'asc' } } },
+      include: {
+        site: true,
+        floors: {
+          orderBy: { level: 'asc' },
+          include: { _count: { select: { rooms: true } } },
+        },
+      },
     });
     if (!b) throw new NotFoundException('Gebäude nicht gefunden');
     return b;
@@ -93,7 +104,13 @@ export class LocationsService {
   async floor(id: number) {
     const f = await this.prisma.floor.findFirst({
       where: { id, tenantId: this.tid },
-      include: { building: { include: { site: true } }, rooms: { orderBy: { name: 'asc' } } },
+      include: {
+        building: { include: { site: true } },
+        rooms: {
+          orderBy: { name: 'asc' },
+          include: { _count: { select: { outlets: true, devices: true, racks: true } } },
+        },
+      },
     });
     if (!f) throw new NotFoundException('Etage nicht gefunden');
     return f;

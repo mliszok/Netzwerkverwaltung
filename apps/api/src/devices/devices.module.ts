@@ -47,13 +47,25 @@ const deviceChainInclude = {
       patchPanelPort: {
         include: {
           patchPanel: true,
-          switchPort: { include: { switch: { select: { id: true, hostname: true } }, vlan: true } },
+          switchPort: {
+            include: {
+              switch: { select: { id: true, hostname: true } },
+              vlan: true,
+              taggedVlans: { include: { vlan: true } },
+            },
+          },
         },
       },
     },
   },
   // direkter Switch-Port-Anschluss (ohne Verkabelung)
-  port: { include: { switch: { select: { id: true, hostname: true } }, vlan: true } },
+  port: {
+    include: {
+      switch: { select: { id: true, hostname: true } },
+      vlan: true,
+      taggedVlans: { include: { vlan: true } },
+    },
+  },
 };
 
 @Injectable()
@@ -75,7 +87,10 @@ class DevicesService {
     return this.prisma.device.findMany({
       where: { tenantId: this.tenant.requireTenantId(), roomId: roomId ?? undefined, type: type ?? undefined },
       orderBy: { name: 'asc' },
-      include: { room: true, outlet: true },
+      include: {
+        room: { include: { floor: { include: { building: { include: { site: true } } } } } },
+        outlet: true,
+      },
     });
   }
 

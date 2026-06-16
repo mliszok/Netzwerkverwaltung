@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -12,7 +12,9 @@ import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage } from '../lib/format';
+import { groupByFloor, matchesSite } from '../lib/location';
 import type { PatchPanel, Rack } from '../types';
 
 interface PanelForm {
@@ -51,11 +53,17 @@ export function PatchPanels() {
     enabled: canWrite,
   });
 
+  const { siteId, setSiteId } = useSiteFilter('nv_filter_patchpanels');
+
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
   const [form, setForm] = useState<PanelForm>(EMPTY);
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<PatchPanel | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
+
+  const getRoom = (p: PatchPanel) => p.rack?.room;
+  const groups = groupByFloor((data ?? []).filter((p) => matchesSite(getRoom(p), siteId)), getRoom);
+  const colCount = canWrite ? 6 : 5;
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
   const openEdit = (p: PatchPanel) => { setForm(toForm(p)); setFormError(undefined); setEditing({ id: p.id }); };
@@ -92,8 +100,9 @@ export function PatchPanels() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
         <Typography variant="h5">Patchfelder</Typography>
+        <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
         {canWrite && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neues Patchfeld</Button>
@@ -109,33 +118,47 @@ export function PatchPanels() {
                 <TableRow>
                   <TableCell>Name</TableCell>
                   <TableCell>Rack</TableCell>
+                  <TableCell>Raum</TableCell>
                   <TableCell align="right">Position (HE)</TableCell>
                   <TableCell align="right">Ports</TableCell>
                   {canWrite && <TableCell align="right">Aktionen</TableCell>}
                 </TableRow>
               </TableHead>
               <TableBody>
-                {data?.map((p) => (
-                  <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/patchpanels/${p.id}`)}>
-                    <TableCell>{p.name}</TableCell>
-                    <TableCell>{p.rack?.name ?? '-'}</TableCell>
-                    <TableCell align="right">{p.rackPosition ?? '-'}</TableCell>
-                    <TableCell align="right"><Chip size="small" label={p._count?.ports ?? p.portCount} /></TableCell>
-                    {canWrite && (
-                      <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                        <Tooltip title="Bearbeiten">
-                          <IconButton size="small" onClick={() => openEdit(p)}><EditIcon fontSize="small" /></IconButton>
-                        </Tooltip>
-                        {canDelete && (
-                          <Tooltip title="Löschen">
-                            <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(p); }}>
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        )}
+                {groups.length === 0 && (
+                  <TableRow><TableCell colSpan={colCount}>Keine Patchfelder.</TableCell></TableRow>
+                )}
+                {groups.map((g) => (
+                  <Fragment key={g.key}>
+                    <TableRow>
+                      <TableCell colSpan={colCount} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
+                        {g.label} ({g.items.length})
                       </TableCell>
-                    )}
-                  </TableRow>
+                    </TableRow>
+                    {g.items.map((p) => (
+                      <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/patchpanels/${p.id}`)}>
+                        <TableCell>{p.name}</TableCell>
+                        <TableCell>{p.rack?.name ?? '-'}</TableCell>
+                        <TableCell>{p.rack?.room?.name ?? '-'}</TableCell>
+                        <TableCell align="right">{p.rackPosition ?? '-'}</TableCell>
+                        <TableCell align="right"><Chip size="small" label={p._count?.ports ?? p.portCount} /></TableCell>
+                        {canWrite && (
+                          <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                            <Tooltip title="Bearbeiten">
+                              <IconButton size="small" onClick={() => openEdit(p)}><EditIcon fontSize="small" /></IconButton>
+                            </Tooltip>
+                            {canDelete && (
+                              <Tooltip title="Löschen">
+                                <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(p); }}>
+                                  <DeleteIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                            )}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>

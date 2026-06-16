@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -15,7 +15,9 @@ import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
+import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage, roomLabel } from '../lib/format';
+import { groupByFloor, matchesSite } from '../lib/location';
 import type { Rack, Room } from '../types';
 
 const rackLabel = (r: Rack): QrLabel => ({
@@ -56,12 +58,16 @@ export function Racks() {
     enabled: canWrite,
   });
 
+  const { siteId, setSiteId } = useSiteFilter('nv_filter_racks');
+
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
   const [form, setForm] = useState<RackForm>(EMPTY);
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<Rack | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
+
+  const groups = groupByFloor((data ?? []).filter((r) => matchesSite(r.room, siteId)), (r) => r.room);
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
   const openEdit = (r: Rack) => { setForm(toForm(r)); setFormError(undefined); setEditing({ id: r.id }); };
@@ -99,8 +105,9 @@ export function Racks() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
         <Typography variant="h5">Racks</Typography>
+        <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
         <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
           onClick={() => setQr({ title: 'QR-Etiketten – Racks', labels: (data ?? []).map(rackLabel) })}>
@@ -127,36 +134,48 @@ export function Racks() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {data?.map((r) => (
-                  <TableRow key={r.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/racks/${r.id}`)}>
-                    <TableCell>{r.name}</TableCell>
-                    <TableCell>{r.room ? roomLabel(r.room) : '-'}</TableCell>
-                    <TableCell align="right">{r.heightUnits}</TableCell>
-                    <TableCell align="right"><Chip size="small" label={r._count?.switches ?? 0} /></TableCell>
-                    <TableCell align="right"><Chip size="small" label={r._count?.patchPanels ?? 0} /></TableCell>
-                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                      <Tooltip title="Rack-Ansicht öffnen">
-                        <IconButton size="small" onClick={() => navigate(`/racks/${r.id}`)}><ViewModuleIcon fontSize="small" /></IconButton>
-                      </Tooltip>
-                      <Tooltip title="QR-Etikett">
-                        <IconButton size="small" onClick={() => setQr({ title: `QR-Etikett – ${r.name}`, labels: [rackLabel(r)] })}>
-                          <QrCode2Icon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      {canWrite && (
-                        <Tooltip title="Bearbeiten">
-                          <IconButton size="small" onClick={() => openEdit(r)}><EditIcon fontSize="small" /></IconButton>
-                        </Tooltip>
-                      )}
-                      {canDelete && (
-                        <Tooltip title="Löschen">
-                          <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(r); }}>
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
-                    </TableCell>
-                  </TableRow>
+                {groups.length === 0 && (
+                  <TableRow><TableCell colSpan={6}>Keine Racks.</TableCell></TableRow>
+                )}
+                {groups.map((g) => (
+                  <Fragment key={g.key}>
+                    <TableRow>
+                      <TableCell colSpan={6} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
+                        {g.label} ({g.items.length})
+                      </TableCell>
+                    </TableRow>
+                    {g.items.map((r) => (
+                      <TableRow key={r.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/racks/${r.id}`)}>
+                        <TableCell>{r.name}</TableCell>
+                        <TableCell>{r.room?.name ?? '-'}</TableCell>
+                        <TableCell align="right">{r.heightUnits}</TableCell>
+                        <TableCell align="right"><Chip size="small" label={r._count?.switches ?? 0} /></TableCell>
+                        <TableCell align="right"><Chip size="small" label={r._count?.patchPanels ?? 0} /></TableCell>
+                        <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                          <Tooltip title="Rack-Ansicht öffnen">
+                            <IconButton size="small" onClick={() => navigate(`/racks/${r.id}`)}><ViewModuleIcon fontSize="small" /></IconButton>
+                          </Tooltip>
+                          <Tooltip title="QR-Etikett">
+                            <IconButton size="small" onClick={() => setQr({ title: `QR-Etikett – ${r.name}`, labels: [rackLabel(r)] })}>
+                              <QrCode2Icon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          {canWrite && (
+                            <Tooltip title="Bearbeiten">
+                              <IconButton size="small" onClick={() => openEdit(r)}><EditIcon fontSize="small" /></IconButton>
+                            </Tooltip>
+                          )}
+                          {canDelete && (
+                            <Tooltip title="Löschen">
+                              <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(r); }}>
+                                <DeleteIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>

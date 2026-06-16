@@ -5,6 +5,7 @@ import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
+import { vlanText } from '../lib/format';
 import type { Outlet } from '../types';
 
 export function OutletDetail() {
@@ -18,8 +19,7 @@ export function OutletDetail() {
   if (isLoading || !outlet) return <LinearProgress />;
 
   const steps: ChainStep[] = [];
-  const device = outlet.devices?.[0];
-  if (device) {
+  for (const device of outlet.devices ?? []) {
     steps.push({ icon: '💻', label: 'Endgerät', value: device.name, sub: device.ipAddress ?? undefined, onClick: () => navigate(`/devices/${device.id}`) });
   }
   steps.push({ icon: '🔲', label: 'Datendose', value: outlet.label, sub: outlet.room?.name });
@@ -29,11 +29,12 @@ export function OutletDetail() {
     steps.push({ icon: '🟰', label: 'Patchfeld', value: `${pp.patchPanel?.name ?? 'Patchfeld'} · Port ${pp.number}` });
     const sp = pp.switchPort;
     if (sp) {
+      const vlanTxt = vlanText(sp);
       steps.push({
         icon: '🔌',
         label: 'Switch-Port',
         value: `${sp.switch?.hostname ?? ''} ${sp.name}`,
-        sub: `${portStatusLabel[sp.status]}${sp.vlan ? ` · VLAN ${sp.vlan.vlanId} ${sp.vlan.name}` : ''}`,
+        sub: `${portStatusLabel[sp.status]}${vlanTxt ? ` · VLAN ${vlanTxt}` : ''}`,
         color: portStatusColor[sp.status],
         onClick: sp.switch ? () => navigate(`/switches/${sp.switch!.id}`) : undefined,
       });

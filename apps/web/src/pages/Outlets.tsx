@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -16,7 +16,9 @@ import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
+import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage, roomLabel } from '../lib/format';
+import { groupByFloor, matchesSite } from '../lib/location';
 import type { Outlet, Room } from '../types';
 
 const outletLabel = (o: Outlet): QrLabel => ({ id: o.id, title: o.label, sub: o.room?.name, path: `/outlets/${o.id}` });
@@ -62,8 +64,12 @@ export function Outlets() {
   const [deleteError, setDeleteError] = useState<string>();
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
   const [defectiveOnly, setDefectiveOnly] = useState(false);
+  const { siteId, setSiteId } = useSiteFilter('nv_filter_outlets');
 
-  const visible = defectiveOnly ? data?.filter((o) => o.defective) : data;
+  const visible = (data ?? [])
+    .filter((o) => (defectiveOnly ? o.defective : true))
+    .filter((o) => matchesSite(o.room, siteId));
+  const groups = groupByFloor(visible, (o) => o.room);
   const defectiveCount = data?.filter((o) => o.defective).length ?? 0;
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
@@ -103,8 +109,9 @@ export function Outlets() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
         <Typography variant="h5">Datendosen</Typography>
+        <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
         <Chip
           icon={<ReportProblemIcon />}
@@ -139,7 +146,17 @@ export function Outlets() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {visible?.map((o) => (
+                {groups.length === 0 && (
+                  <TableRow><TableCell colSpan={6}>Keine Datendosen.</TableCell></TableRow>
+                )}
+                {groups.map((g) => (
+                  <Fragment key={g.key}>
+                    <TableRow>
+                      <TableCell colSpan={6} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
+                        {g.label} ({g.items.length})
+                      </TableCell>
+                    </TableRow>
+                    {g.items.map((o) => (
                   <TableRow key={o.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/outlets/${o.id}`)}>
                     <TableCell sx={o.defective ? { textDecoration: 'line-through', color: 'text.disabled' } : undefined}>{o.label}</TableCell>
                     <TableCell>{o.room?.name ?? '-'}</TableCell>
@@ -183,6 +200,8 @@ export function Outlets() {
                       )}
                     </TableCell>
                   </TableRow>
+                    ))}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>

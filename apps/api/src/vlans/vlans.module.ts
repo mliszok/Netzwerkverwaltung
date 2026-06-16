@@ -38,7 +38,8 @@ class VlansService {
     return this.prisma.vlan.findMany({
       where: { tenantId: this.tenant.requireTenantId() },
       orderBy: { vlanId: 'asc' },
-      include: { _count: { select: { ports: true } } },
+      // ports = untagged-Verwendung, taggedPorts = getaggte Verwendung.
+      include: { _count: { select: { ports: true, taggedPorts: true } } },
     });
   }
 

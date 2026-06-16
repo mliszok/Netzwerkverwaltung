@@ -47,6 +47,7 @@ class UpdateSwitchDto {
 // Vollständige Verbindungskette eines Ports für die Detailansicht.
 const portChainInclude = {
   vlan: true,
+  taggedVlans: { include: { vlan: true } },
   device: true,
   patchPanelPort: {
     include: {
@@ -70,7 +71,7 @@ class SwitchesService {
       where: { tenantId: this.tenant.requireTenantId(), rackId: rackId ?? undefined },
       orderBy: { hostname: 'asc' },
       include: {
-        rack: { include: { room: true } },
+        rack: { include: { room: { include: { floor: { include: { building: { include: { site: true } } } } } } } },
         _count: { select: { ports: true } },
       },
     });

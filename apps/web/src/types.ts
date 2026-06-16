@@ -33,7 +33,7 @@ export interface Vlan {
   name: string;
   color: string;
   description?: string | null;
-  _count?: { ports: number };
+  _count?: { ports: number; taggedPorts?: number };
 }
 
 export interface Site {
@@ -112,6 +112,7 @@ export interface Port {
   switch?: { id: number; hostname: string };
   vlanId?: number | null;
   vlan?: Vlan | null;
+  taggedVlans?: { vlan: Vlan }[];
   patchPanelPortId?: number | null;
   patchPanelPort?: PatchPanelPort | null;
   device?: Device | null;

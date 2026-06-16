@@ -53,7 +53,10 @@ class PatchPanelsService {
     return this.prisma.patchPanel.findMany({
       where: { tenantId: this.tenant.requireTenantId(), rackId: rackId ?? undefined },
       orderBy: { name: 'asc' },
-      include: { rack: true, _count: { select: { ports: true } } },
+      include: {
+        rack: { include: { room: { include: { floor: { include: { building: { include: { site: true } } } } } } } },
+        _count: { select: { ports: true } },
+      },
     });
   }
 

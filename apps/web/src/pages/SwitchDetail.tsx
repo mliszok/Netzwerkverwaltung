@@ -10,7 +10,7 @@ import LinkOffIcon from '@mui/icons-material/LinkOff';
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { useAuth } from '../store/auth';
-import { errorMessage } from '../lib/format';
+import { errorMessage, vlanText } from '../lib/format';
 import { ExportMenu } from '../components/ExportMenu';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import type { Device, Outlet, PatchPanel, Port, SwitchModel, Vlan } from '../types';
@@ -21,7 +21,7 @@ function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
     <Box sx={{ p: 0.5 }}>
       <Typography variant="subtitle2">{port.name}</Typography>
       <Typography variant="caption" display="block">Status: {portStatusLabel[port.status]}</Typography>
-      <Typography variant="caption" display="block">VLAN: {port.vlan ? `${port.vlan.vlanId} ${port.vlan.name}` : '-'}</Typography>
+      <Typography variant="caption" display="block">VLAN: {vlanText(port) || '-'}</Typography>
       <Typography variant="caption" display="block">Beschreibung: {port.description ?? '-'}</Typography>
       <Typography variant="caption" display="block">Patchfeld: {port.patchPanelPort ? `${port.patchPanelPort.patchPanel?.name ?? ''}:${port.patchPanelPort.number}` : '-'}</Typography>
       <Typography variant="caption" display="block">Dose: {port.patchPanelPort?.outlet?.label ?? '-'}</Typography>
@@ -64,7 +64,7 @@ export function SwitchDetail() {
   });
 
   const updatePort = useMutation({
-    mutationFn: async ({ portId, body }: { portId: number; body: Partial<Port> }) =>
+    mutationFn: async ({ portId, body }: { portId: number; body: Partial<Port> & { taggedVlanIds?: number[] } }) =>
       (await api.patch(`/ports/${portId}`, body)).data,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['switch', id] });
@@ -160,9 +160,9 @@ export function SwitchDetail() {
                       label="Als Trunk/Uplink"
                     />
                     <FormControl size="small" fullWidth>
-                      <InputLabel>VLAN</InputLabel>
+                      <InputLabel>VLAN (untagged/Access)</InputLabel>
                       <Select
-                        label="VLAN"
+                        label="VLAN (untagged/Access)"
                         value={selected.vlanId ?? ''}
                         onChange={(e) =>
                           updatePort.mutate({
@@ -172,6 +172,28 @@ export function SwitchDetail() {
                         }
                       >
                         <MenuItem value=""><em>kein VLAN</em></MenuItem>
+                        {vlans?.map((v) => (
+                          <MenuItem key={v.id} value={v.id}>VLAN {v.vlanId} – {v.name}</MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                    <FormControl size="small" fullWidth>
+                      <InputLabel>Getaggte VLANs (z.B. Voice)</InputLabel>
+                      <Select
+                        multiple
+                        label="Getaggte VLANs (z.B. Voice)"
+                        value={(selected.taggedVlans ?? []).map((t) => t.vlan.id)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const ids = (typeof val === 'string' ? val.split(',').map(Number) : val) as number[];
+                          updatePort.mutate({ portId: selected.id, body: { taggedVlanIds: ids } });
+                        }}
+                        renderValue={(ids) =>
+                          (ids as number[])
+                            .map((id) => { const v = vlans?.find((x) => x.id === id); return v ? `${v.vlanId}` : String(id); })
+                            .join(', ')
+                        }
+                      >
                         {vlans?.map((v) => (
                           <MenuItem key={v.id} value={v.id}>VLAN {v.vlanId} – {v.name}</MenuItem>
                         ))}
@@ -379,11 +401,12 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
 // Baut die Verbindungskette ausgehend vom Switch-Port.
 function buildChain(port: Port, sw: SwitchModel, navigate: (p: string) => void): ChainStep[] {
   const steps: ChainStep[] = [];
+  const vlanTxt = vlanText(port);
   steps.push({
     icon: '🔌',
     label: 'Switch-Port',
     value: `${sw.hostname} ${port.name}`,
-    sub: `${portStatusLabel[port.status]}${port.vlan ? ` · VLAN ${port.vlan.vlanId} ${port.vlan.name}` : ''}`,
+    sub: `${portStatusLabel[port.status]}${vlanTxt ? ` · VLAN ${vlanTxt}` : ''}`,
     color: portStatusColor[port.status],
   });
 
@@ -414,8 +437,7 @@ function buildChain(port: Port, sw: SwitchModel, navigate: (p: string) => void):
         sub: outlet.room?.name,
         onClick: () => navigate(`/outlets/${outlet.id}`),
       });
-      const device = outlet.devices?.[0];
-      if (device) {
+      for (const device of outlet.devices ?? []) {
         steps.push({
           icon: '💻',
           label: 'Endgerät',

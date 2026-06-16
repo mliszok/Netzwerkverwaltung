@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -15,7 +15,9 @@ import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
+import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage } from '../lib/format';
+import { groupByFloor, matchesSite } from '../lib/location';
 import type { Rack, SwitchModel } from '../types';
 
 const switchLabel = (sw: SwitchModel): QrLabel => ({
@@ -77,6 +79,8 @@ export function Switches() {
     queryFn: async () => (await api.get<Rack[]>('/racks')).data,
     enabled: canWrite,
   });
+
+  const { siteId, setSiteId } = useSiteFilter('nv_filter_switches');
 
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
   const [form, setForm] = useState<SwitchForm>(EMPTY);
@@ -149,10 +153,13 @@ export function Switches() {
 
   if (isLoading) return <LinearProgress />;
 
+  const groups = groupByFloor((data ?? []).filter((sw) => matchesSite(sw.rack?.room, siteId)), (sw) => sw.rack?.room);
+
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
         <Typography variant="h5">Switches</Typography>
+        <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
         <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
           onClick={() => setQr({ title: 'QR-Etiketten – Switches', labels: (data ?? []).map(switchLabel) })}>
@@ -165,7 +172,17 @@ export function Switches() {
         )}
       </Stack>
       <Grid container spacing={2}>
-        {data?.map((sw) => (
+        {groups.length === 0 && (
+          <Grid item xs={12}><Typography color="text.secondary">Keine Switches.</Typography></Grid>
+        )}
+        {groups.map((g) => (
+          <Fragment key={g.key}>
+            <Grid item xs={12}>
+              <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 1 }}>
+                {g.label} ({g.items.length})
+              </Typography>
+            </Grid>
+            {g.items.map((sw) => (
           <Grid item xs={12} sm={6} md={4} key={sw.id}>
             <Card>
               <CardActionArea onClick={() => navigate(`/switches/${sw.id}`)}>
@@ -183,6 +200,7 @@ export function Switches() {
                   <Box sx={{ mt: 1, display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                     <Chip size="small" label={`${sw._count?.ports ?? sw.portCount} Ports`} />
                     {sw.rack?.name && <Chip size="small" label={sw.rack.name} variant="outlined" />}
+                    {sw.rack?.room?.name && <Chip size="small" label={sw.rack.room.name} variant="outlined" />}
                   </Box>
                 </CardContent>
               </CardActionArea>
@@ -216,6 +234,8 @@ export function Switches() {
               </Box>
             </Card>
           </Grid>
+            ))}
+          </Fragment>
         ))}
       </Grid>
 

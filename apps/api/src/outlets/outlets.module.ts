@@ -37,7 +37,13 @@ const outletInclude = {
   patchPanelPort: {
     include: {
       patchPanel: true,
-      switchPort: { include: { switch: { select: { id: true, hostname: true } }, vlan: true } },
+      switchPort: {
+        include: {
+          switch: { select: { id: true, hostname: true } },
+          vlan: true,
+          taggedVlans: { include: { vlan: true } },
+        },
+      },
     },
   },
 };
@@ -50,7 +56,11 @@ class OutletsService {
     return this.prisma.outlet.findMany({
       where: { tenantId: this.tenant.requireTenantId(), roomId: roomId ?? undefined },
       orderBy: { label: 'asc' },
-      include: { room: true, devices: true, patchPanelPort: { include: { patchPanel: true } } },
+      include: {
+        room: { include: { floor: { include: { building: { include: { site: true } } } } } },
+        devices: true,
+        patchPanelPort: { include: { patchPanel: true } },
+      },
     });
   }
 

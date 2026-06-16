@@ -25,7 +25,8 @@ export function ExportMenu({ basePath, baseName, label = 'Export' }: {
     setAnchor(null);
     setBusy(true);
     try {
-      await downloadExport(`${basePath}?format=${ext}`, `${baseName}.${ext}`);
+      const sep = basePath.includes('?') ? '&' : '?';
+      await downloadExport(`${basePath}${sep}format=${ext}`, `${baseName}.${ext}`);
     } finally {
       setBusy(false);
     }

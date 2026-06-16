@@ -12,9 +12,15 @@ const statusLabel: Record<PortStatus, string> = {
 };
 const modeLabel: Record<PortMode, string> = { ACCESS: 'Access', TRUNK: 'Trunk' };
 
+// Standort-Kette des Verteilers (Switch -> Rack -> Raum -> Etage -> Gebäude -> Standort).
+const switchLocationInclude = {
+  rack: { include: { room: { include: { floor: { include: { building: { include: { site: true } } } } } } } },
+};
+
 const portInclude = {
-  switch: { select: { hostname: true } },
+  switch: { include: switchLocationInclude },
   vlan: true,
+  taggedVlans: { include: { vlan: true } },
   device: true,
   patchPanelPort: {
     include: {
@@ -24,20 +30,33 @@ const portInclude = {
   },
 };
 
+// Verteiler-Standort/-Etage eines Ports (über das Rack des Switches).
+function switchLocation(p: { switch: { rack: { room: { name: string; floor: { name: string; building: { site: { name: string } } } | null } | null } | null } }) {
+  const room = p.switch.rack?.room ?? null;
+  const floor = room?.floor ?? null;
+  return { site: floor?.building?.site?.name ?? '', floor: floor?.name ?? '' };
+}
+
 @Injectable()
 class ExportService {
   constructor(private prisma: PrismaService, private tenant: TenantContext) {}
 
-  private vlanText(p: { vlan: { vlanId: number; name: string } | null }) {
-    return p.vlan ? `${p.vlan.vlanId} ${p.vlan.name}` : '';
+  private vlanText(p: {
+    vlan: { vlanId: number; name: string } | null;
+    taggedVlans: { vlan: { vlanId: number; name: string } }[];
+  }) {
+    const parts: string[] = [];
+    if (p.vlan) parts.push(`${p.vlan.vlanId} ${p.vlan.name}`);
+    for (const t of p.taggedVlans) parts.push(`${t.vlan.vlanId} ${t.vlan.name} (tagged)`);
+    return parts.join(', ');
   }
 
-  /** Endgeraet am Port: direkt angeschlossen oder ueber die Dose. */
-  private deviceText(p: {
-    device: { name: string } | null;
-    patchPanelPort: { outlet: { devices: { name: string }[] } | null } | null;
+  /** Alle Endgeraete am Port: direkt angeschlossen oder ueber die Dose (mehrere möglich). */
+  private devicesOf(p: {
+    device: { name: string; ipAddress?: string | null } | null;
+    patchPanelPort: { outlet: { devices: { name: string; ipAddress?: string | null }[] } | null } | null;
   }) {
-    return p.device?.name ?? p.patchPanelPort?.outlet?.devices?.[0]?.name ?? '';
+    return p.device ? [p.device] : (p.patchPanelPort?.outlet?.devices ?? []);
   }
 
   async portsReport(switchId?: number): Promise<ExportReport> {
@@ -72,24 +91,56 @@ class ExportService {
         description: p.description ?? '',
         patch: p.patchPanelPort ? `${p.patchPanelPort.patchPanel.name}:${p.patchPanelPort.number}` : '',
         outlet: p.patchPanelPort?.outlet?.label ?? '',
-        device: this.deviceText(p),
+        device: this.devicesOf(p).map((d) => d.name).join(', '),
       })),
     };
   }
 
-  /** Patchplan: nur Ports mit dokumentierter Verbindung (Patchfeld oder Gerät). */
-  async connectionsReport(): Promise<ExportReport> {
+  /**
+   * Patchplan: nur Ports mit dokumentierter Verbindung (Patchfeld oder Gerät).
+   * Optional gefiltert nach dem Verteiler-Standort (Standort/Etage des Switch-Racks).
+   */
+  async connectionsReport(filter?: { siteId?: number; floorId?: number }): Promise<ExportReport> {
     const tenantId = this.tenant.requireTenantId();
+    // Filter über das Rack des Switches (Verteilerseite).
+    let switchWhere: Record<string, unknown> = { tenantId };
+    if (filter?.floorId) {
+      switchWhere = { tenantId, rack: { room: { floorId: filter.floorId } } };
+    } else if (filter?.siteId) {
+      switchWhere = { tenantId, rack: { room: { floor: { building: { siteId: filter.siteId } } } } };
+    }
+
     const ports = await this.prisma.port.findMany({
-      where: { switch: { tenantId } },
+      where: { switch: switchWhere },
       orderBy: [{ switchId: 'asc' }, { id: 'asc' }],
       include: portInclude,
     });
     const connected = ports.filter((p) => p.patchPanelPort || p.device);
+    // Nach Verteiler-Standort -> Etage -> Switch -> Port sortieren (gruppierter Export).
+    connected.sort((a, b) => {
+      const la = switchLocation(a);
+      const lb = switchLocation(b);
+      return (
+        la.site.localeCompare(lb.site) ||
+        la.floor.localeCompare(lb.floor) ||
+        a.switch.hostname.localeCompare(b.switch.hostname) ||
+        a.name.localeCompare(b.name)
+      );
+    });
+
+    // Titel an den aktiven Filter anpassen (Namen aus der ersten Zeile ableiten).
+    let title = 'Patchplan / Verbindungen';
+    if (connected[0]) {
+      const loc = switchLocation(connected[0]);
+      if (filter?.floorId) title = `Patchplan – ${[loc.site, loc.floor].filter(Boolean).join(' / ')}`;
+      else if (filter?.siteId && loc.site) title = `Patchplan – ${loc.site}`;
+    }
 
     return {
-      title: 'Patchplan / Verbindungen',
+      title,
       columns: [
+        { header: 'Standort', key: 'site', width: 18 },
+        { header: 'Etage', key: 'floor', width: 14 },
         { header: 'Switch', key: 'switch', width: 18 },
         { header: 'Port', key: 'port', width: 12 },
         { header: 'Status', key: 'status', width: 10 },
@@ -101,8 +152,11 @@ class ExportService {
         { header: 'IP', key: 'ip', width: 14 },
       ],
       rows: connected.map((p) => {
-        const dev = p.device ?? p.patchPanelPort?.outlet?.devices?.[0] ?? null;
+        const devs = this.devicesOf(p);
+        const loc = switchLocation(p);
         return {
+          site: loc.site,
+          floor: loc.floor,
           switch: p.switch.hostname,
           port: p.name,
           status: statusLabel[p.status],
@@ -110,8 +164,8 @@ class ExportService {
           patch: p.patchPanelPort ? `${p.patchPanelPort.patchPanel.name}:${p.patchPanelPort.number}` : '',
           outlet: p.patchPanelPort?.outlet?.label ?? '',
           room: p.patchPanelPort?.outlet?.room?.name ?? '',
-          device: dev?.name ?? '',
-          ip: (dev as { ipAddress?: string | null } | null)?.ipAddress ?? '',
+          device: devs.map((d) => d.name).join(', '),
+          ip: devs.map((d) => d.ipAddress).filter(Boolean).join(', '),
         };
       }),
     };
@@ -148,10 +202,23 @@ class ExportController {
   }
 
   @Get('connections')
-  async connections(@Res() res: Response, @Query('format') format?: string) {
+  async connections(
+    @Res() res: Response,
+    @Query('format') format?: string,
+    @Query('siteId') siteId?: string,
+    @Query('floorId') floorId?: string,
+  ) {
     const f = this.parseFormat(format);
-    const report = await this.svc.connectionsReport();
-    await this.send(res, report, f, 'patchplan');
+    const report = await this.svc.connectionsReport({
+      siteId: siteId ? Number(siteId) : undefined,
+      floorId: floorId ? Number(floorId) : undefined,
+    });
+    const baseName = floorId
+      ? `patchplan-etage-${floorId}`
+      : siteId
+        ? `patchplan-standort-${siteId}`
+        : 'patchplan';
+    await this.send(res, report, f, baseName);
   }
 }
 

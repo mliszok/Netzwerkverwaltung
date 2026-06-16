@@ -4,6 +4,7 @@ import { Box, Card, CardContent, Grid, LinearProgress, Typography } from '@mui/m
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
+import { vlanText } from '../lib/format';
 import type { Device } from '../types';
 
 const typeLabel: Record<string, string> = {
@@ -31,7 +32,7 @@ export function DeviceDetail() {
       icon: '🔌',
       label: 'Switch-Port (direkt)',
       value: `${device.port.switch?.hostname ?? ''} ${device.port.name}`,
-      sub: `${portStatusLabel[device.port.status]}${device.port.vlan ? ` · VLAN ${device.port.vlan.vlanId} ${device.port.vlan.name}` : ''}`,
+      sub: `${portStatusLabel[device.port.status]}${vlanText(device.port) ? ` · VLAN ${vlanText(device.port)}` : ''}`,
       color: portStatusColor[device.port.status],
       onClick: device.port.switch ? () => navigate(`/switches/${device.port!.switch!.id}`) : undefined,
     });
@@ -49,7 +50,7 @@ export function DeviceDetail() {
           icon: '🔌',
           label: 'Switch-Port',
           value: `${sp.switch?.hostname ?? ''} ${sp.name}`,
-          sub: `${portStatusLabel[sp.status]}${sp.vlan ? ` · VLAN ${sp.vlan.vlanId} ${sp.vlan.name}` : ''}`,
+          sub: `${portStatusLabel[sp.status]}${vlanText(sp) ? ` · VLAN ${vlanText(sp)}` : ''}`,
           color: portStatusColor[sp.status],
           onClick: sp.switch ? () => navigate(`/switches/${sp.switch!.id}`) : undefined,
         });

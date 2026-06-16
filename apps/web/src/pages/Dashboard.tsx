@@ -1,12 +1,14 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert, Box, Card, CardContent, Chip, Grid, LinearProgress, Link, List, ListItem,
-  ListItemText, Stack, Typography,
+  ListItemText, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import { api } from '../api/client';
 import { ExportMenu } from '../components/ExportMenu';
-import type { ConsistencyReport, DashboardStats } from '../types';
+import { LocationFilter } from '../components/LocationFilter';
+import type { ConsistencyReport, DashboardStats, Floor } from '../types';
 
 function Kpi({ label, value, color }: { label: string; value: number; color?: string }) {
   return (
@@ -29,6 +31,30 @@ export function Dashboard() {
     queryFn: async () => (await api.get<ConsistencyReport>('/dashboard/consistency')).data,
   });
 
+  // Export-Eingrenzung des Patchplans nach Verteiler-Standort/-Etage.
+  const [exportSiteId, setExportSiteId] = useState<number | null>(null);
+  const [exportFloorId, setExportFloorId] = useState<number | null>(null);
+  const { data: floors } = useQuery({
+    queryKey: ['floors'],
+    queryFn: async () => (await api.get<Floor[]>('/floors')).data,
+  });
+  // Etagen des gewählten Standorts (Floor.building.siteId).
+  const siteFloors = exportSiteId == null
+    ? []
+    : (floors ?? []).filter((f) => f.building?.siteId === exportSiteId);
+
+  // Export-Pfad/-Dateiname je nach Eingrenzung (Etage hat Vorrang vor Standort).
+  const exportPath = exportFloorId != null
+    ? `/export/connections?floorId=${exportFloorId}`
+    : exportSiteId != null
+      ? `/export/connections?siteId=${exportSiteId}`
+      : '/export/connections';
+  const exportName = exportFloorId != null
+    ? `patchplan-etage-${exportFloorId}`
+    : exportSiteId != null
+      ? `patchplan-standort-${exportSiteId}`
+      : 'patchplan';
+
   if (!stats) return <LinearProgress />;
 
   const usage = stats.ports ? Math.round((stats.usedPorts / stats.ports) * 100) : 0;
@@ -50,10 +76,29 @@ export function Dashboard() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
         <Typography variant="h5">Dashboard</Typography>
         <Box sx={{ flex: 1 }} />
-        <ExportMenu basePath="/export/connections" baseName="patchplan" label="Patchplan exportieren" />
+        <LocationFilter
+          siteId={exportSiteId}
+          onChange={(v) => { setExportSiteId(v); setExportFloorId(null); }}
+        />
+        {exportSiteId != null && (
+          <TextField
+            select
+            size="small"
+            label="Etage"
+            value={exportFloorId == null ? '' : String(exportFloorId)}
+            onChange={(e) => setExportFloorId(e.target.value === '' ? null : Number(e.target.value))}
+            sx={{ minWidth: 180 }}
+          >
+            <MenuItem value="">Alle Etagen</MenuItem>
+            {siteFloors.map((f) => (
+              <MenuItem key={f.id} value={String(f.id)}>{f.name}</MenuItem>
+            ))}
+          </TextField>
+        )}
+        <ExportMenu basePath={exportPath} baseName={exportName} label="Patchplan exportieren" />
       </Stack>
 
       <Grid container spacing={2}>

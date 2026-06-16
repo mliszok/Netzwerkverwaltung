@@ -159,7 +159,8 @@ model Vlan {
   description String?
   tenant      Tenant   @relation(fields: [tenantId], references: [id])
   tenantId    Int
-  ports       Port[]
+  ports       Port[] // untagged/Access-Verwendung (Port.vlanId)
+  taggedPorts PortTaggedVlan[] // getaggte Verwendung (z.B. Voice-VLAN)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -217,8 +218,12 @@ model Port {
   switch   Switch @relation(fields: [switchId], references: [id], onDelete: Cascade)
   switchId Int
 
+  // Untagged-/Access-VLAN (bei ACCESS das Daten-VLAN, bei TRUNK das native VLAN).
   vlan   Vlan? @relation(fields: [vlanId], references: [id], onDelete: SetNull)
   vlanId Int?
+
+  // Zusaetzliche getaggte VLANs (z.B. Voice-VLAN beim Telefon mit Durchschleifung).
+  taggedVlans PortTaggedVlan[]
 
   // 1:1-Verknuepfung zum Patchfeld-Port (Gegenstelle in der Verkabelung)
   patchPanelPort   PatchPanelPort? @relation(fields: [patchPanelPortId], references: [id], onDelete: SetNull)
@@ -233,6 +238,16 @@ model Port {
   updatedAt DateTime @updatedAt
 
   @@unique([switchId, name])
+}
+
+// n:m – getaggte VLANs eines Switch-Ports (zusaetzlich zum untagged Port.vlan).
+model PortTaggedVlan {
+  port   Port @relation(fields: [portId], references: [id], onDelete: Cascade)
+  portId Int
+  vlan   Vlan @relation(fields: [vlanId], references: [id], onDelete: Cascade)
+  vlanId Int
+
+  @@id([portId, vlanId])
 }
 
 // ---------------------------------------------------------------------------

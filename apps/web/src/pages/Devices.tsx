@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -14,7 +14,9 @@ import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
+import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage, roomLabel } from '../lib/format';
+import { groupByFloor, matchesSite } from '../lib/location';
 import type { Device, DeviceType, Outlet, Room } from '../types';
 
 const TYPES: { value: DeviceType; label: string }[] = [
@@ -78,12 +80,16 @@ export function Devices() {
     enabled: canWrite,
   });
 
+  const { siteId, setSiteId } = useSiteFilter('nv_filter_devices');
+
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
   const [form, setForm] = useState<DeviceForm>(EMPTY);
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<Device | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
+
+  const groups = groupByFloor((data ?? []).filter((d) => matchesSite(d.room, siteId)), (d) => d.room);
 
   const openCreate = () => {
     setForm(EMPTY);
@@ -143,8 +149,9 @@ export function Devices() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
         <Typography variant="h5">Geräte</Typography>
+        <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
         <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
           onClick={() => setQr({ title: 'QR-Etiketten – Geräte', labels: (data ?? []).map(deviceLabel) })}>
@@ -174,7 +181,17 @@ export function Devices() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {data?.map((d) => (
+                {groups.length === 0 && (
+                  <TableRow><TableCell colSpan={7}>Keine Geräte.</TableCell></TableRow>
+                )}
+                {groups.map((g) => (
+                  <Fragment key={g.key}>
+                    <TableRow>
+                      <TableCell colSpan={7} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
+                        {g.label} ({g.items.length})
+                      </TableCell>
+                    </TableRow>
+                    {g.items.map((d) => (
                   <TableRow
                     key={d.id}
                     hover
@@ -213,6 +230,8 @@ export function Devices() {
                       )}
                     </TableCell>
                   </TableRow>
+                    ))}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
