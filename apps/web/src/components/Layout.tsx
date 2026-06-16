@@ -15,6 +15,7 @@ import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import LanIcon from '@mui/icons-material/Lan';
 import DevicesIcon from '@mui/icons-material/Devices';
 import PowerIcon from '@mui/icons-material/Power';
+import HistoryIcon from '@mui/icons-material/History';
 import SearchIcon from '@mui/icons-material/Search';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
@@ -39,6 +40,7 @@ const nav = [
   { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
   { label: 'Datendosen', path: '/outlets', icon: <PowerIcon /> },
   { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
+  { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
   { label: 'Suche', path: '/search', icon: <SearchIcon /> },
 ];
 

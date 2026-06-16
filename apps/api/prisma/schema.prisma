@@ -8,7 +8,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 // ---------------------------------------------------------------------------
@@ -284,6 +283,7 @@ model Outlet {
   id          Int      @id @default(autoincrement())
   label       String // z.B. D-214-02
   description String?
+  defective   Boolean  @default(false) // als defekt markiert
   room        Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
   roomId      Int?
   tenant      Tenant   @relation(fields: [tenantId], references: [id])

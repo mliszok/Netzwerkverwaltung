@@ -13,7 +13,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { IsInt, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
@@ -22,11 +22,13 @@ class CreateOutletDto {
   @IsString() label: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsInt() roomId?: number;
+  @IsOptional() @IsBoolean() defective?: boolean;
 }
 class UpdateOutletDto {
   @IsOptional() @IsString() label?: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsInt() roomId?: number;
+  @IsOptional() @IsBoolean() defective?: boolean;
 }
 
 const outletInclude = {
