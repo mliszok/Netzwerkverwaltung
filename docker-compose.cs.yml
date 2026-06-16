@@ -1,0 +1,63 @@
+# Container-Station-Variante (QNAP) – wird komplett ueber die GUI gebaut.
+#
+# WICHTIG: Diese Datei in Container Station unter Anwendungen -> Erstellen
+# einfuegen. Vorher die mit "<-- AENDERN" markierten Stellen anpassen:
+#   1. Build-Pfad (context) auf den hochgeladenen Projektordner setzen
+#   2. DB-Passwort (an ZWEI Stellen identisch) und JWT-Geheimnisse aendern
+#
+# docker compose nutzt hier KEINE ${...}-Variablen, damit es ohne .env in der
+# GUI funktioniert.
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: nv-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: netadmin
+      POSTGRES_PASSWORD: CHANGE_ME_DB_PASSWORT   # <-- AENDERN (muss unten in DATABASE_URL identisch sein)
+      POSTGRES_DB: netzwerkverwaltung
+    volumes:
+      - nv-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netadmin -d netzwerkverwaltung"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: /share/Container/netzwerkverwaltung   # <-- AENDERN: Pfad zum hochgeladenen Ordner
+      dockerfile: apps/api/Dockerfile
+    container_name: nv-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      API_PORT: 3000
+      # Gleiches Passwort wie oben bei POSTGRES_PASSWORD:
+      DATABASE_URL: postgresql://netadmin:CHANGE_ME_DB_PASSWORT@db:5432/netzwerkverwaltung?schema=public   # <-- AENDERN
+      JWT_ACCESS_SECRET: CHANGE_ME_LANGER_ZUFALLSWERT_1    # <-- AENDERN (langer Zufallswert)
+      JWT_REFRESH_SECRET: CHANGE_ME_LANGER_ZUFALLSWERT_2   # <-- AENDERN (anderer langer Zufallswert)
+      JWT_ACCESS_TTL: 15m
+      JWT_REFRESH_TTL: 7d
+      WEB_ORIGIN: "*"
+      # Erststart: "true" legt Admin (admin@example.com / admin123) + Beispieldaten an.
+      # Danach auf "false" aendern und erneut bereitstellen.
+      RUN_SEED: "true"
+
+  web:
+    build:
+      context: /share/Container/netzwerkverwaltung   # <-- AENDERN: gleicher Pfad wie oben
+      dockerfile: apps/web/Dockerfile
+    container_name: nv-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"   # <-- linke Zahl = Browser-Port: http://NAS-IP:8080
+
+volumes:
+  nv-pgdata:
