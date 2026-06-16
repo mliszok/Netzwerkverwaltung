@@ -1,0 +1,59 @@
+# Produktiv-Setup: PostgreSQL + API (NestJS) + Web (nginx).
+# Gedacht fuer QNAP Container Station bzw. jeden Docker-Host.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Werte werden aus einer .env neben dieser Datei gelesen (siehe
+# .env.production.example). Mindestens Passwort und JWT-Geheimnisse aendern!
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: nv-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-netadmin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bitte-aendern}
+      POSTGRES_DB: ${POSTGRES_DB:-netzwerkverwaltung}
+    volumes:
+      - nv-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-netadmin} -d ${POSTGRES_DB:-netzwerkverwaltung}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: nv-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      API_PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-netadmin}:${POSTGRES_PASSWORD:-bitte-aendern}@db:5432/${POSTGRES_DB:-netzwerkverwaltung}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-bitte-langes-zufallsgeheimnis-setzen}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-bitte-anderes-langes-zufallsgeheimnis}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-7d}
+      WEB_ORIGIN: ${WEB_ORIGIN:-*}
+      # Beim allerersten Start einmalig auf true setzen, danach wieder false.
+      RUN_SEED: ${RUN_SEED:-false}
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: nv-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+volumes:
+  nv-pgdata:

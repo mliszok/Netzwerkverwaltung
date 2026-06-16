@@ -16,6 +16,7 @@ Produktivbetrieb. Eine Kurzfassung findet sich in der [README](README.md).
 - [8. Tests ausführen](#8-tests-ausführen)
 - [9. Produktiv-Build](#9-produktiv-build)
 - [10. Fehlerbehebung](#10-fehlerbehebung)
+- [11. Deployment auf QNAP Container Station](#11-deployment-auf-qnap-container-station)
 
 ---
 
@@ -258,6 +259,96 @@ API-URL setzen.
 | CORS-Fehler im Browser | `WEB_ORIGIN` in `.env` muss der Frontend-URL entsprechen. |
 | Login schlägt fehl | Seed ausgeführt? `npm run db:seed`. |
 | Frontend erreicht die API nicht | `VITE_API_URL` prüfen und `npm run dev:web` neu starten (Vite liest `.env` beim Start). |
+
+---
+
+## 11. Deployment auf QNAP Container Station
+
+Das Projekt bringt ein fertiges Container-Setup mit: PostgreSQL, API (NestJS)
+und Web (nginx) in **einem** `docker-compose.prod.yml`. Die API wendet beim
+Start automatisch die Migrationen an; nginx liefert die Weboberfläche aus und
+leitet `/api` intern an den API-Container weiter (gleiche Origin → kein CORS).
+
+Beteiligte Dateien: [`docker-compose.prod.yml`](docker-compose.prod.yml),
+[`apps/api/Dockerfile`](apps/api/Dockerfile),
+[`apps/web/Dockerfile`](apps/web/Dockerfile),
+[`apps/web/nginx.conf`](apps/web/nginx.conf),
+[`.env.production.example`](.env.production.example).
+
+### 11.1 Voraussetzungen
+
+- QNAP NAS mit **Container Station 3** (aus dem App Center installiert).
+- Genügend freier RAM (Richtwert ≥ 2 GB) und Speicher.
+- Die Images bauen Multi-Arch (Intel **und** ARM-QNAPs werden unterstützt).
+
+### 11.2 Projekt auf das NAS bringen
+
+Einen Ordner auf einer Freigabe anlegen, z. B. `/share/Container/netzwerkverwaltung`,
+und das Repository dorthin bringen – per **File Station** (Upload) oder via SSH:
+
+```bash
+git clone <REPOSITORY-URL> /share/Container/netzwerkverwaltung
+cd /share/Container/netzwerkverwaltung
+```
+
+### 11.3 `.env` für die Produktion anlegen
+
+Vorlage kopieren und Werte anpassen (Passwort + JWT-Geheimnisse zwingend ändern):
+
+```bash
+cp .env.production.example .env
+# Geheimnisse erzeugen:
+docker run --rm node:20-alpine node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+`WEB_PORT` ist der Port, unter dem die Oberfläche auf dem NAS erreichbar ist
+(Standard `8080`). Für den **allerersten** Start `RUN_SEED=true` setzen.
+
+### 11.4 Starten
+
+**Variante A – Container Station GUI:** Anwendung → **Erstellen** → den Inhalt
+von `docker-compose.prod.yml` einfügen, als Arbeitsverzeichnis den o. g.
+Projektordner wählen (damit die Build-Kontexte gefunden werden) → **Erstellen**.
+
+**Variante B – SSH (robust, empfohlen):**
+
+```bash
+cd /share/Container/netzwerkverwaltung
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Container Station baut die Images, startet die DB, wartet auf deren
+Gesundheitscheck, wendet die Migrationen an (und legt bei `RUN_SEED=true` den
+Admin-Benutzer an) und startet danach API und Web.
+
+### 11.5 Aufrufen & absichern
+
+- Oberfläche: `http://<NAS-IP>:8080`
+- Erst-Login (aus dem Seed): `admin@example.com` / `admin123` →
+  **sofort das Passwort ändern** und in der `.env` `RUN_SEED=false` setzen.
+
+### 11.6 Updates einspielen
+
+```bash
+cd /share/Container/netzwerkverwaltung
+git pull
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Neue DB-Migrationen werden beim Neustart der API automatisch angewendet; das
+Postgres-Volume `nv-pgdata` bleibt erhalten.
+
+### 11.7 Nützliche Befehle
+
+```bash
+docker compose -f docker-compose.prod.yml ps          # Status
+docker compose -f docker-compose.prod.yml logs -f api  # API-Logs
+docker compose -f docker-compose.prod.yml down         # stoppen (Daten bleiben)
+docker compose -f docker-compose.prod.yml down -v      # stoppen + Daten löschen
+```
+
+> **Datensicherung:** Es genügt, das Volume `nv-pgdata` zu sichern, z. B.
+> `docker exec nv-db pg_dump -U netadmin netzwerkverwaltung > backup.sql`.
 
 ---
 
