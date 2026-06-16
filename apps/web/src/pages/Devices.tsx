@@ -283,8 +283,10 @@ export function Devices() {
           >
             <MenuItem value="">— keine —</MenuItem>
             {outlets?.map((o) => (
-              <MenuItem key={o.id} value={String(o.id)}>
-                {o.label}{o.room?.name ? ` (${o.room.name})` : ''}
+              // Defekte Dosen sind nicht waehlbar (Backend lehnt sie ab) –
+              // ausser sie ist bereits zugeordnet, damit Bearbeiten moeglich bleibt.
+              <MenuItem key={o.id} value={String(o.id)} disabled={o.defective && String(o.id) !== form.outletId}>
+                {o.label}{o.room?.name ? ` (${o.room.name})` : ''}{o.defective ? ' — defekt' : ''}
               </MenuItem>
             ))}
           </TextField>

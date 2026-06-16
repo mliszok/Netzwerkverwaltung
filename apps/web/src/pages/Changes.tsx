@@ -1,8 +1,11 @@
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Box, Card, CardContent, Chip, LinearProgress, Stack, Table, TableBody, TableCell,
-  TableHead, TableRow, Typography,
+  Box, Card, CardContent, Chip, Collapse, IconButton, LinearProgress, MenuItem, Stack, Table,
+  TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
+import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
+import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import { api } from '../api/client';
 import type { AuditEntry } from '../types';
 
@@ -18,31 +21,104 @@ const actionLabel: Record<string, string> = {
   DELETE: 'Gelöscht',
 };
 
+function ValueBlock({ title, value }: { title: string; value: unknown }) {
+  if (value == null) return null;
+  return (
+    <Box sx={{ minWidth: 220 }}>
+      <Typography variant="caption" color="text.secondary">{title}</Typography>
+      <Box component="pre" sx={{
+        m: 0, mt: 0.5, p: 1, borderRadius: 1, bgcolor: 'action.hover', fontSize: 12,
+        fontFamily: 'monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+      }}>
+        {JSON.stringify(value, null, 2)}
+      </Box>
+    </Box>
+  );
+}
+
+function ChangeRow({ c }: { c: AuditEntry }) {
+  const [open, setOpen] = useState(false);
+  const hasDetails = c.oldValue != null || c.newValue != null;
+  return (
+    <>
+      <TableRow hover sx={{ '& > *': { borderBottom: hasDetails && open ? 'unset' : undefined } }}>
+        <TableCell padding="checkbox">
+          {hasDetails && (
+            <IconButton size="small" onClick={() => setOpen((v) => !v)}>
+              {open ? <KeyboardArrowUpIcon fontSize="small" /> : <KeyboardArrowDownIcon fontSize="small" />}
+            </IconButton>
+          )}
+        </TableCell>
+        <TableCell>{new Date(c.createdAt).toLocaleString('de-DE')}</TableCell>
+        <TableCell>{c.objectType} #{c.objectId}</TableCell>
+        <TableCell>
+          <Chip size="small" color={actionColor[c.action] ?? 'default'} label={actionLabel[c.action] ?? c.action} />
+        </TableCell>
+        <TableCell>{c.user?.name ?? 'System'}</TableCell>
+      </TableRow>
+      {hasDetails && (
+        <TableRow>
+          <TableCell sx={{ py: 0 }} colSpan={5}>
+            <Collapse in={open} timeout="auto" unmountOnExit>
+              <Stack direction="row" spacing={2} sx={{ py: 1.5, flexWrap: 'wrap' }}>
+                <ValueBlock title="Vorher" value={c.oldValue} />
+                <ValueBlock title="Nachher" value={c.newValue} />
+              </Stack>
+            </Collapse>
+          </TableCell>
+        </TableRow>
+      )}
+    </>
+  );
+}
+
 export function Changes() {
   const { data, isLoading } = useQuery({
     queryKey: ['audit'],
     queryFn: async () => (await api.get<AuditEntry[]>('/audit', { params: { take: 500 } })).data,
   });
 
+  const [type, setType] = useState('');
+  const [action, setAction] = useState('');
+
+  const objectTypes = useMemo(
+    () => Array.from(new Set((data ?? []).map((c) => c.objectType))).sort(),
+    [data],
+  );
+
+  const filtered = (data ?? []).filter(
+    (c) => (!type || c.objectType === type) && (!action || c.action === action),
+  );
+
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
         <Typography variant="h5">Änderungen</Typography>
         <Box sx={{ flex: 1 }} />
-        {data && (
-          <Typography variant="body2" color="text.secondary">{data.length} Einträge</Typography>
-        )}
+        <TextField select size="small" label="Objekttyp" value={type} sx={{ minWidth: 160 }}
+          onChange={(e) => setType(e.target.value)}>
+          <MenuItem value="">— alle —</MenuItem>
+          {objectTypes.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
+        </TextField>
+        <TextField select size="small" label="Aktion" value={action} sx={{ minWidth: 150 }}
+          onChange={(e) => setAction(e.target.value)}>
+          <MenuItem value="">— alle —</MenuItem>
+          {['CREATE', 'UPDATE', 'DELETE'].map((a) => <MenuItem key={a} value={a}>{actionLabel[a]}</MenuItem>)}
+        </TextField>
       </Stack>
       <Card>
         <CardContent>
           {isLoading ? (
             <LinearProgress />
-          ) : !data?.length ? (
-            <Typography variant="body2" color="text.secondary">Noch keine Änderungen.</Typography>
+          ) : !filtered.length ? (
+            <Typography variant="body2" color="text.secondary">
+              {data?.length ? 'Keine Änderungen für diesen Filter.' : 'Noch keine Änderungen.'}
+            </Typography>
           ) : (
             <Table size="small">
               <TableHead>
                 <TableRow>
+                  <TableCell padding="checkbox" />
                   <TableCell>Zeitpunkt</TableCell>
                   <TableCell>Objekt</TableCell>
                   <TableCell>Aktion</TableCell>
@@ -50,17 +126,7 @@ export function Changes() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {data.map((c) => (
-                  <TableRow key={c.id} hover>
-                    <TableCell>{new Date(c.createdAt).toLocaleString('de-DE')}</TableCell>
-                    <TableCell>{c.objectType} #{c.objectId}</TableCell>
-                    <TableCell>
-                      <Chip size="small" color={actionColor[c.action] ?? 'default'}
-                        label={actionLabel[c.action] ?? c.action} />
-                    </TableCell>
-                    <TableCell>{c.user?.name ?? 'System'}</TableCell>
-                  </TableRow>
-                ))}
+                {filtered.map((c) => <ChangeRow key={c.id} c={c} />)}
               </TableBody>
             </Table>
           )}

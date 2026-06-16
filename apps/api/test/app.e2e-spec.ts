@@ -316,4 +316,48 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       expect(text).toContain('Endgerät');
     });
   });
+
+  describe('Defekt-Markierung von Datendosen', () => {
+    it('Dose als defekt markieren setzt das Flag', async () => {
+      const outlet = await post('/api/outlets', adminToken, { label: 'do-defekt' }, t1).expect(201);
+      expect(outlet.body.defective).toBe(false);
+      await patch(`/api/outlets/${outlet.body.id}`, adminToken, { defective: true }, t1)
+        .expect(200)
+        .expect((r) => expect(r.body.defective).toBe(true));
+    });
+
+    it('Gerät lässt sich nicht an eine defekte Dose anschließen (400)', async () => {
+      const outlet = await post('/api/outlets', adminToken, { label: 'do-block' }, t1).expect(201);
+      await patch(`/api/outlets/${outlet.body.id}`, adminToken, { defective: true }, t1).expect(200);
+      // ... weder beim Anlegen ...
+      await post('/api/devices', adminToken, { name: 'dev-block', type: 'PC', outletId: outlet.body.id }, t1)
+        .expect(400);
+      // ... noch beim nachträglichen Zuweisen.
+      const dev = await post('/api/devices', adminToken, { name: 'dev-block2', type: 'PC' }, t1).expect(201);
+      await patch(`/api/devices/${dev.body.id}`, adminToken, { outletId: outlet.body.id }, t1).expect(400);
+    });
+  });
+
+  describe('Zentrales Auditlog (Interceptor)', () => {
+    it('Anlegen und Ändern einer Dose erzeugen CREATE- und UPDATE-Einträge', async () => {
+      const outlet = await post('/api/outlets', adminToken, { label: 'do-audit' }, t1).expect(201);
+      await patch(`/api/outlets/${outlet.body.id}`, adminToken, { defective: true }, t1).expect(200);
+
+      const audit = await get(`/api/audit?objectType=Outlets&objectId=${outlet.body.id}`, adminToken, t1).expect(200);
+      const actions = audit.body.map((e: { action: string }) => e.action);
+      expect(actions).toContain('CREATE');
+      expect(actions).toContain('UPDATE');
+
+      const update = audit.body.find((e: { action: string }) => e.action === 'UPDATE');
+      expect(update.newValue?.defective).toBe(true);
+      expect(update.user?.name).toBe('Admin');
+    });
+
+    it('Auth-Routen landen nicht im Auditlog (kein Passwort-Leak)', async () => {
+      await request(app.getHttpServer()).post('/api/auth/login')
+        .send({ email: 'admin@test.de', password: 'admin123' });
+      const audit = await get('/api/audit?objectType=Auth', adminToken, t1).expect(200);
+      expect(audit.body.length).toBe(0);
+    });
+  });
 });

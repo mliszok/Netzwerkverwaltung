@@ -21,6 +21,7 @@ class DashboardService {
       patchPanels,
       devices,
       errors,
+      defectiveOutlets,
       recentChanges,
     ] = await Promise.all([
       this.prisma.site.count({ where: { tenantId } }),
@@ -33,6 +34,7 @@ class DashboardService {
       this.prisma.patchPanel.count({ where: { tenantId } }),
       this.prisma.device.count({ where: { tenantId } }),
       this.prisma.port.count({ where: { ...portWhere, status: PortStatus.ERROR } }),
+      this.prisma.outlet.count({ where: { tenantId, defective: true } }),
       this.prisma.auditLog.findMany({
         take: 5,
         orderBy: { createdAt: 'desc' },
@@ -52,6 +54,7 @@ class DashboardService {
       patchPanels,
       devices,
       errors,
+      defectiveOutlets,
       recentChanges,
     };
   }
@@ -88,6 +91,19 @@ class DashboardService {
         message: `Aktiver Port ${p.switch.hostname} ${p.name} hat kein VLAN zugeordnet`,
         objectType: 'Port',
         objectId: p.id,
+      });
+    }
+
+    // Als defekt markierte Datendosen
+    const defectiveOutlets = await this.prisma.outlet.findMany({
+      where: { defective: true, tenantId },
+    });
+    for (const o of defectiveOutlets) {
+      issues.push({
+        type: 'DOSE_DEFEKT',
+        message: `Datendose ${o.label} ist als defekt markiert`,
+        objectType: 'Outlet',
+        objectId: o.id,
       });
     }
 

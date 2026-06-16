@@ -95,6 +95,16 @@ class DevicesService {
     if (!port) throw new NotFoundException('Switch-Port nicht gefunden');
   }
 
+  // Eine als defekt markierte Dose darf nicht neu belegt werden.
+  private async assertOutletUsable(outletId: number | null | undefined, tenantId: number) {
+    if (outletId == null) return;
+    const outlet = await this.prisma.outlet.findFirst({ where: { id: outletId, tenantId } });
+    if (!outlet) throw new NotFoundException('Datendose nicht gefunden');
+    if (outlet.defective) {
+      throw new BadRequestException('Die Datendose ist als defekt markiert und kann nicht belegt werden.');
+    }
+  }
+
   // Ein Gerät ist entweder über eine Dose ODER direkt am Switch-Port verbunden,
   // niemals beides gleichzeitig.
   private assertSingleConnection(portId: number | null, outletId: number | null) {
@@ -109,6 +119,7 @@ class DevicesService {
     const tenantId = this.tenant.requireTenantId();
     this.assertSingleConnection(dto.portId ?? null, dto.outletId ?? null);
     await this.assertPort(dto.portId, tenantId);
+    await this.assertOutletUsable(dto.outletId, tenantId);
     const device = await this.prisma.device.create({ data: { ...dto, tenantId } });
     await this.refreshPorts(device);
     return device;
@@ -121,6 +132,8 @@ class DevicesService {
     const effOutlet = dto.outletId !== undefined ? dto.outletId : before.outletId;
     this.assertSingleConnection(effPort, effOutlet);
     await this.assertPort(dto.portId, this.tenant.requireTenantId());
+    // Nur bei aktiver Neu-Zuordnung pruefen – bestehende Belegungen bleiben unberuehrt.
+    if (dto.outletId != null) await this.assertOutletUsable(dto.outletId, this.tenant.requireTenantId());
     const updated = await this.prisma.device.update({ where: { id }, data: dto });
     // alte und neue Anschlussstellen aktualisieren
     await this.refreshPorts(before);
