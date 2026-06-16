@@ -9,7 +9,12 @@ import { PrismaClient, Role, PortMode, PortStatus, DeviceType } from '@prisma/cl
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+const prisma = new PrismaClient({
+  adapter: new PrismaPg(
+    { connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 10_000 },
+    { onPoolError: (err) => console.error('[pg pool] Fehler:', err) },
+  ),
+});
 
 async function main() {
   // --- Admin-Benutzer ---
