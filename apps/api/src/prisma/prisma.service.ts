@@ -1,9 +1,9 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit {
+export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
     // Seit Prisma 7 verbindet sich der Client ueber einen Driver-Adapter
     // statt ueber die im Schema hinterlegte URL. Die Pool-Optionen haerten
@@ -27,5 +27,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
 
   async onModuleInit() {
     await this.$connect();
+  }
+
+  async onModuleDestroy() {
+    // Schliesst die Verbindung und den darunterliegenden pg-Pool sauber –
+    // sonst bleiben offene Handles (z.B. in Tests / beim Shutdown) zurueck.
+    await this.$disconnect();
   }
 }

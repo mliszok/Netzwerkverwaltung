@@ -189,7 +189,8 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - ✅ Verbindungskette in „3 Klicks" (anklickbar, bidirektional navigierbar)
 - ✅ Globale Suche (Switch, Port, VLAN, Raum, Dose, IP, MAC, Seriennummer)
 - ✅ Dashboard mit Kennzahlen + automatischer Konsistenzprüfung
-- ✅ Änderungshistorie / Auditlog
+- ✅ Änderungshistorie / Auditlog (zentral über alle CRUD, eigene „Änderungen"-Seite mit Filtern & Diff)
+- ✅ Datendosen als „defekt" markierbar (Status, Filter, Dashboard-KPI, Sperre für Neuzuordnung)
 - ✅ Dark/Light Mode, responsives Layout
 - ✅ Vollständige Verwaltungs-UIs (Anlegen/Bearbeiten/Löschen) für alle Stammdaten
 - ✅ Mandantenfähigkeit (Multi-Tenancy) inkl. Umschalter und Standard-Mandant

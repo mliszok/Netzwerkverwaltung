@@ -61,6 +61,10 @@ export function Outlets() {
   const [toDelete, setToDelete] = useState<Outlet | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
+  const [defectiveOnly, setDefectiveOnly] = useState(false);
+
+  const visible = defectiveOnly ? data?.filter((o) => o.defective) : data;
+  const defectiveCount = data?.filter((o) => o.defective).length ?? 0;
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
   const openEdit = (o: Outlet) => { setForm(toForm(o)); setFormError(undefined); setEditing({ id: o.id }); };
@@ -102,6 +106,14 @@ export function Outlets() {
       <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="h5">Datendosen</Typography>
         <Box sx={{ flex: 1 }} />
+        <Chip
+          icon={<ReportProblemIcon />}
+          label={`Nur defekte${defectiveCount ? ` (${defectiveCount})` : ''}`}
+          color={defectiveOnly ? 'error' : 'default'}
+          variant={defectiveOnly ? 'filled' : 'outlined'}
+          onClick={() => setDefectiveOnly((v) => !v)}
+          sx={{ mr: 1 }}
+        />
         <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
           onClick={() => setQr({ title: 'QR-Etiketten – Datendosen', labels: (data ?? []).map(outletLabel) })}>
           Etiketten drucken
@@ -127,7 +139,7 @@ export function Outlets() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {data?.map((o) => (
+                {visible?.map((o) => (
                   <TableRow key={o.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/outlets/${o.id}`)}>
                     <TableCell sx={o.defective ? { textDecoration: 'line-through', color: 'text.disabled' } : undefined}>{o.label}</TableCell>
                     <TableCell>{o.room?.name ?? '-'}</TableCell>

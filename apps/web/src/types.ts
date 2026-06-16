@@ -182,6 +182,7 @@ export interface DashboardStats {
   patchPanels: number;
   devices: number;
   errors: number;
+  defectiveOutlets: number;
   recentChanges: AuditEntry[];
 }
 

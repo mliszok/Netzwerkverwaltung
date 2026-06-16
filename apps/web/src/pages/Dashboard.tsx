@@ -42,6 +42,7 @@ export function Dashboard() {
     { label: 'Freie Ports', value: stats.freePorts, color: '#757575' },
     { label: 'VLANs', value: stats.vlans },
     { label: 'Datendosen', value: stats.outlets },
+    { label: 'Defekte Dosen', value: stats.defectiveOutlets, color: stats.defectiveOutlets ? '#c62828' : undefined },
     { label: 'Patchfelder', value: stats.patchPanels },
     { label: 'Endgeräte', value: stats.devices },
     { label: 'Fehler', value: stats.errors, color: stats.errors ? '#c62828' : undefined },
