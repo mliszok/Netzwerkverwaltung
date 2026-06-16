@@ -6,8 +6,23 @@ import { PrismaPg } from '@prisma/adapter-pg';
 export class PrismaService extends PrismaClient implements OnModuleInit {
   constructor() {
     // Seit Prisma 7 verbindet sich der Client ueber einen Driver-Adapter
-    // statt ueber die im Schema hinterlegte URL.
-    super({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    // statt ueber die im Schema hinterlegte URL. Die Pool-Optionen haerten
+    // das Standardverhalten von `pg` ab (sonst: unendlicher Connect-Timeout
+    // und kein Fehler-Handler -> haengende Requests bzw. Prozess-Crash).
+    super({
+      adapter: new PrismaPg(
+        {
+          connectionString: process.env.DATABASE_URL,
+          max: 10, // max. gleichzeitige Verbindungen pro Instanz
+          connectionTimeoutMillis: 10_000, // statt 0 (unendlich): nach 10s Fehler
+          idleTimeoutMillis: 30_000, // idle-Verbindungen nach 30s schliessen
+          maxLifetimeSeconds: 1_800, // Verbindungen nach 30 min recyceln
+        },
+        {
+          onPoolError: (err) => console.error('[pg pool] Fehler:', err),
+        },
+      ),
+    });
   }
 
   async onModuleInit() {
