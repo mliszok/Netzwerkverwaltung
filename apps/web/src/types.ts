@@ -110,6 +110,10 @@ export interface Room {
   description?: string | null;
   floorId: number;
   floor?: Floor;
+  // Inhalte (nur in der Raum-Detailansicht GET /rooms/:id geladen)
+  racks?: Rack[];
+  outlets?: Outlet[];
+  devices?: Device[];
   _count?: { outlets: number; devices: number; racks: number };
 }
 

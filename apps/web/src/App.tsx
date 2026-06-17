@@ -25,6 +25,7 @@ import { Settings } from './pages/Settings';
 import { SearchPage } from './pages/Search';
 import { DeviceDetail } from './pages/DeviceDetail';
 import { OutletDetail } from './pages/OutletDetail';
+import { RoomDetail } from './pages/RoomDetail';
 import { Changes } from './pages/Changes';
 
 function ProtectedRoutes() {
@@ -62,6 +63,7 @@ function ProtectedRoutes() {
         <Route path="/changes" element={<Changes />} />
         <Route path="/devices/:id" element={<DeviceDetail />} />
         <Route path="/outlets/:id" element={<OutletDetail />} />
+        <Route path="/rooms/:id" element={<RoomDetail />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

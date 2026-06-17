@@ -168,9 +168,10 @@ export class LocationsService {
       where: { id, tenantId: this.tid },
       include: {
         floor: { include: { building: { include: { site: true } } } },
-        racks: true,
-        outlets: true,
-        devices: true,
+        // Racks inkl. der darin montierten Switches/Patchfelder (für die Raum-Detailseite).
+        racks: { orderBy: { name: 'asc' }, include: { switches: { orderBy: { hostname: 'asc' } }, patchPanels: { orderBy: { name: 'asc' } } } },
+        outlets: { orderBy: { label: 'asc' } },
+        devices: { orderBy: { name: 'asc' } },
       },
     });
     if (!r) throw new NotFoundException('Raum nicht gefunden');

@@ -54,6 +54,7 @@ const resultPath = (r: SearchResult) => {
     case 'vlan': return `/vlans`;
     case 'device': return `/devices/${r.id}`;
     case 'outlet': return `/outlets/${r.id}`;
+    case 'room': return `/rooms/${r.id}`;
     default: return `/search?q=${encodeURIComponent(r.title)}`;
   }
 };

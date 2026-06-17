@@ -12,6 +12,7 @@ const path = (r: SearchResult) => {
     case 'switch': return `/switches/${r.id}`;
     case 'device': return `/devices/${r.id}`;
     case 'outlet': return `/outlets/${r.id}`;
+    case 'room': return `/rooms/${r.id}`;
     case 'vlan': return `/vlans`;
     default: return '#';
   }

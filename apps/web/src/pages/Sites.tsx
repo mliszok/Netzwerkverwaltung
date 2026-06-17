@@ -1,4 +1,5 @@
 import { createContext, useContext, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Box, Button, Card, CardContent, Chip, Collapse, IconButton, LinearProgress, List,
@@ -118,8 +119,9 @@ function RowActions({
 }
 
 function RoomRow({ room }: { room: Room }) {
+  const navigate = useNavigate();
   return (
-    <ListItemButton sx={{ pl: 8 }}>
+    <ListItemButton sx={{ pl: 8 }} onClick={() => navigate(`/rooms/${room.id}`)}>
       <ListItemText primary={`🚪 ${room.name}`} secondary={room.description ?? undefined} />
       {room._count && (
         <Box sx={{ display: 'flex', gap: 0.5, mr: 1 }}>
