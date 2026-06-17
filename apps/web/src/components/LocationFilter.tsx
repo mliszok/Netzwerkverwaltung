@@ -26,10 +26,13 @@ export function LocationFilter({
   siteId,
   onChange,
   label = 'Standort',
+  includeAll = true,
 }: {
   siteId: number | null;
   onChange: (v: number | null) => void;
   label?: string;
+  /** „Alle Standorte"-Option anbieten (Standard). Bei `false` ist eine konkrete Auswahl erforderlich. */
+  includeAll?: boolean;
 }) {
   const { data: sites } = useQuery({
     queryKey: ['sites'],
@@ -43,8 +46,12 @@ export function LocationFilter({
       value={siteId == null ? '' : String(siteId)}
       onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
       sx={{ minWidth: 220 }}
+      // Label dauerhaft anheben, damit „Alle Standorte" (leerer Wert) im Feld
+      // sichtbar ist und nicht hinter dem Label „Standort" verschwindet.
+      InputLabelProps={{ shrink: true }}
+      SelectProps={{ displayEmpty: true }}
     >
-      <MenuItem value="">Alle Standorte</MenuItem>
+      {includeAll && <MenuItem value="">Alle Standorte</MenuItem>}
       {sites?.map((s) => (
         <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>
       ))}

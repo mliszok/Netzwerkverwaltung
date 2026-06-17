@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Menu, MenuItem } from '@mui/material';
+import { Button, Menu, MenuItem, Snackbar } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import { downloadExport } from '../lib/download';
 
@@ -13,13 +13,16 @@ const FORMATS: { ext: string; label: string }[] = [
  * Export-Button mit Format-Auswahl. `basePath` ist der Export-Endpunkt ohne
  * Format (z. B. /export/connections), `baseName` der Dateiname ohne Endung.
  */
-export function ExportMenu({ basePath, baseName, label = 'Export' }: {
+export function ExportMenu({ basePath, baseName, label = 'Export', guard }: {
   basePath: string;
   baseName: string;
   label?: string;
+  /** Vor dem Öffnen geprüft: Gibt es eine Meldung zurück, wird der Export blockiert und die Meldung angezeigt. */
+  guard?: () => string | null;
 }) {
   const [anchor, setAnchor] = useState<null | HTMLElement>(null);
   const [busy, setBusy] = useState(false);
+  const [warning, setWarning] = useState<string | null>(null);
 
   const handle = async (ext: string) => {
     setAnchor(null);
@@ -39,7 +42,11 @@ export function ExportMenu({ basePath, baseName, label = 'Export' }: {
         variant="outlined"
         startIcon={<DownloadIcon />}
         disabled={busy}
-        onClick={(e) => setAnchor(e.currentTarget)}
+        onClick={(e) => {
+          const msg = guard?.();
+          if (msg) { setWarning(msg); return; }
+          setAnchor(e.currentTarget);
+        }}
       >
         {label}
       </Button>
@@ -48,6 +55,12 @@ export function ExportMenu({ basePath, baseName, label = 'Export' }: {
           <MenuItem key={f.ext} onClick={() => handle(f.ext)}>{f.label}</MenuItem>
         ))}
       </Menu>
+      <Snackbar
+        open={!!warning}
+        autoHideDuration={4000}
+        onClose={() => setWarning(null)}
+        message={warning}
+      />
     </>
   );
 }

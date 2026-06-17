@@ -19,7 +19,7 @@ export class LocationsService {
   sites() {
     return this.prisma.site.findMany({
       where: { tenantId: this.tid },
-      orderBy: { name: 'asc' },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       include: { _count: { select: { buildings: true } } },
     });
   }
@@ -38,8 +38,27 @@ export class LocationsService {
     return site;
   }
 
-  createSite(data: { name: string; address?: string }) {
-    return this.prisma.site.create({ data: { ...data, tenantId: this.tid } });
+  async createSite(data: { name: string; address?: string }) {
+    // Neue Standorte ans Ende der manuellen Sortierung hängen.
+    const max = await this.prisma.site.aggregate({
+      where: { tenantId: this.tid },
+      _max: { sortOrder: true },
+    });
+    return this.prisma.site.create({
+      data: { ...data, tenantId: this.tid, sortOrder: (max._max.sortOrder ?? 0) + 1 },
+    });
+  }
+
+  /** Setzt die Anzeigereihenfolge der Standorte gemäß der übergebenen ID-Liste. */
+  async reorderSites(ids: number[]) {
+    const tid = this.tid;
+    const own = await this.prisma.site.findMany({ where: { tenantId: tid }, select: { id: true } });
+    const ownIds = new Set(own.map((s) => s.id));
+    const ops = ids
+      .filter((id) => ownIds.has(id))
+      .map((id, index) => this.prisma.site.update({ where: { id }, data: { sortOrder: index + 1 } }));
+    if (ops.length) await this.prisma.$transaction(ops);
+    return this.sites();
   }
 
   async updateSite(id: number, data: { name?: string; address?: string }) {

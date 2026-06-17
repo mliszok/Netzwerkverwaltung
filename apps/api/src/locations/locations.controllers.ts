@@ -17,6 +17,7 @@ import {
   CreateFloorDto,
   CreateRoomDto,
   CreateSiteDto,
+  ReorderSitesDto,
   UpdateBuildingDto,
   UpdateFloorDto,
   UpdateRoomDto,
@@ -30,6 +31,8 @@ export class SitesController {
   constructor(private readonly svc: LocationsService) {}
 
   @Get() findAll() { return this.svc.sites(); }
+  // Vor ':id' deklarieren, damit /sites/reorder nicht als ID interpretiert wird.
+  @Roles(...WRITE) @Patch('reorder') reorder(@Body() dto: ReorderSitesDto) { return this.svc.reorderSites(dto.ids); }
   @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.site(id); }
   @Roles(...WRITE) @Post() create(@Body() dto: CreateSiteDto) { return this.svc.createSite(dto); }
   @Roles(...WRITE) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSiteDto) { return this.svc.updateSite(id, dto); }

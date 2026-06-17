@@ -8,6 +8,11 @@ export function errorMessage(e: unknown): string {
   return msg ?? 'Unbekannter Fehler';
 }
 
+/** Zählangabe mit korrektem Singular/Plural, z. B. „1 Raum" / „3 Räume". */
+export function countLabel(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 /** Voller Pfad eines Raums: Standort / Gebäude / Etage / Raum (soweit geladen). */
 export function roomLabel(r: Room): string {
   return [r.floor?.building?.site?.name, r.floor?.building?.name, r.floor?.name, r.name]

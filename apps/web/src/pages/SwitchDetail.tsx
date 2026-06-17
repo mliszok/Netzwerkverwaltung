@@ -178,10 +178,10 @@ export function SwitchDetail() {
                       </Select>
                     </FormControl>
                     <FormControl size="small" fullWidth>
-                      <InputLabel>Getaggte VLANs (z.B. Voice)</InputLabel>
+                      <InputLabel>Getaggte VLANs</InputLabel>
                       <Select
                         multiple
-                        label="Getaggte VLANs (z.B. Voice)"
+                        label="Getaggte VLANs"
                         value={(selected.taggedVlans ?? []).map((t) => t.vlan.id)}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -190,7 +190,7 @@ export function SwitchDetail() {
                         }}
                         renderValue={(ids) =>
                           (ids as number[])
-                            .map((id) => { const v = vlans?.find((x) => x.id === id); return v ? `${v.vlanId}` : String(id); })
+                            .map((id) => { const v = vlans?.find((x) => x.id === id); return v ? `VLAN ${v.vlanId} – ${v.name}` : String(id); })
                             .join(', ')
                         }
                       >

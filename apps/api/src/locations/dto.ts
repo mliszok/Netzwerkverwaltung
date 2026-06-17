@@ -1,4 +1,4 @@
-import { IsInt, IsOptional, IsString } from 'class-validator';
+import { ArrayMinSize, IsArray, IsInt, IsOptional, IsString } from 'class-validator';
 
 export class CreateSiteDto {
   @IsString() name: string;
@@ -7,6 +7,9 @@ export class CreateSiteDto {
 export class UpdateSiteDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() address?: string;
+}
+export class ReorderSitesDto {
+  @IsArray() @ArrayMinSize(1) @IsInt({ each: true }) ids: number[];
 }
 
 export class CreateBuildingDto {

@@ -40,6 +40,7 @@ export interface Site {
   id: number;
   name: string;
   address?: string | null;
+  sortOrder?: number;
   _count?: { buildings: number };
   buildings?: Building[];
 }

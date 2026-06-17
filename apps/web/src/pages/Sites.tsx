@@ -9,11 +9,13 @@ import ChevronRight from '@mui/icons-material/ChevronRight';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { errorMessage } from '../lib/format';
+import { countLabel, errorMessage } from '../lib/format';
 import type { Building, Floor, Room, Site } from '../types';
 
 type Kind = 'site' | 'building' | 'floor' | 'room';
@@ -146,7 +148,7 @@ function FloorRow({ floor }: { floor: Floor }) {
     <>
       <ListItemButton sx={{ pl: 6 }} onClick={() => setOpen((o) => !o)}>
         {open ? <ExpandMore /> : <ChevronRight />}
-        <ListItemText primary={`🏢 ${floor.name}`} secondary={`${floor._count?.rooms ?? 0} Räume`} />
+        <ListItemText primary={`🏢 ${floor.name}`} secondary={countLabel(floor._count?.rooms ?? 0, 'Raum', 'Räume')} />
         <RowActions
           childKind="room"
           parentId={floor.id}
@@ -175,7 +177,7 @@ function BuildingRow({ building }: { building: Building }) {
     <>
       <ListItemButton sx={{ pl: 4 }} onClick={() => setOpen((o) => !o)}>
         {open ? <ExpandMore /> : <ChevronRight />}
-        <ListItemText primary={`🏬 ${building.name}`} secondary={`${building._count?.floors ?? 0} Etagen`} />
+        <ListItemText primary={`🏬 ${building.name}`} secondary={countLabel(building._count?.floors ?? 0, 'Etage', 'Etagen')} />
         <RowActions
           childKind="floor"
           parentId={building.id}
@@ -193,7 +195,13 @@ function BuildingRow({ building }: { building: Building }) {
   );
 }
 
-function SiteRow({ site }: { site: Site }) {
+function SiteRow({ site, isFirst, isLast, onMove }: {
+  site: Site;
+  isFirst: boolean;
+  isLast: boolean;
+  onMove: (siteId: number, dir: -1 | 1) => void;
+}) {
+  const { canWrite } = useCtx();
   const [open, setOpen] = useState(false);
   const { data } = useQuery({
     queryKey: ['site', site.id],
@@ -208,6 +216,24 @@ function SiteRow({ site }: { site: Site }) {
           primary={`📍 ${site.name}`}
           secondary={site.address ?? `${site._count?.buildings ?? 0} Gebäude`}
         />
+        {canWrite && (
+          <Box sx={{ display: 'flex', gap: 0.25, mr: 0.5 }} onClick={(e) => e.stopPropagation()}>
+            <Tooltip title="Nach oben">
+              <span>
+                <IconButton size="small" disabled={isFirst} onClick={() => onMove(site.id, -1)}>
+                  <ArrowUpwardIcon fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Tooltip title="Nach unten">
+              <span>
+                <IconButton size="small" disabled={isLast} onClick={() => onMove(site.id, 1)}>
+                  <ArrowDownwardIcon fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </Box>
+        )}
         <RowActions
           childKind="building"
           parentId={site.id}
@@ -307,6 +333,22 @@ export function Sites() {
     onError: (e) => setDelError(errorMessage(e)),
   });
 
+  // Standort-Reihenfolge ändern: betroffenen Standort mit dem Nachbarn tauschen
+  // und die komplette ID-Reihenfolge ans Backend schicken.
+  const reorderMutation = useMutation({
+    mutationFn: async (ids: number[]) => { await api.patch('/sites/reorder', { ids }); },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['sites'] }),
+  });
+  const moveSite = (siteId: number, dir: -1 | 1) => {
+    if (!data) return;
+    const ids = data.map((s) => s.id);
+    const i = ids.indexOf(siteId);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    reorderMutation.mutate(ids);
+  };
+
   const handleSubmit = async () => {
     setFormError(undefined);
     if (!form.name.trim()) {
@@ -342,7 +384,15 @@ export function Sites() {
               <LinearProgress />
             ) : (
               <List>
-                {data?.map((s) => <SiteRow key={s.id} site={s} />)}
+                {data?.map((s, i) => (
+                  <SiteRow
+                    key={s.id}
+                    site={s}
+                    isFirst={i === 0}
+                    isLast={i === (data.length - 1)}
+                    onMove={moveSite}
+                  />
+                ))}
               </List>
             )}
           </CardContent>

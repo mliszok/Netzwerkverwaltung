@@ -18,7 +18,7 @@ import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage } from '../lib/format';
 import { groupByFloor, matchesSite } from '../lib/location';
-import type { Rack, SwitchModel } from '../types';
+import type { Rack, Site, SwitchModel } from '../types';
 
 const switchLabel = (sw: SwitchModel): QrLabel => ({
   id: sw.id,
@@ -34,6 +34,7 @@ interface SwitchForm {
   managementIp: string;
   serialNumber: string;
   firmware: string;
+  siteId: string;
   rackId: string;
   rackPosition: string;
   rackUnits: string;
@@ -43,7 +44,7 @@ interface SwitchForm {
 
 const EMPTY: SwitchForm = {
   hostname: '', vendor: '', model: '', managementIp: '', serialNumber: '', firmware: '',
-  rackId: '', rackPosition: '', rackUnits: '1', portCount: '', description: '',
+  siteId: '', rackId: '', rackPosition: '', rackUnits: '1', portCount: '', description: '',
 };
 
 function toForm(sw: SwitchModel): SwitchForm {
@@ -54,6 +55,10 @@ function toForm(sw: SwitchModel): SwitchForm {
     managementIp: sw.managementIp ?? '',
     serialNumber: sw.serialNumber ?? '',
     firmware: sw.firmware ?? '',
+    // Standort aus dem zugeordneten Rack ableiten (Rack -> Raum -> Etage -> Gebäude -> Standort).
+    siteId: sw.rack?.room?.floor?.building?.site?.id != null
+      ? String(sw.rack.room.floor.building.site.id)
+      : '',
     rackId: sw.rackId != null ? String(sw.rackId) : '',
     rackPosition: sw.rackPosition != null ? String(sw.rackPosition) : '',
     rackUnits: String(sw.rackUnits ?? 1),
@@ -80,6 +85,12 @@ export function Switches() {
     enabled: canWrite,
   });
 
+  const { data: sites } = useQuery({
+    queryKey: ['sites'],
+    queryFn: async () => (await api.get<Site[]>('/sites')).data,
+    enabled: canWrite,
+  });
+
   const { siteId, setSiteId } = useSiteFilter('nv_filter_switches');
 
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
@@ -88,16 +99,28 @@ export function Switches() {
   const [toDelete, setToDelete] = useState<SwitchModel | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
+  // Im Anlegen-Dialog gewählte Vorlage (bestehender Switch, von dem kopiert wird).
+  const [copyFromId, setCopyFromId] = useState('');
 
   const openCreate = () => {
     setForm(EMPTY);
     setFormError(undefined);
+    setCopyFromId('');
     setEditing({});
   };
   const openEdit = (sw: SwitchModel) => {
     setForm(toForm(sw));
     setFormError(undefined);
     setEditing({ id: sw.id });
+  };
+
+  // Daten eines bestehenden Switches übernehmen – außer Seriennummer, Management-IP
+  // und Rack-Position (HE), um Überschneidungen im selben Rack zu vermeiden.
+  const applyCopyFrom = (id: string) => {
+    setCopyFromId(id);
+    const src = (data ?? []).find((sw) => String(sw.id) === id);
+    if (!src) return;
+    setForm({ ...toForm(src), serialNumber: '', managementIp: '', rackPosition: '' });
   };
 
   const saveMutation = useMutation({
@@ -154,6 +177,11 @@ export function Switches() {
   if (isLoading) return <LinearProgress />;
 
   const groups = groupByFloor((data ?? []).filter((sw) => matchesSite(sw.rack?.room, siteId)), (sw) => sw.rack?.room);
+
+  // Racks des im Formular gewählten Standorts (erst nach Standortwahl auswählbar).
+  const formRacks = form.siteId === ''
+    ? []
+    : (racks ?? []).filter((r) => r.room?.floor?.building?.site?.id === Number(form.siteId));
 
   return (
     <Box>
@@ -248,6 +276,21 @@ export function Switches() {
         error={formError}
       >
         <Stack spacing={2} sx={{ mt: 1 }}>
+          {!editing?.id && (data?.length ?? 0) > 0 && (
+            <TextField
+              select
+              label="Von Switch kopieren"
+              value={copyFromId}
+              onChange={(e) => applyCopyFrom(e.target.value)}
+              helperText="Übernimmt alle Daten außer Seriennummer und Management-IP"
+              fullWidth
+            >
+              <MenuItem value="">— leer beginnen —</MenuItem>
+              {data?.map((sw) => (
+                <MenuItem key={sw.id} value={String(sw.id)}>{sw.hostname}</MenuItem>
+              ))}
+            </TextField>
+          )}
           <TextField
             label="Hostname"
             value={form.hostname}
@@ -290,17 +333,34 @@ export function Switches() {
             onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))}
             fullWidth
           />
+          <TextField
+            select
+            label="Standort"
+            value={form.siteId}
+            // Standortwechsel setzt die Rack-Auswahl zurück (Racks sind standortgebunden).
+            onChange={(e) => setForm((f) => ({ ...f, siteId: e.target.value, rackId: '' }))}
+            fullWidth
+          >
+            <MenuItem value="">— keiner —</MenuItem>
+            {sites?.map((s) => (
+              <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>
+            ))}
+          </TextField>
           <Stack direction="row" spacing={2}>
             <TextField
               select
               label="Rack"
               value={form.rackId}
               onChange={(e) => setForm((f) => ({ ...f, rackId: e.target.value }))}
+              disabled={form.siteId === ''}
+              helperText={form.siteId === '' ? 'Erst einen Standort wählen' : undefined}
               fullWidth
             >
               <MenuItem value="">— keines —</MenuItem>
-              {racks?.map((r) => (
-                <MenuItem key={r.id} value={String(r.id)}>{r.name}</MenuItem>
+              {formRacks.map((r) => (
+                <MenuItem key={r.id} value={String(r.id)}>
+                  {r.name}{r.room?.name ? ` · ${r.room.name}` : ''}
+                </MenuItem>
               ))}
             </TextField>
             <TextField

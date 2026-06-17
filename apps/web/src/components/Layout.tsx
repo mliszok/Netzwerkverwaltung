@@ -25,6 +25,7 @@ import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
 import { useTenant, useCurrentTenant } from '../store/tenant';
 import { api } from '../api/client';
+import { APP_VERSION } from '../version';
 import type { SearchResult } from '../types';
 
 const drawerWidth = 240;
@@ -175,7 +176,7 @@ export function Layout({ children }: { children: ReactNode }) {
         }}
       >
         <Toolbar />
-        <Box sx={{ overflow: 'auto' }}>
+        <Box sx={{ overflow: 'auto', display: 'flex', flexDirection: 'column', height: '100%' }}>
           <List>
             {navItems.map((item) => (
               <ListItemButton
@@ -188,6 +189,10 @@ export function Layout({ children }: { children: ReactNode }) {
               </ListItemButton>
             ))}
           </List>
+          <Box sx={{ flexGrow: 1 }} />
+          <Typography variant="caption" color="text.secondary" sx={{ p: 2 }}>
+            Version {APP_VERSION}
+          </Typography>
         </Box>
       </Drawer>
 

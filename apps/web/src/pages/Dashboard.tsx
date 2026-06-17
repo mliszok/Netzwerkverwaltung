@@ -82,6 +82,7 @@ export function Dashboard() {
         <LocationFilter
           siteId={exportSiteId}
           onChange={(v) => { setExportSiteId(v); setExportFloorId(null); }}
+          includeAll={false}
         />
         {exportSiteId != null && (
           <TextField
@@ -98,7 +99,12 @@ export function Dashboard() {
             ))}
           </TextField>
         )}
-        <ExportMenu basePath={exportPath} baseName={exportName} label="Patchplan exportieren" />
+        <ExportMenu
+          basePath={exportPath}
+          baseName={exportName}
+          label="Patchplan exportieren"
+          guard={() => (exportSiteId == null ? 'Kein Standort ausgewählt' : null)}
+        />
       </Stack>
 
       <Grid container spacing={2}>
