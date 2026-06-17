@@ -1,19 +1,21 @@
 # Netzwerkverwaltung – Netzwerkdokumentation & Patchmanagement
 
-Webbasierte Plattform zur Dokumentation von Netzwerkhardware, Verkabelung,
-VLANs und Patchverbindungen. Diese Version ist ein **lauffähiger vertikaler
-Schnitt**: ein vollständiges Monorepo (NestJS + PostgreSQL + React) mit einer
-durchgängig umgesetzten Kernfunktion – der Verbindungskette
+Webbasierte, mandantenfähige Plattform zur Dokumentation von Netzwerkhardware,
+Verkabelung, VLANs, IP-Adressräumen und Patchverbindungen. Ein vollständiges
+Monorepo (NestJS + PostgreSQL + React) rund um die durchgängige Verbindungskette
 
 ```
 Switch-Port → Patchfeld → Datendose → Endgerät
 ```
 
-inklusive grafischer Switchansicht, globaler Suche, Dashboard mit
-Konsistenzprüfung und rollenbasierter Authentifizierung (JWT + RBAC).
+inklusive grafischer Switch- und Rack-Ansicht, IPAM, globaler Suche, Dashboard
+mit Konsistenzprüfung, automatischer Topologieerkennung (LLDP via SNMP),
+Erreichbarkeitsprüfung, Backup und rollenbasierter Authentifizierung (JWT + RBAC).
 
 > 📘 **Installation:** [INSTALL.md](INSTALL.md) ·
-> 📗 **Benutzeranleitung:** [BENUTZERANLEITUNG.md](BENUTZERANLEITUNG.md)
+> 📗 **Benutzeranleitung:** [BENUTZERANLEITUNG.md](BENUTZERANLEITUNG.md) ·
+> 💾 **Backup/Restore:** [BACKUP.md](BACKUP.md) ·
+> 🔌 **Topologie-Konzept:** [KONZEPT-TOPOLOGIE.md](KONZEPT-TOPOLOGIE.md)
 
 ---
 
@@ -25,6 +27,8 @@ Konsistenzprüfung und rollenbasierter Authentifizierung (JWT + RBAC).
 | Backend      | NestJS 10, TypeScript, Prisma ORM                            |
 | Datenbank    | PostgreSQL 16                                                |
 | Auth         | JWT (Access + Refresh), rollenbasiert (ADMIN/TECHNICIAN/READER) |
+| Netzwerk     | SNMP/LLDP (net-snmp) für Topologie, TCP-Erreichbarkeitsprüfung |
+| Deployment   | Docker / docker compose (Dev), QNAP Container Station (Prod)  |
 
 ---
 
@@ -143,10 +147,16 @@ Netzwerkverwaltung/
 │  │  │  └─ seed.ts          # Beispieldaten
 │  │  └─ src/
 │  │     ├─ auth/            # Login, JWT, Refresh
-│  │     ├─ common/          # RBAC-Guards & Decorators
+│  │     ├─ common/          # RBAC-Guards, Decorators, SNMP-/Crypto-Helfer
 │  │     ├─ locations/       # sites/buildings/floors/rooms
-│  │     ├─ racks, switches, ports, vlans,
-│  │     │  patchpanels, outlets, devices
+│  │     ├─ racks, rackdevices, switches, ports, vlans,
+│  │     │  patchpanels, outlets, devices, patchplans
+│  │     ├─ ipam/            # Subnetze + abgeleitete IP-Adressen
+│  │     ├─ reachability/    # TCP-Erreichbarkeitspruefung
+│  │     ├─ topology/        # SNMP/LLDP-Scan + Uplink-Erkennung
+│  │     ├─ import/          # CSV-Import
+│  │     ├─ backup/          # Mandanten-JSON- & Voll-Backup
+│  │     ├─ export/          # CSV/Excel/PDF-Export
 │  │     ├─ search/          # globale Suche
 │  │     ├─ dashboard/       # Kennzahlen + Konsistenzpruefung
 │  │     └─ audit/           # Aenderungshistorie
@@ -154,8 +164,8 @@ Netzwerkverwaltung/
 │     └─ src/
 │        ├─ api/             # axios-Client (mit Token-Refresh)
 │        ├─ store/           # Zustand (auth, ui/theme)
-│        ├─ components/      # Layout, ConnectionChain
-│        └─ pages/           # Dashboard, Sites, SwitchDetail, ...
+│        ├─ components/      # Layout, ConnectionChain, Dialoge
+│        └─ pages/           # Dashboard, Switches, Topology, Ipam, ...
 ```
 
 ---
@@ -175,9 +185,16 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 | GET     | `/switches/:id`              | Switch inkl. Ports + Verbindungskette  |
 | PATCH   | `/ports/:id`                 | Port ändern (VLAN/Status, mit Auditlog)|
 | GET     | `/devices/:id`               | Endgerät inkl. Kette zum Switch-Port   |
+| GET     | `/subnets` `/subnets/:id`    | IPAM: Subnetze + abgeleitete IP-Belegung |
+| POST/GET | `/reachability/check` `/reachability/switches` | TCP-Erreichbarkeitsprüfung (kein ICMP) |
+| POST    | `/topology/scan`             | SNMP/LLDP-Scan über alle Switche        |
+| POST    | `/topology/links/confirm` `/links/dismiss` | erkannten Uplink übernehmen/verwerfen |
+| GET     | `/topology/links`            | bestätigte Switch-zu-Switch-Uplinks     |
+| POST    | `/import/devices`            | CSV-Import von Endgeräten (Text-Body)   |
+| GET/POST | `/backup/tenant/:id/export` `/backup/import` | Mandanten-Backup als JSON exportieren/importieren |
 | GET     | `/export/ports` `/export/switches/:id/ports` `/export/connections` | Portlisten & Patchplan als CSV/Excel/PDF |
 | GET/POST/PATCH | `/patchplans` (`:id/approve`, `:id/implement`, …) | Patchplanung (Entwurf → Genehmigt → Umgesetzt) |
-| CRUD    | `/sites` `/racks` `/vlans` `/patchpanels` `/outlets` `/devices` `/tenants` `/users` … | Stammdaten |
+| CRUD    | `/sites` `/racks` `/rack-devices` `/vlans` `/patchpanels` `/outlets` `/devices` `/tenants` `/users` … | Stammdaten |
 
 ---
 
@@ -199,13 +216,21 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - ✅ Dokumenten-Export (Portliste & Patchplan als CSV/Excel/PDF)
 - ✅ e2e-Testsuite (Jest) + CI (GitHub Actions)
 - ✅ Grafische Rack-Editoransicht (Drag & Drop, mit Höheneinheiten)
+- ✅ Sonstige Rack-Geräte (Firewall/USV/…) mit farbigen Kategorien
 - ✅ QR-Code-Etiketten (Switches/Dosen/Geräte/Racks) mit Deep-Link & Druckansicht
 - ✅ Patchplanung (Entwurf → Genehmigt → Umgesetzt) – optionales Tool, pro Mandant aktivierbar
+- ✅ IPAM: Subnetze mit zur Laufzeit abgeleiteter IP-Belegung
+- ✅ TCP-Erreichbarkeitsprüfung (kein ICMP) für Geräte/Switches
+- ✅ CSV-Import (Endgeräte) und Mandanten-Backup als JSON (+ Voll-Backup via `pg_dump`, siehe [BACKUP.md](BACKUP.md))
+- ✅ SNMP-Konfiguration je Switch und als Mandanten-Standard (Secrets verschlüsselt)
+- ✅ Automatische Topologieerkennung über LLDP via SNMP (Uplink-Vorschläge mit Review)
 
 ## Roadmap (laut Spezifikation, noch offen)
 
-- Konfigurationsimport (Datei + SSH) für Cisco/Aruba/UniFi u. a.
-- Automatische Topologieerkennung (LLDP/CDP) + React-Flow-Topologieansicht
+- Konfigurationsimport per SSH für Cisco/Aruba/UniFi u. a.
+- Grafische Topologieansicht (React-Flow) auf Basis der erkannten Uplinks
+- CDP-Unterstützung (zusätzlich zu LLDP) bei der Topologieerkennung
+- HTTPS-Auslieferung (internes LAN, selbstsigniert) – im Backlog
 - Monitoring-Integration (PRTG/Zabbix/Checkmk/LibreNMS)
 
 ---
