@@ -7,6 +7,7 @@ import { IsBoolean, IsOptional, IsString, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
+import { DEFAULT_RACK_DEVICE_CATEGORIES } from '../common/rack/default-categories';
 
 class CreateTenantDto {
   @IsString() @MinLength(1) name: string;
@@ -41,8 +42,13 @@ class TenantsService {
     });
   }
 
-  create(dto: CreateTenantDto) {
-    return this.prisma.tenant.create({ data: { name: dto.name.trim() } });
+  async create(dto: CreateTenantDto) {
+    const tenant = await this.prisma.tenant.create({ data: { name: dto.name.trim() } });
+    // Standard-Rack-Geräte-Kategorien anlegen (wie der Backfill in der Migration).
+    await this.prisma.rackDeviceCategory.createMany({
+      data: DEFAULT_RACK_DEVICE_CATEGORIES.map((c) => ({ ...c, isBuiltin: true, tenantId: tenant.id })),
+    });
+    return tenant;
   }
 
   async update(id: number, dto: UpdateTenantDto) {

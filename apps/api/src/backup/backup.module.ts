@@ -36,6 +36,7 @@ class BackupService {
     const [
       sites, buildings, floors, rooms, racks, vlans, subnets, switches, ports,
       portTaggedVlans, patchPanels, patchPanelPorts, outlets, devices, patchPlans, patchPlanItems,
+      rackDeviceCategories, rackDevices,
     ] = await Promise.all([
       this.prisma.site.findMany({ where: { tenantId } }),
       this.prisma.building.findMany({ where: { tenantId } }),
@@ -53,6 +54,8 @@ class BackupService {
       this.prisma.device.findMany({ where: { tenantId } }),
       this.prisma.patchPlan.findMany({ where: { tenantId } }),
       this.prisma.patchPlanItem.findMany({ where: { plan: { tenantId } } }),
+      this.prisma.rackDeviceCategory.findMany({ where: { tenantId } }),
+      this.prisma.rackDevice.findMany({ where: { tenantId } }),
     ]);
 
     return {
@@ -61,6 +64,7 @@ class BackupService {
       tenant: { name: tenant.name, patchPlanningEnabled: tenant.patchPlanningEnabled },
       sites, buildings, floors, rooms, racks, vlans, subnets, switches, ports,
       portTaggedVlans, patchPanels, patchPanelPorts, outlets, devices, patchPlans, patchPlanItems,
+      rackDeviceCategories, rackDevices,
     };
   }
 
@@ -85,6 +89,7 @@ class BackupService {
       const site: IdMap = {}, building: IdMap = {}, floor: IdMap = {}, room: IdMap = {};
       const rack: IdMap = {}, vlan: IdMap = {}, sw: IdMap = {}, panel: IdMap = {};
       const outlet: IdMap = {}, panelPort: IdMap = {}, port: IdMap = {}, plan: IdMap = {};
+      const category: IdMap = {};
 
       // Reihenfolge entspricht den Fremdschlüssel-Abhängigkeiten (topologisch).
       for (const s of doc.sites ?? []) {
@@ -106,6 +111,18 @@ class BackupService {
       for (const r of doc.racks ?? []) {
         const c = await tx.rack.create({ data: { name: r.name, heightUnits: r.heightUnits ?? 42, description: r.description ?? null, roomId: r.roomId != null ? room[r.roomId] : null, tenantId: tid } });
         rack[r.id] = c.id;
+      }
+      for (const c of doc.rackDeviceCategories ?? []) {
+        const created = await tx.rackDeviceCategory.create({ data: { name: c.name, color: c.color ?? '#607d8b', isBuiltin: !!c.isBuiltin, tenantId: tid } });
+        category[c.id] = created.id;
+      }
+      for (const d of doc.rackDevices ?? []) {
+        await tx.rackDevice.create({ data: {
+          name: d.name, categoryId: category[d.categoryId],
+          rackId: d.rackId != null ? rack[d.rackId] : null, rackPosition: d.rackPosition ?? null,
+          rackUnits: d.rackUnits ?? 1, managementIp: d.managementIp ?? null,
+          serialNumber: d.serialNumber ?? null, description: d.description ?? null, tenantId: tid,
+        } });
       }
       for (const v of doc.vlans ?? []) {
         const c = await tx.vlan.create({ data: { vlanId: v.vlanId, name: v.name, color: v.color ?? '#1976d2', description: v.description ?? null, tenantId: tid } });
@@ -184,6 +201,7 @@ class BackupService {
           patchPanels: doc.patchPanels?.length ?? 0,
           outlets: doc.outlets?.length ?? 0,
           devices: doc.devices?.length ?? 0,
+          rackDevices: doc.rackDevices?.length ?? 0,
         },
       };
     }, { timeout: 120000, maxWait: 120000 });

@@ -63,6 +63,8 @@ model Tenant {
   devices     Device[]
   patchPlans  PatchPlan[]
   subnets     Subnet[]
+  rackDeviceCategories RackDeviceCategory[]
+  rackDevices RackDevice[]
 }
 
 // n:m – welche Benutzer auf welche Mandanten zugreifen duerfen.
@@ -146,8 +148,44 @@ model Rack {
   tenantId    Int
   switches    Switch[]
   patchPanels PatchPanel[]
+  rackDevices RackDevice[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Sonstige Rack-Geräte (Firewall, USV, Router, ...) mit frei verwaltbaren,
+// farbigen Kategorien je Mandant. Bewusst einbau-orientiert (keine Ports).
+// ---------------------------------------------------------------------------
+
+model RackDeviceCategory {
+  id        Int          @id @default(autoincrement())
+  name      String
+  color     String       @default("#607d8b")
+  isBuiltin Boolean      @default(false) // vorgegebene Standard-Kategorie (nicht löschbar)
+  tenant    Tenant       @relation(fields: [tenantId], references: [id])
+  tenantId  Int
+  devices   RackDevice[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+}
+
+model RackDevice {
+  id           Int                @id @default(autoincrement())
+  name         String
+  category     RackDeviceCategory @relation(fields: [categoryId], references: [id])
+  categoryId   Int
+  rack         Rack?              @relation(fields: [rackId], references: [id], onDelete: SetNull)
+  rackId       Int?
+  rackPosition Int? // unterste belegte Höheneinheit
+  rackUnits    Int                @default(1) // Bauhöhe in HE
+  managementIp String?
+  serialNumber String?
+  description  String?
+  tenant       Tenant             @relation(fields: [tenantId], references: [id])
+  tenantId     Int
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
 }
 
 // ---------------------------------------------------------------------------

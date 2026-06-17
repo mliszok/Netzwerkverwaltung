@@ -20,7 +20,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 
-type RackItemType = 'switch' | 'patchpanel';
+type RackItemType = 'switch' | 'patchpanel' | 'rackdevice';
 
 class CreateRackDto {
   @IsString() name: string;
@@ -36,7 +36,7 @@ class UpdateRackDto {
 }
 
 class LayoutItemDto {
-  @IsIn(['switch', 'patchpanel']) type: RackItemType;
+  @IsIn(['switch', 'patchpanel', 'rackdevice']) type: RackItemType;
   @IsInt() id: number;
   // null = aus dem Rack entfernen (keine Position); sonst unterste belegte HE.
   @IsOptional() @IsInt() @Min(1) rackPosition?: number | null;
@@ -68,6 +68,7 @@ class RacksService {
         room: { include: { floor: { include: { building: { include: { site: true } } } } } },
         switches: { orderBy: { rackPosition: 'asc' } },
         patchPanels: { orderBy: { rackPosition: 'asc' } },
+        rackDevices: { orderBy: { rackPosition: 'asc' }, include: { category: true } },
       },
     });
     if (!rack) throw new NotFoundException('Rack nicht gefunden');
@@ -100,11 +101,13 @@ class RacksService {
     const heightOf = new Map<string, number>();
     for (const s of rack.switches) heightOf.set(`switch:${s.id}`, s.rackUnits);
     for (const p of rack.patchPanels) heightOf.set(`patchpanel:${p.id}`, p.rackUnits);
+    for (const d of rack.rackDevices) heightOf.set(`rackdevice:${d.id}`, d.rackUnits);
 
     // Gewünschte Positionen: Start mit dem Ist-Zustand, dann Eingaben anwenden.
     const desired = new Map<string, number | null>();
     for (const s of rack.switches) desired.set(`switch:${s.id}`, s.rackPosition ?? null);
     for (const p of rack.patchPanels) desired.set(`patchpanel:${p.id}`, p.rackPosition ?? null);
+    for (const d of rack.rackDevices) desired.set(`rackdevice:${d.id}`, d.rackPosition ?? null);
 
     for (const item of dto.items) {
       const key = `${item.type}:${item.id}`;
@@ -146,6 +149,12 @@ class RacksService {
       const next = desired.get(`patchpanel:${p.id}`) ?? null;
       if ((p.rackPosition ?? null) !== next) {
         ops.push(this.prisma.patchPanel.update({ where: { id: p.id }, data: { rackPosition: next } }));
+      }
+    }
+    for (const d of rack.rackDevices) {
+      const next = desired.get(`rackdevice:${d.id}`) ?? null;
+      if ((d.rackPosition ?? null) !== next) {
+        ops.push(this.prisma.rackDevice.update({ where: { id: d.id }, data: { rackPosition: next } }));
       }
     }
     if (ops.length) await this.prisma.$transaction(ops as any);

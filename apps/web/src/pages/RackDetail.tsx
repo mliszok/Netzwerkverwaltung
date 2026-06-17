@@ -2,11 +2,14 @@ import { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, LinearProgress, Snackbar, Stack, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, Snackbar, Stack, Tooltip, Typography,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import RouterIcon from '@mui/icons-material/Router';
 import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
+import DeveloperBoardIcon from '@mui/icons-material/DeveloperBoard';
+import AddIcon from '@mui/icons-material/Add';
+import EditIcon from '@mui/icons-material/Edit';
 import {
   DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragEndEvent,
@@ -14,11 +17,12 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
+import { RackDeviceDialog } from '../components/RackDeviceDialog';
 import { errorMessage, roomLabel } from '../lib/format';
-import type { PatchPanel, Rack, SwitchModel } from '../types';
+import type { PatchPanel, Rack, RackDevice, SwitchModel } from '../types';
 
 const ROW_H = 26; // Pixel pro Höheneinheit (HE)
-type ItemType = 'switch' | 'patchpanel';
+type ItemType = 'switch' | 'patchpanel' | 'rackdevice';
 
 interface RackItem {
   key: string;
@@ -28,6 +32,7 @@ interface RackItem {
   sub: string;
   rackUnits: number;
   rackPosition: number | null;
+  color: string;
 }
 
 function collectItems(rack: Rack): RackItem[] {
@@ -39,6 +44,7 @@ function collectItems(rack: Rack): RackItem[] {
     sub: [s.vendor, s.model].filter(Boolean).join(' ') || `${s.portCount} Ports`,
     rackUnits: s.rackUnits,
     rackPosition: s.rackPosition ?? null,
+    color: '#1565c0',
   }));
   const panels = (rack.patchPanels ?? []).map<RackItem>((p: PatchPanel) => ({
     key: `patchpanel:${p.id}`,
@@ -48,13 +54,25 @@ function collectItems(rack: Rack): RackItem[] {
     sub: `${p.portCount} Ports`,
     rackUnits: p.rackUnits,
     rackPosition: p.rackPosition ?? null,
+    color: '#ad7000',
   }));
-  return [...switches, ...panels];
+  const devices = (rack.rackDevices ?? []).map<RackItem>((d: RackDevice) => ({
+    key: `rackdevice:${d.id}`,
+    type: 'rackdevice',
+    id: d.id,
+    label: d.name,
+    sub: d.category?.name ?? '',
+    rackUnits: d.rackUnits,
+    rackPosition: d.rackPosition ?? null,
+    color: d.category?.color ?? '#607d8b',
+  }));
+  return [...switches, ...panels, ...devices];
 }
 
-const colorFor = (t: ItemType) => (t === 'switch' ? '#1565c0' : '#ad7000');
 const iconFor = (t: ItemType) =>
-  t === 'switch' ? <RouterIcon fontSize="small" /> : <SettingsInputComponentIcon fontSize="small" />;
+  t === 'switch' ? <RouterIcon fontSize="small" />
+    : t === 'patchpanel' ? <SettingsInputComponentIcon fontSize="small" />
+      : <DeveloperBoardIcon fontSize="small" />;
 
 export function RackDetail() {
   const { id } = useParams();
@@ -63,6 +81,7 @@ export function RackDetail() {
   const role = useAuth((s) => s.user?.role);
   const canEdit = role === 'ADMIN' || role === 'TECHNICIAN';
   const [error, setError] = useState<string>();
+  const [deviceDialog, setDeviceDialog] = useState<{ open: boolean; device: RackDevice | null }>({ open: false, device: null });
 
   const { data: rack, isLoading } = useQuery({
     queryKey: ['rack', id],
@@ -83,6 +102,11 @@ export function RackDetail() {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   if (isLoading || !rack) return <LinearProgress />;
+
+  const onEditDevice = (id: number) => {
+    const d = (rack.rackDevices ?? []).find((x) => x.id === id) ?? null;
+    setDeviceDialog({ open: true, device: d });
+  };
 
   const handleDragEnd = (e: DragEndEvent) => {
     if (!canEdit || !e.over) return;
@@ -108,6 +132,13 @@ export function RackDetail() {
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
         <Button startIcon={<ArrowBackIcon />} size="small" onClick={() => navigate('/racks')}>Racks</Button>
         <Typography variant="h5">{rack.name}</Typography>
+        <Box sx={{ flex: 1 }} />
+        {canEdit && (
+          <Button variant="contained" size="small" startIcon={<AddIcon />}
+            onClick={() => setDeviceDialog({ open: true, device: null })}>
+            Gerät hinzufügen
+          </Button>
+        )}
       </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {rack.heightUnits} HE{rack.room ? ` · ${roomLabel(rack.room)}` : ''}
@@ -116,10 +147,17 @@ export function RackDetail() {
 
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} alignItems="flex-start">
-          <RackFrame rack={rack} mounted={mounted} canEdit={canEdit} />
-          <Tray items={tray} canEdit={canEdit} />
+          <RackFrame rack={rack} mounted={mounted} canEdit={canEdit} onEditDevice={onEditDevice} />
+          <Tray items={tray} canEdit={canEdit} onEditDevice={onEditDevice} />
         </Stack>
       </DndContext>
+
+      <RackDeviceDialog
+        open={deviceDialog.open}
+        onClose={() => setDeviceDialog({ open: false, device: null })}
+        rackId={rack.id}
+        device={deviceDialog.device}
+      />
 
       <Snackbar open={!!error} autoHideDuration={5000} onClose={() => setError(undefined)}>
         <Alert severity="error" onClose={() => setError(undefined)}>{error}</Alert>
@@ -128,7 +166,9 @@ export function RackDetail() {
   );
 }
 
-function RackFrame({ rack, mounted, canEdit }: { rack: Rack; mounted: RackItem[]; canEdit: boolean }) {
+function RackFrame({ rack, mounted, canEdit, onEditDevice }: {
+  rack: Rack; mounted: RackItem[]; canEdit: boolean; onEditDevice: (id: number) => void;
+}) {
   const units = Array.from({ length: rack.heightUnits }, (_, i) => rack.heightUnits - i); // oben = höchste HE
   return (
     <Card>
@@ -149,7 +189,7 @@ function RackFrame({ rack, mounted, canEdit }: { rack: Rack; mounted: RackItem[]
             borderRadius: 1, bgcolor: '#11141a', height: rack.heightUnits * ROW_H }}>
             {units.map((u) => <Slot key={u} u={u} canEdit={canEdit} />)}
             {mounted.map((item) => (
-              <MountedItem key={item.key} item={item} heightUnits={rack.heightUnits} canEdit={canEdit} />
+              <MountedItem key={item.key} item={item} heightUnits={rack.heightUnits} canEdit={canEdit} onEditDevice={onEditDevice} />
             ))}
           </Box>
         </Box>
@@ -168,7 +208,9 @@ function Slot({ u, canEdit }: { u: number; canEdit: boolean }) {
   );
 }
 
-function MountedItem({ item, heightUnits, canEdit }: { item: RackItem; heightUnits: number; canEdit: boolean }) {
+function MountedItem({ item, heightUnits, canEdit, onEditDevice }: {
+  item: RackItem; heightUnits: number; canEdit: boolean; onEditDevice: (id: number) => void;
+}) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: item.key, disabled: !canEdit,
   });
@@ -181,7 +223,7 @@ function MountedItem({ item, heightUnits, canEdit }: { item: RackItem; heightUni
       {...attributes}
       sx={{
         position: 'absolute', left: 4, right: 4, top, height: item.rackUnits * ROW_H - 4, mt: '2px',
-        bgcolor: colorFor(item.type), color: '#fff', borderRadius: 0.75, px: 1,
+        bgcolor: item.color, color: '#fff', borderRadius: 0.75, px: 1,
         display: 'flex', alignItems: 'center', gap: 0.75, overflow: 'hidden',
         cursor: canEdit ? 'grab' : 'default', userSelect: 'none',
         boxShadow: 2, opacity: isDragging ? 0.4 : 1,
@@ -190,7 +232,7 @@ function MountedItem({ item, heightUnits, canEdit }: { item: RackItem; heightUni
       }}
     >
       {iconFor(item.type)}
-      <Box sx={{ minWidth: 0 }}>
+      <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {item.label}
         </Typography>
@@ -198,11 +240,22 @@ function MountedItem({ item, heightUnits, canEdit }: { item: RackItem; heightUni
           <Typography variant="caption" sx={{ fontSize: 10, opacity: 0.85, whiteSpace: 'nowrap' }}>{item.sub}</Typography>
         )}
       </Box>
+      {canEdit && item.type === 'rackdevice' && (
+        <IconButton
+          size="small" sx={{ color: '#fff', p: 0.25 }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); onEditDevice(item.id); }}
+        >
+          <EditIcon sx={{ fontSize: 14 }} />
+        </IconButton>
+      )}
     </Box>
   );
 }
 
-function Tray({ items, canEdit }: { items: RackItem[]; canEdit: boolean }) {
+function Tray({ items, canEdit, onEditDevice }: {
+  items: RackItem[]; canEdit: boolean; onEditDevice: (id: number) => void;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: 'tray', disabled: !canEdit });
   return (
     <Card sx={{ minWidth: 240 }}>
@@ -214,7 +267,7 @@ function Tray({ items, canEdit }: { items: RackItem[]; canEdit: boolean }) {
           </Typography>
         ) : (
           <Stack spacing={1}>
-            {items.map((item) => <TrayItem key={item.key} item={item} canEdit={canEdit} />)}
+            {items.map((item) => <TrayItem key={item.key} item={item} canEdit={canEdit} onEditDevice={onEditDevice} />)}
           </Stack>
         )}
       </CardContent>
@@ -222,7 +275,9 @@ function Tray({ items, canEdit }: { items: RackItem[]; canEdit: boolean }) {
   );
 }
 
-function TrayItem({ item, canEdit }: { item: RackItem; canEdit: boolean }) {
+function TrayItem({ item, canEdit, onEditDevice }: {
+  item: RackItem; canEdit: boolean; onEditDevice: (id: number) => void;
+}) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: item.key, disabled: !canEdit,
   });
@@ -233,7 +288,7 @@ function TrayItem({ item, canEdit }: { item: RackItem; canEdit: boolean }) {
       {...attributes}
       sx={{
         display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1,
-        bgcolor: colorFor(item.type), color: '#fff', cursor: canEdit ? 'grab' : 'default',
+        bgcolor: item.color, color: '#fff', cursor: canEdit ? 'grab' : 'default',
         userSelect: 'none', opacity: isDragging ? 0.4 : 1, transform: CSS.Translate.toString(transform),
       }}
     >
@@ -242,6 +297,15 @@ function TrayItem({ item, canEdit }: { item: RackItem; canEdit: boolean }) {
         <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', lineHeight: 1.1 }}>{item.label}</Typography>
         <Typography variant="caption" sx={{ fontSize: 10, opacity: 0.85 }}>{item.sub}</Typography>
       </Box>
+      {canEdit && item.type === 'rackdevice' && (
+        <IconButton
+          size="small" sx={{ color: '#fff', p: 0.25 }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); onEditDevice(item.id); }}
+        >
+          <EditIcon sx={{ fontSize: 14 }} />
+        </IconButton>
+      )}
       <Chip size="small" label={`${item.rackUnits} HE`} sx={{ bgcolor: 'rgba(0,0,0,0.25)', color: '#fff', height: 18, fontSize: 10 }} />
     </Box>
   );

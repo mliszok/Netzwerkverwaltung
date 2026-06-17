@@ -26,6 +26,7 @@ import { IpamModule } from './ipam/ipam.module';
 import { ReachabilityModule } from './reachability/reachability.module';
 import { ImportModule } from './import/import.module';
 import { BackupModule } from './backup/backup.module';
+import { RackDevicesModule } from './rackdevices/rackdevices.module';
 
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -63,6 +64,7 @@ import { AuditInterceptor } from './common/audit/audit.interceptor';
     ReachabilityModule,
     ImportModule,
     BackupModule,
+    RackDevicesModule,
   ],
   providers: [
     // JWT-Schutz global, dann RBAC, dann Mandanten-Kontext setzen

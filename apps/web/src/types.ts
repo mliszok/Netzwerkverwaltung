@@ -126,7 +126,28 @@ export interface Rack {
   room?: Room;
   switches?: SwitchModel[];
   patchPanels?: PatchPanel[];
+  rackDevices?: RackDevice[];
   _count?: { switches: number; patchPanels: number };
+}
+
+export interface RackDeviceCategory {
+  id: number;
+  name: string;
+  color: string;
+  isBuiltin?: boolean;
+  _count?: { devices: number };
+}
+export interface RackDevice {
+  id: number;
+  name: string;
+  categoryId: number;
+  category?: RackDeviceCategory;
+  rackId?: number | null;
+  rackPosition?: number | null;
+  rackUnits: number;
+  managementIp?: string | null;
+  serialNumber?: string | null;
+  description?: string | null;
 }
 
 export interface SwitchModel {

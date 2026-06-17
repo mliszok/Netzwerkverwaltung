@@ -1,0 +1,144 @@
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Box, Button, MenuItem, Stack, TextField } from '@mui/material';
+import CategoryIcon from '@mui/icons-material/Category';
+import { api } from '../api/client';
+import { FormDialog } from './FormDialog';
+import { RackCategoryDialog } from './RackCategoryDialog';
+import { errorMessage } from '../lib/format';
+import type { RackDevice, RackDeviceCategory } from '../types';
+
+interface DeviceForm {
+  name: string;
+  categoryId: string;
+  rackUnits: string;
+  managementIp: string;
+  serialNumber: string;
+  description: string;
+}
+const EMPTY: DeviceForm = { name: '', categoryId: '', rackUnits: '1', managementIp: '', serialNumber: '', description: '' };
+
+function toForm(d: RackDevice): DeviceForm {
+  return {
+    name: d.name,
+    categoryId: String(d.categoryId),
+    rackUnits: String(d.rackUnits ?? 1),
+    managementIp: d.managementIp ?? '',
+    serialNumber: d.serialNumber ?? '',
+    description: d.description ?? '',
+  };
+}
+
+/** Anlegen/Bearbeiten eines Rack-Geräts. Beim Anlegen landet es im Rack-„Tray". */
+export function RackDeviceDialog({ open, onClose, rackId, device }: {
+  open: boolean;
+  onClose: () => void;
+  rackId: number;
+  device: RackDevice | null;
+}) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState<DeviceForm>(EMPTY);
+  const [error, setError] = useState<string>();
+  const [manageCats, setManageCats] = useState(false);
+
+  const { data: categories } = useQuery({
+    queryKey: ['rackDeviceCategories'],
+    queryFn: async () => (await api.get<RackDeviceCategory[]>('/rack-device-categories')).data,
+    enabled: open,
+  });
+
+  // Formular bei jedem Öffnen aus dem Gerät (oder leer) befüllen.
+  useEffect(() => {
+    if (open) { setForm(device ? toForm(device) : EMPTY); setError(undefined); }
+  }, [open, device]);
+
+  const refresh = () => qc.invalidateQueries({ queryKey: ['rack', String(rackId)] });
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
+      const str = (s: string) => (s.trim() === '' ? undefined : s.trim());
+      const payload: Record<string, unknown> = {
+        name: form.name.trim(),
+        categoryId: Number(form.categoryId),
+        rackUnits: num(form.rackUnits),
+        managementIp: str(form.managementIp),
+        serialNumber: str(form.serialNumber),
+        description: str(form.description),
+      };
+      if (device) {
+        await api.patch(`/rack-devices/${device.id}`, payload);
+      } else {
+        // Neu: dem aktuellen Rack zuordnen, zunächst ohne Position (im Tray).
+        await api.post('/rack-devices', { ...payload, rackId, rackPosition: null });
+      }
+    },
+    onSuccess: () => { refresh(); onClose(); },
+    onError: (e) => setError(errorMessage(e)),
+  });
+
+  const del = useMutation({
+    mutationFn: async () => { if (device) await api.delete(`/rack-devices/${device.id}`); },
+    onSuccess: () => { refresh(); onClose(); },
+    onError: (e) => setError(errorMessage(e)),
+  });
+
+  const submit = async () => {
+    setError(undefined);
+    if (!form.name.trim()) { setError('Name ist erforderlich.'); return; }
+    if (!form.categoryId) { setError('Bitte eine Kategorie wählen.'); return; }
+    await save.mutateAsync();
+  };
+
+  return (
+    <>
+      <FormDialog
+        open={open}
+        title={device ? 'Rack-Gerät bearbeiten' : 'Gerät hinzufügen'}
+        onSubmit={submit}
+        onCancel={onClose}
+        loading={save.isPending || del.isPending}
+        error={error}
+      >
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField label="Name" value={form.name} required fullWidth autoFocus
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+          <Stack direction="row" spacing={1} alignItems="center">
+            <TextField select label="Kategorie" value={form.categoryId} fullWidth
+              onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}>
+              {categories?.map((c) => (
+                <MenuItem key={c.id} value={String(c.id)}>
+                  <Box component="span" sx={{ display: 'inline-block', width: 12, height: 12, borderRadius: '3px', bgcolor: c.color, mr: 1, verticalAlign: 'middle' }} />
+                  {c.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Button startIcon={<CategoryIcon />} size="small" sx={{ whiteSpace: 'nowrap' }}
+              onClick={() => setManageCats(true)}>
+              Verwalten
+            </Button>
+          </Stack>
+          <Stack direction="row" spacing={2}>
+            <TextField label="Höhe (HE)" type="number" value={form.rackUnits} sx={{ maxWidth: 120 }}
+              onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))} />
+            <TextField label="Management-IP" value={form.managementIp} fullWidth
+              onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))} />
+          </Stack>
+          <TextField label="Seriennummer" value={form.serialNumber} fullWidth
+            onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))} />
+          <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+          {device && (
+            <Box>
+              <Button color="error" disabled={del.isPending} onClick={() => del.mutate()}>
+                Gerät löschen
+              </Button>
+            </Box>
+          )}
+        </Stack>
+      </FormDialog>
+
+      <RackCategoryDialog open={manageCats} onClose={() => setManageCats(false)} />
+    </>
+  );
+}
