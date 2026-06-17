@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
-  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, GlobalStyles, Typography,
+  Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, GlobalStyles, Typography,
 } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 
@@ -35,42 +36,76 @@ export function QrLabelsDialog({
   labels: QrLabel[];
 }) {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  // Auswahl, welche Etiketten gedruckt werden (standardmäßig alle).
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (open) setSelected(new Set(labels.map((l) => String(l.id))));
+  }, [open, labels]);
+
+  const toggle = (id: string) => setSelected((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const allSelected = labels.length > 0 && selected.size === labels.length;
+  const setAll = (on: boolean) => setSelected(on ? new Set(labels.map((l) => String(l.id))) : new Set());
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       {printStyles}
       <DialogTitle className="qr-no-print">{title}</DialogTitle>
       <DialogContent dividers>
+        <Box className="qr-no-print" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+          <Button size="small" onClick={() => setAll(!allSelected)}>
+            {allSelected ? 'Keine auswählen' : 'Alle auswählen'}
+          </Button>
+          <Typography variant="body2" color="text.secondary">
+            {selected.size} von {labels.length} ausgewählt
+          </Typography>
+        </Box>
         <Box
           className="qr-print-area"
           sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, justifyContent: 'flex-start' }}
         >
-          {labels.map((l) => (
-            <Box
-              key={l.id}
-              sx={{
-                width: 150, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1,
-                display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center',
-                bgcolor: '#fff', color: '#000', breakInside: 'avoid',
-              }}
-            >
-              <QRCodeSVG value={`${origin}${l.path}`} size={104} level="M" />
-              <Typography variant="caption" sx={{ fontWeight: 700, mt: 0.5, lineHeight: 1.15, wordBreak: 'break-word' }}>
-                {l.title}
-              </Typography>
-              {l.sub && (
-                <Typography variant="caption" sx={{ fontSize: 10, color: '#555', wordBreak: 'break-word' }}>
-                  {l.sub}
+          {labels.map((l) => {
+            const id = String(l.id);
+            const isSel = selected.has(id);
+            return (
+              <Box
+                key={l.id}
+                className={isSel ? undefined : 'qr-no-print'}
+                sx={{
+                  position: 'relative', width: 150, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1,
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center',
+                  bgcolor: '#fff', color: '#000', breakInside: 'avoid', opacity: isSel ? 1 : 0.45,
+                }}
+              >
+                <Checkbox
+                  className="qr-no-print"
+                  size="small"
+                  checked={isSel}
+                  onChange={() => toggle(id)}
+                  sx={{ position: 'absolute', top: 2, right: 2, p: 0.25 }}
+                />
+                <QRCodeSVG value={`${origin}${l.path}`} size={104} level="M" />
+                <Typography variant="caption" sx={{ fontWeight: 700, mt: 0.5, lineHeight: 1.15, wordBreak: 'break-word' }}>
+                  {l.title}
                 </Typography>
-              )}
-            </Box>
-          ))}
+                {l.sub && (
+                  <Typography variant="caption" sx={{ fontSize: 10, color: '#555', wordBreak: 'break-word' }}>
+                    {l.sub}
+                  </Typography>
+                )}
+              </Box>
+            );
+          })}
         </Box>
       </DialogContent>
       <DialogActions className="qr-no-print">
         <Button onClick={onClose}>Schließen</Button>
-        <Button variant="contained" startIcon={<PrintIcon />} onClick={() => window.print()} disabled={labels.length === 0}>
-          Drucken
+        <Button variant="contained" startIcon={<PrintIcon />} onClick={() => window.print()} disabled={selected.size === 0}>
+          Drucken ({selected.size})
         </Button>
       </DialogActions>
     </Dialog>

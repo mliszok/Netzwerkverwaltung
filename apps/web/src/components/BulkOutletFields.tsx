@@ -32,7 +32,7 @@ export function BulkOutletFields({ rooms, onChange }: {
   const [description, setDescription] = useState('');
   const [prefix, setPrefix] = useState('');
   const [start, setStart] = useState('1');
-  const [count, setCount] = useState('8');
+  const [count, setCount] = useState('2');
   const [padding, setPadding] = useState('2');
   const [text, setText] = useState('');
   // true, sobald der Nutzer die Liste manuell editiert hat (kein Auto-Überschreiben mehr).

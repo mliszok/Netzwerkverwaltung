@@ -64,7 +64,8 @@ class DashboardService {
    */
   async consistency() {
     const tenantId = this.tenant.requireTenantId();
-    const issues: { type: string; message: string; objectType: string; objectId: number }[] = [];
+    // `link` = relativer Pfad zur betroffenen Stelle (für Klick-Navigation).
+    const issues: { type: string; message: string; objectType: string; objectId: number; link: string }[] = [];
 
     // Aktive Ports ohne dokumentierte Gegenstelle (Patchfeld)
     const activeWithoutPatch = await this.prisma.port.findMany({
@@ -77,6 +78,7 @@ class DashboardService {
         message: `Aktiver Port ${p.switch.hostname} ${p.name} hat keine dokumentierte Patchfeld-Gegenstelle`,
         objectType: 'Port',
         objectId: p.id,
+        link: `/switches/${p.switchId}`,
       });
     }
 
@@ -91,6 +93,7 @@ class DashboardService {
         message: `Aktiver Port ${p.switch.hostname} ${p.name} hat kein VLAN zugeordnet`,
         objectType: 'Port',
         objectId: p.id,
+        link: `/switches/${p.switchId}`,
       });
     }
 
@@ -104,6 +107,7 @@ class DashboardService {
         message: `Datendose ${o.label} ist als defekt markiert`,
         objectType: 'Outlet',
         objectId: o.id,
+        link: `/outlets/${o.id}`,
       });
     }
 
@@ -117,6 +121,7 @@ class DashboardService {
         message: `Datendose ${o.label} ist keinem Patchfeld-Port zugeordnet`,
         objectType: 'Outlet',
         objectId: o.id,
+        link: `/outlets/${o.id}`,
       });
     }
 
@@ -130,6 +135,7 @@ class DashboardService {
         message: `Gerät ${d.name} ist keiner Datendose zugeordnet`,
         objectType: 'Device',
         objectId: d.id,
+        link: `/devices/${d.id}`,
       });
     }
 

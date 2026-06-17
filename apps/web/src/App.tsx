@@ -26,6 +26,7 @@ import { SearchPage } from './pages/Search';
 import { DeviceDetail } from './pages/DeviceDetail';
 import { OutletDetail } from './pages/OutletDetail';
 import { RoomDetail } from './pages/RoomDetail';
+import { Consistency } from './pages/Consistency';
 import { Changes } from './pages/Changes';
 
 function ProtectedRoutes() {
@@ -61,6 +62,7 @@ function ProtectedRoutes() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/changes" element={<Changes />} />
+        <Route path="/consistency" element={<Consistency />} />
         <Route path="/devices/:id" element={<DeviceDetail />} />
         <Route path="/outlets/:id" element={<OutletDetail />} />
         <Route path="/rooms/:id" element={<RoomDetail />} />

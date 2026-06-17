@@ -17,6 +17,7 @@ import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
 import DevicesIcon from '@mui/icons-material/Devices';
 import PowerIcon from '@mui/icons-material/Power';
 import HistoryIcon from '@mui/icons-material/History';
+import FactCheckIcon from '@mui/icons-material/FactCheck';
 import SearchIcon from '@mui/icons-material/Search';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
@@ -43,6 +44,7 @@ const nav = [
   { label: 'IP-Adressen', path: '/ipam', icon: <SettingsEthernetIcon /> },
   { label: 'Datendosen', path: '/outlets', icon: <PowerIcon /> },
   { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
+  { label: 'Konsistenzprüfung', path: '/consistency', icon: <FactCheckIcon /> },
   { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
   { label: 'Suche', path: '/search', icon: <SearchIcon /> },
 ];
@@ -69,6 +71,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const currentTenant = useCurrentTenant();
   const navItems = nav.filter((item) =>
     item.feature === 'patchPlanning' ? !!currentTenant?.patchPlanningEnabled : true);
+
+  // Copyright-Jahre: ab 2026; sobald ein neues Jahr beginnt als Bereich, z.B. 2026-2027.
+  const nowYear = new Date().getFullYear();
+  const copyrightYears = nowYear > 2026 ? `2026-${nowYear}` : '2026';
 
   const [options, setOptions] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -100,7 +106,10 @@ export function Layout({ children }: { children: ReactNode }) {
     <Box sx={{ display: 'flex' }}>
       <AppBar position="fixed" color="default" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
         <Toolbar sx={{ gap: 2 }}>
-          <Typography variant="h6" sx={{ fontWeight: 700, color: 'primary.main' }}>
+          <Typography
+            variant="h6"
+            sx={{ fontWeight: 700, color: 'primary.main', flexShrink: 0, width: { sm: drawerWidth - 32 } }}
+          >
             Netzwerkverwaltung
           </Typography>
           <Autocomplete
@@ -193,9 +202,14 @@ export function Layout({ children }: { children: ReactNode }) {
             ))}
           </List>
           <Box sx={{ flexGrow: 1 }} />
-          <Typography variant="caption" color="text.secondary" sx={{ p: 2 }}>
-            Version {APP_VERSION}
-          </Typography>
+          <Box sx={{ p: 2 }}>
+            <Typography variant="caption" color="text.secondary" display="block">
+              Version {APP_VERSION}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" display="block">
+              © {copyrightYears} Max Liszok. Alle Rechte vorbehalten.
+            </Typography>
+          </Box>
         </Box>
       </Drawer>
 

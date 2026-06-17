@@ -8,14 +8,20 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import QrCode2Icon from '@mui/icons-material/QrCode2';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage } from '../lib/format';
 import { groupByFloor, matchesSite } from '../lib/location';
 import type { PatchPanel, Rack } from '../types';
+
+const panelLabel = (p: PatchPanel): QrLabel => ({
+  id: p.id, title: p.name, sub: [p.rack?.name, p.rack?.room?.name].filter(Boolean).join(' · '), path: `/patchpanels/${p.id}`,
+});
 
 interface PanelForm {
   name: string;
@@ -60,6 +66,7 @@ export function PatchPanels() {
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<PatchPanel | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
+  const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
 
   const getRoom = (p: PatchPanel) => p.rack?.room;
   const groups = groupByFloor((data ?? []).filter((p) => matchesSite(getRoom(p), siteId)), getRoom);
@@ -104,6 +111,10 @@ export function PatchPanels() {
         <Typography variant="h5">Patchfelder</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
+        <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
+          onClick={() => setQr({ title: 'QR-Etiketten – Patchfelder', labels: (data ?? []).map(panelLabel) })}>
+          Etiketten drucken
+        </Button>
         {canWrite && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neues Patchfeld</Button>
         )}
@@ -208,6 +219,13 @@ export function PatchPanels() {
         error={deleteError}
         onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
         onCancel={() => setToDelete(null)}
+      />
+
+      <QrLabelsDialog
+        open={qr !== null}
+        title={qr?.title ?? ''}
+        labels={qr?.labels ?? []}
+        onClose={() => setQr(null)}
       />
     </Box>
   );

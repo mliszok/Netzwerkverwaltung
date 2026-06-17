@@ -9,22 +9,22 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
-import QrCode2Icon from '@mui/icons-material/QrCode2';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
+import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { RoomPicker } from '../components/RoomPicker';
 import { BulkOutletFields, type BulkOutletData } from '../components/BulkOutletFields';
 import { errorMessage } from '../lib/format';
 import { groupByFloor, matchesSite } from '../lib/location';
 import type { Outlet, Room } from '../types';
-
-const outletLabel = (o: Outlet): QrLabel => ({ id: o.id, title: o.label, sub: o.room?.name, path: `/outlets/${o.id}` });
 
 interface OutletForm {
   label: string;
@@ -65,8 +65,9 @@ export function Outlets() {
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<Outlet | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
-  const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
   const [defectiveOnly, setDefectiveOnly] = useState(false);
+  // Aufgeklappte Etagengruppen (standardmäßig alle zugeklappt).
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // Anlege-Modus: einzeln oder mehrere (Muster-Generator).
   const [createMode, setCreateMode] = useState<'single' | 'multi'>('single');
   const [bulkData, setBulkData] = useState<BulkOutletData | null>(null);
@@ -78,6 +79,14 @@ export function Outlets() {
     .filter((o) => matchesSite(o.room, siteId));
   const groups = groupByFloor(visible, (o) => o.room);
   const defectiveCount = data?.filter((o) => o.defective).length ?? 0;
+
+  const toggleGroup = (key: string) => setExpanded((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  const allOpen = groups.length > 0 && groups.every((g) => expanded.has(g.key));
+  const toggleAll = () => setExpanded(allOpen ? new Set() : new Set(groups.map((g) => g.key)));
 
   const openCreate = () => {
     setForm(EMPTY); setFormError(undefined); setCreateMode('single'); setBulkData(null); setEditing({});
@@ -148,9 +157,9 @@ export function Outlets() {
           onClick={() => setDefectiveOnly((v) => !v)}
           sx={{ mr: 1 }}
         />
-        <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
-          onClick={() => setQr({ title: 'QR-Etiketten – Datendosen', labels: (data ?? []).map(outletLabel) })}>
-          Etiketten drucken
+        <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
+          disabled={groups.length === 0} onClick={toggleAll}>
+          {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
         </Button>
         {canWrite && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neue Datendose</Button>
@@ -178,12 +187,15 @@ export function Outlets() {
                 )}
                 {groups.map((g) => (
                   <Fragment key={g.key}>
-                    <TableRow>
+                    <TableRow hover sx={{ cursor: 'pointer' }} onClick={() => toggleGroup(g.key)}>
                       <TableCell colSpan={6} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
-                        {g.label} ({g.items.length})
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          {expanded.has(g.key) ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                          {g.label} ({g.items.length})
+                        </Box>
                       </TableCell>
                     </TableRow>
-                    {g.items.map((o) => (
+                    {expanded.has(g.key) && g.items.map((o) => (
                   <TableRow key={o.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/outlets/${o.id}`)}>
                     <TableCell sx={o.defective ? { textDecoration: 'line-through', color: 'text.disabled' } : undefined}>{o.label}</TableCell>
                     <TableCell>{o.room?.name ?? '-'}</TableCell>
@@ -199,11 +211,6 @@ export function Outlets() {
                     </TableCell>
                     <TableCell align="right"><Chip size="small" label={o.devices?.length ?? 0} /></TableCell>
                     <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                      <Tooltip title="QR-Etikett">
-                        <IconButton size="small" onClick={() => setQr({ title: `QR-Etikett – ${o.label}`, labels: [outletLabel(o)] })}>
-                          <QrCode2Icon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
                       {canWrite && (
                         <Tooltip title={o.defective ? 'Als funktionsfähig markieren' : 'Als defekt markieren'}>
                           <IconButton size="small" color={o.defective ? 'success' : 'warning'}
@@ -258,13 +265,13 @@ export function Outlets() {
             <BulkOutletFields rooms={rooms ?? []} onChange={handleBulkChange} />
           ) : (
             <>
-              <TextField label="Bezeichnung" value={form.label} required fullWidth autoFocus
-                onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
               <RoomPicker
                 rooms={rooms ?? []}
                 value={form.roomId}
                 onChange={(roomId) => setForm((f) => ({ ...f, roomId }))}
               />
+              <TextField label="Bezeichnung" value={form.label} required fullWidth
+                onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
               <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
                 onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
               {/* „Defekt" nur beim Bearbeiten – neue Dosen sind nicht defekt; der
@@ -293,13 +300,6 @@ export function Outlets() {
         error={deleteError}
         onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
         onCancel={() => setToDelete(null)}
-      />
-
-      <QrLabelsDialog
-        open={qr !== null}
-        title={qr?.title ?? ''}
-        labels={qr?.labels ?? []}
-        onClose={() => setQr(null)}
       />
     </Box>
   );

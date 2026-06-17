@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -12,6 +12,10 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import NetworkPingIcon from '@mui/icons-material/NetworkPing';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
+import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
@@ -105,6 +109,8 @@ export function Switches() {
   const [copyFromId, setCopyFromId] = useState('');
   // Ergebnis des Erreichbarkeits-Checks (TCP), je Switch-ID.
   const [reach, setReach] = useState<Record<number, ReachabilityResult>>({});
+  // Aufgeklappte Etagengruppen (standardmäßig alle zugeklappt).
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const checkReach = useMutation({
     mutationFn: async () => (await api.get<ReachabilityResult[]>('/reachability/switches')).data,
@@ -112,6 +118,18 @@ export function Switches() {
       setReach(Object.fromEntries(results.map((r) => [r.id, r])));
     },
   });
+
+  // Erreichbarkeit beim ersten Laden der Switch-Liste automatisch prüfen.
+  const autoChecked = useRef(false);
+  useEffect(() => {
+    if (!autoChecked.current && (data?.length ?? 0) > 0) {
+      autoChecked.current = true;
+      checkReach.mutate();
+    }
+  }, [data, checkReach]);
+
+  // Der aktuell bearbeitete Switch (für Rack-Vergleich & „Aus Rack entfernen").
+  const editingSwitch = editing?.id != null ? (data ?? []).find((s) => s.id === editing.id) : undefined;
 
   const openCreate = () => {
     setForm(EMPTY);
@@ -146,26 +164,32 @@ export function Switches() {
   const saveMutation = useMutation({
     mutationFn: async () => {
       const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
-      const str = (s: string) => (s.trim() === '' ? undefined : s.trim());
-      // Rack-Felder: leeres Feld bewusst als null senden, damit das Entfernen
-      // wirklich übernommen wird (undefined würde aus dem JSON wegfallen).
-      const orNull = (s: string) => (s.trim() === '' ? null : Number(s));
+      // Leere optionale Textfelder als null senden, damit Löschen (z.B. der
+      // Beschreibung) wirklich übernommen wird (undefined fällt aus dem JSON).
+      const orNullStr = (s: string) => (s.trim() === '' ? null : s.trim());
+      const orNullNum = (s: string) => (s.trim() === '' ? null : Number(s));
       const payload: Record<string, unknown> = {
         hostname: form.hostname.trim(),
-        vendor: str(form.vendor),
-        model: str(form.model),
-        managementIp: str(form.managementIp),
-        serialNumber: str(form.serialNumber),
-        firmware: str(form.firmware),
-        rackId: orNull(form.rackId),
-        rackPosition: orNull(form.rackPosition),
+        vendor: orNullStr(form.vendor),
+        model: orNullStr(form.model),
+        managementIp: orNullStr(form.managementIp),
+        serialNumber: orNullStr(form.serialNumber),
+        firmware: orNullStr(form.firmware),
         rackUnits: num(form.rackUnits),
         portCount: num(form.portCount),
-        description: str(form.description),
+        description: orNullStr(form.description),
       };
       if (editing?.id) {
+        // Rack-Felder nur senden, wenn tatsächlich geändert – damit reine
+        // Port-/Textänderungen nicht den „verbaut"-Schutz auslösen.
+        const newRackId = orNullNum(form.rackId);
+        const newPos = orNullNum(form.rackPosition);
+        if (newRackId !== (editingSwitch?.rackId ?? null)) payload.rackId = newRackId;
+        if (newPos !== (editingSwitch?.rackPosition ?? null)) payload.rackPosition = newPos;
         await api.patch(`/switches/${editing.id}`, payload);
       } else {
+        payload.rackId = orNullNum(form.rackId);
+        payload.rackPosition = orNullNum(form.rackPosition);
         await api.post('/switches', payload);
       }
     },
@@ -210,13 +234,18 @@ export function Switches() {
 
   const groups = groupByFloor((data ?? []).filter((sw) => matchesSite(sw.rack?.room, siteId)), (sw) => sw.rack?.room);
 
+  const toggleGroup = (key: string) => setExpanded((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  const allOpen = groups.length > 0 && groups.every((g) => expanded.has(g.key));
+  const toggleAll = () => setExpanded(allOpen ? new Set() : new Set(groups.map((g) => g.key)));
+
   // Racks des im Formular gewählten Standorts (erst nach Standortwahl auswählbar).
   const formRacks = form.siteId === ''
     ? []
     : (racks ?? []).filter((r) => r.room?.floor?.building?.site?.id === Number(form.siteId));
-
-  // Der aktuell bearbeitete Switch (für „Aus Rack entfernen", nur wenn im Rack).
-  const editingSwitch = editing?.id != null ? (data ?? []).find((s) => s.id === editing.id) : undefined;
 
   return (
     <Box>
@@ -224,6 +253,10 @@ export function Switches() {
         <Typography variant="h5">Switches</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
+        <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
+          disabled={groups.length === 0} onClick={toggleAll}>
+          {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
+        </Button>
         <Button startIcon={<NetworkPingIcon />} sx={{ mr: 1 }} disabled={!data?.length || checkReach.isPending}
           onClick={() => checkReach.mutate()}>
           {checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit prüfen'}
@@ -245,11 +278,16 @@ export function Switches() {
         {groups.map((g) => (
           <Fragment key={g.key}>
             <Grid item xs={12}>
-              <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 1 }}>
+              <Typography
+                variant="subtitle2" color="text.secondary"
+                onClick={() => toggleGroup(g.key)}
+                sx={{ mt: 1, display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer', userSelect: 'none' }}
+              >
+                {expanded.has(g.key) ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
                 {g.label} ({g.items.length})
               </Typography>
             </Grid>
-            {g.items.map((sw) => (
+            {expanded.has(g.key) && g.items.map((sw) => (
           <Grid item xs={12} sm={6} md={4} key={sw.id}>
             <Card>
               <CardActionArea onClick={() => navigate(`/switches/${sw.id}`)}>
@@ -382,6 +420,16 @@ export function Switches() {
             fullWidth
           />
           <TextField
+            label="Port-Anzahl"
+            type="number"
+            value={form.portCount}
+            onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
+            helperText={editing?.id
+              ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
+              : 'Legt die Ports beim Anlegen an'}
+            fullWidth
+          />
+          <TextField
             select
             label="Standort"
             value={form.siteId}
@@ -439,16 +487,6 @@ export function Switches() {
               </Button>
             </Box>
           )}
-          <TextField
-            label="Port-Anzahl"
-            type="number"
-            value={form.portCount}
-            onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
-            helperText={editing?.id
-              ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
-              : 'Legt die Ports beim Anlegen an'}
-            fullWidth
-          />
           <TextField
             label="Beschreibung"
             value={form.description}

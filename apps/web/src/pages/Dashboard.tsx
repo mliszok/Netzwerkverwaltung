@@ -132,7 +132,10 @@ export function Dashboard() {
         <Grid item xs={12} md={4}>
           <Card>
             <CardContent>
-              <Typography variant="h6" gutterBottom>Konsistenzprüfung</Typography>
+              <Stack direction="row" alignItems="baseline" justifyContent="space-between">
+                <Typography variant="h6" gutterBottom>Konsistenzprüfung</Typography>
+                <Link component={RouterLink} to="/consistency" variant="body2" underline="hover">Alle anzeigen</Link>
+              </Stack>
               {!consistency ? (
                 <LinearProgress />
               ) : consistency.count === 0 ? (

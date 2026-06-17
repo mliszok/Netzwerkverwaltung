@@ -269,7 +269,7 @@ export interface AuditEntry {
 
 export interface ConsistencyReport {
   count: number;
-  issues: { type: string; message: string; objectType: string; objectId: number }[];
+  issues: { type: string; message: string; objectType: string; objectId: number; link?: string }[];
 }
 
 export type PatchPlanStatus = 'DRAFT' | 'APPROVED' | 'IMPLEMENTED';

@@ -40,12 +40,19 @@ export function RoomPicker({ rooms, value, onChange }: {
 
   const floors = useMemo(() => {
     if (!buildingId) return [];
-    const m = new Map<number, string>();
+    const m = new Map<number, { name: string; level: number | null }>();
     for (const r of rooms) {
       const f = r.floor;
-      if (f && String(f.buildingId) === buildingId) m.set(f.id, f.name);
+      if (f && String(f.buildingId) === buildingId) m.set(f.id, { name: f.name, level: f.level ?? null });
     }
-    return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+    // Reihenfolge wie im Standort-Baum: nach Ebene (level), dann Name.
+    return [...m].map(([id, v]) => ({ id, name: v.name, level: v.level }))
+      .sort((a, b) => {
+        if (a.level == null && b.level == null) return a.name.localeCompare(b.name);
+        if (a.level == null) return 1;
+        if (b.level == null) return -1;
+        return a.level - b.level || a.name.localeCompare(b.name);
+      });
   }, [rooms, buildingId]);
 
   const floorRooms = useMemo(() => {

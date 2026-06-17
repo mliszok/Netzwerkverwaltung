@@ -80,7 +80,23 @@ class OutletsService {
     return outlet;
   }
 
-  create(dto: CreateOutletDto) {
+  /** Verhindert doppelte Bezeichnungen im selben Raum (Doppelanlage). */
+  private async assertUniqueLabel(label: string, roomId: number | null, excludeId?: number) {
+    const dupe = await this.prisma.outlet.findFirst({
+      where: {
+        tenantId: this.tenant.requireTenantId(),
+        label: label.trim(),
+        roomId,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+    });
+    if (dupe) {
+      throw new BadRequestException(`Im selben Raum gibt es bereits eine Datendose „${label.trim()}".`);
+    }
+  }
+
+  async create(dto: CreateOutletDto) {
+    await this.assertUniqueLabel(dto.label, dto.roomId ?? null);
     return this.prisma.outlet.create({ data: { ...dto, tenantId: this.tenant.requireTenantId() } });
   }
 
@@ -93,6 +109,22 @@ class OutletsService {
     }
     const labels = dto.labels.map((l) => l.trim()).filter((l) => l.length > 0);
     if (labels.length === 0) throw new BadRequestException('Keine gültigen Bezeichnungen angegeben.');
+
+    // Doppelte innerhalb der Liste erkennen.
+    const seen = new Set<string>();
+    for (const l of labels) {
+      if (seen.has(l.toLowerCase())) throw new BadRequestException(`Bezeichnung „${l}" kommt in der Liste mehrfach vor.`);
+      seen.add(l.toLowerCase());
+    }
+    // Bereits im Raum vorhandene Bezeichnungen erkennen.
+    const existing = await this.prisma.outlet.findMany({
+      where: { tenantId, roomId: dto.roomId ?? null, label: { in: labels } },
+      select: { label: true },
+    });
+    if (existing.length > 0) {
+      throw new BadRequestException(`Im Raum gibt es bereits: ${existing.map((e) => e.label).join(', ')}.`);
+    }
+
     const description = dto.description?.trim() || null;
     const res = await this.prisma.outlet.createMany({
       data: labels.map((label) => ({ label, description, roomId: dto.roomId ?? null, tenantId })),
@@ -101,7 +133,13 @@ class OutletsService {
   }
 
   async update(id: number, dto: UpdateOutletDto) {
-    await this.findOne(id);
+    const current = await this.findOne(id);
+    // Bei Änderung von Bezeichnung oder Raum auf Doppelung im Zielraum prüfen.
+    if (dto.label !== undefined || dto.roomId !== undefined) {
+      const label = dto.label ?? current.label;
+      const roomId = dto.roomId !== undefined ? (dto.roomId ?? null) : (current.roomId ?? null);
+      await this.assertUniqueLabel(label, roomId, id);
+    }
     return this.prisma.outlet.update({ where: { id }, data: dto });
   }
 
