@@ -12,6 +12,7 @@ import { Sites } from './pages/Sites';
 import { Switches } from './pages/Switches';
 import { SwitchDetail } from './pages/SwitchDetail';
 import { Vlans } from './pages/Vlans';
+import { Ipam } from './pages/Ipam';
 import { Devices } from './pages/Devices';
 import { Racks } from './pages/Racks';
 import { RackDetail } from './pages/RackDetail';
@@ -53,6 +54,7 @@ function ProtectedRoutes() {
         <Route path="/patchpanels" element={<PatchPanels />} />
         <Route path="/patchpanels/:id" element={<PatchPanelDetail />} />
         <Route path="/vlans" element={<Vlans />} />
+        <Route path="/ipam" element={<Ipam />} />
         <Route path="/devices" element={<Devices />} />
         <Route path="/outlets" element={<Outlets />} />
         <Route path="/settings" element={<Settings />} />

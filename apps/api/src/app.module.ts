@@ -22,6 +22,9 @@ import { PatchPlansModule } from './patchplans/patchplans.module';
 import { SearchModule } from './search/search.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { ExportModule } from './export/export.module';
+import { IpamModule } from './ipam/ipam.module';
+import { ReachabilityModule } from './reachability/reachability.module';
+import { ImportModule } from './import/import.module';
 
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -55,6 +58,9 @@ import { AuditInterceptor } from './common/audit/audit.interceptor';
     SearchModule,
     DashboardModule,
     ExportModule,
+    IpamModule,
+    ReachabilityModule,
+    ImportModule,
   ],
   providers: [
     // JWT-Schutz global, dann RBAC, dann Mandanten-Kontext setzen

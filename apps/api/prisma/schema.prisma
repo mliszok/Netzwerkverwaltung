@@ -62,6 +62,7 @@ model Tenant {
   outlets     Outlet[]
   devices     Device[]
   patchPlans  PatchPlan[]
+  subnets     Subnet[]
 }
 
 // n:m – welche Benutzer auf welche Mandanten zugreifen duerfen.
@@ -163,10 +164,30 @@ model Vlan {
   tenantId    Int
   ports       Port[] // untagged/Access-Verwendung (Port.vlanId)
   taggedPorts PortTaggedVlan[] // getaggte Verwendung (z.B. Voice-VLAN)
+  subnets     Subnet[] // dem VLAN zugeordnete IP-Subnetze
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@unique([tenantId, vlanId]) // VLAN-ID ist pro Mandant eindeutig
+}
+
+// ---------------------------------------------------------------------------
+// IP-Adressverwaltung (IPAM): Subnetze; belegte/freie IPs werden zur Laufzeit
+// aus Switch.managementIp und Device.ipAddress abgeleitet (keine eigene Tabelle).
+// ---------------------------------------------------------------------------
+
+model Subnet {
+  id          Int      @id @default(autoincrement())
+  name        String
+  cidr        String // IPv4-Netz in CIDR-Notation, z.B. 192.168.10.0/24
+  gateway     String? // optionales Standard-Gateway
+  description String?
+  vlan        Vlan?    @relation(fields: [vlanId], references: [id], onDelete: SetNull)
+  vlanId      Int?
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId    Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 // ---------------------------------------------------------------------------

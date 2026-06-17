@@ -36,6 +36,49 @@ export interface Vlan {
   _count?: { ports: number; taggedPorts?: number };
 }
 
+// IP-Adressverwaltung (IPAM)
+export interface Subnet {
+  id: number;
+  name: string;
+  cidr: string;
+  gateway?: string | null;
+  description?: string | null;
+  vlanId?: number | null;
+  vlan?: Vlan | null;
+  valid?: boolean;
+  usableHosts?: number;
+  usedCount?: number;
+  freeCount?: number;
+}
+export interface SubnetAddress {
+  ip: string;
+  kind: 'switch' | 'device';
+  id: number;
+  label: string;
+}
+export interface SubnetDetail extends Subnet {
+  used: SubnetAddress[];
+  conflicts: { ip: string; owners: SubnetAddress[] }[];
+}
+
+// Erreichbarkeits-Check (TCP)
+export interface ReachabilityResult {
+  id: number;
+  hostname: string;
+  host: string;
+  reachable: boolean;
+  latencyMs?: number;
+  port?: number;
+}
+
+// CSV-Import-Ergebnis
+export interface ImportResult {
+  total: number;
+  created: number;
+  errors: { line: number; message: string }[];
+  warnings: { line: number; message: string }[];
+}
+
 export interface Site {
   id: number;
   name: string;

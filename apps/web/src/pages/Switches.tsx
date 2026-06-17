@@ -10,6 +10,7 @@ import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
+import NetworkPingIcon from '@mui/icons-material/NetworkPing';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
@@ -18,7 +19,7 @@ import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage } from '../lib/format';
 import { groupByFloor, matchesSite } from '../lib/location';
-import type { Rack, Site, SwitchModel } from '../types';
+import type { Rack, ReachabilityResult, Site, SwitchModel } from '../types';
 
 const switchLabel = (sw: SwitchModel): QrLabel => ({
   id: sw.id,
@@ -101,6 +102,15 @@ export function Switches() {
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
   // Im Anlegen-Dialog gewählte Vorlage (bestehender Switch, von dem kopiert wird).
   const [copyFromId, setCopyFromId] = useState('');
+  // Ergebnis des Erreichbarkeits-Checks (TCP), je Switch-ID.
+  const [reach, setReach] = useState<Record<number, ReachabilityResult>>({});
+
+  const checkReach = useMutation({
+    mutationFn: async () => (await api.get<ReachabilityResult[]>('/reachability/switches')).data,
+    onSuccess: (results) => {
+      setReach(Object.fromEntries(results.map((r) => [r.id, r])));
+    },
+  });
 
   const openCreate = () => {
     setForm(EMPTY);
@@ -189,6 +199,10 @@ export function Switches() {
         <Typography variant="h5">Switches</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
+        <Button startIcon={<NetworkPingIcon />} sx={{ mr: 1 }} disabled={!data?.length || checkReach.isPending}
+          onClick={() => checkReach.mutate()}>
+          {checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit prüfen'}
+        </Button>
         <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
           onClick={() => setQr({ title: 'QR-Etiketten – Switches', labels: (data ?? []).map(switchLabel) })}>
           Etiketten drucken
@@ -229,6 +243,15 @@ export function Switches() {
                     <Chip size="small" label={`${sw._count?.ports ?? sw.portCount} Ports`} />
                     {sw.rack?.name && <Chip size="small" label={sw.rack.name} variant="outlined" />}
                     {sw.rack?.room?.name && <Chip size="small" label={sw.rack.room.name} variant="outlined" />}
+                    {reach[sw.id] && (
+                      <Chip
+                        size="small"
+                        color={reach[sw.id].reachable ? 'success' : 'error'}
+                        label={reach[sw.id].reachable
+                          ? `erreichbar${reach[sw.id].latencyMs != null ? ` (${reach[sw.id].latencyMs} ms)` : ''}`
+                          : 'nicht erreichbar'}
+                      />
+                    )}
                   </Box>
                 </CardContent>
               </CardActionArea>

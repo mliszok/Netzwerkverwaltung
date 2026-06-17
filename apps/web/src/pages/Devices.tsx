@@ -9,10 +9,12 @@ import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { CsvImportDialog } from '../components/CsvImportDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage, roomLabel } from '../lib/format';
@@ -88,6 +90,7 @@ export function Devices() {
   const [toDelete, setToDelete] = useState<Device | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const groups = groupByFloor((data ?? []).filter((d) => matchesSite(d.room, siteId)), (d) => d.room);
 
@@ -157,6 +160,11 @@ export function Devices() {
           onClick={() => setQr({ title: 'QR-Etiketten – Geräte', labels: (data ?? []).map(deviceLabel) })}>
           Etiketten drucken
         </Button>
+        {canWrite && (
+          <Button startIcon={<UploadFileIcon />} sx={{ mr: 1 }} onClick={() => setImportOpen(true)}>
+            CSV-Import
+          </Button>
+        )}
         {canWrite && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
             Neues Gerät
@@ -329,6 +337,15 @@ export function Devices() {
         title={qr?.title ?? ''}
         labels={qr?.labels ?? []}
         onClose={() => setQr(null)}
+      />
+
+      <CsvImportDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="Geräte aus CSV importieren"
+        importPath="/import/devices"
+        templatePath="/import/devices/template"
+        onImported={() => qc.invalidateQueries({ queryKey: ['devices'] })}
       />
     </Box>
   );

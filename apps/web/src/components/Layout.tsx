@@ -13,6 +13,7 @@ import DnsIcon from '@mui/icons-material/Dns';
 import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import LanIcon from '@mui/icons-material/Lan';
+import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
 import DevicesIcon from '@mui/icons-material/Devices';
 import PowerIcon from '@mui/icons-material/Power';
 import HistoryIcon from '@mui/icons-material/History';
@@ -39,6 +40,7 @@ const nav = [
   { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },
   { label: 'Patchplanung', path: '/patchplans', icon: <AccountTreeIcon />, feature: 'patchPlanning' as const },
   { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
+  { label: 'IP-Adressen', path: '/ipam', icon: <SettingsEthernetIcon /> },
   { label: 'Datendosen', path: '/outlets', icon: <PowerIcon /> },
   { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
   { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
