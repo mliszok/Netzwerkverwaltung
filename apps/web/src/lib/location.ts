@@ -35,6 +35,8 @@ export interface FloorGroup<T> {
   key: string;
   siteName: string;
   floorName: string;
+  /** Numerische Etage (z.B. 0 = EG, 2 = 2. OG); null wenn nicht gepflegt. */
+  floorLevel: number | null;
   /** Anzeige „Standort / Etage" bzw. „Nicht zugeordnet". */
   label: string;
   items: T[];
@@ -42,7 +44,10 @@ export interface FloorGroup<T> {
 
 /**
  * Gruppiert Objekte nach Etage (innerhalb des Standorts), sortiert nach
- * Standort -> Etage; „Nicht zugeordnet" steht immer am Ende. Die Reihenfolge
+ * Standort -> Etage; „Nicht zugeordnet" steht immer am Ende. Die Etagen werden
+ * – wie auf der Standort-Seite – nach numerischer Etage (level) sortiert, damit
+ * z.B. Erdgeschoss vor dem 2. Obergeschoss steht (nicht alphabetisch). Etagen
+ * ohne gepflegtes level kommen ans Ende, ersatzweise nach Name. Die Reihenfolge
  * innerhalb einer Gruppe bleibt erhalten (Backend liefert bereits sortiert).
  */
 export function groupByFloor<T>(items: T[], getRoom: (t: T) => Room | null | undefined): FloorGroup<T>[] {
@@ -58,6 +63,7 @@ export function groupByFloor<T>(items: T[], getRoom: (t: T) => Room | null | und
         key,
         siteName: site?.name ?? '',
         floorName: floor?.name ?? '',
+        floorLevel: floor?.level ?? null,
         label: floor ? [site?.name, floor.name].filter(Boolean).join(' / ') : UNASSIGNED,
         items: [],
       };
@@ -68,6 +74,13 @@ export function groupByFloor<T>(items: T[], getRoom: (t: T) => Room | null | und
   return [...map.values()].sort((a, b) => {
     if (a.key === 'none') return 1;
     if (b.key === 'none') return -1;
-    return a.siteName.localeCompare(b.siteName) || a.floorName.localeCompare(b.floorName);
+    const bySite = a.siteName.localeCompare(b.siteName);
+    if (bySite !== 0) return bySite;
+    // Innerhalb eines Standorts nach Etage (level) sortieren; fehlt level,
+    // ans Ende und ersatzweise alphabetisch nach Etagenname.
+    if (a.floorLevel != null && b.floorLevel != null) return a.floorLevel - b.floorLevel;
+    if (a.floorLevel != null) return -1;
+    if (b.floorLevel != null) return 1;
+    return a.floorName.localeCompare(b.floorName);
   });
 }
