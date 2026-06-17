@@ -1,0 +1,352 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Injectable,
+  Module,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+} from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { PrismaService } from '../prisma/prisma.service';
+import { Roles } from '../common/decorators/roles.decorator';
+import { TenantContext } from '../common/tenant/tenant-context.service';
+import { buildSnmpData, snmpStatus, snmpTargetFrom, type SnmpRecord } from '../common/snmp/snmp-credentials';
+import { fetchLldpNeighbors, type LldpNeighbor } from './snmp-lldp';
+
+class ConfirmLinkDto {
+  @IsInt() neighborLinkId: number;
+  // Optional: lokaler Port, falls die Auto-Zuordnung uneindeutig war.
+  @IsOptional() @IsInt() localPortId?: number;
+  // Optional: Remote-Port (Port-ID auf dem Nachbar-Switch), falls nicht auto-aufgeloest.
+  @IsOptional() @IsInt() remotePortId?: number;
+}
+class DismissLinkDto {
+  @IsInt() neighborLinkId: number;
+}
+
+// Mandanten-weiter SNMP-Standard (gleiche Felder wie beim Switch).
+class SnmpDefaultDto {
+  @IsIn(['v2c', 'v3']) version: 'v2c' | 'v3';
+  @IsOptional() @IsInt() @Min(1) @Max(65535) port?: number;
+  @IsOptional() @IsString() community?: string;
+  @IsOptional() @IsString() securityName?: string;
+  @IsOptional() @IsIn(['MD5', 'SHA', 'SHA224', 'SHA256', 'SHA384', 'SHA512']) authProto?: string;
+  @IsOptional() @IsString() authKey?: string;
+  @IsOptional() @IsIn(['DES', 'AES', 'AES256', 'AES256B', 'AES256R']) privProto?: string;
+  @IsOptional() @IsString() privKey?: string;
+}
+
+// Normalisiert Portnamen fuer den Vergleich (Gross/Klein, Leerzeichen).
+function normPort(name: string | null | undefined): string {
+  return (name ?? '').trim().toLowerCase();
+}
+
+@Injectable()
+class TopologyService {
+  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+
+  /**
+   * Loest die Remote-Seite eines LLDP-Nachbarn gegen die bekannten Switche auf.
+   * Reihenfolge: Management-IP > Hostname (case-insensitive).
+   */
+  private matchRemote(
+    n: LldpNeighbor,
+    switches: { id: number; hostname: string; managementIp: string | null }[],
+  ): { matchedSwitchId: number | null; matchState: string } {
+    const byIp = n.remoteMgmtIp ? switches.filter((s) => s.managementIp === n.remoteMgmtIp) : [];
+    if (byIp.length === 1) return { matchedSwitchId: byIp[0].id, matchState: 'MATCHED' };
+    if (byIp.length > 1) return { matchedSwitchId: null, matchState: 'AMBIGUOUS' };
+
+    const name = (n.remoteSysName ?? '').trim().toLowerCase();
+    const byName = name ? switches.filter((s) => s.hostname.trim().toLowerCase() === name) : [];
+    if (byName.length === 1) return { matchedSwitchId: byName[0].id, matchState: 'MATCHED' };
+    if (byName.length > 1) return { matchedSwitchId: null, matchState: 'AMBIGUOUS' };
+
+    return { matchedSwitchId: null, matchState: 'UNKNOWN_DEVICE' };
+  }
+
+  /** Fuehrt einen Topologie-Scan ueber alle SNMP-konfigurierten Switche aus. */
+  async scan() {
+    const tenantId = this.tenant.requireTenantId();
+
+    const switches = await this.prisma.switch.findMany({
+      where: { tenantId },
+      select: {
+        id: true,
+        hostname: true,
+        managementIp: true,
+        snmpInherit: true,
+        snmpVersion: true,
+        snmpPort: true,
+        snmpCommunityEnc: true,
+        snmpV3SecurityName: true,
+        snmpV3AuthProto: true,
+        snmpV3AuthKeyEnc: true,
+        snmpV3PrivProto: true,
+        snmpV3PrivKeyEnc: true,
+        ports: { select: { id: true, name: true } },
+      },
+    });
+    // Mandanten-Standard; Switche mit snmpInherit erben diese Zugangsdaten.
+    const tenantDefault = await this.prisma.snmpDefault.findUnique({ where: { tenantId } });
+
+    // Effektive Zugangsdaten je Switch (Management-IP bleibt immer pro Switch).
+    const targets = switches
+      .map((sw) => {
+        const record: SnmpRecord = sw.snmpInherit && tenantDefault ? tenantDefault : sw;
+        return { sw, target: snmpTargetFrom(record, sw.managementIp) };
+      })
+      .filter((t): t is { sw: (typeof switches)[number]; target: NonNullable<typeof t.target> } => t.target != null);
+
+    if (targets.length === 0) {
+      throw new BadRequestException(
+        'Kein Switch hat nutzbare SNMP-Zugangsdaten und eine Management-IP. Bitte einen Mandanten-Standard ' +
+          'hinterlegen oder einen Switch konfigurieren.',
+      );
+    }
+    const lookup = switches.map((s) => ({ id: s.id, hostname: s.hostname, managementIp: s.managementIp }));
+
+    const scan = await this.prisma.topologyScan.create({
+      data: { tenantId, status: 'RUNNING', source: 'LLDP_SNMP' },
+    });
+
+    const errors: { switchId: number; hostname: string; error: string }[] = [];
+    let linksFound = 0;
+
+    for (const { sw, target } of targets) {
+      const portByName = new Map<string, number>();
+      for (const p of sw.ports) portByName.set(normPort(p.name), p.id);
+      try {
+        const neighbors = await fetchLldpNeighbors(target);
+        for (const n of neighbors) {
+          const { matchedSwitchId, matchState } = this.matchRemote(n, lookup);
+          // Lokalen Port ueber den gemeldeten Namen zuordnen.
+          const localPortId =
+            portByName.get(normPort(n.localPortName)) ?? portByName.get(normPort(n.remotePortDesc)) ?? null;
+          await this.prisma.neighborLink.create({
+            data: {
+              scanId: scan.id,
+              tenantId,
+              localSwitchId: sw.id,
+              localPortId,
+              localPortName: n.localPortName ?? null,
+              remoteChassisId: n.remoteChassisId ?? null,
+              remoteSysName: n.remoteSysName ?? null,
+              remotePortId: n.remotePortId ?? null,
+              remoteMgmtIp: n.remoteMgmtIp ?? null,
+              remoteCapabilities: null,
+              matchedSwitchId,
+              matchState,
+            },
+          });
+          linksFound++;
+        }
+      } catch (e) {
+        errors.push({ switchId: sw.id, hostname: sw.hostname, error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+
+    return this.prisma.topologyScan.update({
+      where: { id: scan.id },
+      data: {
+        status: errors.length && linksFound === 0 ? 'FAILED' : 'DONE',
+        finishedAt: new Date(),
+        summary: { switchesScanned: targets.length, linksFound, errors },
+      },
+      include: { links: { orderBy: { id: 'asc' } } },
+    });
+  }
+
+  async getScan(id: number) {
+    const scan = await this.prisma.topologyScan.findFirst({
+      where: { id, tenantId: this.tenant.requireTenantId() },
+      include: {
+        links: {
+          orderBy: { id: 'asc' },
+          include: {
+            localSwitch: { select: { id: true, hostname: true } },
+            localPort: { select: { id: true, name: true } },
+            matchedSwitch: { select: { id: true, hostname: true } },
+          },
+        },
+      },
+    });
+    if (!scan) throw new NotFoundException('Scan nicht gefunden.');
+    return scan;
+  }
+
+  async listScans() {
+    return this.prisma.topologyScan.findMany({
+      where: { tenantId: this.tenant.requireTenantId() },
+      orderBy: { startedAt: 'desc' },
+      take: 20,
+    });
+  }
+
+  /** Bestaetigte Switch<->Switch-Uplinks (fuer die Topologieansicht). */
+  async links() {
+    const tenantId = this.tenant.requireTenantId();
+    const switches = await this.prisma.switch.findMany({
+      where: { tenantId },
+      select: { id: true, hostname: true, model: true, managementIp: true },
+    });
+    const ports = await this.prisma.port.findMany({
+      where: { switch: { tenantId }, NOT: { linkedPortId: null } },
+      select: {
+        id: true,
+        name: true,
+        switchId: true,
+        linkedPortId: true,
+        linkDiscoverySource: true,
+        linkedPort: { select: { id: true, name: true, switchId: true } },
+      },
+    });
+    // Deduplizieren: A->B und B->A sind dieselbe Kante.
+    const seen = new Set<string>();
+    const edges = [] as {
+      aSwitchId: number; aPort: string; bSwitchId: number; bPort: string; source: string | null;
+    }[];
+    for (const p of ports) {
+      if (!p.linkedPort) continue;
+      const key = [p.id, p.linkedPort.id].sort((x, y) => x - y).join('-');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      edges.push({
+        aSwitchId: p.switchId,
+        aPort: p.name,
+        bSwitchId: p.linkedPort.switchId,
+        bPort: p.linkedPort.name,
+        source: p.linkDiscoverySource,
+      });
+    }
+    return { nodes: switches, edges };
+  }
+
+  /** Uebernimmt einen erkannten Nachbarschafts-Link als festen Uplink. */
+  async confirm(dto: ConfirmLinkDto) {
+    const tenantId = this.tenant.requireTenantId();
+    const link = await this.prisma.neighborLink.findFirst({
+      where: { id: dto.neighborLinkId, tenantId },
+    });
+    if (!link) throw new NotFoundException('Erkannter Link nicht gefunden.');
+    if (!link.matchedSwitchId) {
+      throw new BadRequestException('Die Gegenstelle ist keinem bekannten Switch zugeordnet.');
+    }
+    const localPortId = dto.localPortId ?? link.localPortId;
+    if (!localPortId) {
+      throw new BadRequestException('Lokaler Port konnte nicht ermittelt werden – bitte manuell waehlen.');
+    }
+
+    // Remote-Port auf dem Nachbar-Switch aufloesen (per Name) oder explizit gewaehlt.
+    let remotePortId = dto.remotePortId ?? null;
+    if (!remotePortId) {
+      const remotePorts = await this.prisma.port.findMany({
+        where: { switchId: link.matchedSwitchId },
+        select: { id: true, name: true },
+      });
+      const want = normPort(link.remotePortId);
+      const hit = remotePorts.find((p) => normPort(p.name) === want);
+      if (!hit) {
+        throw new BadRequestException(
+          `Port „${link.remotePortId ?? '?'}" auf dem Nachbar-Switch nicht gefunden – bitte manuell waehlen.`,
+        );
+      }
+      remotePortId = hit.id;
+    }
+    if (localPortId === remotePortId) {
+      throw new BadRequestException('Lokaler und entfernter Port duerfen nicht identisch sein.');
+    }
+
+    // 1:1-Beziehung beidseitig setzen; bestehende Gegenstellen vorher loesen.
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      // Vorhandene Uplinks der beiden Ports loesen (Eindeutigkeit von linkedPortId).
+      await tx.port.updateMany({
+        where: { linkedPortId: { in: [localPortId, remotePortId!] } },
+        data: { linkedPortId: null },
+      });
+      await tx.port.update({ where: { id: localPortId }, data: { linkedPortId: null } });
+      await tx.port.update({ where: { id: remotePortId! }, data: { linkedPortId: null } });
+
+      await tx.port.update({
+        where: { id: localPortId },
+        data: { linkedPortId: remotePortId, linkDiscoverySource: 'LLDP', linkLastSeenAt: now, status: 'UPLINK' },
+      });
+      await tx.port.update({
+        where: { id: remotePortId! },
+        data: { linkedPortId: localPortId, linkDiscoverySource: 'LLDP', linkLastSeenAt: now, status: 'UPLINK' },
+      });
+    });
+    return { ok: true, localPortId, remotePortId };
+  }
+
+  /** Verwirft einen erkannten Link (entfernt ihn aus der Review-Liste). */
+  async dismiss(dto: DismissLinkDto) {
+    const tenantId = this.tenant.requireTenantId();
+    const res = await this.prisma.neighborLink.deleteMany({
+      where: { id: dto.neighborLinkId, tenantId },
+    });
+    if (res.count === 0) throw new NotFoundException('Erkannter Link nicht gefunden.');
+    return { ok: true };
+  }
+
+  /** Mandanten-weiter SNMP-Standard (Status ohne Secrets). */
+  async getDefault() {
+    const def = await this.prisma.snmpDefault.findUnique({ where: { tenantId: this.tenant.requireTenantId() } });
+    return snmpStatus(def);
+  }
+
+  /** Mandanten-Standard setzen; Secrets verschluesselt. Leere Secret-Felder
+   *  behalten den bestehenden Wert (Upsert mit selektivem Update). */
+  async setDefault(dto: SnmpDefaultDto) {
+    const tenantId = this.tenant.requireTenantId();
+    const data = buildSnmpData(dto);
+    await this.prisma.snmpDefault.upsert({
+      where: { tenantId },
+      create: { tenantId, ...data },
+      update: data,
+    });
+    return this.getDefault();
+  }
+
+  /** Mandanten-Standard entfernen. */
+  async clearDefault() {
+    const tenantId = this.tenant.requireTenantId();
+    await this.prisma.snmpDefault.deleteMany({ where: { tenantId } });
+    return { ok: true };
+  }
+}
+
+@Controller('topology')
+class TopologyController {
+  constructor(private readonly svc: TopologyService) {}
+
+  @Get('links') links() { return this.svc.links(); }
+  @Get('scans') scans() { return this.svc.listScans(); }
+  @Get('scan/:id') scan(@Param('id', ParseIntPipe) id: number) { return this.svc.getScan(id); }
+  @Get('snmp-default') getDefault() { return this.svc.getDefault(); }
+
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post('scan')
+  runScan() { return this.svc.scan(); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post('links/confirm')
+  confirm(@Body() dto: ConfirmLinkDto) { return this.svc.confirm(dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post('links/dismiss')
+  dismiss(@Body() dto: DismissLinkDto) { return this.svc.dismiss(dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Put('snmp-default')
+  setDefault(@Body() dto: SnmpDefaultDto) { return this.svc.setDefault(dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete('snmp-default')
+  clearDefault() { return this.svc.clearDefault(); }
+}
+
+@Module({
+  controllers: [TopologyController],
+  providers: [TopologyService],
+})
+export class TopologyModule {}

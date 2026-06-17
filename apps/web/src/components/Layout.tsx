@@ -22,6 +22,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import SettingsIcon from '@mui/icons-material/Settings';
+import HubIcon from '@mui/icons-material/Hub';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
@@ -37,6 +38,7 @@ const nav = [
   { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
   { label: 'Standorte', path: '/sites', icon: <PlaceIcon /> },
   { label: 'Switches', path: '/switches', icon: <RouterIcon /> },
+  { label: 'Topologie', path: '/topology', icon: <HubIcon /> },
   { label: 'Racks', path: '/racks', icon: <DnsIcon /> },
   { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },
   { label: 'Patchplanung', path: '/patchplans', icon: <AccountTreeIcon />, feature: 'patchPlanning' as const },

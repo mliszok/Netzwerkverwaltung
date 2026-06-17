@@ -187,6 +187,57 @@ export interface Port {
   device?: Device | null;
 }
 
+// SNMP-Status ohne Secrets (nur ob ein Secret hinterlegt ist).
+export interface SnmpStatus {
+  version: 'v2c' | 'v3' | null;
+  port: number;
+  securityName: string | null;
+  authProto: string | null;
+  privProto: string | null;
+  hasCommunity: boolean;
+  hasAuthKey: boolean;
+  hasPrivKey: boolean;
+}
+
+// Antwort von GET /switches/:id/snmp: Erben-Flag + effektive Quelle + eigene/Mandanten-Daten.
+export interface SwitchSnmpConfig {
+  inherit: boolean;
+  effectiveSource: 'tenant' | 'switch' | 'none';
+  effective: SnmpStatus;
+  own: SnmpStatus;
+  tenantDefault: SnmpStatus;
+}
+
+// Automatische Topologieerkennung
+export interface NeighborLink {
+  id: number;
+  localSwitchId: number;
+  localSwitch?: { id: number; hostname: string };
+  localPortId: number | null;
+  localPort?: { id: number; name: string } | null;
+  localPortName: string | null;
+  remoteChassisId: string | null;
+  remoteSysName: string | null;
+  remotePortId: string | null;
+  remoteMgmtIp: string | null;
+  matchedSwitchId: number | null;
+  matchedSwitch?: { id: number; hostname: string } | null;
+  matchState: 'MATCHED' | 'UNKNOWN_DEVICE' | 'AMBIGUOUS' | 'CONFLICT';
+}
+export interface TopologyScan {
+  id: number;
+  startedAt: string;
+  finishedAt: string | null;
+  status: 'RUNNING' | 'DONE' | 'FAILED';
+  source: string;
+  summary?: { switchesScanned: number; linksFound: number; errors: { switchId: number; hostname: string; error: string }[] } | null;
+  links?: NeighborLink[];
+}
+export interface TopologyGraph {
+  nodes: { id: number; hostname: string; model: string | null; managementIp: string | null }[];
+  edges: { aSwitchId: number; aPort: string; bSwitchId: number; bPort: string; source: string | null }[];
+}
+
 export interface PatchPanel {
   id: number;
   name: string;

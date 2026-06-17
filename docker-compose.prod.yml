@@ -40,6 +40,7 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-bitte-anderes-langes-zufallsgeheimnis}
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
       JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-7d}
+      NV_SECRET_KEY: ${NV_SECRET_KEY:-bitte-langen-zufallsschluessel-setzen}
       WEB_ORIGIN: ${WEB_ORIGIN:-*}
       # Beim allerersten Start einmalig auf true setzen, danach wieder false.
       RUN_SEED: ${RUN_SEED:-false}

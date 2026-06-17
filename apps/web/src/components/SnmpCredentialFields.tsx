@@ -1,0 +1,124 @@
+import { Box, FormControl, InputLabel, MenuItem, Select, Stack, TextField } from '@mui/material';
+import type { SnmpStatus } from '../types';
+
+// Wiederverwendbare Eingabefelder für SNMP-Zugangsdaten. Genutzt vom
+// Switch-Override und vom Mandanten-Standard. Secrets werden nie vorausgefüllt
+// (Placeholder „unverändert lassen", wenn bereits ein Wert hinterlegt ist).
+
+export const AUTH_PROTOS = ['SHA', 'SHA256', 'SHA224', 'SHA384', 'SHA512', 'MD5'] as const;
+export const PRIV_PROTOS = ['AES', 'AES256', 'AES256B', 'DES'] as const;
+export type AuthProto = (typeof AUTH_PROTOS)[number];
+export type PrivProto = (typeof PRIV_PROTOS)[number];
+
+export const PRIV_LABEL: Record<PrivProto, string> = {
+  AES: 'AES (128)', AES256: 'AES-256 (Reeder)', AES256B: 'AES-256 (Blumenthal)', DES: 'DES',
+};
+
+export interface SnmpCredForm {
+  version: 'v2c' | 'v3';
+  port: string;
+  community: string;
+  securityName: string;
+  authProto: AuthProto;
+  authKey: string;
+  privProto: PrivProto;
+  privKey: string;
+}
+
+export const EMPTY_CRED: SnmpCredForm = {
+  version: 'v3', port: '161', community: '', securityName: '',
+  authProto: 'SHA', authKey: '', privProto: 'AES', privKey: '',
+};
+
+/** Vorbelegung aus einem Status (ohne Secrets). */
+export function credFromStatus(s?: SnmpStatus | null): SnmpCredForm {
+  return {
+    version: s?.version ?? 'v3',
+    port: String(s?.port ?? 161),
+    community: '',
+    securityName: s?.securityName ?? '',
+    authProto: (AUTH_PROTOS.includes(s?.authProto as AuthProto) ? s!.authProto : 'SHA') as AuthProto,
+    authKey: '',
+    privProto: (PRIV_PROTOS.includes(s?.privProto as PrivProto) ? s!.privProto : 'AES') as PrivProto,
+    privKey: '',
+  };
+}
+
+/** Request-Body aus dem Formular (leere Secret-Felder werden weggelassen). */
+export function snmpBody(form: SnmpCredForm): Record<string, unknown> {
+  const body: Record<string, unknown> = { version: form.version, port: Number(form.port) || 161 };
+  if (form.version === 'v2c') {
+    if (form.community) body.community = form.community;
+  } else {
+    body.securityName = form.securityName;
+    body.authProto = form.authProto;
+    body.privProto = form.privProto;
+    if (form.authKey) body.authKey = form.authKey;
+    if (form.privKey) body.privKey = form.privKey;
+  }
+  return body;
+}
+
+interface Props {
+  form: SnmpCredForm;
+  setForm: (updater: (f: SnmpCredForm) => SnmpCredForm) => void;
+  status?: SnmpStatus | null;
+}
+
+export function SnmpCredentialFields({ form, setForm, status }: Props) {
+  return (
+    <Stack spacing={2}>
+      <Stack direction="row" spacing={2}>
+        <FormControl size="small" sx={{ minWidth: 160 }}>
+          <InputLabel>Version</InputLabel>
+          <Select label="Version" value={form.version}
+            onChange={(e) => setForm((f) => ({ ...f, version: e.target.value as 'v2c' | 'v3' }))}>
+            <MenuItem value="v3">SNMPv3 (empfohlen)</MenuItem>
+            <MenuItem value="v2c">SNMPv2c</MenuItem>
+          </Select>
+        </FormControl>
+        <TextField size="small" label="Port" value={form.port} sx={{ width: 100 }}
+          onChange={(e) => setForm((f) => ({ ...f, port: e.target.value }))} />
+      </Stack>
+
+      {form.version === 'v2c' ? (
+        <TextField size="small" label="Read-Community" type="password" fullWidth
+          placeholder={status?.hasCommunity ? '•••••• (unverändert lassen)' : ''}
+          value={form.community}
+          onChange={(e) => setForm((f) => ({ ...f, community: e.target.value }))} />
+      ) : (
+        <>
+          <TextField size="small" label="Benutzername (SecurityName)" fullWidth value={form.securityName}
+            onChange={(e) => setForm((f) => ({ ...f, securityName: e.target.value }))} />
+          <Stack direction="row" spacing={2}>
+            <FormControl size="small" sx={{ minWidth: 130 }}>
+              <InputLabel>Auth</InputLabel>
+              <Select label="Auth" value={form.authProto}
+                onChange={(e) => setForm((f) => ({ ...f, authProto: e.target.value as AuthProto }))}>
+                {AUTH_PROTOS.map((p) => <MenuItem key={p} value={p}>{p === 'SHA' ? 'SHA (1)' : p}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <TextField size="small" label="Auth-Passwort" type="password" fullWidth
+              placeholder={status?.hasAuthKey ? '•••••• (unverändert lassen)' : ''}
+              value={form.authKey}
+              onChange={(e) => setForm((f) => ({ ...f, authKey: e.target.value }))} />
+          </Stack>
+          <Stack direction="row" spacing={2}>
+            <FormControl size="small" sx={{ minWidth: 130 }}>
+              <InputLabel>Priv</InputLabel>
+              <Select label="Priv" value={form.privProto}
+                onChange={(e) => setForm((f) => ({ ...f, privProto: e.target.value as PrivProto }))}>
+                {PRIV_PROTOS.map((p) => <MenuItem key={p} value={p}>{PRIV_LABEL[p]}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <TextField size="small" label="Priv-Passwort" type="password" fullWidth
+              placeholder={status?.hasPrivKey ? '•••••• (unverändert lassen)' : ''}
+              value={form.privKey}
+              onChange={(e) => setForm((f) => ({ ...f, privKey: e.target.value }))} />
+          </Stack>
+        </>
+      )}
+      <Box />
+    </Stack>
+  );
+}

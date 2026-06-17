@@ -11,6 +11,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Sites } from './pages/Sites';
 import { Switches } from './pages/Switches';
 import { SwitchDetail } from './pages/SwitchDetail';
+import { Topology } from './pages/Topology';
 import { Vlans } from './pages/Vlans';
 import { Ipam } from './pages/Ipam';
 import { Devices } from './pages/Devices';
@@ -49,6 +50,7 @@ function ProtectedRoutes() {
         <Route path="/sites" element={<Sites />} />
         <Route path="/switches" element={<Switches />} />
         <Route path="/switches/:id" element={<SwitchDetail />} />
+        <Route path="/topology" element={<Topology />} />
         <Route path="/racks" element={<Racks />} />
         <Route path="/racks/:id" element={<RackDetail />} />
         {patchPlanning && <Route path="/patchplans" element={<PatchPlans />} />}

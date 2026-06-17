@@ -21,20 +21,20 @@ enum Role {
 }
 
 model User {
-  id           Int          @id @default(autoincrement())
-  email        String       @unique
-  name         String
-  passwordHash String
-  role         Role         @default(READER)
-  refreshToken String? // gehashter aktueller Refresh-Token
-  lastLoginAt  DateTime? // Zeitpunkt des letzten erfolgreichen Logins (null = noch nie)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-  auditLogs    AuditLog[]
-  tenants      UserTenant[]
-  patchPlans   PatchPlan[]
+  id              Int          @id @default(autoincrement())
+  email           String       @unique
+  name            String
+  passwordHash    String
+  role            Role         @default(READER)
+  refreshToken    String? // gehashter aktueller Refresh-Token
+  lastLoginAt     DateTime? // Zeitpunkt des letzten erfolgreichen Logins (null = noch nie)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  auditLogs       AuditLog[]
+  tenants         UserTenant[]
+  patchPlans      PatchPlan[]
   // Bevorzugter Mandant, der beim Anmelden geladen wird (optional)
-  defaultTenant   Tenant? @relation(fields: [defaultTenantId], references: [id], onDelete: SetNull)
+  defaultTenant   Tenant?      @relation(fields: [defaultTenantId], references: [id], onDelete: SetNull)
   defaultTenantId Int?
 }
 
@@ -43,28 +43,31 @@ model User {
 // ---------------------------------------------------------------------------
 
 model Tenant {
-  id          Int          @id @default(autoincrement())
-  name        String       @unique
+  id                   Int                  @id @default(autoincrement())
+  name                 String               @unique
   // Optionales Tool "Patchplanung" pro Mandant einzeln aktivierbar (Admin).
-  patchPlanningEnabled Boolean @default(false)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  users       UserTenant[]
-  defaultForUsers User[]
-  sites       Site[]
-  buildings   Building[]
-  floors      Floor[]
-  rooms       Room[]
-  racks       Rack[]
-  vlans       Vlan[]
-  switches    Switch[]
-  patchPanels PatchPanel[]
-  outlets     Outlet[]
-  devices     Device[]
-  patchPlans  PatchPlan[]
-  subnets     Subnet[]
+  patchPlanningEnabled Boolean              @default(false)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  users                UserTenant[]
+  defaultForUsers      User[]
+  sites                Site[]
+  buildings            Building[]
+  floors               Floor[]
+  rooms                Room[]
+  racks                Rack[]
+  vlans                Vlan[]
+  switches             Switch[]
+  patchPanels          PatchPanel[]
+  outlets              Outlet[]
+  devices              Device[]
+  patchPlans           PatchPlan[]
+  subnets              Subnet[]
   rackDeviceCategories RackDeviceCategory[]
-  rackDevices RackDevice[]
+  rackDevices          RackDevice[]
+  topologyScans        TopologyScan[]
+  neighborLinks        NeighborLink[]
+  snmpDefault          SnmpDefault?
 }
 
 // n:m – welche Benutzer auf welche Mandanten zugreifen duerfen.
@@ -193,18 +196,18 @@ model RackDevice {
 // ---------------------------------------------------------------------------
 
 model Vlan {
-  id          Int      @id @default(autoincrement())
+  id          Int              @id @default(autoincrement())
   vlanId      Int // die eigentliche VLAN-ID (1-4094)
   name        String
-  color       String   @default("#1976d2")
+  color       String           @default("#1976d2")
   description String?
-  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  tenant      Tenant           @relation(fields: [tenantId], references: [id])
   tenantId    Int
   ports       Port[] // untagged/Access-Verwendung (Port.vlanId)
   taggedPorts PortTaggedVlan[] // getaggte Verwendung (z.B. Voice-VLAN)
   subnets     Subnet[] // dem VLAN zugeordnete IP-Subnetze
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
 
   @@unique([tenantId, vlanId]) // VLAN-ID ist pro Mandant eindeutig
 }
@@ -233,24 +236,43 @@ model Subnet {
 // ---------------------------------------------------------------------------
 
 model Switch {
-  id           Int      @id @default(autoincrement())
+  id           Int     @id @default(autoincrement())
   hostname     String
   vendor       String?
   model        String?
   managementIp String?
   serialNumber String?
   firmware     String?
-  rack         Rack?    @relation(fields: [rackId], references: [id], onDelete: SetNull)
+  rack         Rack?   @relation(fields: [rackId], references: [id], onDelete: SetNull)
   rackId       Int?
   rackPosition Int? // unterste Hoeheneinheit im Rack
-  rackUnits    Int      @default(1) // Bauhoehe in Hoeheneinheiten (HE)
-  portCount    Int      @default(48)
+  rackUnits    Int     @default(1) // Bauhoehe in Hoeheneinheiten (HE)
+  portCount    Int     @default(48)
   description  String?
-  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  tenant       Tenant  @relation(fields: [tenantId], references: [id])
   tenantId     Int
   ports        Port[]
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+
+  // SNMP-Zugangsdaten je Switch fuer die automatische Topologieerkennung (LLDP).
+  // Read-only. Secrets (Community/Passwoerter) werden verschluesselt abgelegt.
+  // snmpInherit=true: Mandanten-Standard verwenden; false: eigene Felder unten.
+  snmpInherit        Boolean @default(true)
+  snmpVersion        String? // "v2c" | "v3" | null = nicht konfiguriert
+  snmpPort           Int     @default(161)
+  snmpCommunityEnc   String? // v2c: verschluesselte Read-Community
+  snmpV3SecurityName String? // v3: Benutzername (USM)
+  snmpV3AuthProto    String? // v3: "MD5" | "SHA"
+  snmpV3AuthKeyEnc   String? // v3: verschluesseltes Auth-Passwort
+  snmpV3PrivProto    String? // v3: "DES" | "AES"
+  snmpV3PrivKeyEnc   String? // v3: verschluesseltes Priv-Passwort
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Topologie: erkannte Nachbarschaften, bei denen dieser Switch das lokale Geraet ist
+  localNeighborLinks   NeighborLink[] @relation("LocalSwitch")
+  // Topologie: erkannte Nachbarschaften, die auf diesen Switch aufgeloest wurden
+  matchedNeighborLinks NeighborLink[] @relation("MatchedSwitch")
 }
 
 enum PortMode {
@@ -267,14 +289,14 @@ enum PortStatus {
 }
 
 model Port {
-  id          Int        @id @default(autoincrement())
-  name        String // z.B. Gi1/0/24
-  description String?
-  mode        PortMode   @default(ACCESS)
-  status      PortStatus @default(FREE)
-  speed       String? // z.B. 1G, 10G
-  duplex      String? // full / half / auto
-  macAddresses String[]  @default([])
+  id           Int        @id @default(autoincrement())
+  name         String // z.B. Gi1/0/24
+  description  String?
+  mode         PortMode   @default(ACCESS)
+  status       PortStatus @default(FREE)
+  speed        String? // z.B. 1G, 10G
+  duplex       String? // full / half / auto
+  macAddresses String[]   @default([])
 
   switch   Switch @relation(fields: [switchId], references: [id], onDelete: Cascade)
   switchId Int
@@ -292,6 +314,17 @@ model Port {
 
   // Optional: direkt am Switch-Port angeschlossenes Endgeraet (ohne Verkabelung)
   device Device?
+
+  // Topologie: Uplink-Gegenstelle (Port eines benachbarten Switches, 1:1).
+  // Zusaetzlich zur Patch-Kette; markiert Switch<->Switch-Verbindungen.
+  linkedPort          Port?     @relation("PortLink", fields: [linkedPortId], references: [id], onDelete: SetNull)
+  linkedPortId        Int?      @unique
+  linkedFrom          Port?     @relation("PortLink")
+  linkDiscoverySource String? // null = manuell, "LLDP" = automatisch erkannt
+  linkLastSeenAt      DateTime? // letzter Scan, der diesen Uplink bestaetigt hat
+
+  // Topologie: erkannte Nachbarschaften, bei denen dieser Port der lokale Port ist
+  neighborLinks NeighborLink[]
 
   patchPlanItems PatchPlanItem[]
 
@@ -356,13 +389,13 @@ model PatchPanelPort {
 // ---------------------------------------------------------------------------
 
 model Outlet {
-  id          Int      @id @default(autoincrement())
+  id          Int     @id @default(autoincrement())
   label       String // z.B. D-214-02
   description String?
-  defective   Boolean  @default(false) // als defekt markiert
-  room        Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  defective   Boolean @default(false) // als defekt markiert
+  room        Room?   @relation(fields: [roomId], references: [id], onDelete: SetNull)
   roomId      Int?
-  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  tenant      Tenant  @relation(fields: [tenantId], references: [id])
   tenantId    Int
 
   // Rueckreferenz auf den Patchfeld-Port (1:1)
@@ -475,4 +508,72 @@ model PatchPlanItem {
   note      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Automatische Topologieerkennung (LLDP via SNMP)
+//
+// Ein Scan fragt pro Switch die LLDP-Nachbarschaftstabelle ab und legt die
+// Rohergebnisse als NeighborLink ab. Stammdaten (Port.linkedPort) werden erst
+// nach manueller Bestaetigung geschrieben (Read-only-Prinzip).
+// ---------------------------------------------------------------------------
+
+// Mandanten-weiter SNMP-Standard. Switche mit snmpInherit=true verwenden diese
+// Zugangsdaten (Management-IP bleibt pro Switch). Secrets verschluesselt.
+model SnmpDefault {
+  id                 Int      @id @default(autoincrement())
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId           Int      @unique
+  snmpVersion        String?
+  snmpPort           Int      @default(161)
+  snmpCommunityEnc   String?
+  snmpV3SecurityName String?
+  snmpV3AuthProto    String?
+  snmpV3AuthKeyEnc   String?
+  snmpV3PrivProto    String?
+  snmpV3PrivKeyEnc   String?
+  updatedAt          DateTime @updatedAt
+}
+
+model TopologyScan {
+  id         Int            @id @default(autoincrement())
+  tenant     Tenant         @relation(fields: [tenantId], references: [id])
+  tenantId   Int
+  startedAt  DateTime       @default(now())
+  finishedAt DateTime?
+  status     String         @default("RUNNING") // RUNNING | DONE | FAILED
+  source     String         @default("LLDP_SNMP")
+  summary    Json? // { switchesScanned, linksFound, errors: [...] }
+  links      NeighborLink[]
+}
+
+model NeighborLink {
+  id       Int          @id @default(autoincrement())
+  scan     TopologyScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  scanId   Int
+  tenant   Tenant       @relation(fields: [tenantId], references: [id])
+  tenantId Int
+
+  // Lokale Seite (das abgefragte Geraet)
+  localSwitch   Switch  @relation("LocalSwitch", fields: [localSwitchId], references: [id], onDelete: Cascade)
+  localSwitchId Int
+  localPort     Port?   @relation(fields: [localPortId], references: [id], onDelete: SetNull)
+  localPortId   Int?
+  localPortName String? // gemeldeter lokaler Portname (falls Port nicht matchbar)
+
+  // Remote-Seite, wie vom Protokoll gemeldet (roh)
+  remoteChassisId    String? // i. d. R. MAC oder Hostname
+  remoteSysName      String? // gemeldeter Hostname des Nachbarn
+  remotePortId       String? // gemeldeter Port des Nachbarn
+  remoteMgmtIp       String?
+  remoteCapabilities String? // Bridge/Router/WLAN/Phone ...
+
+  // Aufloesung gegen vorhandene Stammdaten
+  matchedSwitch   Switch? @relation("MatchedSwitch", fields: [matchedSwitchId], references: [id], onDelete: SetNull)
+  matchedSwitchId Int?
+  matchState      String  @default("UNKNOWN_DEVICE") // MATCHED | UNKNOWN_DEVICE | AMBIGUOUS | CONFLICT
+
+  createdAt DateTime @default(now())
+
+  @@index([scanId])
 }

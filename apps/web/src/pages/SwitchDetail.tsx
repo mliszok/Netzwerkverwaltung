@@ -13,6 +13,7 @@ import { useAuth } from '../store/auth';
 import { errorMessage, vlanText } from '../lib/format';
 import { ExportMenu } from '../components/ExportMenu';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
+import { SnmpConfigCard } from '../components/SnmpConfigCard';
 import type { Device, Outlet, PatchPanel, Port, SwitchModel, Vlan } from '../types';
 
 function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
@@ -103,6 +104,9 @@ export function SwitchDetail() {
         {sw.vendor} {sw.model} · {sw.managementIp} · SN {sw.serialNumber ?? '-'} · FW {sw.firmware ?? '-'}
         {sw.rack ? ` · Rack ${sw.rack.name}` : ''}
       </Typography>
+
+      {/* SNMP-Zugangsdaten für die automatische Topologieerkennung */}
+      <SnmpConfigCard switchId={sw.id} canEdit={canEdit} />
 
       {/* Grafische Switchansicht */}
       <Card sx={{ mb: 2, bgcolor: 'background.default' }}>

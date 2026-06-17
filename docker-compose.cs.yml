@@ -43,6 +43,7 @@ services:
       JWT_REFRESH_SECRET: CHANGE_ME_LANGER_ZUFALLSWERT_2   # <-- AENDERN (anderer langer Zufallswert)
       JWT_ACCESS_TTL: 15m
       JWT_REFRESH_TTL: 7d
+      NV_SECRET_KEY: CHANGE_ME_LANGER_ZUFALLSWERT_3        # <-- AENDERN (Schluessel fuer SNMP-Secrets)
       WEB_ORIGIN: "*"
       # Erststart: "true" legt Admin (admin@example.com / admin123) + Beispieldaten an.
       # Danach auf "false" aendern und erneut bereitstellen.

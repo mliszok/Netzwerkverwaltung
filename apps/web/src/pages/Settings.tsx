@@ -14,8 +14,9 @@ import { useAuth } from '../store/auth';
 import { useTenant } from '../store/tenant';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SnmpCredentialFields, EMPTY_CRED, credFromStatus, snmpBody, type SnmpCredForm } from '../components/SnmpCredentialFields';
 import { errorMessage } from '../lib/format';
-import type { Role, Tenant, User } from '../types';
+import type { Role, SnmpStatus, Tenant, User } from '../types';
 
 const ROLES: { value: Role; label: string }[] = [
   { value: 'ADMIN', label: 'Administrator' },
@@ -502,6 +503,63 @@ function BackupTab() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Tab "SNMP" – Mandanten-weiter SNMP-Standard für die Topologieerkennung
+// ---------------------------------------------------------------------------
+function SnmpDefaultTab() {
+  const qc = useQueryClient();
+  const [form, setForm] = useState<SnmpCredForm>(EMPTY_CRED);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string>();
+  const [info, setInfo] = useState<string>();
+
+  const { data: cfg } = useQuery({
+    queryKey: ['snmp-default'],
+    queryFn: async () => (await api.get<SnmpStatus>('/topology/snmp-default')).data,
+  });
+  // Einmalig aus dem geladenen Status vorbelegen.
+  if (cfg && !loaded) { setForm(credFromStatus(cfg)); setLoaded(true); }
+
+  const save = useMutation({
+    mutationFn: async () => { await api.put('/topology/snmp-default', snmpBody(form)); },
+    onSuccess: async () => { setError(undefined); setInfo('Mandanten-Standard gespeichert.'); await qc.invalidateQueries({ queryKey: ['snmp-default'] }); },
+    onError: (e) => { setInfo(undefined); setError(errorMessage(e)); },
+  });
+  const clear = useMutation({
+    mutationFn: async () => { await api.delete('/topology/snmp-default'); },
+    onSuccess: async () => { setError(undefined); setInfo('Mandanten-Standard entfernt.'); setForm(EMPTY_CRED); await qc.invalidateQueries({ queryKey: ['snmp-default'] }); },
+    onError: (e) => { setInfo(undefined); setError(errorMessage(e)); },
+  });
+
+  return (
+    <Card sx={{ maxWidth: 640 }}>
+      <CardContent>
+        <Typography variant="h6" gutterBottom>SNMP-Standard (Topologie)</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Zugangsdaten, die alle Switche dieses Mandanten standardmäßig für die Topologieerkennung
+          (LLDP via SNMP) verwenden. Einzelne Switche können auf ihrer Detailseite eigene Daten
+          hinterlegen. Die Management-IP wird je Switch gepflegt. Read-only; Secrets werden verschlüsselt gespeichert.
+        </Typography>
+        {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>{error}</Alert>}
+        {info && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setInfo(undefined)}>{info}</Alert>}
+        {cfg?.version && (
+          <Chip size="small" color="success" sx={{ mb: 2 }}
+            label={`hinterlegt: ${cfg.version === 'v3' ? `SNMPv3 · ${cfg.securityName ?? '–'}` : 'SNMPv2c'}`} />
+        )}
+
+        <SnmpCredentialFields form={form} setForm={setForm} status={cfg} />
+
+        <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+          <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Speichern</Button>
+          {cfg?.version && (
+            <Button color="error" disabled={clear.isPending} onClick={() => clear.mutate()}>Entfernen</Button>
+          )}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Settings() {
   const role = useAuth((s) => s.user?.role);
   const isAdmin = role === 'ADMIN';
@@ -514,12 +572,14 @@ export function Settings() {
         <Tab label="Mein Konto" />
         {isAdmin && <Tab label="Benutzer" />}
         {isAdmin && <Tab label="Mandanten" />}
+        {isAdmin && <Tab label="SNMP" />}
         {isAdmin && <Tab label="Sicherung" />}
       </Tabs>
       {tab === 0 && <AccountTab />}
       {isAdmin && tab === 1 && <UsersTab />}
       {isAdmin && tab === 2 && <TenantsTab />}
-      {isAdmin && tab === 3 && <BackupTab />}
+      {isAdmin && tab === 3 && <SnmpDefaultTab />}
+      {isAdmin && tab === 4 && <BackupTab />}
     </Box>
   );
 }

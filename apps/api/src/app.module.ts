@@ -27,6 +27,7 @@ import { ReachabilityModule } from './reachability/reachability.module';
 import { ImportModule } from './import/import.module';
 import { BackupModule } from './backup/backup.module';
 import { RackDevicesModule } from './rackdevices/rackdevices.module';
+import { TopologyModule } from './topology/topology.module';
 
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -65,6 +66,7 @@ import { AuditInterceptor } from './common/audit/audit.interceptor';
     ImportModule,
     BackupModule,
     RackDevicesModule,
+    TopologyModule,
   ],
   providers: [
     // JWT-Schutz global, dann RBAC, dann Mandanten-Kontext setzen

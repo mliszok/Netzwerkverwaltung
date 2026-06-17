@@ -14,10 +14,35 @@ import {
   Query,
 } from '@nestjs/common';
 import { PortMode, PortStatus, Role } from '@prisma/client';
-import { IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { buildSnmpData, snmpStatus, SNMP_CLEARED } from '../common/snmp/snmp-credentials';
+
+// Spalten mit verschluesselten SNMP-Secrets – werden nie an den Client gesendet.
+const SNMP_SECRET_COLUMNS = ['snmpCommunityEnc', 'snmpV3AuthKeyEnc', 'snmpV3PrivKeyEnc'] as const;
+function stripSnmpSecrets<T extends Record<string, unknown>>(sw: T): T {
+  const copy = { ...sw };
+  for (const col of SNMP_SECRET_COLUMNS) delete copy[col];
+  return copy;
+}
+
+// SNMP-Zugangsdaten je Switch (Klartext im Request, serverseitig verschluesselt).
+// inherit=true: Mandanten-Standard verwenden (Felder unten werden ignoriert/geleert).
+class SnmpConfigDto {
+  @IsOptional() @IsBoolean() inherit?: boolean;
+  @IsOptional() @IsIn(['v2c', 'v3']) version?: 'v2c' | 'v3';
+  @IsOptional() @IsInt() @Min(1) @Max(65535) port?: number;
+  // v2c
+  @IsOptional() @IsString() community?: string;
+  // v3
+  @IsOptional() @IsString() securityName?: string;
+  @IsOptional() @IsIn(['MD5', 'SHA', 'SHA224', 'SHA256', 'SHA384', 'SHA512']) authProto?: string;
+  @IsOptional() @IsString() authKey?: string;
+  @IsOptional() @IsIn(['DES', 'AES', 'AES256', 'AES256B', 'AES256R']) privProto?: string;
+  @IsOptional() @IsString() privKey?: string;
+}
 
 class CreateSwitchDto {
   @IsString() hostname: string;
@@ -69,8 +94,8 @@ const portChainInclude = {
 class SwitchesService {
   constructor(private prisma: PrismaService, private tenant: TenantContext) {}
 
-  findAll(rackId?: number) {
-    return this.prisma.switch.findMany({
+  async findAll(rackId?: number) {
+    const switches = await this.prisma.switch.findMany({
       where: { tenantId: this.tenant.requireTenantId(), rackId: rackId ?? undefined },
       orderBy: { hostname: 'asc' },
       include: {
@@ -78,6 +103,7 @@ class SwitchesService {
         _count: { select: { ports: true } },
       },
     });
+    return switches.map(stripSnmpSecrets);
   }
 
   async findOne(id: number) {
@@ -89,7 +115,7 @@ class SwitchesService {
       },
     });
     if (!sw) throw new NotFoundException('Switch nicht gefunden');
-    return sw;
+    return stripSnmpSecrets(sw);
   }
 
   async create(dto: CreateSwitchDto) {
@@ -188,6 +214,57 @@ class SwitchesService {
     await this.findOne(id);
     return this.prisma.switch.delete({ where: { id } });
   }
+
+  private readonly snmpSelect = {
+    snmpInherit: true,
+    snmpVersion: true,
+    snmpPort: true,
+    snmpCommunityEnc: true,
+    snmpV3SecurityName: true,
+    snmpV3AuthProto: true,
+    snmpV3AuthKeyEnc: true,
+    snmpV3PrivProto: true,
+    snmpV3PrivKeyEnc: true,
+  } as const;
+
+  /** SNMP-Status eines Switches: Erben-Flag, eigene Daten, effektive Quelle. */
+  async getSnmp(id: number) {
+    const tenantId = this.tenant.requireTenantId();
+    const sw = await this.prisma.switch.findFirst({ where: { id, tenantId }, select: this.snmpSelect });
+    if (!sw) throw new NotFoundException('Switch nicht gefunden');
+    const def = await this.prisma.snmpDefault.findUnique({ where: { tenantId } });
+
+    const own = snmpStatus(sw);
+    const tenantDefault = snmpStatus(def);
+    const effective = sw.snmpInherit ? tenantDefault : own;
+    const effectiveSource = effective.version
+      ? (sw.snmpInherit ? 'tenant' : 'switch')
+      : 'none';
+    return { inherit: sw.snmpInherit, effectiveSource, effective, own, tenantDefault };
+  }
+
+  /** SNMP-Konfiguration setzen. inherit=true -> Mandanten-Standard erben (eigene
+   *  Daten werden geleert); sonst eigene Zugangsdaten verschluesselt ablegen. */
+  async setSnmp(id: number, dto: SnmpConfigDto) {
+    await this.findOne(id);
+    if (dto.inherit) {
+      await this.prisma.switch.update({ where: { id }, data: { snmpInherit: true, ...SNMP_CLEARED } });
+      return this.getSnmp(id);
+    }
+    if (!dto.version) throw new BadRequestException('Bitte SNMP-Version waehlen oder Mandanten-Standard erben.');
+    await this.prisma.switch.update({
+      where: { id },
+      data: { snmpInherit: false, ...buildSnmpData({ ...dto, version: dto.version }) },
+    });
+    return this.getSnmp(id);
+  }
+
+  /** Zuruecksetzen auf „Mandanten-Standard erben" (eigene Daten entfernen). */
+  async clearSnmp(id: number) {
+    await this.findOne(id);
+    await this.prisma.switch.update({ where: { id }, data: { snmpInherit: true, ...SNMP_CLEARED } });
+    return { ok: true };
+  }
 }
 
 @Controller('switches')
@@ -199,6 +276,9 @@ class SwitchesController {
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateSwitchDto) { return this.svc.create(dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSwitchDto) { return this.svc.update(id, dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/remove-from-rack') removeFromRack(@Param('id', ParseIntPipe) id: number) { return this.svc.removeFromRack(id); }
+  @Get(':id/snmp') getSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.getSnmp(id); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id/snmp') setSnmp(@Param('id', ParseIntPipe) id: number, @Body() dto: SnmpConfigDto) { return this.svc.setSnmp(id, dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete(':id/snmp') clearSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.clearSnmp(id); }
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
 }
 
