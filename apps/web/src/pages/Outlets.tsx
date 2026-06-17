@@ -1,9 +1,10 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardContent, Chip, FormControlLabel, IconButton, LinearProgress, MenuItem,
-  Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Box, Button, Card, CardContent, Chip, FormControlLabel, IconButton, LinearProgress,
+  Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, ToggleButton,
+  ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -17,7 +18,9 @@ import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
-import { errorMessage, roomLabel } from '../lib/format';
+import { RoomPicker } from '../components/RoomPicker';
+import { BulkOutletFields, type BulkOutletData } from '../components/BulkOutletFields';
+import { errorMessage } from '../lib/format';
 import { groupByFloor, matchesSite } from '../lib/location';
 import type { Outlet, Room } from '../types';
 
@@ -64,6 +67,10 @@ export function Outlets() {
   const [deleteError, setDeleteError] = useState<string>();
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
   const [defectiveOnly, setDefectiveOnly] = useState(false);
+  // Anlege-Modus: einzeln oder mehrere (Muster-Generator).
+  const [createMode, setCreateMode] = useState<'single' | 'multi'>('single');
+  const [bulkData, setBulkData] = useState<BulkOutletData | null>(null);
+  const handleBulkChange = useCallback((d: BulkOutletData) => setBulkData(d), []);
   const { siteId, setSiteId } = useSiteFilter('nv_filter_outlets');
 
   const visible = (data ?? [])
@@ -72,8 +79,10 @@ export function Outlets() {
   const groups = groupByFloor(visible, (o) => o.room);
   const defectiveCount = data?.filter((o) => o.defective).length ?? 0;
 
-  const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
-  const openEdit = (o: Outlet) => { setForm(toForm(o)); setFormError(undefined); setEditing({ id: o.id }); };
+  const openCreate = () => {
+    setForm(EMPTY); setFormError(undefined); setCreateMode('single'); setBulkData(null); setEditing({});
+  };
+  const openEdit = (o: Outlet) => { setForm(toForm(o)); setFormError(undefined); setCreateMode('single'); setEditing({ id: o.id }); };
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -85,6 +94,18 @@ export function Outlets() {
       };
       if (editing?.id) await api.patch(`/outlets/${editing.id}`, payload);
       else await api.post('/outlets', payload);
+    },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['outlets'] }); setEditing(null); },
+    onError: (e) => setFormError(errorMessage(e)),
+  });
+
+  const bulkSaveMutation = useMutation({
+    mutationFn: async () => {
+      await api.post('/outlets/bulk', {
+        labels: bulkData?.labels ?? [],
+        roomId: bulkData?.roomId ? Number(bulkData.roomId) : undefined,
+        description: bulkData?.description.trim() || undefined,
+      });
     },
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['outlets'] }); setEditing(null); },
     onError: (e) => setFormError(errorMessage(e)),
@@ -103,6 +124,12 @@ export function Outlets() {
 
   const handleSubmit = async () => {
     setFormError(undefined);
+    if (!editing?.id && createMode === 'multi') {
+      if (!bulkData?.roomId) { setFormError('Bitte einen Raum wählen.'); return; }
+      if (!bulkData.labels.length) { setFormError('Bitte mindestens eine Bezeichnung angeben.'); return; }
+      await bulkSaveMutation.mutateAsync();
+      return;
+    }
     if (!form.label.trim()) { setFormError('Bezeichnung ist erforderlich.'); return; }
     await saveMutation.mutateAsync();
   };
@@ -211,26 +238,45 @@ export function Outlets() {
 
       <FormDialog
         open={editing !== null}
-        title={editing?.id ? 'Datendose bearbeiten' : 'Neue Datendose'}
+        title={editing?.id ? 'Datendose bearbeiten' : createMode === 'multi' ? 'Mehrere Datendosen anlegen' : 'Neue Datendose'}
         onSubmit={handleSubmit}
         onCancel={() => setEditing(null)}
-        loading={saveMutation.isPending}
+        loading={saveMutation.isPending || bulkSaveMutation.isPending}
         error={formError}
       >
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField label="Bezeichnung" value={form.label} required fullWidth autoFocus
-            onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
-          <TextField select label="Raum" value={form.roomId} fullWidth
-            onChange={(e) => setForm((f) => ({ ...f, roomId: e.target.value }))}>
-            <MenuItem value="">— keiner —</MenuItem>
-            {rooms?.map((r) => <MenuItem key={r.id} value={String(r.id)}>{roomLabel(r)}</MenuItem>)}
-          </TextField>
-          <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
-          <FormControlLabel
-            control={<Switch color="error" checked={form.defective}
-              onChange={(e) => setForm((f) => ({ ...f, defective: e.target.checked }))} />}
-            label="Als defekt markiert" />
+          {!editing?.id && (
+            <ToggleButtonGroup
+              exclusive size="small" color="primary" value={createMode}
+              onChange={(_, v) => { if (v) setCreateMode(v); }}
+            >
+              <ToggleButton value="single">Einzeln</ToggleButton>
+              <ToggleButton value="multi">Mehrere</ToggleButton>
+            </ToggleButtonGroup>
+          )}
+          {!editing?.id && createMode === 'multi' ? (
+            <BulkOutletFields rooms={rooms ?? []} onChange={handleBulkChange} />
+          ) : (
+            <>
+              <TextField label="Bezeichnung" value={form.label} required fullWidth autoFocus
+                onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
+              <RoomPicker
+                rooms={rooms ?? []}
+                value={form.roomId}
+                onChange={(roomId) => setForm((f) => ({ ...f, roomId }))}
+              />
+              <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+              {/* „Defekt" nur beim Bearbeiten – neue Dosen sind nicht defekt; der
+                  Status wird sonst über den Schnell-Umschalter in der Liste gesetzt. */}
+              {editing?.id && (
+                <FormControlLabel
+                  control={<Switch color="error" checked={form.defective}
+                    onChange={(e) => setForm((f) => ({ ...f, defective: e.target.checked }))} />}
+                  label="Als defekt markiert" />
+              )}
+            </>
+          )}
         </Stack>
       </FormDialog>
 
