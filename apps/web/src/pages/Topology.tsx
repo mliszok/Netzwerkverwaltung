@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, LinearProgress, Stack, Table, TableBody,
-  TableCell, TableHead, TableRow, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, LinearProgress, MenuItem, Stack, Table, TableBody,
+  TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import HubIcon from '@mui/icons-material/Hub';
 import CheckIcon from '@mui/icons-material/Check';
@@ -10,8 +10,107 @@ import CloseIcon from '@mui/icons-material/Close';
 import RadarIcon from '@mui/icons-material/Radar';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
+import { FormDialog } from '../components/FormDialog';
 import { errorMessage } from '../lib/format';
-import type { NeighborLink, TopologyGraph, TopologyScan } from '../types';
+import type { NeighborLink, SwitchModel, TopologyGraph, TopologyScan } from '../types';
+
+const normName = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
+
+/**
+ * Bestätigt einen erkannten LLDP-Nachbarn als Uplink. Lokaler und Nachbar-Port
+ * werden – sofern automatisch erkannt – vorbelegt, lassen sich aber manuell
+ * wählen, falls der per LLDP gemeldete Portname nicht zum gepflegten Port passt.
+ */
+function ConfirmUplinkDialog({
+  link, onClose, onConfirmed,
+}: { link: NeighborLink; onClose: () => void; onConfirmed: () => void }) {
+  const { data: localSw } = useQuery({
+    queryKey: ['switch', link.localSwitchId],
+    queryFn: async () => (await api.get<SwitchModel>(`/switches/${link.localSwitchId}`)).data,
+  });
+  const { data: remoteSw } = useQuery({
+    queryKey: ['switch', link.matchedSwitchId],
+    queryFn: async () => (await api.get<SwitchModel>(`/switches/${link.matchedSwitchId}`)).data,
+    enabled: link.matchedSwitchId != null,
+  });
+
+  const [localPortId, setLocalPortId] = useState('');
+  const [remotePortId, setRemotePortId] = useState('');
+  const [error, setError] = useState<string>();
+
+  // Lokalen Port vorbelegen: erkannte Zuordnung oder Treffer nach Portname.
+  useEffect(() => {
+    if (localPortId) return;
+    if (link.localPortId) { setLocalPortId(String(link.localPortId)); return; }
+    const hit = localSw?.ports?.find((p) => normName(p.name) === normName(link.localPortName));
+    if (hit) setLocalPortId(String(hit.id));
+  }, [localSw, link, localPortId]);
+
+  // Nachbar-Port vorbelegen: Treffer nach gemeldeter Port-ID.
+  useEffect(() => {
+    if (remotePortId) return;
+    const hit = remoteSw?.ports?.find((p) => normName(p.name) === normName(link.remotePortId));
+    if (hit) setRemotePortId(String(hit.id));
+  }, [remoteSw, link, remotePortId]);
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      await api.post('/topology/links/confirm', {
+        neighborLinkId: link.id,
+        localPortId: localPortId ? Number(localPortId) : undefined,
+        remotePortId: remotePortId ? Number(remotePortId) : undefined,
+      });
+    },
+    onSuccess: onConfirmed,
+    onError: (e) => setError(errorMessage(e)),
+  });
+
+  const localPorts = localSw?.ports ?? [];
+  const remotePorts = remoteSw?.ports ?? [];
+
+  return (
+    <FormDialog
+      open
+      title="Uplink bestätigen"
+      submitLabel="Übernehmen"
+      onCancel={onClose}
+      loading={mutation.isPending}
+      error={error}
+      onSubmit={async () => {
+        setError(undefined);
+        if (!localPortId) { setError('Bitte einen lokalen Port wählen.'); return; }
+        if (!remotePortId) { setError('Bitte einen Nachbar-Port wählen.'); return; }
+        if (localPortId === remotePortId) { setError('Lokaler und Nachbar-Port dürfen nicht identisch sein.'); return; }
+        await mutation.mutateAsync();
+      }}
+    >
+      <Stack spacing={2} sx={{ mt: 1 }}>
+        <Typography variant="body2" color="text.secondary">
+          {(link.localSwitch?.hostname ?? `#${link.localSwitchId}`)} ↔ {(link.matchedSwitch?.hostname ?? '?')}
+          {link.localPortId == null && (link.localPortName || link.remotePortId)
+            ? ' – Ports konnten nicht automatisch zugeordnet werden, bitte prüfen.'
+            : ''}
+        </Typography>
+        <TextField select required fullWidth
+          label={`Lokaler Port (${link.localSwitch?.hostname ?? ''})`}
+          helperText={link.localPortName ? `LLDP meldet: ${link.localPortName}` : undefined}
+          value={localPorts.some((p) => String(p.id) === localPortId) ? localPortId : ''}
+          onChange={(e) => setLocalPortId(e.target.value)}>
+          {localPorts.length === 0 && <MenuItem value="" disabled>Keine Ports gepflegt</MenuItem>}
+          {localPorts.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>)}
+        </TextField>
+        <TextField select required fullWidth
+          label={`Nachbar-Port (${link.matchedSwitch?.hostname ?? ''})`}
+          helperText={link.remotePortId ? `LLDP meldet: ${link.remotePortId}` : undefined}
+          value={remotePorts.some((p) => String(p.id) === remotePortId) ? remotePortId : ''}
+          onChange={(e) => setRemotePortId(e.target.value)}>
+          {remotePorts.length === 0 && <MenuItem value="" disabled>Keine Ports gepflegt</MenuItem>}
+          {remotePorts.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>)}
+        </TextField>
+      </Stack>
+    </FormDialog>
+  );
+}
 
 const matchChip: Record<NeighborLink['matchState'], { label: string; color: 'success' | 'warning' | 'error' | 'default' }> = {
   MATCHED: { label: 'Zugeordnet', color: 'success' },
@@ -26,6 +125,7 @@ export function Topology() {
   const qc = useQueryClient();
   const [scanId, setScanId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string>();
+  const [confirmLink, setConfirmLink] = useState<NeighborLink | null>(null);
 
   // Letzte Scans – der jüngste wird angezeigt, sofern nicht manuell gewählt.
   const { data: scans } = useQuery({
@@ -56,15 +156,12 @@ export function Topology() {
     onError: (e) => setActionError(errorMessage(e)),
   });
 
-  const confirmMutation = useMutation({
-    mutationFn: async (neighborLinkId: number) => { await api.post('/topology/links/confirm', { neighborLinkId }); },
-    onSuccess: async () => {
-      setActionError(undefined);
-      await qc.invalidateQueries({ queryKey: ['topology-scan', activeScanId] });
-      await qc.invalidateQueries({ queryKey: ['topology-links'] });
-    },
-    onError: (e) => setActionError(errorMessage(e)),
-  });
+  const onConfirmed = async () => {
+    setActionError(undefined);
+    setConfirmLink(null);
+    await qc.invalidateQueries({ queryKey: ['topology-scan', activeScanId] });
+    await qc.invalidateQueries({ queryKey: ['topology-links'] });
+  };
 
   const dismissMutation = useMutation({
     mutationFn: async (neighborLinkId: number) => { await api.post('/topology/links/dismiss', { neighborLinkId }); },
@@ -133,10 +230,10 @@ export function Topology() {
               )}
               {links.map((l) => {
                 const chip = matchChip[l.matchState];
-                const canConfirm = l.matchState === 'MATCHED' && (l.localPortId != null || l.localPortName != null);
+                const canConfirm = l.matchState === 'MATCHED';
                 const confirmHint = l.matchState !== 'MATCHED'
                   ? 'Gegenstelle keinem bekannten Switch zugeordnet'
-                  : l.localPortId == null ? 'Lokaler Port nicht automatisch erkannt' : 'Als Uplink übernehmen';
+                  : 'Als Uplink übernehmen – Ports prüfen/auswählen';
                 return (
                   <TableRow key={l.id} hover>
                     <TableCell>{l.localSwitch?.hostname ?? switchName(l.localSwitchId)}</TableCell>
@@ -152,8 +249,8 @@ export function Topology() {
                         <Stack direction="row" spacing={1} justifyContent="flex-end">
                           <Tooltip title={confirmHint}>
                             <span>
-                              <Button size="small" variant="outlined" startIcon={<CheckIcon />} disabled={!canConfirm || confirmMutation.isPending}
-                                onClick={() => confirmMutation.mutate(l.id)}>Übernehmen</Button>
+                              <Button size="small" variant="outlined" startIcon={<CheckIcon />} disabled={!canConfirm}
+                                onClick={() => { setActionError(undefined); setConfirmLink(l); }}>Übernehmen</Button>
                             </span>
                           </Tooltip>
                           <Tooltip title="Vorschlag verwerfen">
@@ -204,6 +301,14 @@ export function Topology() {
           </Table>
         </CardContent>
       </Card>
+
+      {confirmLink && (
+        <ConfirmUplinkDialog
+          link={confirmLink}
+          onClose={() => setConfirmLink(null)}
+          onConfirmed={onConfirmed}
+        />
+      )}
     </Box>
   );
 }

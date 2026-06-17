@@ -2,10 +2,20 @@ import type { Room, Vlan } from '../types';
 
 /** Extrahiert eine lesbare Fehlermeldung aus einem Axios-/API-Fehler. */
 export function errorMessage(e: unknown): string {
-  const resp = (e as { response?: { data?: { message?: string | string[] } } })?.response;
-  const msg = resp?.data?.message;
+  const err = e as {
+    response?: { data?: { message?: string | string[] }; status?: number };
+    code?: string;
+    message?: string;
+  };
+  const msg = err?.response?.data?.message;
   if (Array.isArray(msg)) return msg.join(', ');
-  return msg ?? 'Unbekannter Fehler';
+  if (msg) return msg;
+  // Kein JSON-Body (Timeout, Netzwerk- oder Serverfehler): aussagekräftiger als „Unbekannt".
+  if (err?.code === 'ECONNABORTED') return 'Zeitüberschreitung – der Server hat nicht rechtzeitig geantwortet.';
+  const status = err?.response?.status;
+  if (status) return `Serverfehler (HTTP ${status}).`;
+  if (err?.message) return err.message;
+  return 'Unbekannter Fehler';
 }
 
 /** Zählangabe mit korrektem Singular/Plural, z. B. „1 Raum" / „3 Räume". */

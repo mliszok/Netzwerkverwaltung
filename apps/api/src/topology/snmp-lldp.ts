@@ -116,10 +116,10 @@ function createSession(t: SnmpTarget): snmp.Session {
       privProtocol: privProtocol(c.privProto),
       privKey: c.privKey,
     };
-    const options: snmp.SessionOptionsV3 = { port: t.port, version: snmp.Version3, timeout: 4000, retries: 1 };
+    const options: snmp.SessionOptionsV3 = { port: t.port, version: snmp.Version3, timeout: 6000, retries: 1 };
     return snmp.createV3Session(t.host, user, options);
   }
-  const options: snmp.SessionOptions = { port: t.port, version: snmp.Version2c, timeout: 4000, retries: 1 };
+  const options: snmp.SessionOptions = { port: t.port, version: snmp.Version2c, timeout: 6000, retries: 1 };
   return snmp.createSession(t.host, t.community ?? 'public', options);
 }
 

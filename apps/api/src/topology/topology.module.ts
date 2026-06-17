@@ -120,38 +120,42 @@ class TopologyService {
     const errors: { switchId: number; hostname: string; error: string }[] = [];
     let linksFound = 0;
 
-    for (const { sw, target } of targets) {
-      const portByName = new Map<string, number>();
-      for (const p of sw.ports) portByName.set(normPort(p.name), p.id);
-      try {
-        const neighbors = await fetchLldpNeighbors(target);
-        for (const n of neighbors) {
-          const { matchedSwitchId, matchState } = this.matchRemote(n, lookup);
-          // Lokalen Port ueber den gemeldeten Namen zuordnen.
-          const localPortId =
-            portByName.get(normPort(n.localPortName)) ?? portByName.get(normPort(n.remotePortDesc)) ?? null;
-          await this.prisma.neighborLink.create({
-            data: {
-              scanId: scan.id,
-              tenantId,
-              localSwitchId: sw.id,
-              localPortId,
-              localPortName: n.localPortName ?? null,
-              remoteChassisId: n.remoteChassisId ?? null,
-              remoteSysName: n.remoteSysName ?? null,
-              remotePortId: n.remotePortId ?? null,
-              remoteMgmtIp: n.remoteMgmtIp ?? null,
-              remoteCapabilities: null,
-              matchedSwitchId,
-              matchState,
-            },
-          });
-          linksFound++;
+    // Switche parallel abfragen – SNMP-Timeouts (bis zu 12s/Switch) summieren sich
+    // sonst sequenziell und lassen den Scan unnoetig lange „haengen".
+    await Promise.all(
+      targets.map(async ({ sw, target }) => {
+        const portByName = new Map<string, number>();
+        for (const p of sw.ports) portByName.set(normPort(p.name), p.id);
+        try {
+          const neighbors = await fetchLldpNeighbors(target);
+          for (const n of neighbors) {
+            const { matchedSwitchId, matchState } = this.matchRemote(n, lookup);
+            // Lokalen Port ueber den gemeldeten Namen zuordnen.
+            const localPortId =
+              portByName.get(normPort(n.localPortName)) ?? portByName.get(normPort(n.remotePortDesc)) ?? null;
+            await this.prisma.neighborLink.create({
+              data: {
+                scanId: scan.id,
+                tenantId,
+                localSwitchId: sw.id,
+                localPortId,
+                localPortName: n.localPortName ?? null,
+                remoteChassisId: n.remoteChassisId ?? null,
+                remoteSysName: n.remoteSysName ?? null,
+                remotePortId: n.remotePortId ?? null,
+                remoteMgmtIp: n.remoteMgmtIp ?? null,
+                remoteCapabilities: null,
+                matchedSwitchId,
+                matchState,
+              },
+            });
+            linksFound++;
+          }
+        } catch (e) {
+          errors.push({ switchId: sw.id, hostname: sw.hostname, error: e instanceof Error ? e.message : String(e) });
         }
-      } catch (e) {
-        errors.push({ switchId: sw.id, hostname: sw.hostname, error: e instanceof Error ? e.message : String(e) });
-      }
-    }
+      }),
+    );
 
     return this.prisma.topologyScan.update({
       where: { id: scan.id },

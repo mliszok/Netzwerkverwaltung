@@ -67,7 +67,10 @@ export function Racks() {
   const [deleteError, setDeleteError] = useState<string>();
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
 
-  const groups = groupByFloor((data ?? []).filter((r) => matchesSite(r.room, siteId)), (r) => r.room);
+  // Racks ohne Raum haben keinen Standort und würden vom Standortfilter sonst
+  // verschwinden (frisch angelegtes Rack scheinbar „weg"). Sie bleiben daher in
+  // der Gruppe „Nicht zugeordnet" immer sichtbar.
+  const groups = groupByFloor((data ?? []).filter((r) => !r.room || matchesSite(r.room, siteId)), (r) => r.room);
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
   const openEdit = (r: Rack) => { setForm(toForm(r)); setFormError(undefined); setEditing({ id: r.id }); };
