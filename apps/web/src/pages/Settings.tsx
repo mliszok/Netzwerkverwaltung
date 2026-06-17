@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack,
@@ -7,6 +7,8 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import DownloadIcon from '@mui/icons-material/Download';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { useTenant } from '../store/tenant';
@@ -402,6 +404,104 @@ function TenantsTab() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Tab "Sicherung" – Mandanten-Backup (JSON-Export/-Import), nur Admin
+// ---------------------------------------------------------------------------
+function BackupTab() {
+  const qc = useQueryClient();
+  const reloadTenants = useTenant((s) => s.load);
+  const { data: tenants } = useQuery({
+    queryKey: ['tenants'],
+    queryFn: async () => (await api.get<Tenant[]>('/tenants')).data,
+  });
+
+  const [exportId, setExportId] = useState('');
+  const [error, setError] = useState<string>();
+  const [info, setInfo] = useState<string>();
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const doExport = async () => {
+    setError(undefined); setInfo(undefined);
+    const id = exportId || (tenants?.[0] && String(tenants[0].id)) || '';
+    if (!id) { setError('Kein Mandant ausgewählt.'); return; }
+    try {
+      const { data } = await api.get<{ tenant: { name: string } }>(`/backup/tenant/${id}/export`);
+      const tenantName = data.tenant?.name ?? `tenant-${id}`;
+      const safe = tenantName.replace(/[^\w.-]+/g, '_');
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backup-${safe}-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const importMut = useMutation({
+    mutationFn: async (file: File) => {
+      const backup = JSON.parse(await file.text());
+      return (await api.post<{ name: string; counts: Record<string, number> }>('/backup/import', { backup })).data;
+    },
+    onSuccess: async (res) => {
+      setError(undefined);
+      const sum = Object.entries(res.counts).map(([k, v]) => `${v} ${k}`).join(', ');
+      setInfo(`Mandant „${res.name}" importiert (${sum}).`);
+      await qc.invalidateQueries({ queryKey: ['tenants'] });
+      await reloadTenants();
+    },
+    onError: (e) => { setInfo(undefined); setError(errorMessage(e)); },
+    onSettled: () => { if (fileRef.current) fileRef.current.value = ''; },
+  });
+
+  return (
+    <Card sx={{ maxWidth: 640 }}>
+      <CardContent>
+        <Typography variant="h6" gutterBottom>Sicherung</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Exportiert bzw. importiert einen kompletten Mandanten als JSON-Datei (Standorte, Hardware,
+          VLANs, Subnetze, Verkabelung, Patchpläne). Benutzer und Änderungsprotokoll sind nicht enthalten.
+          Ein Import legt stets einen <strong>neuen</strong> Mandanten an.
+        </Typography>
+
+        {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>{error}</Alert>}
+        {info && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setInfo(undefined)}>{info}</Alert>}
+
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>Exportieren</Typography>
+        <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
+          <TextField
+            select size="small" label="Mandant" sx={{ minWidth: 220 }}
+            value={exportId || (tenants?.[0] ? String(tenants[0].id) : '')}
+            onChange={(e) => setExportId(e.target.value)}
+          >
+            {tenants?.map((t) => <MenuItem key={t.id} value={String(t.id)}>{t.name}</MenuItem>)}
+          </TextField>
+          <Button startIcon={<DownloadIcon />} variant="contained" onClick={doExport} disabled={!tenants?.length}>
+            Exportieren
+          </Button>
+        </Stack>
+
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>Importieren</Typography>
+        <Button
+          startIcon={<UploadFileIcon />}
+          disabled={importMut.isPending}
+          onClick={() => fileRef.current?.click()}
+        >
+          {importMut.isPending ? 'Importiere …' : 'Backup-Datei wählen'}
+        </Button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) importMut.mutate(f); }}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Settings() {
   const role = useAuth((s) => s.user?.role);
   const isAdmin = role === 'ADMIN';
@@ -414,10 +514,12 @@ export function Settings() {
         <Tab label="Mein Konto" />
         {isAdmin && <Tab label="Benutzer" />}
         {isAdmin && <Tab label="Mandanten" />}
+        {isAdmin && <Tab label="Sicherung" />}
       </Tabs>
       {tab === 0 && <AccountTab />}
       {isAdmin && tab === 1 && <UsersTab />}
       {isAdmin && tab === 2 && <TenantsTab />}
+      {isAdmin && tab === 3 && <BackupTab />}
     </Box>
   );
 }

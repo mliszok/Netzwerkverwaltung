@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -38,9 +39,11 @@ class UpdateSwitchDto {
   @IsOptional() @IsString() managementIp?: string;
   @IsOptional() @IsString() serialNumber?: string;
   @IsOptional() @IsString() firmware?: string;
-  @IsOptional() @IsInt() rackId?: number;
-  @IsOptional() @IsInt() rackPosition?: number;
+  // null = aus dem Rack lösen (siehe „verbaut"-Schutz in update()).
+  @IsOptional() @IsInt() rackId?: number | null;
+  @IsOptional() @IsInt() rackPosition?: number | null;
   @IsOptional() @IsInt() @Min(1) rackUnits?: number;
+  @IsOptional() @IsInt() @Min(0) portCount?: number;
   @IsOptional() @IsString() description?: string;
 }
 
@@ -107,8 +110,78 @@ class SwitchesService {
   }
 
   async update(id: number, dto: UpdateSwitchDto) {
-    await this.findOne(id);
+    const current = await this.findOne(id);
+
+    // Rack-„verbaut"-Schutz: Solange der Switch eine Rack-Position belegt, darf
+    // das Rack nicht über das normale Update entfernt/gewechselt werden.
+    const clearingRack = dto.rackId === null;
+    const changingRack = dto.rackId !== undefined && dto.rackId !== current.rackId;
+    if (current.rackPosition != null && (clearingRack || changingRack)) {
+      throw new BadRequestException(
+        `Switch ist im Rack auf Position ${current.rackPosition} verbaut. ` +
+          'Bitte zuerst über „Aus Rack entfernen" entnehmen.',
+      );
+    }
+
+    // Portanzahl angleichen (Ports anlegen bzw. nur freie End-Ports entfernen).
+    if (dto.portCount !== undefined && dto.portCount !== current.portCount) {
+      await this.adjustPorts(id, current.portCount, dto.portCount);
+    }
+
     return this.prisma.switch.update({ where: { id }, data: dto });
+  }
+
+  /**
+   * Gleicht die Portanzahl an: bei Erhöhung neue (freie) Ports anlegen, bei
+   * Verringerung die obersten Ports entfernen – aber nur, wenn sie unbenutzt sind.
+   */
+  private async adjustPorts(switchId: number, currentCount: number, newCount: number) {
+    if (newCount > currentCount) {
+      const existing = await this.prisma.port.findMany({ where: { switchId }, select: { name: true } });
+      const names = new Set(existing.map((p) => p.name));
+      const data: { name: string; switchId: number; mode: PortMode; status: PortStatus }[] = [];
+      for (let i = currentCount + 1; i <= newCount; i++) {
+        // Standardname; bei Kollision (umbenannte Ports) hochzählen.
+        let n = i;
+        let name = `Gi1/0/${n}`;
+        while (names.has(name)) name = `Gi1/0/${++n}`;
+        names.add(name);
+        data.push({ name, switchId, mode: PortMode.ACCESS, status: PortStatus.FREE });
+      }
+      await this.prisma.port.createMany({ data });
+    } else {
+      const removeCount = currentCount - newCount;
+      // Zuletzt angelegte Ports zuerst entfernen (id desc ~ höchste Portnummer).
+      const ports = await this.prisma.port.findMany({
+        where: { switchId },
+        orderBy: { id: 'desc' },
+        take: removeCount,
+        include: { taggedVlans: true, device: true, patchPlanItems: true },
+      });
+      for (const p of ports) {
+        const inUse =
+          p.patchPanelPortId != null ||
+          p.device != null ||
+          p.vlanId != null ||
+          p.taggedVlans.length > 0 ||
+          p.patchPlanItems.length > 0 ||
+          p.macAddresses.length > 0 ||
+          p.status !== PortStatus.FREE;
+        if (inUse) {
+          throw new BadRequestException(
+            `Portanzahl kann nicht verringert werden: Port „${p.name}" ist belegt oder verkabelt. ` +
+              'Bitte den Port zuerst freigeben.',
+          );
+        }
+      }
+      await this.prisma.port.deleteMany({ where: { id: { in: ports.map((p) => p.id) } } });
+    }
+  }
+
+  /** Entnimmt den Switch vollständig aus dem Rack (Rack + Position freigeben). */
+  async removeFromRack(id: number) {
+    await this.findOne(id);
+    return this.prisma.switch.update({ where: { id }, data: { rackId: null, rackPosition: null } });
   }
 
   async remove(id: number) {
@@ -125,6 +198,7 @@ class SwitchesController {
   @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.findOne(id); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateSwitchDto) { return this.svc.create(dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSwitchDto) { return this.svc.update(id, dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/remove-from-rack') removeFromRack(@Param('id', ParseIntPipe) id: number) { return this.svc.removeFromRack(id); }
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
 }
 

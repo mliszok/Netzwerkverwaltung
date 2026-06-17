@@ -11,6 +11,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import NetworkPingIcon from '@mui/icons-material/NetworkPing';
+import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
@@ -124,19 +125,31 @@ export function Switches() {
     setEditing({ id: sw.id });
   };
 
-  // Daten eines bestehenden Switches übernehmen – außer Seriennummer, Management-IP
-  // und Rack-Position (HE), um Überschneidungen im selben Rack zu vermeiden.
+  // Daten eines bestehenden Switches übernehmen – außer Seriennummer, Management-IP,
+  // den Rack-Feldern (Standort/Rack/Position) und der Beschreibung. Höhe und
+  // Portanzahl bleiben erhalten (Hardware-Eigenschaften des Duplikats).
   const applyCopyFrom = (id: string) => {
     setCopyFromId(id);
     const src = (data ?? []).find((sw) => String(sw.id) === id);
     if (!src) return;
-    setForm({ ...toForm(src), serialNumber: '', managementIp: '', rackPosition: '' });
+    setForm({
+      ...toForm(src),
+      serialNumber: '',
+      managementIp: '',
+      siteId: '',
+      rackId: '',
+      rackPosition: '',
+      description: '',
+    });
   };
 
   const saveMutation = useMutation({
     mutationFn: async () => {
       const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
       const str = (s: string) => (s.trim() === '' ? undefined : s.trim());
+      // Rack-Felder: leeres Feld bewusst als null senden, damit das Entfernen
+      // wirklich übernommen wird (undefined würde aus dem JSON wegfallen).
+      const orNull = (s: string) => (s.trim() === '' ? null : Number(s));
       const payload: Record<string, unknown> = {
         hostname: form.hostname.trim(),
         vendor: str(form.vendor),
@@ -144,13 +157,12 @@ export function Switches() {
         managementIp: str(form.managementIp),
         serialNumber: str(form.serialNumber),
         firmware: str(form.firmware),
-        rackId: num(form.rackId),
-        rackPosition: num(form.rackPosition),
+        rackId: orNull(form.rackId),
+        rackPosition: orNull(form.rackPosition),
         rackUnits: num(form.rackUnits),
+        portCount: num(form.portCount),
         description: str(form.description),
       };
-      // portCount nur beim Anlegen setzen (Update-DTO kennt es nicht).
-      if (!editing?.id) payload.portCount = num(form.portCount);
       if (editing?.id) {
         await api.patch(`/switches/${editing.id}`, payload);
       } else {
@@ -160,6 +172,16 @@ export function Switches() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['switches'] });
       setEditing(null);
+    },
+    onError: (e) => setFormError(errorMessage(e)),
+  });
+
+  // Switch vollständig aus dem Rack entnehmen (Rack + Position freigeben).
+  const removeFromRack = useMutation({
+    mutationFn: async (id: number) => { await api.post(`/switches/${id}/remove-from-rack`); },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['switches'] });
+      setForm((f) => ({ ...f, siteId: '', rackId: '', rackPosition: '' }));
     },
     onError: (e) => setFormError(errorMessage(e)),
   });
@@ -192,6 +214,9 @@ export function Switches() {
   const formRacks = form.siteId === ''
     ? []
     : (racks ?? []).filter((r) => r.room?.floor?.building?.site?.id === Number(form.siteId));
+
+  // Der aktuell bearbeitete Switch (für „Aus Rack entfernen", nur wenn im Rack).
+  const editingSwitch = editing?.id != null ? (data ?? []).find((s) => s.id === editing.id) : undefined;
 
   return (
     <Box>
@@ -401,16 +426,29 @@ export function Switches() {
               fullWidth
             />
           </Stack>
-          {!editing?.id && (
-            <TextField
-              label="Port-Anzahl"
-              type="number"
-              value={form.portCount}
-              onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
-              helperText="Legt die Ports beim Anlegen an"
-              fullWidth
-            />
+          {editingSwitch?.rackId != null && (
+            <Box>
+              <Button
+                size="small"
+                color="warning"
+                startIcon={<RemoveCircleOutlineIcon />}
+                disabled={removeFromRack.isPending}
+                onClick={() => editing?.id && removeFromRack.mutate(editing.id)}
+              >
+                Aus Rack entfernen
+              </Button>
+            </Box>
           )}
+          <TextField
+            label="Port-Anzahl"
+            type="number"
+            value={form.portCount}
+            onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
+            helperText={editing?.id
+              ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
+              : 'Legt die Ports beim Anlegen an'}
+            fullWidth
+          />
           <TextField
             label="Beschreibung"
             value={form.description}
