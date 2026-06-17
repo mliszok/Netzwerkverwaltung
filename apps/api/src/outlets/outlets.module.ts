@@ -61,7 +61,8 @@ class OutletsService {
   findAll(roomId?: number) {
     return this.prisma.outlet.findMany({
       where: { tenantId: this.tenant.requireTenantId(), roomId: roomId ?? undefined },
-      orderBy: { label: 'asc' },
+      // Nach Raum sortieren (innerhalb eines Raums weiter nach Bezeichnung).
+      orderBy: [{ room: { name: 'asc' } }, { label: 'asc' }],
       include: {
         room: { include: { floor: { include: { building: { include: { site: true } } } } } },
         devices: true,
