@@ -294,6 +294,13 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
     <Stack spacing={1.5}>
       {error && <Alert severity="error" onClose={() => setError(undefined)}>{error}</Alert>}
 
+      {port.linkedPort && (
+        <Alert severity="info" icon={false} sx={{ py: 0.5 }}>
+          🔗 Uplink zu <strong>{port.linkedPort.switch?.hostname ?? 'Switch'}</strong> · {port.linkedPort.name}
+          {port.linkDiscoverySource === 'LLDP' ? ' (automatisch erkannt)' : ''}
+        </Alert>
+      )}
+
       {pp ? (
         <>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -413,6 +420,18 @@ function buildChain(port: Port, sw: SwitchModel, navigate: (p: string) => void):
     sub: `${portStatusLabel[port.status]}${vlanTxt ? ` · VLAN ${vlanTxt}` : ''}`,
     color: portStatusColor[port.status],
   });
+
+  // Switch-zu-Switch-Uplink (Topologie): Gegenstelle auf dem Nachbar-Switch.
+  if (port.linkedPort) {
+    const peer = port.linkedPort;
+    steps.push({
+      icon: '🔗',
+      label: port.linkDiscoverySource === 'LLDP' ? 'Uplink (LLDP)' : 'Uplink',
+      value: `${peer.switch?.hostname ?? 'Switch'} · ${peer.name}`,
+      sub: 'Trunk/Uplink zum Nachbar-Switch',
+      onClick: peer.switch ? () => navigate(`/switches/${peer.switch!.id}`) : undefined,
+    });
+  }
 
   // Direkt am Port angeschlossenes Gerät (ohne Verkabelung)
   if (port.device) {

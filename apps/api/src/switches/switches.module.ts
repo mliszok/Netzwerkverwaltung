@@ -77,6 +77,8 @@ const portChainInclude = {
   vlan: true,
   taggedVlans: { include: { vlan: true } },
   device: true,
+  // Switch<->Switch-Uplink (Topologie): Gegen-Port inkl. dessen Switch.
+  linkedPort: { include: { switch: { select: { id: true, hostname: true } } } },
   patchPanelPort: {
     include: {
       patchPanel: true,

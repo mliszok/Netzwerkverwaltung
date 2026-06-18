@@ -185,6 +185,10 @@ export interface Port {
   patchPanelPortId?: number | null;
   patchPanelPort?: PatchPanelPort | null;
   device?: Device | null;
+  // Switch-zu-Switch-Uplink (Topologie)
+  linkedPortId?: number | null;
+  linkDiscoverySource?: string | null;
+  linkedPort?: { id: number; name: string; switchId: number; switch?: { id: number; hostname: string } } | null;
 }
 
 // SNMP-Status ohne Secrets (nur ob ein Secret hinterlegt ist).
@@ -223,6 +227,7 @@ export interface NeighborLink {
   matchedSwitchId: number | null;
   matchedSwitch?: { id: number; hostname: string } | null;
   matchState: 'MATCHED' | 'UNKNOWN_DEVICE' | 'AMBIGUOUS' | 'CONFLICT';
+  reviewState: 'PENDING' | 'CONFIRMED';
 }
 export interface TopologyScan {
   id: number;

@@ -573,6 +573,9 @@ model NeighborLink {
   matchedSwitchId Int?
   matchState      String  @default("UNKNOWN_DEVICE") // MATCHED | UNKNOWN_DEVICE | AMBIGUOUS | CONFLICT
 
+  // Review-Status des Vorschlags: PENDING (offen) | CONFIRMED (als Uplink uebernommen)
+  reviewState String @default("PENDING")
+
   createdAt DateTime @default(now())
 
   @@index([scanId])

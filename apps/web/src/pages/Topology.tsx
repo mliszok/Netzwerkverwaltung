@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, Card, CardContent, Chip, LinearProgress, MenuItem, Stack, Table, TableBody,
@@ -172,6 +172,25 @@ export function Topology() {
   const switchName = (id: number) => graph?.nodes.find((n) => n.id === id)?.hostname ?? `#${id}`;
   const links = scan?.links ?? [];
 
+  // Erkannte Nachbarschaften nach lokalem Switch gruppieren; innerhalb nach
+  // Portnummer (numerisch, soweit ableitbar) sortieren.
+  const portSortKey = (l: NeighborLink) => {
+    const digits = (l.localPort?.name ?? l.localPortName ?? '').replace(/\D+/g, '');
+    return digits ? Number(digits) : Number.MAX_SAFE_INTEGER;
+  };
+  const groups = (() => {
+    const map = new Map<number, { hostname: string; rows: NeighborLink[] }>();
+    for (const l of links) {
+      const g = map.get(l.localSwitchId)
+        ?? { hostname: l.localSwitch?.hostname ?? switchName(l.localSwitchId), rows: [] };
+      g.rows.push(l);
+      map.set(l.localSwitchId, g);
+    }
+    for (const g of map.values()) g.rows.sort((a, b) => portSortKey(a) - portSortKey(b) || a.id - b.id);
+    return [...map.values()].sort((a, b) => a.hostname.localeCompare(b.hostname));
+  })();
+  const colSpan = canWrite ? 5 : 4;
+
   return (
     <Box>
       <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
@@ -216,7 +235,6 @@ export function Topology() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>Lokaler Switch</TableCell>
                 <TableCell>Lokaler Port</TableCell>
                 <TableCell>Nachbar</TableCell>
                 <TableCell>Nachbar-Port</TableCell>
@@ -226,43 +244,65 @@ export function Topology() {
             </TableHead>
             <TableBody>
               {links.length === 0 && (
-                <TableRow><TableCell colSpan={canWrite ? 6 : 5}>Keine Nachbarschaften – bitte einen Scan starten.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={colSpan}>Keine Nachbarschaften – bitte einen Scan starten.</TableCell></TableRow>
               )}
-              {links.map((l) => {
-                const chip = matchChip[l.matchState];
-                const canConfirm = l.matchState === 'MATCHED';
-                const confirmHint = l.matchState !== 'MATCHED'
-                  ? 'Gegenstelle keinem bekannten Switch zugeordnet'
-                  : 'Als Uplink übernehmen – Ports prüfen/auswählen';
+              {groups.map((g) => {
+                const open = g.rows.filter((r) => r.reviewState !== 'CONFIRMED').length;
+                const confirmed = g.rows.length - open;
                 return (
-                  <TableRow key={l.id} hover>
-                    <TableCell>{l.localSwitch?.hostname ?? switchName(l.localSwitchId)}</TableCell>
-                    <TableCell>{l.localPort?.name ?? l.localPortName ?? '–'}</TableCell>
-                    <TableCell>
-                      {l.matchedSwitch?.hostname ?? l.remoteSysName ?? l.remoteChassisId ?? '?'}
-                      {l.remoteMgmtIp && <Typography variant="caption" display="block" color="text.secondary">{l.remoteMgmtIp}</Typography>}
-                    </TableCell>
-                    <TableCell>{l.remotePortId ?? '–'}</TableCell>
-                    <TableCell><Chip size="small" color={chip.color} label={chip.label} /></TableCell>
-                    {canWrite && (
-                      <TableCell align="right">
-                        <Stack direction="row" spacing={1} justifyContent="flex-end">
-                          <Tooltip title={confirmHint}>
-                            <span>
-                              <Button size="small" variant="outlined" startIcon={<CheckIcon />} disabled={!canConfirm}
-                                onClick={() => { setActionError(undefined); setConfirmLink(l); }}>Übernehmen</Button>
-                            </span>
-                          </Tooltip>
-                          <Tooltip title="Vorschlag verwerfen">
-                            <span>
-                              <Button size="small" color="inherit" startIcon={<CloseIcon />} disabled={dismissMutation.isPending}
-                                onClick={() => dismissMutation.mutate(l.id)}>Verwerfen</Button>
-                            </span>
-                          </Tooltip>
-                        </Stack>
+                  <Fragment key={g.hostname}>
+                    <TableRow>
+                      <TableCell colSpan={colSpan} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
+                        {g.hostname}
+                        <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1, fontWeight: 400 }}>
+                          {open} offen · {confirmed} übernommen
+                        </Typography>
                       </TableCell>
-                    )}
-                  </TableRow>
+                    </TableRow>
+                    {g.rows.map((l) => {
+                      const isConfirmed = l.reviewState === 'CONFIRMED';
+                      const chip = matchChip[l.matchState];
+                      const canConfirm = l.matchState === 'MATCHED';
+                      const confirmHint = l.matchState !== 'MATCHED'
+                        ? 'Gegenstelle keinem bekannten Switch zugeordnet'
+                        : 'Als Uplink übernehmen – Ports prüfen/auswählen';
+                      return (
+                        <TableRow key={l.id} hover sx={isConfirmed ? { '& > td': { color: 'text.disabled' } } : undefined}>
+                          <TableCell>{l.localPort?.name ?? l.localPortName ?? '–'}</TableCell>
+                          <TableCell>
+                            {l.matchedSwitch?.hostname ?? l.remoteSysName ?? l.remoteChassisId ?? '?'}
+                            {l.remoteMgmtIp && <Typography variant="caption" display="block" color="text.secondary">{l.remoteMgmtIp}</Typography>}
+                          </TableCell>
+                          <TableCell>{l.remotePortId ?? '–'}</TableCell>
+                          <TableCell>
+                            {isConfirmed
+                              ? <Chip size="small" color="success" icon={<CheckIcon />} label="Übernommen" />
+                              : <Chip size="small" color={chip.color} label={chip.label} />}
+                          </TableCell>
+                          {canWrite && (
+                            <TableCell align="right">
+                              <Stack direction="row" spacing={1} justifyContent="flex-end">
+                                {!isConfirmed && (
+                                  <Tooltip title={confirmHint}>
+                                    <span>
+                                      <Button size="small" variant="outlined" startIcon={<CheckIcon />} disabled={!canConfirm}
+                                        onClick={() => { setActionError(undefined); setConfirmLink(l); }}>Übernehmen</Button>
+                                    </span>
+                                  </Tooltip>
+                                )}
+                                <Tooltip title={isConfirmed ? 'Aus der Liste entfernen (Uplink bleibt am Port bestehen)' : 'Vorschlag verwerfen'}>
+                                  <span>
+                                    <Button size="small" color="inherit" startIcon={<CloseIcon />} disabled={dismissMutation.isPending}
+                                      onClick={() => dismissMutation.mutate(l.id)}>{isConfirmed ? 'Entfernen' : 'Verwerfen'}</Button>
+                                  </span>
+                                </Tooltip>
+                              </Stack>
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      );
+                    })}
+                  </Fragment>
                 );
               })}
             </TableBody>

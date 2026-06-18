@@ -91,7 +91,7 @@ class TopologyService {
         snmpV3AuthKeyEnc: true,
         snmpV3PrivProto: true,
         snmpV3PrivKeyEnc: true,
-        ports: { select: { id: true, name: true } },
+        ports: { select: { id: true, name: true, linkedPortId: true } },
       },
     });
     // Mandanten-Standard; Switche mit snmpInherit erben diese Zugangsdaten.
@@ -113,6 +113,17 @@ class TopologyService {
     }
     const lookup = switches.map((s) => ({ id: s.id, hostname: s.hostname, managementIp: s.managementIp }));
 
+    // Bereits verkabelte Ports kennen: Port -> Switch und Port -> Gegen-Port.
+    // Damit kann ein erneuter Scan bestehende Uplinks gleich als CONFIRMED anlegen.
+    const switchOfPort = new Map<number, number>();
+    const linkedOfPort = new Map<number, number | null>();
+    for (const sw of switches) {
+      for (const p of sw.ports) {
+        switchOfPort.set(p.id, sw.id);
+        linkedOfPort.set(p.id, p.linkedPortId);
+      }
+    }
+
     const scan = await this.prisma.topologyScan.create({
       data: { tenantId, status: 'RUNNING', source: 'LLDP_SNMP' },
     });
@@ -133,6 +144,11 @@ class TopologyService {
             // Lokalen Port ueber den gemeldeten Namen zuordnen.
             const localPortId =
               portByName.get(normPort(n.localPortName)) ?? portByName.get(normPort(n.remotePortDesc)) ?? null;
+            // Bereits als Uplink verkabelt? (lokaler Port zeigt auf einen Port des
+            // erkannten Nachbar-Switches) -> direkt als CONFIRMED anlegen.
+            const linkedPeer = localPortId != null ? linkedOfPort.get(localPortId) ?? null : null;
+            const alreadyLinked =
+              matchedSwitchId != null && linkedPeer != null && switchOfPort.get(linkedPeer) === matchedSwitchId;
             await this.prisma.neighborLink.create({
               data: {
                 scanId: scan.id,
@@ -147,6 +163,7 @@ class TopologyService {
                 remoteCapabilities: null,
                 matchedSwitchId,
                 matchState,
+                reviewState: alreadyLinked ? 'CONFIRMED' : 'PENDING',
               },
             });
             linksFound++;
@@ -279,13 +296,23 @@ class TopologyService {
       await tx.port.update({ where: { id: localPortId }, data: { linkedPortId: null } });
       await tx.port.update({ where: { id: remotePortId! }, data: { linkedPortId: null } });
 
+      // mode=TRUNK setzen, damit die abgeleitete Statuslogik konsistent UPLINK
+      // ergibt (sonst wuerde ein spaeteres recompute den Status auf FREE zuruecksetzen)
+      // und der „Als Trunk/Uplink"-Schalter in der Switchansicht aktiv ist.
       await tx.port.update({
         where: { id: localPortId },
-        data: { linkedPortId: remotePortId, linkDiscoverySource: 'LLDP', linkLastSeenAt: now, status: 'UPLINK' },
+        data: { linkedPortId: remotePortId, linkDiscoverySource: 'LLDP', linkLastSeenAt: now, mode: 'TRUNK', status: 'UPLINK' },
       });
       await tx.port.update({
         where: { id: remotePortId! },
-        data: { linkedPortId: localPortId, linkDiscoverySource: 'LLDP', linkLastSeenAt: now, status: 'UPLINK' },
+        data: { linkedPortId: localPortId, linkDiscoverySource: 'LLDP', linkLastSeenAt: now, mode: 'TRUNK', status: 'UPLINK' },
+      });
+
+      // Vorschlag als uebernommen markieren und den tatsaechlich gewaehlten
+      // lokalen Port festhalten (damit die Review-Liste den echten Port zeigt).
+      await tx.neighborLink.update({
+        where: { id: link.id },
+        data: { reviewState: 'CONFIRMED', localPortId },
       });
     });
     return { ok: true, localPortId, remotePortId };
