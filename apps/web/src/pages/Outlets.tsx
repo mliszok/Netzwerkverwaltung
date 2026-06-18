@@ -11,8 +11,6 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
@@ -22,8 +20,10 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { RoomPicker } from '../components/RoomPicker';
 import { BulkOutletFields, type BulkOutletData } from '../components/BulkOutletFields';
+import { GroupRow } from '../components/GroupRow';
 import { errorMessage } from '../lib/format';
-import { groupByFloor, matchesSite } from '../lib/location';
+import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
+import { useCollapse } from '../lib/useCollapse';
 import type { Outlet, Room } from '../types';
 
 interface OutletForm {
@@ -66,8 +66,8 @@ export function Outlets() {
   const [toDelete, setToDelete] = useState<Outlet | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
   const [defectiveOnly, setDefectiveOnly] = useState(false);
-  // Aufgeklappte Etagengruppen (standardmäßig alle zugeklappt).
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // Klapp-Zustand der Standort-/Etagengruppen (standardmäßig alles offen).
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
   // Anlege-Modus: einzeln oder mehrere (Muster-Generator).
   const [createMode, setCreateMode] = useState<'single' | 'multi'>('single');
   const [bulkData, setBulkData] = useState<BulkOutletData | null>(null);
@@ -77,16 +77,9 @@ export function Outlets() {
   const visible = (data ?? [])
     .filter((o) => (defectiveOnly ? o.defective : true))
     .filter((o) => matchesSite(o.room, siteId));
-  const groups = groupByFloor(visible, (o) => o.room);
+  const groups = groupBySiteThenFloor(visible, (o) => o.room);
+  const groupKeys = allGroupKeys(groups);
   const defectiveCount = data?.filter((o) => o.defective).length ?? 0;
-
-  const toggleGroup = (key: string) => setExpanded((prev) => {
-    const next = new Set(prev);
-    if (next.has(key)) next.delete(key); else next.add(key);
-    return next;
-  });
-  const allOpen = groups.length > 0 && groups.every((g) => expanded.has(g.key));
-  const toggleAll = () => setExpanded(allOpen ? new Set() : new Set(groups.map((g) => g.key)));
 
   const openCreate = () => {
     setForm(EMPTY); setFormError(undefined); setCreateMode('single'); setBulkData(null); setEditing({});
@@ -158,7 +151,7 @@ export function Outlets() {
           sx={{ mr: 1 }}
         />
         <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
-          disabled={groups.length === 0} onClick={toggleAll}>
+          disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
           {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
         </Button>
         {canWrite && (
@@ -185,17 +178,15 @@ export function Outlets() {
                 {groups.length === 0 && (
                   <TableRow><TableCell colSpan={6}>Keine Datendosen.</TableCell></TableRow>
                 )}
-                {groups.map((g) => (
-                  <Fragment key={g.key}>
-                    <TableRow hover sx={{ cursor: 'pointer' }} onClick={() => toggleGroup(g.key)}>
-                      <TableCell colSpan={6} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                          {expanded.has(g.key) ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-                          {g.label} ({g.items.length})
-                        </Box>
-                      </TableCell>
-                    </TableRow>
-                    {expanded.has(g.key) && g.items.map((o) => (
+                {groups.map((site) => (
+                  <Fragment key={site.key}>
+                    <GroupRow colSpan={6} label={site.siteName} count={site.count}
+                      open={isOpen(site.key)} level={0} onToggle={() => toggle(site.key)} />
+                    {isOpen(site.key) && site.floors.map((f) => (
+                      <Fragment key={f.key}>
+                        <GroupRow colSpan={6} label={f.label} count={f.items.length}
+                          open={isOpen(f.key)} level={1} onToggle={() => toggle(f.key)} />
+                        {isOpen(f.key) && f.items.map((o) => (
                   <TableRow key={o.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/outlets/${o.id}`)}>
                     <TableCell sx={o.defective ? { textDecoration: 'line-through', color: 'text.disabled' } : undefined}>{o.label}</TableCell>
                     <TableCell>{o.room?.name ?? '-'}</TableCell>
@@ -234,6 +225,8 @@ export function Outlets() {
                       )}
                     </TableCell>
                   </TableRow>
+                        ))}
+                      </Fragment>
                     ))}
                   </Fragment>
                 ))}

@@ -31,56 +31,85 @@ export function matchesSite(room: Room | null | undefined, siteId: number | null
 }
 
 export interface FloorGroup<T> {
-  /** Stabiler React-Key. */
+  /** Stabiler React-Key (eindeutig über Standort+Etage). */
   key: string;
-  siteName: string;
   floorName: string;
   /** Numerische Etage (z.B. 0 = EG, 2 = 2. OG); null wenn nicht gepflegt. */
   floorLevel: number | null;
-  /** Anzeige „Standort / Etage" bzw. „Nicht zugeordnet". */
+  /** Anzeige der Etage („Erdgeschoss" bzw. „Nicht zugeordnet"). */
   label: string;
   items: T[];
 }
 
+export interface SiteGroup<T> {
+  /** Stabiler React-Key (`s<id>` bzw. `none`). */
+  key: string;
+  /** Standortname bzw. „Nicht zugeordnet". */
+  siteName: string;
+  /** Gesamtzahl der Objekte über alle Etagen. */
+  count: number;
+  floors: FloorGroup<T>[];
+}
+
+/** Etagen innerhalb eines Standorts sortieren: nach level (EG vor OG), level-lose ans Ende. */
+function sortFloors<T>(a: FloorGroup<T>, b: FloorGroup<T>): number {
+  const aNone = a.key.endsWith('-none');
+  const bNone = b.key.endsWith('-none');
+  if (aNone && !bNone) return 1;
+  if (bNone && !aNone) return -1;
+  if (a.floorLevel != null && b.floorLevel != null) return a.floorLevel - b.floorLevel;
+  if (a.floorLevel != null) return -1;
+  if (b.floorLevel != null) return 1;
+  return a.floorName.localeCompare(b.floorName);
+}
+
 /**
- * Gruppiert Objekte nach Etage (innerhalb des Standorts), sortiert nach
- * Standort -> Etage; „Nicht zugeordnet" steht immer am Ende. Die Etagen werden
- * – wie auf der Standort-Seite – nach numerischer Etage (level) sortiert, damit
- * z.B. Erdgeschoss vor dem 2. Obergeschoss steht (nicht alphabetisch). Etagen
- * ohne gepflegtes level kommen ans Ende, ersatzweise nach Name. Die Reihenfolge
- * innerhalb einer Gruppe bleibt erhalten (Backend liefert bereits sortiert).
+ * Gruppiert Objekte hierarchisch nach Standort -> Etage -> Objekte. Standorte
+ * alphabetisch, Etagen nach numerischer Etage (level; EG vor 2. OG). „Nicht
+ * zugeordnet" steht jeweils am Ende. Objekte mit Standort aber ohne Etage landen
+ * in der Etagengruppe „Nicht zugeordnet" *innerhalb* ihres Standorts.
  */
-export function groupByFloor<T>(items: T[], getRoom: (t: T) => Room | null | undefined): FloorGroup<T>[] {
-  const map = new Map<string, FloorGroup<T>>();
+export function groupBySiteThenFloor<T>(
+  items: T[],
+  getRoom: (t: T) => Room | null | undefined,
+): SiteGroup<T>[] {
+  const sites = new Map<string, { siteName: string; floors: Map<string, FloorGroup<T>> }>();
   for (const it of items) {
     const room = getRoom(it);
     const site = siteOf(room);
     const floor = floorOf(room);
-    const key = floor ? `f${floor.id}` : 'none';
-    let group = map.get(key);
-    if (!group) {
-      group = {
-        key,
-        siteName: site?.name ?? '',
+    const siteKey = site ? `s${site.id}` : 'none';
+    let s = sites.get(siteKey);
+    if (!s) { s = { siteName: site?.name ?? UNASSIGNED, floors: new Map() }; sites.set(siteKey, s); }
+    const floorKey = `${siteKey}-${floor ? `f${floor.id}` : 'none'}`;
+    let f = s.floors.get(floorKey);
+    if (!f) {
+      f = {
+        key: floorKey,
         floorName: floor?.name ?? '',
         floorLevel: floor?.level ?? null,
-        label: floor ? [site?.name, floor.name].filter(Boolean).join(' / ') : UNASSIGNED,
+        label: floor?.name ?? UNASSIGNED,
         items: [],
       };
-      map.set(key, group);
+      s.floors.set(floorKey, f);
     }
-    group.items.push(it);
+    f.items.push(it);
   }
-  return [...map.values()].sort((a, b) => {
-    if (a.key === 'none') return 1;
-    if (b.key === 'none') return -1;
-    const bySite = a.siteName.localeCompare(b.siteName);
-    if (bySite !== 0) return bySite;
-    // Innerhalb eines Standorts nach Etage (level) sortieren; fehlt level,
-    // ans Ende und ersatzweise alphabetisch nach Etagenname.
-    if (a.floorLevel != null && b.floorLevel != null) return a.floorLevel - b.floorLevel;
-    if (a.floorLevel != null) return -1;
-    if (b.floorLevel != null) return 1;
-    return a.floorName.localeCompare(b.floorName);
-  });
+  return [...sites.entries()]
+    .map(([key, s]) => ({
+      key,
+      siteName: s.siteName,
+      count: [...s.floors.values()].reduce((n, f) => n + f.items.length, 0),
+      floors: [...s.floors.values()].sort(sortFloors),
+    }))
+    .sort((a, b) => {
+      if (a.key === 'none') return 1;
+      if (b.key === 'none') return -1;
+      return a.siteName.localeCompare(b.siteName);
+    });
+}
+
+/** Alle Klapp-Schlüssel (Standorte + Etagen) – für „Alle aus-/einklappen". */
+export function allGroupKeys<T>(groups: SiteGroup<T>[]): string[] {
+  return groups.flatMap((s) => [s.key, ...s.floors.map((f) => f.key)]);
 }

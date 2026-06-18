@@ -10,14 +10,18 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
+import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
+import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
+import { GroupRow } from '../components/GroupRow';
 import { errorMessage, roomLabel } from '../lib/format';
-import { groupByFloor, matchesSite } from '../lib/location';
+import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
+import { useCollapse } from '../lib/useCollapse';
 import type { Rack, Room } from '../types';
 
 const rackLabel = (r: Rack): QrLabel => ({
@@ -70,7 +74,9 @@ export function Racks() {
   // Racks ohne Raum haben keinen Standort und würden vom Standortfilter sonst
   // verschwinden (frisch angelegtes Rack scheinbar „weg"). Sie bleiben daher in
   // der Gruppe „Nicht zugeordnet" immer sichtbar.
-  const groups = groupByFloor((data ?? []).filter((r) => !r.room || matchesSite(r.room, siteId)), (r) => r.room);
+  const groups = groupBySiteThenFloor((data ?? []).filter((r) => !r.room || matchesSite(r.room, siteId)), (r) => r.room);
+  const groupKeys = allGroupKeys(groups);
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
   const openEdit = (r: Rack) => { setForm(toForm(r)); setFormError(undefined); setEditing({ id: r.id }); };
@@ -112,6 +118,10 @@ export function Racks() {
         <Typography variant="h5">Racks</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
+        <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
+          disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
+          {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
+        </Button>
         <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
           onClick={() => setQr({ title: 'QR-Etiketten – Racks', labels: (data ?? []).map(rackLabel) })}>
           Etiketten drucken
@@ -140,14 +150,15 @@ export function Racks() {
                 {groups.length === 0 && (
                   <TableRow><TableCell colSpan={6}>Keine Racks.</TableCell></TableRow>
                 )}
-                {groups.map((g) => (
-                  <Fragment key={g.key}>
-                    <TableRow>
-                      <TableCell colSpan={6} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
-                        {g.label} ({g.items.length})
-                      </TableCell>
-                    </TableRow>
-                    {g.items.map((r) => (
+                {groups.map((site) => (
+                  <Fragment key={site.key}>
+                    <GroupRow colSpan={6} label={site.siteName} count={site.count}
+                      open={isOpen(site.key)} level={0} onToggle={() => toggle(site.key)} />
+                    {isOpen(site.key) && site.floors.map((fl) => (
+                      <Fragment key={fl.key}>
+                        <GroupRow colSpan={6} label={fl.label} count={fl.items.length}
+                          open={isOpen(fl.key)} level={1} onToggle={() => toggle(fl.key)} />
+                        {isOpen(fl.key) && fl.items.map((r) => (
                       <TableRow key={r.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/racks/${r.id}`)}>
                         <TableCell>{r.name}</TableCell>
                         <TableCell>{r.room?.name ?? '-'}</TableCell>
@@ -177,6 +188,8 @@ export function Racks() {
                           )}
                         </TableCell>
                       </TableRow>
+                        ))}
+                      </Fragment>
                     ))}
                   </Fragment>
                 ))}

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardActionArea, CardContent, Chip, Grid, IconButton, LinearProgress,
+  Box, Button, Card, CardActionArea, CardContent, Chip, Divider, Grid, IconButton, LinearProgress,
   MenuItem, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import RouterIcon from '@mui/icons-material/Router';
@@ -23,7 +23,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage } from '../lib/format';
-import { groupByFloor, matchesSite } from '../lib/location';
+import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
+import { useCollapse } from '../lib/useCollapse';
 import type { Rack, ReachabilityResult, Site, SwitchModel } from '../types';
 
 const switchLabel = (sw: SwitchModel): QrLabel => ({
@@ -109,8 +110,8 @@ export function Switches() {
   const [copyFromId, setCopyFromId] = useState('');
   // Ergebnis des Erreichbarkeits-Checks (TCP), je Switch-ID.
   const [reach, setReach] = useState<Record<number, ReachabilityResult>>({});
-  // Aufgeklappte Etagengruppen (standardmäßig alle zugeklappt).
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // Klapp-Zustand der Standort-/Etagengruppen (standardmäßig alles offen).
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
 
   const checkReach = useMutation({
     mutationFn: async () => (await api.get<ReachabilityResult[]>('/reachability/switches')).data,
@@ -232,15 +233,8 @@ export function Switches() {
 
   if (isLoading) return <LinearProgress />;
 
-  const groups = groupByFloor((data ?? []).filter((sw) => matchesSite(sw.rack?.room, siteId)), (sw) => sw.rack?.room);
-
-  const toggleGroup = (key: string) => setExpanded((prev) => {
-    const next = new Set(prev);
-    if (next.has(key)) next.delete(key); else next.add(key);
-    return next;
-  });
-  const allOpen = groups.length > 0 && groups.every((g) => expanded.has(g.key));
-  const toggleAll = () => setExpanded(allOpen ? new Set() : new Set(groups.map((g) => g.key)));
+  const groups = groupBySiteThenFloor((data ?? []).filter((sw) => matchesSite(sw.rack?.room, siteId)), (sw) => sw.rack?.room);
+  const groupKeys = allGroupKeys(groups);
 
   // Racks des im Formular gewählten Standorts (erst nach Standortwahl auswählbar).
   const formRacks = form.siteId === ''
@@ -254,7 +248,7 @@ export function Switches() {
         <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
         <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
-          disabled={groups.length === 0} onClick={toggleAll}>
+          disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
           {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
         </Button>
         <Button startIcon={<NetworkPingIcon />} sx={{ mr: 1 }} disabled={!data?.length || checkReach.isPending}
@@ -275,19 +269,32 @@ export function Switches() {
         {groups.length === 0 && (
           <Grid item xs={12}><Typography color="text.secondary">Keine Switches.</Typography></Grid>
         )}
-        {groups.map((g) => (
-          <Fragment key={g.key}>
+        {groups.map((site) => (
+          <Fragment key={site.key}>
             <Grid item xs={12}>
               <Typography
-                variant="subtitle2" color="text.secondary"
-                onClick={() => toggleGroup(g.key)}
-                sx={{ mt: 1, display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer', userSelect: 'none' }}
+                variant="subtitle1"
+                onClick={() => toggle(site.key)}
+                sx={{ mt: 1, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer', userSelect: 'none' }}
               >
-                {expanded.has(g.key) ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-                {g.label} ({g.items.length})
+                {isOpen(site.key) ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                🏢 {site.siteName} ({site.count})
               </Typography>
+              <Divider sx={{ mt: 0.5 }} />
             </Grid>
-            {expanded.has(g.key) && g.items.map((sw) => (
+            {isOpen(site.key) && site.floors.map((f) => (
+              <Fragment key={f.key}>
+                <Grid item xs={12}>
+                  <Typography
+                    variant="subtitle2" color="text.secondary"
+                    onClick={() => toggle(f.key)}
+                    sx={{ pl: 2, display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer', userSelect: 'none' }}
+                  >
+                    {isOpen(f.key) ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                    {f.label} ({f.items.length})
+                  </Typography>
+                </Grid>
+                {isOpen(f.key) && f.items.map((sw) => (
           <Grid item xs={12} sm={6} md={4} key={sw.id}>
             <Card>
               <CardActionArea onClick={() => navigate(`/switches/${sw.id}`)}>
@@ -348,6 +355,8 @@ export function Switches() {
               </Box>
             </Card>
           </Grid>
+                ))}
+              </Fragment>
             ))}
           </Fragment>
         ))}

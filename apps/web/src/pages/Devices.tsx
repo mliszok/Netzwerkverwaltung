@@ -10,6 +10,8 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
+import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
+import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
@@ -17,8 +19,10 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CsvImportDialog } from '../components/CsvImportDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
+import { GroupRow } from '../components/GroupRow';
 import { errorMessage, roomLabel } from '../lib/format';
-import { groupByFloor, matchesSite } from '../lib/location';
+import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
+import { useCollapse } from '../lib/useCollapse';
 import type { Device, DeviceType, Outlet, Room } from '../types';
 
 const TYPES: { value: DeviceType; label: string }[] = [
@@ -92,7 +96,9 @@ export function Devices() {
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
-  const groups = groupByFloor((data ?? []).filter((d) => matchesSite(d.room, siteId)), (d) => d.room);
+  const groups = groupBySiteThenFloor((data ?? []).filter((d) => matchesSite(d.room, siteId)), (d) => d.room);
+  const groupKeys = allGroupKeys(groups);
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
 
   const openCreate = () => {
     setForm(EMPTY);
@@ -156,6 +162,10 @@ export function Devices() {
         <Typography variant="h5">Geräte</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
+        <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
+          disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
+          {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
+        </Button>
         <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
           onClick={() => setQr({ title: 'QR-Etiketten – Geräte', labels: (data ?? []).map(deviceLabel) })}>
           Etiketten drucken
@@ -192,14 +202,15 @@ export function Devices() {
                 {groups.length === 0 && (
                   <TableRow><TableCell colSpan={7}>Keine Geräte.</TableCell></TableRow>
                 )}
-                {groups.map((g) => (
-                  <Fragment key={g.key}>
-                    <TableRow>
-                      <TableCell colSpan={7} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
-                        {g.label} ({g.items.length})
-                      </TableCell>
-                    </TableRow>
-                    {g.items.map((d) => (
+                {groups.map((site) => (
+                  <Fragment key={site.key}>
+                    <GroupRow colSpan={7} label={site.siteName} count={site.count}
+                      open={isOpen(site.key)} level={0} onToggle={() => toggle(site.key)} />
+                    {isOpen(site.key) && site.floors.map((fl) => (
+                      <Fragment key={fl.key}>
+                        <GroupRow colSpan={7} label={fl.label} count={fl.items.length}
+                          open={isOpen(fl.key)} level={1} onToggle={() => toggle(fl.key)} />
+                        {isOpen(fl.key) && fl.items.map((d) => (
                   <TableRow
                     key={d.id}
                     hover
@@ -238,6 +249,8 @@ export function Devices() {
                       )}
                     </TableCell>
                   </TableRow>
+                        ))}
+                      </Fragment>
                     ))}
                   </Fragment>
                 ))}

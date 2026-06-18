@@ -9,14 +9,18 @@ import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
+import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
+import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
+import { GroupRow } from '../components/GroupRow';
 import { errorMessage } from '../lib/format';
-import { groupByFloor, matchesSite } from '../lib/location';
+import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
+import { useCollapse } from '../lib/useCollapse';
 import type { PatchPanel, Rack } from '../types';
 
 const panelLabel = (p: PatchPanel): QrLabel => ({
@@ -69,7 +73,9 @@ export function PatchPanels() {
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
 
   const getRoom = (p: PatchPanel) => p.rack?.room;
-  const groups = groupByFloor((data ?? []).filter((p) => matchesSite(getRoom(p), siteId)), getRoom);
+  const groups = groupBySiteThenFloor((data ?? []).filter((p) => matchesSite(getRoom(p), siteId)), getRoom);
+  const groupKeys = allGroupKeys(groups);
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
   const colCount = canWrite ? 6 : 5;
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
@@ -111,6 +117,10 @@ export function PatchPanels() {
         <Typography variant="h5">Patchfelder</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
+        <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
+          disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
+          {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
+        </Button>
         <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
           onClick={() => setQr({ title: 'QR-Etiketten – Patchfelder', labels: (data ?? []).map(panelLabel) })}>
           Etiketten drucken
@@ -139,14 +149,15 @@ export function PatchPanels() {
                 {groups.length === 0 && (
                   <TableRow><TableCell colSpan={colCount}>Keine Patchfelder.</TableCell></TableRow>
                 )}
-                {groups.map((g) => (
-                  <Fragment key={g.key}>
-                    <TableRow>
-                      <TableCell colSpan={colCount} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
-                        {g.label} ({g.items.length})
-                      </TableCell>
-                    </TableRow>
-                    {g.items.map((p) => (
+                {groups.map((site) => (
+                  <Fragment key={site.key}>
+                    <GroupRow colSpan={colCount} label={site.siteName} count={site.count}
+                      open={isOpen(site.key)} level={0} onToggle={() => toggle(site.key)} />
+                    {isOpen(site.key) && site.floors.map((fl) => (
+                      <Fragment key={fl.key}>
+                        <GroupRow colSpan={colCount} label={fl.label} count={fl.items.length}
+                          open={isOpen(fl.key)} level={1} onToggle={() => toggle(fl.key)} />
+                        {isOpen(fl.key) && fl.items.map((p) => (
                       <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/patchpanels/${p.id}`)}>
                         <TableCell>{p.name}</TableCell>
                         <TableCell>{p.rack?.name ?? '-'}</TableCell>
@@ -168,6 +179,8 @@ export function PatchPanels() {
                           </TableCell>
                         )}
                       </TableRow>
+                        ))}
+                      </Fragment>
                     ))}
                   </Fragment>
                 ))}
