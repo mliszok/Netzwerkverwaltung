@@ -1,6 +1,8 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { join } from 'path';
 
 import { PrismaModule } from './prisma/prisma.module';
@@ -42,6 +44,13 @@ import { AuditInterceptor } from './common/audit/audit.interceptor';
       // .env liegt im Monorepo-Root
       envFilePath: [join(__dirname, '..', '..', '..', '.env'), '.env'],
     }),
+    // Basis-Rate-Limit pro IP und Route (DSGVO B6). Der Schlüssel enthält die
+    // Route, d.h. 120/min gilt je Endpunkt – fuer normale Nutzung grosszuegig,
+    // bremst aber Scraping/Brute-Force. Strengeres Limit auf /auth/login per
+    // @Throttle im AuthController.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    // Aktiviert zeitgesteuerte Aufgaben (u.a. den täglichen Audit-Purge, B4).
+    ScheduleModule.forRoot(),
     PrismaModule,
     TenantModule,
     PortStatusModule,
@@ -69,7 +78,9 @@ import { AuditInterceptor } from './common/audit/audit.interceptor';
     TopologyModule,
   ],
   providers: [
-    // JWT-Schutz global, dann RBAC, dann Mandanten-Kontext setzen
+    // Rate-Limit zuerst (greift auch fuer @Public-Routen wie /auth/login),
+    // dann JWT-Schutz, RBAC und Mandanten-Kontext.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: TenantGuard },

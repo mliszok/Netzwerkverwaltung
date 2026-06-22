@@ -48,6 +48,9 @@ services:
       # Oeffentliche Selbstregistrierung (POST /auth/register). Standard: deaktiviert.
       # Auf "true" setzen, falls sich Benutzer selbst (als READER) anlegen duerfen sollen.
       ALLOW_SELF_REGISTRATION: "false"
+      # Aufbewahrungsdauer des Auditlogs in Tagen (0 = unbegrenzt). >0 loescht
+      # aeltere Eintraege taeglich automatisch, z.B. "365" fuer ein Jahr.
+      AUDIT_RETENTION_DAYS: "0"
       # Erststart: "true" legt Admin (admin@example.com / admin123) + Beispieldaten an.
       # Danach auf "false" aendern und erneut bereitstellen.
       RUN_SEED: "true"

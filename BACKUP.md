@@ -72,3 +72,33 @@ inkl. Benutzer ist das Voll-Backup (Ebene 1) zuständig.
 
 Anwendungsfälle: Mandant umziehen/klonen, Vorlage erstellen, gezielte Wiederherstellung nach
 versehentlichem Löschen.
+
+---
+
+## 3. Datenschutz der Backups (DSGVO)
+
+Backups enthalten **personenbezogene Daten** und sind entsprechend zu behandeln:
+
+- **Voll-Backup (pg_dump):** enthält Benutzer (E-Mail, Name, `passwordHash`), das vollständige
+  Auditlog (Akteur + Änderungs-Payloads) und ggf. Gerätenamen mit Personenbezug. SNMP-Secrets
+  liegen darin **verschlüsselt** vor (AES-256-GCM, Schlüssel `NV_SECRET_KEY`) – ohne diesen
+  Schlüssel sind sie nicht nutzbar, aber alle übrigen Felder liegen im Klartext.
+- **Mandanten-Backup (JSON):** enthält **keine** Benutzer/Passwörter und kein Auditlog, aber je
+  nach Pflege personenbezogene Gerätedaten (Name/IP/MAC).
+
+**Technisch-organisatorische Maßnahmen (umsetzen):**
+
+1. **Zugriffsschutz:** Backup-Ordner (`/share/backups`) auf einen administrativen Benutzer
+   beschränken (QNAP-Freigabeberechtigungen), nicht in öffentlich erreichbare Freigaben legen.
+2. **Verschlüsselte Ablage:** Dumps verschlüsselt speichern, z. B. beim Erstellen mit GPG:
+   ```sh
+   docker exec nv-db pg_dump -U netadmin netzwerkverwaltung \
+     | gzip | gpg --symmetric --cipher-algo AES256 -o "/share/backups/nv_$(date +%F).sql.gz.gpg"
+   ```
+   bzw. ein verschlüsseltes QNAP-Volume nutzen. Den `NV_SECRET_KEY` **getrennt** von den Backups
+   aufbewahren.
+3. **Löschfrist:** Aufbewahrung begrenzen (Datenminimierung, Art. 5 (1) e DSGVO). Die
+   Rotation oben löscht nach **14 Tagen** – an die betriebliche/rechtliche Vorgabe anpassen und
+   dokumentieren. Das Auditlog in der DB wird zusätzlich über `AUDIT_RETENTION_DAYS` automatisch
+   begrenzt (siehe Konfiguration).
+4. **Restore-Tests** nur in einer geschützten Umgebung, Test-Dumps anschließend löschen.

@@ -2,10 +2,16 @@ import {
   Controller,
   Get,
   Global,
+  HttpCode,
+  HttpStatus,
   Injectable,
+  Logger,
   Module,
+  Post,
   Query,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -13,9 +19,12 @@ import { TenantContext } from '../common/tenant/tenant-context.service';
 
 @Injectable()
 export class AuditService {
+  private readonly logger = new Logger(AuditService.name);
+
   constructor(
     private prisma: PrismaService,
     private tenant: TenantContext,
+    private config: ConfigService,
   ) {}
 
   /**
@@ -59,6 +68,36 @@ export class AuditService {
       include: { user: { select: { id: true, name: true, email: true } } },
     });
   }
+
+  /** Konfigurierte Aufbewahrungsdauer in Tagen (0/ungültig = unbegrenzt). */
+  private retentionDays(): number {
+    const days = Number(this.config.get<string>('AUDIT_RETENTION_DAYS', '0'));
+    return Number.isFinite(days) && days > 0 ? days : 0;
+  }
+
+  /**
+   * Löscht Audit-Einträge, die älter als AUDIT_RETENTION_DAYS sind
+   * (Speicherbegrenzung/Löschkonzept, DSGVO B4). Mandantenübergreifend, da im
+   * Cron-/Wartungskontext kein Mandant aktiv ist. Gibt die Anzahl zurück.
+   */
+  async purgeExpired(): Promise<{ deleted: number; retentionDays: number }> {
+    const days = this.retentionDays();
+    if (days === 0) return { deleted: 0, retentionDays: 0 };
+    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const res = await this.prisma.auditLog.deleteMany({
+      where: { createdAt: { lt: cutoff } },
+    });
+    if (res.count > 0) {
+      this.logger.log(`${res.count} Audit-Einträge älter als ${days} Tage entfernt.`);
+    }
+    return { deleted: res.count, retentionDays: days };
+  }
+
+  /** Täglicher Purge-Lauf (nachts), sofern eine Aufbewahrungsfrist gesetzt ist. */
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  async scheduledPurge(): Promise<void> {
+    await this.purgeExpired();
+  }
 }
 
 @Controller('audit')
@@ -75,6 +114,15 @@ class AuditController {
     @Query('take') take?: string,
   ) {
     return this.svc.findAll({ objectType, objectId, take: take ? Number(take) : undefined });
+  }
+
+  // Manuell die Aufbewahrungsfrist anwenden (alte Einträge löschen). Läuft sonst
+  // täglich automatisch; nur Admins (DSGVO B4).
+  @Roles(Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @Post('purge')
+  purge() {
+    return this.svc.purgeExpired();
   }
 }
 

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, HttpCode, HttpStatus } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { LoginDto, RefreshDto, RegisterDto } from './dto/auth.dto';
 import { Public } from '../common/decorators/public.decorator';
@@ -8,12 +9,16 @@ import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorato
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
+  // Strenges Limit gegen das Ausprobieren von Konten (DSGVO B6).
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
   @Public()
   @Post('register')
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto);
   }
 
+  // Brute-Force-Schutz: max. 10 Login-Versuche pro Minute und IP.
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Public()
   @HttpCode(HttpStatus.OK)
   @Post('login')

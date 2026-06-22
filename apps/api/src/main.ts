@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { assertSecureEnv } from './common/config/validate-env';
 
@@ -12,6 +13,16 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
 
+  // Sicherheits-Header (DSGVO B6). crossOriginResourcePolicy auf "cross-origin",
+  // damit die separat ausgelieferte SPA (andere Origin/Port) die API weiter
+  // ansprechen darf; CORS regelt den eigentlichen Zugriff.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+  // Hinter dem nginx-Reverse-Proxy steht die echte Client-IP in
+  // X-Forwarded-For; ohne trust proxy wuerde das Rate-Limit alle Nutzer als
+  // eine IP zaehlen.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+
   app.setGlobalPrefix('api');
   app.useGlobalPipes(
     new ValidationPipe({
@@ -21,9 +32,15 @@ async function bootstrap() {
     }),
   );
 
+  // CORS: WEB_ORIGIN kann "*" oder eine kommagetrennte Liste konkreter Origins
+  // sein. Im Produktiv-Setup laeuft die SPA same-origin ueber den nginx-Proxy
+  // (/api), daher ist CORS dort gar nicht relevant. credentials=false, weil die
+  // Authentifizierung ueber Bearer-Token im Header laeuft (keine Cookies) – so
+  // ist auch die ungueltige Kombination "*" + credentials ausgeschlossen.
+  const webOrigin = config.get<string>('WEB_ORIGIN', 'http://localhost:5173').trim();
   app.enableCors({
-    origin: config.get<string>('WEB_ORIGIN', 'http://localhost:5173'),
-    credentials: true,
+    origin: webOrigin === '*' ? '*' : webOrigin.split(',').map((o) => o.trim()),
+    credentials: false,
   });
 
   const port = config.get<number>('API_PORT', 3000);
