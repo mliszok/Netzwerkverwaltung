@@ -15,6 +15,12 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
+    // Öffentliche Selbstregistrierung ist standardmäßig deaktiviert (DSGVO B2).
+    // Nur wenn ALLOW_SELF_REGISTRATION="true" gesetzt ist, dürfen sich Benutzer
+    // selbst anlegen; sonst vergibt Konten ausschließlich ein Admin (POST /users).
+    if (this.config.get<string>('ALLOW_SELF_REGISTRATION') !== 'true') {
+      throw new ForbiddenException('Selbstregistrierung ist deaktiviert');
+    }
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
     if (existing) {
       throw new ForbiddenException('E-Mail bereits vergeben');
@@ -50,7 +56,7 @@ export class AuthService {
     let payload: { sub: number };
     try {
       payload = await this.jwt.verifyAsync(refreshToken, {
-        secret: this.config.get<string>('JWT_REFRESH_SECRET', 'dev-refresh-secret'),
+        secret: this.config.getOrThrow<string>('JWT_REFRESH_SECRET'),
       });
     } catch {
       throw new UnauthorizedException('Refresh-Token ungültig');
@@ -74,11 +80,11 @@ export class AuthService {
   private async issueTokens(user: User, markLogin = false) {
     const payload = { sub: user.id, email: user.email, role: user.role };
     const accessToken = await this.jwt.signAsync(payload, {
-      secret: this.config.get<string>('JWT_ACCESS_SECRET', 'dev-access-secret'),
+      secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
       expiresIn: this.config.get<string>('JWT_ACCESS_TTL', '15m'),
     });
     const refreshToken = await this.jwt.signAsync(payload, {
-      secret: this.config.get<string>('JWT_REFRESH_SECRET', 'dev-refresh-secret'),
+      secret: this.config.getOrThrow<string>('JWT_REFRESH_SECRET'),
       expiresIn: this.config.get<string>('JWT_REFRESH_TTL', '7d'),
     });
     await this.prisma.user.update({

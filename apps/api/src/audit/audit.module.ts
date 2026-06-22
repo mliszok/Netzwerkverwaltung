@@ -6,14 +6,23 @@ import {
   Module,
   Query,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { Roles } from '../common/decorators/roles.decorator';
+import { TenantContext } from '../common/tenant/tenant-context.service';
 
 @Injectable()
 export class AuditService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+  ) {}
 
-  /** Schreibt einen Audit-Eintrag (Historie aller Änderungen). */
+  /**
+   * Schreibt einen Audit-Eintrag (Historie aller Änderungen). Der Mandant wird
+   * automatisch aus dem aktuellen TenantContext übernommen (null bei
+   * mandantenübergreifenden Aktionen wie der Benutzerverwaltung).
+   */
   log(params: {
     userId?: number;
     objectType: string;
@@ -25,6 +34,7 @@ export class AuditService {
     return this.prisma.auditLog.create({
       data: {
         userId: params.userId,
+        tenantId: this.tenant.tenantId ?? undefined,
         objectType: params.objectType,
         objectId: String(params.objectId),
         action: params.action,
@@ -35,10 +45,14 @@ export class AuditService {
   }
 
   findAll(filter: { objectType?: string; objectId?: string; take?: number }) {
+    // Mandantentrennung: ist ein Mandant aktiv, nur dessen Historie zeigen.
+    // Ohne aktive Auswahl (Admin) bleibt die mandantenübergreifende Sicht.
+    const tenantId = this.tenant.tenantId;
     return this.prisma.auditLog.findMany({
       where: {
         objectType: filter.objectType,
         objectId: filter.objectId,
+        ...(tenantId != null ? { tenantId } : {}),
       },
       orderBy: { createdAt: 'desc' },
       take: filter.take ?? 100,
@@ -51,6 +65,9 @@ export class AuditService {
 class AuditController {
   constructor(private readonly svc: AuditService) {}
 
+  // Auditlog enthält personenbezogene Daten (Akteur, Änderungs-Payloads) –
+  // nur Admins dürfen es einsehen (DSGVO B1).
+  @Roles(Role.ADMIN)
   @Get()
   findAll(
     @Query('objectType') objectType?: string,

@@ -14,24 +14,33 @@ const METHOD_ACTION: Record<string, 'CREATE' | 'UPDATE' | 'DELETE'> = {
 // protokolliert werden bzw. nie geloggt werden duerfen.
 const SKIP_CONTROLLERS = new Set(['PortsController', 'AuthController']);
 
-// Felder, die niemals im Auditlog landen duerfen.
-const SECRET_KEYS = new Set([
-  'password',
-  'passwordHash',
-  'currentPassword',
-  'newPassword',
-  'token',
-  'refreshToken',
-  'accessToken',
-]);
+// Deny-by-default: Schlüssel, deren Name (case-insensitive) eines dieser Muster
+// enthält, werden maskiert – rekursiv über alle Verschachtelungsebenen. Deckt u.a.
+// password/passwordHash/currentPassword, refreshToken/accessToken sowie die
+// SNMP-Secrets community/authKey/privKey ab (DSGVO B3).
+const SECRET_KEY_PATTERNS = ['pass', 'secret', 'token', 'key', 'community', 'credential'];
 
-function sanitize(body: unknown): Record<string, unknown> | undefined {
-  if (!body || typeof body !== 'object') return undefined;
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(body as Record<string, unknown>)) {
-    out[key] = SECRET_KEYS.has(key) ? '***' : value;
+function isSecretKey(key: string): boolean {
+  const k = key.toLowerCase();
+  return SECRET_KEY_PATTERNS.some((p) => k.includes(p));
+}
+
+/** Maskiert rekursiv alle als geheim erkannten Felder in Objekten und Arrays. */
+function sanitizeValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeValue);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = isSecretKey(key) ? '***' : sanitizeValue(val);
+    }
+    return out;
   }
-  return out;
+  return value;
+}
+
+function sanitize(body: unknown): unknown {
+  if (!body || typeof body !== 'object') return undefined;
+  return sanitizeValue(body);
 }
 
 /**

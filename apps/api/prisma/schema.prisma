@@ -68,6 +68,7 @@ model Tenant {
   topologyScans        TopologyScan[]
   neighborLinks        NeighborLink[]
   snmpDefault          SnmpDefault?
+  auditLogs            AuditLog[]
 }
 
 // n:m – welche Benutzer auf welche Mandanten zugreifen duerfen.
@@ -450,6 +451,11 @@ model AuditLog {
   id         Int      @id @default(autoincrement())
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   userId     Int?
+  // Mandant, in dessen Kontext die Aenderung erfolgte; ermoeglicht die
+  // Mandantentrennung der Historie. Bei mandantenuebergreifenden Aktionen
+  // (z.B. Benutzerverwaltung) bzw. Altbestand vor der Migration: null.
+  tenant     Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  tenantId   Int?
   objectType String // z.B. "Port"
   objectId   String // ID des betroffenen Objekts
   action     String // CREATE | UPDATE | DELETE
@@ -458,6 +464,7 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([objectType, objectId])
+  @@index([tenantId])
 }
 
 // ---------------------------------------------------------------------------
