@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -31,6 +32,7 @@ class UpdatePatchPanelDto {
   @IsOptional() @IsInt() rackId?: number;
   @IsOptional() @IsInt() rackPosition?: number;
   @IsOptional() @IsInt() @Min(1) rackUnits?: number;
+  @IsOptional() @IsInt() @Min(1) portCount?: number;
 }
 class LinkPortDto {
   @IsOptional() @IsInt() outletId?: number | null;
@@ -86,8 +88,60 @@ class PatchPanelsService {
   }
 
   async update(id: number, dto: UpdatePatchPanelDto) {
-    await this.findOne(id);
+    const panel = await this.findOne(id);
+    // Portanzahl angleichen: bei Erhöhung neue Ports anlegen, bei Verringerung
+    // die obersten Ports entfernen – aber nur, wenn sie unbelegt sind.
+    if (dto.portCount !== undefined && dto.portCount !== panel.portCount) {
+      await this.adjustPorts(id, panel.portCount, dto.portCount);
+    }
     return this.prisma.patchPanel.update({ where: { id }, data: dto });
+  }
+
+  /**
+   * Gleicht die Portanzahl eines Patchfelds an. Bei Verringerung werden die
+   * höchstnummerierten Ports entfernt; verbundene Ports (Switch-Port oder Dose)
+   * blockieren die Änderung, bis die Verbindung gelöst wurde.
+   */
+  private async adjustPorts(panelId: number, currentCount: number, newCount: number) {
+    if (newCount > currentCount) {
+      const existing = await this.prisma.patchPanelPort.findMany({
+        where: { patchPanelId: panelId },
+        select: { number: true },
+      });
+      const numbers = new Set(existing.map((p) => p.number));
+      const data: { number: number; patchPanelId: number }[] = [];
+      for (let i = currentCount + 1; i <= newCount; i++) {
+        // Bei Kollision (umnummerierte Ports) die nächste freie Nummer nehmen.
+        let n = i;
+        while (numbers.has(n)) n++;
+        numbers.add(n);
+        data.push({ number: n, patchPanelId: panelId });
+      }
+      await this.prisma.patchPanelPort.createMany({ data });
+    } else {
+      const removeCount = currentCount - newCount;
+      const ports = await this.prisma.patchPanelPort.findMany({
+        where: { patchPanelId: panelId },
+        orderBy: { number: 'desc' },
+        take: removeCount,
+        include: {
+          switchPort: { select: { name: true, switch: { select: { hostname: true } } } },
+          outlet: { select: { label: true } },
+        },
+      });
+      for (const p of ports) {
+        if (p.switchPort || p.outletId != null) {
+          const target = p.switchPort
+            ? `Switch ${p.switchPort.switch?.hostname ?? ''} ${p.switchPort.name}`.trim()
+            : `Dose ${p.outlet?.label ?? ''}`.trim();
+          throw new BadRequestException(
+            `Portanzahl kann nicht verringert werden: Port ${p.number} ist verbunden (${target}). ` +
+              'Bitte zuerst diese Verbindung lösen.',
+          );
+        }
+      }
+      await this.prisma.patchPanelPort.deleteMany({ where: { id: { in: ports.map((p) => p.id) } } });
+    }
   }
 
   async remove(id: number) {

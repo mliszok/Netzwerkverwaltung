@@ -90,8 +90,7 @@ export function PatchPanels() {
         rackPosition: num(form.rackPosition),
         rackUnits: num(form.rackUnits),
       };
-      // portCount nur beim Anlegen (Update-DTO kennt es nicht).
-      if (!editing?.id) payload.portCount = num(form.portCount);
+      payload.portCount = num(form.portCount);
       if (editing?.id) await api.patch(`/patchpanels/${editing.id}`, payload);
       else await api.post('/patchpanels', payload);
     },
@@ -212,11 +211,11 @@ export function PatchPanels() {
             <TextField label="Höhe (HE)" type="number" value={form.rackUnits} fullWidth
               onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))} />
           </Stack>
-          {!editing?.id && (
-            <TextField label="Port-Anzahl" type="number" value={form.portCount} fullWidth
-              helperText="Legt die Ports beim Anlegen an"
-              onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))} />
-          )}
+          <TextField label="Port-Anzahl" type="number" value={form.portCount} fullWidth
+            helperText={editing?.id
+              ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
+              : 'Legt die Ports beim Anlegen an'}
+            onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))} />
         </Stack>
       </FormDialog>
 
