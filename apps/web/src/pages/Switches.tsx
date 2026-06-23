@@ -57,6 +57,14 @@ const EMPTY: SwitchForm = {
   siteId: '', rackId: '', rackPosition: '', rackUnits: '1', portCount: '', wanPortCount: '1', description: '',
 };
 
+// Auswählbare SD-RED-Modelle mit voreingestellter Port-Bestückung.
+const RED_VENDOR = 'Sophos';
+const RED_MODELS: Record<string, { lan: number; wan: number }> = {
+  'SD-RED 20': { lan: 4, wan: 1 },
+  'SD-RED 60': { lan: 4, wan: 2 },
+};
+const DEFAULT_RED_MODEL = 'SD-RED 20';
+
 function toForm(sw: SwitchModel): SwitchForm {
   return {
     kind: sw.kind ?? 'SWITCH',
@@ -381,7 +389,43 @@ export function Switches() {
         error={formError}
       >
         <Stack spacing={2} sx={{ mt: 1 }}>
-          {!editing?.id && (data?.length ?? 0) > 0 && (
+          {/* Typ zuerst – steuert, welche Felder darunter erscheinen. */}
+          <TextField
+            select
+            label="Typ"
+            value={form.kind}
+            onChange={(e) => {
+              const kind = e.target.value as NodeKind;
+              if (kind === 'SD_RED') {
+                const preset = RED_MODELS[DEFAULT_RED_MODEL];
+                setForm((f) => ({
+                  ...f,
+                  kind,
+                  vendor: RED_VENDOR,
+                  model: DEFAULT_RED_MODEL,
+                  // RED hat kein lokales Management / keine Firmware.
+                  managementIp: '',
+                  firmware: '',
+                  // Ports nur beim Anlegen aus dem Modell vorbelegen.
+                  portCount: editing?.id ? f.portCount : String(preset.lan),
+                  wanPortCount: String(preset.wan),
+                }));
+              } else {
+                setForm((f) => ({ ...f, kind }));
+              }
+            }}
+            helperText={form.kind === 'SD_RED'
+              ? 'Sophos SD-RED: wenige LAN-Ports + WAN-Uplink, kein lokales SNMP'
+              : undefined}
+            fullWidth
+            autoFocus
+          >
+            <MenuItem value="SWITCH">Switch</MenuItem>
+            <MenuItem value="SD_RED">Sophos SD-RED</MenuItem>
+          </TextField>
+
+          {/* „Von Switch kopieren" nur für echte Switche. */}
+          {form.kind === 'SWITCH' && !editing?.id && (data?.length ?? 0) > 0 && (
             <TextField
               select
               label="Von Switch kopieren"
@@ -396,93 +440,118 @@ export function Switches() {
               ))}
             </TextField>
           )}
-          <TextField
-            select
-            label="Typ"
-            value={form.kind}
-            onChange={(e) => {
-              const kind = e.target.value as NodeKind;
-              setForm((f) => ({
-                ...f,
-                kind,
-                // Beim Wechsel auf SD-RED eine sinnvolle Portzahl vorbelegen,
-                // sofern noch keine eigene Eingabe vorliegt (nur im Anlegen-Dialog).
-                portCount: !editing?.id && kind === 'SD_RED' && f.portCount === '' ? '4' : f.portCount,
-              }));
-            }}
-            helperText={form.kind === 'SD_RED'
-              ? 'Sophos SD-RED: wenige LAN-Ports + WAN-Uplink, kein lokales SNMP'
-              : undefined}
-            fullWidth
-          >
-            <MenuItem value="SWITCH">Switch</MenuItem>
-            <MenuItem value="SD_RED">Sophos SD-RED</MenuItem>
-          </TextField>
+
           <TextField
             label="Hostname"
             value={form.hostname}
             onChange={(e) => setForm((f) => ({ ...f, hostname: e.target.value }))}
             required
             fullWidth
-            autoFocus
           />
-          <Stack direction="row" spacing={2}>
-            <TextField
-              label="Hersteller"
-              value={form.vendor}
-              onChange={(e) => setForm((f) => ({ ...f, vendor: e.target.value }))}
-              fullWidth
-            />
-            <TextField
-              label="Modell"
-              value={form.model}
-              onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
-              fullWidth
-            />
-          </Stack>
-          <Stack direction="row" spacing={2}>
-            <TextField
-              label="Management-IP"
-              value={form.managementIp}
-              onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))}
-              fullWidth
-            />
-            <TextField
-              label="Firmware"
-              value={form.firmware}
-              onChange={(e) => setForm((f) => ({ ...f, firmware: e.target.value }))}
-              fullWidth
-            />
-          </Stack>
-          <TextField
-            label="Seriennummer"
-            value={form.serialNumber}
-            onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))}
-            fullWidth
-          />
-          <Stack direction="row" spacing={2}>
-            <TextField
-              label={form.kind === 'SD_RED' ? 'LAN-Ports' : 'Port-Anzahl'}
-              type="number"
-              value={form.portCount}
-              onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
-              helperText={editing?.id
-                ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
-                : 'Legt die Ports beim Anlegen an'}
-              fullWidth
-            />
-            {/* WAN-/Uplink-Ports nur bei der SD-RED und nur beim Anlegen. */}
-            {form.kind === 'SD_RED' && !editing?.id && (
+
+          {form.kind === 'SWITCH' ? (
+            <>
+              <Stack direction="row" spacing={2}>
+                <TextField
+                  label="Hersteller"
+                  value={form.vendor}
+                  onChange={(e) => setForm((f) => ({ ...f, vendor: e.target.value }))}
+                  fullWidth
+                />
+                <TextField
+                  label="Modell"
+                  value={form.model}
+                  onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
+                  fullWidth
+                />
+              </Stack>
+              <Stack direction="row" spacing={2}>
+                <TextField
+                  label="Management-IP"
+                  value={form.managementIp}
+                  onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))}
+                  fullWidth
+                />
+                <TextField
+                  label="Firmware"
+                  value={form.firmware}
+                  onChange={(e) => setForm((f) => ({ ...f, firmware: e.target.value }))}
+                  fullWidth
+                />
+              </Stack>
               <TextField
-                label="WAN-Ports"
-                type="number"
-                value={form.wanPortCount}
-                onChange={(e) => setForm((f) => ({ ...f, wanPortCount: e.target.value }))}
-                helperText="z. B. RED 20 = 1, RED 60 = 2"
+                label="Seriennummer"
+                value={form.serialNumber}
+                onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))}
                 fullWidth
               />
-            )}
-          </Stack>
+              <TextField
+                label="Port-Anzahl"
+                type="number"
+                value={form.portCount}
+                onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
+                helperText={editing?.id
+                  ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
+                  : 'Legt die Ports beim Anlegen an'}
+                fullWidth
+              />
+            </>
+          ) : (
+            <>
+              <TextField
+                select
+                label="Modell"
+                value={RED_MODELS[form.model] ? form.model : DEFAULT_RED_MODEL}
+                onChange={(e) => {
+                  const model = e.target.value;
+                  const preset = RED_MODELS[model];
+                  setForm((f) => ({
+                    ...f,
+                    model,
+                    // Beim Anlegen die Port-Bestückung aus dem Modell übernehmen.
+                    ...(editing?.id || !preset ? {} : {
+                      portCount: String(preset.lan),
+                      wanPortCount: String(preset.wan),
+                    }),
+                  }));
+                }}
+                fullWidth
+              >
+                {Object.keys(RED_MODELS).map((m) => (
+                  <MenuItem key={m} value={m}>{m}</MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                label="RED-ID"
+                value={form.serialNumber}
+                onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))}
+                fullWidth
+              />
+              <Stack direction="row" spacing={2}>
+                <TextField
+                  label="LAN-Ports"
+                  type="number"
+                  value={form.portCount}
+                  onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
+                  helperText={editing?.id
+                    ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
+                    : 'aus Modell vorbelegt'}
+                  fullWidth
+                />
+                {/* WAN-/Uplink-Ports nur beim Anlegen. */}
+                {!editing?.id && (
+                  <TextField
+                    label="WAN-Ports"
+                    type="number"
+                    value={form.wanPortCount}
+                    onChange={(e) => setForm((f) => ({ ...f, wanPortCount: e.target.value }))}
+                    helperText="aus Modell vorbelegt"
+                    fullWidth
+                  />
+                )}
+              </Stack>
+            </>
+          )}
           <TextField
             select
             label="Standort"
