@@ -13,7 +13,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { PortMode, PortStatus, Role } from '@prisma/client';
+import { NodeKind, PortMode, PortStatus, Role } from '@prisma/client';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -46,6 +46,10 @@ class SnmpConfigDto {
 
 class CreateSwitchDto {
   @IsString() hostname: string;
+  // Art des Knotens: klassischer Switch (Default) oder Sophos SD-RED.
+  @IsOptional() @IsIn(['SWITCH', 'SD_RED']) kind?: NodeKind;
+  // Nur SD-RED: Anzahl der WAN-/Uplink-Ports (z. B. RED 20 = 1, RED 60 = 2).
+  @IsOptional() @IsInt() @Min(0) @Max(4) wanPortCount?: number;
   @IsOptional() @IsString() vendor?: string;
   @IsOptional() @IsString() model?: string;
   @IsOptional() @IsString() managementIp?: string;
@@ -59,6 +63,7 @@ class CreateSwitchDto {
 }
 class UpdateSwitchDto {
   @IsOptional() @IsString() hostname?: string;
+  @IsOptional() @IsIn(['SWITCH', 'SD_RED']) kind?: NodeKind;
   @IsOptional() @IsString() vendor?: string;
   @IsOptional() @IsString() model?: string;
   @IsOptional() @IsString() managementIp?: string;
@@ -70,6 +75,21 @@ class UpdateSwitchDto {
   @IsOptional() @IsInt() @Min(1) rackUnits?: number;
   @IsOptional() @IsInt() @Min(0) portCount?: number;
   @IsOptional() @IsString() description?: string;
+}
+
+// Standard-Portanzahl je Knotenart, falls im Anlegen-Dialog nichts gesetzt wird.
+const DEFAULT_PORT_COUNT: Record<NodeKind, number> = { SWITCH: 48, SD_RED: 4 };
+
+// Name eines LAN-/Daten-Ports nach Knotenart: Switch -> Cisco-Stil, SD-RED -> LANx.
+function lanPortName(kind: NodeKind, index: number): string {
+  return kind === NodeKind.SD_RED ? `LAN${index}` : `Gi1/0/${index}`;
+}
+
+// SD-RED WAN-/Uplink-Ports werden als TRUNK angelegt; daraus leitet der
+// PortStatusService stabil den Status UPLINK ab (siehe port-status.service.ts).
+const WAN_PORT_PREFIX = 'WAN';
+function wanPortName(index: number, total: number): string {
+  return total <= 1 ? WAN_PORT_PREFIX : `${WAN_PORT_PREFIX}${index}`;
 }
 
 // Vollständige Verbindungskette eines Ports für die Detailansicht.
@@ -121,19 +141,41 @@ class SwitchesService {
   }
 
   async create(dto: CreateSwitchDto) {
-    const portCount = dto.portCount ?? 48;
+    // wanPortCount ist kein Switch-Feld, sondern steuert nur die Port-Anlage.
+    const { wanPortCount, ...rest } = dto;
+    const kind = dto.kind ?? NodeKind.SWITCH;
+    const portCount = dto.portCount ?? DEFAULT_PORT_COUNT[kind];
+    // WAN-Ports nur bei SD-RED (Default 1); bei Switch immer 0.
+    const wanCount = kind === NodeKind.SD_RED ? wanPortCount ?? 1 : 0;
+
     const sw = await this.prisma.switch.create({
-      data: { ...dto, portCount, tenantId: this.tenant.requireTenantId() },
+      data: { ...rest, kind, portCount, tenantId: this.tenant.requireTenantId() },
     });
-    // Ports automatisch erzeugen (standardmäßig frei).
-    await this.prisma.port.createMany({
-      data: Array.from({ length: portCount }, (_, i) => ({
-        name: `Gi1/0/${i + 1}`,
+
+    // LAN-/Daten-Ports automatisch erzeugen (standardmäßig frei) ...
+    const ports: {
+      name: string;
+      switchId: number;
+      mode: PortMode;
+      status: PortStatus;
+      description?: string;
+    }[] = Array.from({ length: portCount }, (_, i) => ({
+      name: lanPortName(kind, i + 1),
+      switchId: sw.id,
+      mode: PortMode.ACCESS,
+      status: PortStatus.FREE,
+    }));
+    // ... plus WAN-/Uplink-Ports (TRUNK -> Status UPLINK) bei der SD-RED.
+    for (let i = 1; i <= wanCount; i++) {
+      ports.push({
+        name: wanPortName(i, wanCount),
         switchId: sw.id,
-        mode: PortMode.ACCESS,
-        status: PortStatus.FREE,
-      })),
-    });
+        mode: PortMode.TRUNK,
+        status: PortStatus.UPLINK,
+        description: 'WAN/Uplink – Tunnel zur zentralen Firewall',
+      });
+    }
+    await this.prisma.port.createMany({ data: ports });
     return this.findOne(sw.id);
   }
 
@@ -152,8 +194,9 @@ class SwitchesService {
     }
 
     // Portanzahl angleichen (Ports anlegen bzw. nur freie End-Ports entfernen).
+    // portCount zählt nur LAN-/Daten-Ports; WAN-Ports der SD-RED bleiben unberührt.
     if (dto.portCount !== undefined && dto.portCount !== current.portCount) {
-      await this.adjustPorts(id, current.portCount, dto.portCount);
+      await this.adjustPorts(id, current.portCount, dto.portCount, current.kind);
     }
 
     return this.prisma.switch.update({ where: { id }, data: dto });
@@ -161,9 +204,10 @@ class SwitchesService {
 
   /**
    * Gleicht die Portanzahl an: bei Erhöhung neue (freie) Ports anlegen, bei
-   * Verringerung die obersten Ports entfernen – aber nur, wenn sie unbenutzt sind.
+   * Verringerung die obersten LAN-Ports entfernen – aber nur, wenn sie unbenutzt
+   * sind. WAN-/Uplink-Ports einer SD-RED werden dabei nie entfernt.
    */
-  private async adjustPorts(switchId: number, currentCount: number, newCount: number) {
+  private async adjustPorts(switchId: number, currentCount: number, newCount: number, kind: NodeKind) {
     if (newCount > currentCount) {
       const existing = await this.prisma.port.findMany({ where: { switchId }, select: { name: true } });
       const names = new Set(existing.map((p) => p.name));
@@ -171,17 +215,19 @@ class SwitchesService {
       for (let i = currentCount + 1; i <= newCount; i++) {
         // Standardname; bei Kollision (umbenannte Ports) hochzählen.
         let n = i;
-        let name = `Gi1/0/${n}`;
-        while (names.has(name)) name = `Gi1/0/${++n}`;
+        let name = lanPortName(kind, n);
+        while (names.has(name)) name = lanPortName(kind, ++n);
         names.add(name);
         data.push({ name, switchId, mode: PortMode.ACCESS, status: PortStatus.FREE });
       }
       await this.prisma.port.createMany({ data });
     } else {
       const removeCount = currentCount - newCount;
-      // Zuletzt angelegte Ports zuerst entfernen (id desc ~ höchste Portnummer).
+      // Zuletzt angelegte Ports zuerst entfernen (id desc ~ höchste Portnummer),
+      // WAN-/Uplink-Ports aber ausnehmen (sonst würden bei der SD-RED zuerst die
+      // höher-IDigen WAN-Ports getroffen).
       const ports = await this.prisma.port.findMany({
-        where: { switchId },
+        where: { switchId, NOT: { name: { startsWith: WAN_PORT_PREFIX } } },
         orderBy: { id: 'desc' },
         take: removeCount,
         include: { taggedVlans: true, device: true, patchPlanItems: true },

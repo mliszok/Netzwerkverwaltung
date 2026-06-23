@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Drawer, FormControl, IconButton, InputLabel,
-  LinearProgress, MenuItem, Select, Stack, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Divider, Drawer, FormControl, IconButton, InputLabel,
+  LinearProgress, MenuItem, Select, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
@@ -29,6 +29,7 @@ function PortCell({ port, onClick }: { port: PatchPanelPort; onClick: () => void
         Switch: {port.switchPort ? `${port.switchPort.switch?.hostname ?? ''} ${port.switchPort.name}` : '-'}
       </Typography>
       <Typography variant="caption" display="block">Dose: {port.outlet?.label ?? '-'}</Typography>
+      {port.note && <Typography variant="caption" display="block">📝 {port.note}</Typography>}
     </Box>
   );
   return (
@@ -36,13 +37,20 @@ function PortCell({ port, onClick }: { port: PatchPanelPort; onClick: () => void
       <Box
         onClick={onClick}
         sx={{
+          position: 'relative',
           width: 38, height: 38, borderRadius: 1, bgcolor: portColor(port), color: '#fff', cursor: 'pointer',
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600,
-          border: '2px solid rgba(255,255,255,0.15)', transition: 'transform .1s',
+          // Markierungsfarbe als auffälliger Ring; sonst dezenter Standard-Rand.
+          border: port.color ? `3px solid ${port.color}` : '2px solid rgba(255,255,255,0.15)',
+          transition: 'transform .1s',
           '&:hover': { transform: 'scale(1.12)', boxShadow: 3 },
         }}
       >
         {port.number}
+        {/* Notiz-Indikator (ohne dass die Belegungsfarbe verloren geht). */}
+        {port.note && (
+          <Box sx={{ position: 'absolute', top: 1, right: 2, fontSize: 9, lineHeight: 1 }}>•</Box>
+        )}
       </Box>
     </Tooltip>
   );
@@ -79,10 +87,14 @@ export function PatchPanelDetail() {
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.7, p: 1, bgcolor: '#1b1f27', borderRadius: 2 }}>
             {ports.map((p) => <PortCell key={p.id} port={p} onClick={() => setSelectedId(p.id)} />)}
           </Box>
-          <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+          <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', rowGap: 1 }}>
             <LegendChip color="#2e7d32" label="durchgehend verbunden" />
             <LegendChip color="#ed6c02" label="nur eine Seite" />
             <LegendChip color="#757575" label="frei" />
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Box sx={{ width: 14, height: 14, borderRadius: 0.5, border: '3px solid #d32f2f' }} />
+              <Typography variant="caption" color="text.secondary">farbig = Markierung (z.B. Fremdstruktur)</Typography>
+            </Box>
           </Stack>
         </CardContent>
       </Card>
@@ -91,6 +103,7 @@ export function PatchPanelDetail() {
         <Box sx={{ width: 420, p: 3, height: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
           {selected && (
             <PortPanel
+              key={selected.id}
               panelName={panel.name}
               port={selected}
               canEdit={canEdit}
@@ -126,6 +139,9 @@ function PortPanel({
 }) {
   const [outletId, setOutletId] = useState<number | ''>('');
   const [error, setError] = useState<string>();
+  // Markierung/Notiz (vorbelegt aus dem Port; Komponente wird je Port neu gemountet).
+  const [note, setNote] = useState(port.note ?? '');
+  const [color, setColor] = useState(port.color ?? '');
 
   const { data: outlets } = useQuery({
     queryKey: ['outlets'],
@@ -139,6 +155,14 @@ function PortPanel({
     onSuccess: () => { setOutletId(''); setError(undefined); onChanged(); },
     onError: (e) => setError(errorMessage(e)),
   });
+
+  const saveMark = useMutation({
+    mutationFn: async (body: { note: string | null; color: string | null }) =>
+      (await api.patch(`/patchpanels/ports/${port.id}`, body)).data,
+    onSuccess: () => { setError(undefined); onChanged(); },
+    onError: (e) => setError(errorMessage(e)),
+  });
+  const markDirty = (note ?? '') !== (port.note ?? '') || (color ?? '') !== (port.color ?? '');
 
   // Verbindungskette: Switch-Port -> Patchfeld-Port -> Dose -> Gerät
   const chain: ChainStep[] = [];
@@ -200,6 +224,36 @@ function PortPanel({
               </Button>
             </Box>
           )}
+        </Stack>
+      )}
+
+      {canEdit && (
+        <Stack spacing={1.5} sx={{ mb: 3 }}>
+          <Divider />
+          <Typography variant="subtitle2">Markierung / Notiz</Typography>
+          <Typography variant="caption" color="text.secondary">
+            z.B. um Ports zu kennzeichnen, die in eine fremde Struktur gehen.
+          </Typography>
+          <TextField
+            label="Notiz" value={note} size="small" fullWidth multiline minRows={2}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <TextField
+              type="color" label="Farbe" size="small" sx={{ width: 80 }}
+              value={color || '#d32f2f'}
+              onChange={(e) => setColor(e.target.value)}
+            />
+            <Button size="small" disabled={!color} onClick={() => setColor('')}>Farbe entfernen</Button>
+            <Box sx={{ flex: 1 }} />
+            <Button
+              size="small" variant="contained"
+              disabled={!markDirty || saveMark.isPending}
+              onClick={() => saveMark.mutate({ note: note.trim() || null, color: color || null })}
+            >
+              Speichern
+            </Button>
+          </Box>
         </Stack>
       )}
 

@@ -77,7 +77,8 @@ class TopologyService {
     const tenantId = this.tenant.requireTenantId();
 
     const switches = await this.prisma.switch.findMany({
-      where: { tenantId },
+      // Nur echte Switche scannen; SD-RED-Appliances haben kein lokales SNMP/LLDP.
+      where: { tenantId, kind: 'SWITCH' },
       select: {
         id: true,
         hostname: true,

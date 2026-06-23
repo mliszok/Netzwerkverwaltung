@@ -28,8 +28,9 @@ function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
       <Typography variant="caption" display="block">Dose: {port.patchPanelPort?.outlet?.label ?? '-'}</Typography>
     </Box>
   );
-  // Portnummer aus dem Namen (Gi1/0/24 -> 24)
-  const num = port.name.split('/').pop();
+  // Kurzlabel aus dem Namen: Gi1/0/24 -> 24, LAN3 -> 3, WAN -> WAN.
+  const trailing = port.name.match(/(\d+)$/);
+  const num = trailing ? trailing[1] : port.name.slice(0, 3);
   return (
     <Tooltip title={tooltip} arrow>
       <Box
@@ -105,8 +106,9 @@ export function SwitchDetail() {
         {sw.rack ? ` · Rack ${sw.rack.name}` : ''}
       </Typography>
 
-      {/* SNMP-Zugangsdaten für die automatische Topologieerkennung */}
-      <SnmpConfigCard switchId={sw.id} canEdit={canEdit} />
+      {/* SNMP-Zugangsdaten für die automatische Topologieerkennung.
+          Eine SD-RED hat kein lokales SNMP/LLDP -> Karte ausblenden. */}
+      {sw.kind !== 'SD_RED' && <SnmpConfigCard switchId={sw.id} canEdit={canEdit} />}
 
       {/* Grafische Switchansicht */}
       <Card sx={{ mb: 2, bgcolor: 'background.default' }}>

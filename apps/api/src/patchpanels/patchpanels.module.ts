@@ -35,6 +35,11 @@ class UpdatePatchPanelDto {
 class LinkPortDto {
   @IsOptional() @IsInt() outletId?: number | null;
 }
+class UpdatePanelPortDto {
+  // null/Leerstring löscht die jeweilige Angabe.
+  @IsOptional() @IsString() note?: string | null;
+  @IsOptional() @IsString() color?: string | null;
+}
 
 const panelPortInclude = {
   switchPort: { include: { switch: { select: { id: true, hostname: true } }, vlan: true } },
@@ -111,6 +116,19 @@ class PatchPanelsService {
     await this.portStatus.recomputeForPatchPanelPort(portId);
     return result;
   }
+
+  /** Notiz/Markierungsfarbe eines Patchfeld-Ports setzen (oder leeren). */
+  async updatePort(portId: number, dto: UpdatePanelPortDto) {
+    const tenantId = this.tenant.requireTenantId();
+    const port = await this.prisma.patchPanelPort.findFirst({
+      where: { id: portId, patchPanel: { tenantId } },
+    });
+    if (!port) throw new NotFoundException('Patchfeld-Port nicht gefunden');
+    const data: { note?: string | null; color?: string | null } = {};
+    if ('note' in dto) data.note = dto.note?.trim() ? dto.note.trim() : null;
+    if ('color' in dto) data.color = dto.color || null;
+    return this.prisma.patchPanelPort.update({ where: { id: portId }, data, include: panelPortInclude });
+  }
 }
 
 @Controller('patchpanels')
@@ -123,6 +141,8 @@ class PatchPanelsController {
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePatchPanelDto) { return this.svc.update(id, dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch('ports/:portId/link')
   linkPort(@Param('portId', ParseIntPipe) portId: number, @Body() dto: LinkPortDto) { return this.svc.linkPort(portId, dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch('ports/:portId')
+  updatePort(@Param('portId', ParseIntPipe) portId: number, @Body() dto: UpdatePanelPortDto) { return this.svc.updatePort(portId, dto); }
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
 }
 

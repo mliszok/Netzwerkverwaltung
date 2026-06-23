@@ -6,6 +6,7 @@ import {
   MenuItem, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import RouterIcon from '@mui/icons-material/Router';
+import LanIcon from '@mui/icons-material/Lan';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -25,7 +26,7 @@ import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { errorMessage } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { useCollapse } from '../lib/useCollapse';
-import type { Rack, ReachabilityResult, Site, SwitchModel } from '../types';
+import type { NodeKind, Rack, ReachabilityResult, Site, SwitchModel } from '../types';
 
 const switchLabel = (sw: SwitchModel): QrLabel => ({
   id: sw.id,
@@ -35,6 +36,7 @@ const switchLabel = (sw: SwitchModel): QrLabel => ({
 });
 
 interface SwitchForm {
+  kind: NodeKind;
   hostname: string;
   vendor: string;
   model: string;
@@ -46,16 +48,18 @@ interface SwitchForm {
   rackPosition: string;
   rackUnits: string;
   portCount: string;
+  wanPortCount: string;
   description: string;
 }
 
 const EMPTY: SwitchForm = {
-  hostname: '', vendor: '', model: '', managementIp: '', serialNumber: '', firmware: '',
-  siteId: '', rackId: '', rackPosition: '', rackUnits: '1', portCount: '', description: '',
+  kind: 'SWITCH', hostname: '', vendor: '', model: '', managementIp: '', serialNumber: '', firmware: '',
+  siteId: '', rackId: '', rackPosition: '', rackUnits: '1', portCount: '', wanPortCount: '1', description: '',
 };
 
 function toForm(sw: SwitchModel): SwitchForm {
   return {
+    kind: sw.kind ?? 'SWITCH',
     hostname: sw.hostname,
     vendor: sw.vendor ?? '',
     model: sw.model ?? '',
@@ -70,6 +74,8 @@ function toForm(sw: SwitchModel): SwitchForm {
     rackPosition: sw.rackPosition != null ? String(sw.rackPosition) : '',
     rackUnits: String(sw.rackUnits ?? 1),
     portCount: String(sw.portCount),
+    // WAN-Ports werden nur beim Anlegen erzeugt; im Edit nicht relevant.
+    wanPortCount: '1',
     description: sw.description ?? '',
   };
 }
@@ -170,6 +176,7 @@ export function Switches() {
       const orNullStr = (s: string) => (s.trim() === '' ? null : s.trim());
       const orNullNum = (s: string) => (s.trim() === '' ? null : Number(s));
       const payload: Record<string, unknown> = {
+        kind: form.kind,
         hostname: form.hostname.trim(),
         vendor: orNullStr(form.vendor),
         model: orNullStr(form.model),
@@ -191,6 +198,8 @@ export function Switches() {
       } else {
         payload.rackId = orNullNum(form.rackId);
         payload.rackPosition = orNullNum(form.rackPosition);
+        // WAN-Port-Anzahl nur für die SD-RED relevant.
+        if (form.kind === 'SD_RED') payload.wanPortCount = num(form.wanPortCount) ?? 1;
         await api.post('/switches', payload);
       }
     },
@@ -300,8 +309,9 @@ export function Switches() {
               <CardActionArea onClick={() => navigate(`/switches/${sw.id}`)}>
                 <CardContent>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <RouterIcon color="primary" />
+                    {sw.kind === 'SD_RED' ? <LanIcon color="secondary" /> : <RouterIcon color="primary" />}
                     <Typography variant="h6" sx={{ flex: 1 }}>{sw.hostname}</Typography>
+                    {sw.kind === 'SD_RED' && <Chip size="small" color="secondary" label="SD-RED" />}
                   </Box>
                   <Typography variant="body2" color="text.secondary">
                     {sw.vendor} {sw.model}
@@ -387,6 +397,28 @@ export function Switches() {
             </TextField>
           )}
           <TextField
+            select
+            label="Typ"
+            value={form.kind}
+            onChange={(e) => {
+              const kind = e.target.value as NodeKind;
+              setForm((f) => ({
+                ...f,
+                kind,
+                // Beim Wechsel auf SD-RED eine sinnvolle Portzahl vorbelegen,
+                // sofern noch keine eigene Eingabe vorliegt (nur im Anlegen-Dialog).
+                portCount: !editing?.id && kind === 'SD_RED' && f.portCount === '' ? '4' : f.portCount,
+              }));
+            }}
+            helperText={form.kind === 'SD_RED'
+              ? 'Sophos SD-RED: wenige LAN-Ports + WAN-Uplink, kein lokales SNMP'
+              : undefined}
+            fullWidth
+          >
+            <MenuItem value="SWITCH">Switch</MenuItem>
+            <MenuItem value="SD_RED">Sophos SD-RED</MenuItem>
+          </TextField>
+          <TextField
             label="Hostname"
             value={form.hostname}
             onChange={(e) => setForm((f) => ({ ...f, hostname: e.target.value }))}
@@ -428,16 +460,29 @@ export function Switches() {
             onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))}
             fullWidth
           />
-          <TextField
-            label="Port-Anzahl"
-            type="number"
-            value={form.portCount}
-            onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
-            helperText={editing?.id
-              ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
-              : 'Legt die Ports beim Anlegen an'}
-            fullWidth
-          />
+          <Stack direction="row" spacing={2}>
+            <TextField
+              label={form.kind === 'SD_RED' ? 'LAN-Ports' : 'Port-Anzahl'}
+              type="number"
+              value={form.portCount}
+              onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
+              helperText={editing?.id
+                ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
+                : 'Legt die Ports beim Anlegen an'}
+              fullWidth
+            />
+            {/* WAN-/Uplink-Ports nur bei der SD-RED und nur beim Anlegen. */}
+            {form.kind === 'SD_RED' && !editing?.id && (
+              <TextField
+                label="WAN-Ports"
+                type="number"
+                value={form.wanPortCount}
+                onChange={(e) => setForm((f) => ({ ...f, wanPortCount: e.target.value }))}
+                helperText="z. B. RED 20 = 1, RED 60 = 2"
+                fullWidth
+              />
+            )}
+          </Stack>
           <TextField
             select
             label="Standort"

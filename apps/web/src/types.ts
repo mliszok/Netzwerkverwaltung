@@ -150,8 +150,11 @@ export interface RackDevice {
   description?: string | null;
 }
 
+export type NodeKind = 'SWITCH' | 'SD_RED';
+
 export interface SwitchModel {
   id: number;
+  kind?: NodeKind;
   hostname: string;
   vendor?: string | null;
   model?: string | null;
@@ -262,6 +265,8 @@ export interface PatchPanelPort {
   switchPort?: Port | null;
   outletId?: number | null;
   outlet?: Outlet | null;
+  note?: string | null;
+  color?: string | null;
 }
 
 export interface Outlet {

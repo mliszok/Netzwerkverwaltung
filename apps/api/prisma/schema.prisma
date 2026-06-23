@@ -236,8 +236,17 @@ model Subnet {
 // Switches & Ports
 // ---------------------------------------------------------------------------
 
+// Art des Netzwerkknotens: klassischer gemanagter Switch oder eine Sophos
+// SD-RED Aussenstellen-Appliance (wenige LAN-Ports, kein lokales SNMP/VLAN,
+// Anbindung per VPN-Tunnel an die zentrale Firewall ueber den WAN-Port).
+enum NodeKind {
+  SWITCH
+  SD_RED
+}
+
 model Switch {
-  id           Int     @id @default(autoincrement())
+  id           Int      @id @default(autoincrement())
+  kind         NodeKind @default(SWITCH)
   hostname     String
   vendor       String?
   model        String?
@@ -369,6 +378,11 @@ model PatchPanelPort {
   number       Int // Portnummer auf dem Patchfeld
   patchPanel   PatchPanel @relation(fields: [patchPanelId], references: [id], onDelete: Cascade)
   patchPanelId Int
+
+  // Freie Notiz je Port (z.B. "geht in Fremdstruktur Gebaeude B") und optionale
+  // Markierungsfarbe (Hex), um Sonder-/Fremdports optisch hervorzuheben.
+  note  String?
+  color String?
 
   // Gegenstelle Switch-Port (1:1, Rueckseite der Backreferenz auf Port)
   switchPort Port?
