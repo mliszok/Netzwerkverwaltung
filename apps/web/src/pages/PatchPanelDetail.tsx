@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Divider, Drawer, FormControl, IconButton, InputLabel,
+  Alert, Box, Button, Card, CardContent, Chip, Divider, Drawer, FormControl, IconButton, InputLabel,
   LinearProgress, MenuItem, Select, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
@@ -14,14 +14,17 @@ import { errorMessage } from '../lib/format';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import type { Outlet, PatchPanel, PatchPanelPort } from '../types';
 
-// Farbe einer Patchfeld-Port-Kachel je nach Belegung.
+// Eine Patchfeld-Port-Seite ist belegt, wenn ein Switch-Port (vordere Seite) bzw.
+// eine Datendose ODER eine Patchfeld-Strecke (hintere Seite) hängt.
 function portColor(p: PatchPanelPort): string {
-  if (p.switchPort && p.outlet) return '#2e7d32'; // durchgängig verbunden
-  if (p.switchPort || p.outlet) return '#ed6c02'; // nur eine Seite
+  const front = !!p.switchPort;
+  const back = !!p.outlet || !!p.linkedPanelPort;
+  if (front && back) return '#2e7d32'; // durchgängig verbunden
+  if (front || back) return '#ed6c02'; // nur eine Seite
   return '#757575'; // frei
 }
 
-function PortCell({ port, onClick }: { port: PatchPanelPort; onClick: () => void }) {
+function PortCell({ port, fiber, onClick }: { port: PatchPanelPort; fiber: boolean; onClick: () => void }) {
   const tooltip = (
     <Box sx={{ p: 0.5 }}>
       <Typography variant="subtitle2">Port {port.number}</Typography>
@@ -29,6 +32,11 @@ function PortCell({ port, onClick }: { port: PatchPanelPort; onClick: () => void
         Switch: {port.switchPort ? `${port.switchPort.switch?.hostname ?? ''} ${port.switchPort.name}` : '-'}
       </Typography>
       <Typography variant="caption" display="block">Dose: {port.outlet?.label ?? '-'}</Typography>
+      {port.linkedPanelPort && (
+        <Typography variant="caption" display="block">
+          Strecke: {port.linkedPanelPort.patchPanel?.name ?? '?'} · Port {port.linkedPanelPort.number}
+        </Typography>
+      )}
       {port.note && <Typography variant="caption" display="block">📝 {port.note}</Typography>}
     </Box>
   );
@@ -38,7 +46,9 @@ function PortCell({ port, onClick }: { port: PatchPanelPort; onClick: () => void
         onClick={onClick}
         sx={{
           position: 'relative',
-          width: 38, height: 38, borderRadius: 1, bgcolor: portColor(port), color: '#fff', cursor: 'pointer',
+          // Glasfaser-Ports rund (LC-Kupplung), Kupfer-Ports eckig (RJ45).
+          width: 38, height: 38, borderRadius: fiber ? '50%' : 1,
+          bgcolor: portColor(port), color: '#fff', cursor: 'pointer',
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600,
           // Markierungsfarbe als auffälliger Ring; sonst dezenter Standard-Rand.
           border: port.color ? `3px solid ${port.color}` : '2px solid rgba(255,255,255,0.15)',
@@ -73,10 +83,15 @@ export function PatchPanelDetail() {
 
   const ports = panel.ports ?? [];
   const selected = ports.find((p) => p.id === selectedId) ?? null;
+  const fiber = panel.medium === 'FIBER';
 
   return (
     <Box>
-      <Typography variant="h5" sx={{ mb: 0.5 }}>{panel.name}</Typography>
+      <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 0.5 }}>
+        <Typography variant="h5">{panel.name}</Typography>
+        <Chip size="small" variant="outlined" color={fiber ? 'info' : 'default'}
+          label={fiber ? 'Glasfaser' : 'Kupfer'} />
+      </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {panel.portCount} Ports{panel.rack?.name ? ` · Rack ${panel.rack.name}` : ''}
         {panel.rackPosition ? ` · Position ${panel.rackPosition}` : ''}
@@ -85,7 +100,7 @@ export function PatchPanelDetail() {
       <Card sx={{ mb: 2 }}>
         <CardContent>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.7, p: 1, bgcolor: '#1b1f27', borderRadius: 2 }}>
-            {ports.map((p) => <PortCell key={p.id} port={p} onClick={() => setSelectedId(p.id)} />)}
+            {ports.map((p) => <PortCell key={p.id} port={p} fiber={fiber} onClick={() => setSelectedId(p.id)} />)}
           </Box>
           <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', rowGap: 1 }}>
             <LegendChip color="#2e7d32" label="durchgehend verbunden" />
@@ -105,6 +120,7 @@ export function PatchPanelDetail() {
             <PortPanel
               key={selected.id}
               panelName={panel.name}
+              panelId={panel.id}
               port={selected}
               canEdit={canEdit}
               onClose={() => setSelectedId(null)}
@@ -128,9 +144,10 @@ function LegendChip({ color, label }: { color: string; label: string }) {
 }
 
 function PortPanel({
-  panelName, port, canEdit, onClose, navigate, onChanged,
+  panelName, panelId, port, canEdit, onClose, navigate, onChanged,
 }: {
   panelName: string;
+  panelId: number;
   port: PatchPanelPort;
   canEdit: boolean;
   onClose: () => void;
@@ -142,17 +159,39 @@ function PortPanel({
   // Markierung/Notiz (vorbelegt aus dem Port; Komponente wird je Port neu gemountet).
   const [note, setNote] = useState(port.note ?? '');
   const [color, setColor] = useState(port.color ?? '');
+  // Ziel der Patchfeld<->Patchfeld-Strecke (LWL).
+  const [targetPanelId, setTargetPanelId] = useState<number | ''>('');
+  const [targetPortId, setTargetPortId] = useState<number | ''>('');
 
   const { data: outlets } = useQuery({
     queryKey: ['outlets'],
     queryFn: async () => (await api.get<Outlet[]>('/outlets')).data,
     enabled: canEdit,
   });
+  // Alle Patchfelder für die Strecken-Auswahl (Ziel-Patchfeld).
+  const { data: panels } = useQuery({
+    queryKey: ['patchpanels'],
+    queryFn: async () => (await api.get<PatchPanel[]>('/patchpanels')).data,
+    enabled: canEdit,
+  });
+  // Ports des gewählten Ziel-Patchfelds (zur Port-Auswahl).
+  const { data: targetPanel } = useQuery({
+    queryKey: ['patchpanel', String(targetPanelId)],
+    queryFn: async () => (await api.get<PatchPanel>(`/patchpanels/${targetPanelId}`)).data,
+    enabled: canEdit && targetPanelId !== '',
+  });
 
   const linkOutlet = useMutation({
     mutationFn: async (outlet: number | null) =>
       (await api.patch(`/patchpanels/ports/${port.id}/link`, { outletId: outlet })).data,
     onSuccess: () => { setOutletId(''); setError(undefined); onChanged(); },
+    onError: (e) => setError(errorMessage(e)),
+  });
+
+  const linkPanel = useMutation({
+    mutationFn: async (target: number | null) =>
+      (await api.patch(`/patchpanels/ports/${port.id}/panel-link`, { targetPortId: target })).data,
+    onSuccess: () => { setTargetPanelId(''); setTargetPortId(''); setError(undefined); onChanged(); },
     onError: (e) => setError(errorMessage(e)),
   });
 
@@ -178,6 +217,15 @@ function PortPanel({
     });
   }
   chain.push({ icon: '🟰', label: 'Patchfeld', value: `${panelName} · Port ${port.number}` });
+  const lp = port.linkedPanelPort;
+  if (lp) {
+    chain.push({
+      icon: '🧵', label: 'Strecke (Patchfeld)',
+      value: `${lp.patchPanel?.name ?? '?'} · Port ${lp.number}`,
+      sub: lp.patchPanel?.medium === 'FIBER' ? 'Glasfaser' : undefined,
+      onClick: lp.patchPanel ? () => navigate(`/patchpanels/${lp.patchPanel!.id}`) : undefined,
+    });
+  }
   const outlet = port.outlet;
   if (outlet) {
     chain.push({ icon: '🔲', label: 'Datendose', value: outlet.label, sub: outlet.room?.name, onClick: () => navigate(`/outlets/${outlet.id}`) });
@@ -223,6 +271,62 @@ function PortPanel({
                 Verbinden
               </Button>
             </Box>
+          )}
+        </Stack>
+      )}
+
+      {canEdit && (
+        <Stack spacing={1.5} sx={{ mb: 3 }}>
+          <Divider />
+          <Typography variant="subtitle2">Strecke zu Patchfeld-Port</Typography>
+          <Typography variant="caption" color="text.secondary">
+            Physische Verbindung zu einem anderen Patchfeld-Port (z.B. Glasfaser-/LWL-Strecke Gebäude A → B).
+          </Typography>
+          {port.linkedPanelPort ? (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography variant="body2" sx={{ flex: 1 }}>
+                🧵 {port.linkedPanelPort.patchPanel?.name ?? '?'} · Port {port.linkedPanelPort.number}
+              </Typography>
+              <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={linkPanel.isPending}
+                onClick={() => linkPanel.mutate(null)}>
+                Trennen
+              </Button>
+            </Box>
+          ) : (
+            <>
+              <FormControl size="small" fullWidth>
+                <InputLabel>Ziel-Patchfeld</InputLabel>
+                <Select label="Ziel-Patchfeld" value={targetPanelId}
+                  onChange={(e) => { setTargetPanelId(e.target.value === '' ? '' : Number(e.target.value)); setTargetPortId(''); }}>
+                  <MenuItem value=""><em>—</em></MenuItem>
+                  {panels?.map((pp) => (
+                    <MenuItem key={pp.id} value={pp.id}>
+                      {pp.name}{pp.medium === 'FIBER' ? ' (Glasfaser)' : ''}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <FormControl size="small" sx={{ flex: 1 }} disabled={targetPanelId === ''}>
+                  <InputLabel>Ziel-Port</InputLabel>
+                  <Select label="Ziel-Port" value={targetPortId}
+                    onChange={(e) => setTargetPortId(e.target.value === '' ? '' : Number(e.target.value))}>
+                    <MenuItem value=""><em>—</em></MenuItem>
+                    {(targetPanel?.ports ?? [])
+                      .filter((tp) => tp.id !== port.id)
+                      .map((tp) => (
+                        <MenuItem key={tp.id} value={tp.id} disabled={!!tp.linkedPanelPort}>
+                          Port {tp.number}{tp.linkedPanelPort ? ' (belegt)' : ''}
+                        </MenuItem>
+                      ))}
+                  </Select>
+                </FormControl>
+                <Button size="small" variant="contained" disabled={linkPanel.isPending || targetPortId === ''}
+                  onClick={() => linkPanel.mutate(Number(targetPortId))}>
+                  Verbinden
+                </Button>
+              </Box>
+            </>
           )}
         </Stack>
       )}

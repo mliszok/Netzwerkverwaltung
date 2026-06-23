@@ -358,9 +358,15 @@ model PortTaggedVlan {
 // Patchfelder & Patchfeld-Ports
 // ---------------------------------------------------------------------------
 
+enum PatchPanelMedium {
+  COPPER // Kupfer (RJ45)
+  FIBER // Glasfaser/LWL
+}
+
 model PatchPanel {
   id           Int              @id @default(autoincrement())
   name         String
+  medium       PatchPanelMedium @default(COPPER) // Kupfer- oder Glasfaser-Patchfeld
   rack         Rack?            @relation(fields: [rackId], references: [id], onDelete: SetNull)
   rackId       Int?
   rackPosition Int?
@@ -390,6 +396,12 @@ model PatchPanelPort {
   // Gegenstelle Datendose (1:1)
   outlet   Outlet? @relation(fields: [outletId], references: [id], onDelete: SetNull)
   outletId Int?    @unique
+
+  // Physische Strecke zu einem anderen Patchfeld-Port (1:1 self-relation),
+  // z.B. eine Glasfaser-/LWL-Verbindung Patchfeld A <-> Patchfeld B (Gebaeude A -> B).
+  linkedPanelPort     PatchPanelPort? @relation("PanelPortLink", fields: [linkedPanelPortId], references: [id], onDelete: SetNull)
+  linkedPanelPortId   Int?            @unique
+  linkedFromPanelPort PatchPanelPort? @relation("PanelPortLink")
 
   patchPlanItems PatchPlanItem[]
 

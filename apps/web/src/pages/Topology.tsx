@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, LinearProgress, MenuItem, Stack, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, LinearProgress, MenuItem, Stack, Tab, Table, TableBody,
+  TableCell, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
 import HubIcon from '@mui/icons-material/Hub';
 import CheckIcon from '@mui/icons-material/Check';
@@ -11,6 +11,7 @@ import RadarIcon from '@mui/icons-material/Radar';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
+import { TopologyGraphView } from '../components/TopologyGraphView';
 import { errorMessage } from '../lib/format';
 import type { NeighborLink, SwitchModel, TopologyGraph, TopologyScan } from '../types';
 
@@ -126,6 +127,7 @@ export function Topology() {
   const [scanId, setScanId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string>();
   const [confirmLink, setConfirmLink] = useState<NeighborLink | null>(null);
+  const [view, setView] = useState<'table' | 'graph'>('table');
 
   // Letzte Scans – der jüngste wird angezeigt, sofern nicht manuell gewählt.
   const { data: scans } = useQuery({
@@ -214,6 +216,25 @@ export function Topology() {
       {actionError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setActionError(undefined)}>{actionError}</Alert>}
       {scanMutation.isPending && <LinearProgress sx={{ mb: 2 }} />}
 
+      <Tabs value={view} onChange={(_, v) => setView(v)} sx={{ mb: 2 }}>
+        <Tab value="table" label="Tabelle" />
+        <Tab value="graph" label="Graph" />
+      </Tabs>
+
+      {view === 'graph' && (
+        <Card>
+          <CardContent>
+            <Typography variant="h6" gutterBottom>Netzwerk-Graph</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Bestätigte Switch-zu-Switch-Uplinks. Animierte Kanten stammen aus LLDP, graue aus
+              manueller Pflege. Knoten anklicken öffnet den Netzwerkknoten.
+            </Typography>
+            {graph ? <TopologyGraphView graph={graph} /> : <LinearProgress />}
+          </CardContent>
+        </Card>
+      )}
+
+      {view === 'table' && (<>
       {/* Ergebnis des letzten Scans */}
       <Card sx={{ mb: 3 }}>
         <CardContent>
@@ -341,6 +362,7 @@ export function Topology() {
           </Table>
         </CardContent>
       </Card>
+      </>)}
 
       {confirmLink && (
         <ConfirmUplinkDialog

@@ -246,9 +246,11 @@ export interface TopologyGraph {
   edges: { aSwitchId: number; aPort: string; bSwitchId: number; bPort: string; source: string | null }[];
 }
 
+export type PatchPanelMedium = 'COPPER' | 'FIBER';
 export interface PatchPanel {
   id: number;
   name: string;
+  medium?: PatchPanelMedium;
   rackId?: number | null;
   rack?: Rack | null;
   rackPosition?: number | null;
@@ -267,6 +269,9 @@ export interface PatchPanelPort {
   outlet?: Outlet | null;
   note?: string | null;
   color?: string | null;
+  // Physische Strecke (z.B. LWL) zu einem anderen Patchfeld-Port.
+  linkedPanelPortId?: number | null;
+  linkedPanelPort?: (PatchPanelPort & { patchPanel?: Pick<PatchPanel, 'id' | 'name' | 'medium'> }) | null;
 }
 
 export interface Outlet {

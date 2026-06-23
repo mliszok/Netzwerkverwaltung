@@ -21,7 +21,9 @@ import { GroupRow } from '../components/GroupRow';
 import { errorMessage } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { useCollapse } from '../lib/useCollapse';
-import type { PatchPanel, Rack } from '../types';
+import type { PatchPanel, PatchPanelMedium, Rack } from '../types';
+
+const MEDIUM_LABEL: Record<PatchPanelMedium, string> = { COPPER: 'Kupfer', FIBER: 'Glasfaser' };
 
 const panelLabel = (p: PatchPanel): QrLabel => ({
   id: p.id, title: p.name, sub: [p.rack?.name, p.rack?.room?.name].filter(Boolean).join(' · '), path: `/patchpanels/${p.id}`,
@@ -29,16 +31,18 @@ const panelLabel = (p: PatchPanel): QrLabel => ({
 
 interface PanelForm {
   name: string;
+  medium: PatchPanelMedium;
   rackId: string;
   rackPosition: string;
   rackUnits: string;
   portCount: string;
 }
-const EMPTY: PanelForm = { name: '', rackId: '', rackPosition: '', rackUnits: '1', portCount: '24' };
+const EMPTY: PanelForm = { name: '', medium: 'COPPER', rackId: '', rackPosition: '', rackUnits: '1', portCount: '24' };
 
 function toForm(p: PatchPanel): PanelForm {
   return {
     name: p.name,
+    medium: p.medium ?? 'COPPER',
     rackId: p.rackId != null ? String(p.rackId) : '',
     rackPosition: p.rackPosition != null ? String(p.rackPosition) : '',
     rackUnits: String(p.rackUnits ?? 1),
@@ -76,7 +80,7 @@ export function PatchPanels() {
   const groups = groupBySiteThenFloor((data ?? []).filter((p) => matchesSite(getRoom(p), siteId)), getRoom);
   const groupKeys = allGroupKeys(groups);
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
-  const colCount = canWrite ? 6 : 5;
+  const colCount = canWrite ? 7 : 6;
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
   const openEdit = (p: PatchPanel) => { setForm(toForm(p)); setFormError(undefined); setEditing({ id: p.id }); };
@@ -86,6 +90,7 @@ export function PatchPanels() {
       const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
       const payload: Record<string, unknown> = {
         name: form.name.trim(),
+        medium: form.medium,
         rackId: num(form.rackId),
         rackPosition: num(form.rackPosition),
         rackUnits: num(form.rackUnits),
@@ -137,6 +142,7 @@ export function PatchPanels() {
               <TableHead>
                 <TableRow>
                   <TableCell>Name</TableCell>
+                  <TableCell>Typ</TableCell>
                   <TableCell>Rack</TableCell>
                   <TableCell>Raum</TableCell>
                   <TableCell align="right">Position (HE)</TableCell>
@@ -159,6 +165,11 @@ export function PatchPanels() {
                         {isOpen(fl.key) && fl.items.map((p) => (
                       <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/patchpanels/${p.id}`)}>
                         <TableCell>{p.name}</TableCell>
+                        <TableCell>
+                          <Chip size="small" variant="outlined"
+                            color={p.medium === 'FIBER' ? 'info' : 'default'}
+                            label={MEDIUM_LABEL[p.medium ?? 'COPPER']} />
+                        </TableCell>
                         <TableCell>{p.rack?.name ?? '-'}</TableCell>
                         <TableCell>{p.rack?.room?.name ?? '-'}</TableCell>
                         <TableCell align="right">{p.rackPosition ?? '-'}</TableCell>
@@ -198,8 +209,15 @@ export function PatchPanels() {
         error={formError}
       >
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField label="Name" value={form.name} required fullWidth autoFocus
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+          <Stack direction="row" spacing={2}>
+            <TextField label="Name" value={form.name} required fullWidth autoFocus
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+            <TextField select label="Typ" value={form.medium} sx={{ minWidth: 150 }}
+              onChange={(e) => setForm((f) => ({ ...f, medium: e.target.value as PatchPanelMedium }))}>
+              <MenuItem value="COPPER">Kupfer</MenuItem>
+              <MenuItem value="FIBER">Glasfaser</MenuItem>
+            </TextField>
+          </Stack>
           <Stack direction="row" spacing={2}>
             <TextField select label="Rack" value={form.rackId} fullWidth
               onChange={(e) => setForm((f) => ({ ...f, rackId: e.target.value }))}>

@@ -14,7 +14,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
@@ -22,6 +22,7 @@ import { PortStatusService } from '../common/port-status/port-status.service';
 
 class CreatePatchPanelDto {
   @IsString() name: string;
+  @IsOptional() @IsIn(['COPPER', 'FIBER']) medium?: 'COPPER' | 'FIBER';
   @IsOptional() @IsInt() rackId?: number;
   @IsOptional() @IsInt() rackPosition?: number;
   @IsOptional() @IsInt() @Min(1) rackUnits?: number;
@@ -29,6 +30,7 @@ class CreatePatchPanelDto {
 }
 class UpdatePatchPanelDto {
   @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsIn(['COPPER', 'FIBER']) medium?: 'COPPER' | 'FIBER';
   @IsOptional() @IsInt() rackId?: number;
   @IsOptional() @IsInt() rackPosition?: number;
   @IsOptional() @IsInt() @Min(1) rackUnits?: number;
@@ -36,6 +38,10 @@ class UpdatePatchPanelDto {
 }
 class LinkPortDto {
   @IsOptional() @IsInt() outletId?: number | null;
+}
+class LinkPanelPortDto {
+  // null loest die LWL-/Patchfeld-Strecke; sonst die Ziel-Patchfeld-Port-ID.
+  @IsOptional() @IsInt() targetPortId?: number | null;
 }
 class UpdatePanelPortDto {
   // null/Leerstring löscht die jeweilige Angabe.
@@ -46,6 +52,10 @@ class UpdatePanelPortDto {
 const panelPortInclude = {
   switchPort: { include: { switch: { select: { id: true, hostname: true } }, vlan: true } },
   outlet: { include: { room: true, devices: true } },
+  // Gegenstelle der physischen Patchfeld<->Patchfeld-Strecke (z.B. LWL).
+  linkedPanelPort: {
+    include: { patchPanel: { select: { id: true, name: true, medium: true } } },
+  },
 };
 
 @Injectable()
@@ -183,6 +193,52 @@ class PatchPanelsService {
     if ('color' in dto) data.color = dto.color || null;
     return this.prisma.patchPanelPort.update({ where: { id: portId }, data, include: panelPortInclude });
   }
+
+  /**
+   * Verknuepft einen Patchfeld-Port mit einem anderen Patchfeld-Port als physische
+   * Strecke (z.B. LWL-Verbindung Patchfeld A <-> B) oder loest die Verbindung
+   * (targetPortId = null). Die 1:1-Beziehung wird beidseitig gesetzt.
+   */
+  async linkPanelPort(portId: number, dto: LinkPanelPortDto) {
+    const tenantId = this.tenant.requireTenantId();
+    const port = await this.prisma.patchPanelPort.findFirst({
+      where: { id: portId, patchPanel: { tenantId } },
+    });
+    if (!port) throw new NotFoundException('Patchfeld-Port nicht gefunden');
+
+    const targetId = dto.targetPortId ?? null;
+    if (targetId == null) {
+      // Strecke beidseitig loesen (eigener Verweis + evtl. Gegenverweis).
+      await this.prisma.$transaction([
+        this.prisma.patchPanelPort.updateMany({
+          where: { linkedPanelPortId: portId },
+          data: { linkedPanelPortId: null },
+        }),
+        this.prisma.patchPanelPort.update({ where: { id: portId }, data: { linkedPanelPortId: null } }),
+      ]);
+      return this.prisma.patchPanelPort.findUnique({ where: { id: portId }, include: panelPortInclude });
+    }
+
+    if (targetId === portId) throw new BadRequestException('Ein Port kann nicht mit sich selbst verbunden werden.');
+    const target = await this.prisma.patchPanelPort.findFirst({
+      where: { id: targetId, patchPanel: { tenantId } },
+    });
+    if (!target) throw new NotFoundException('Ziel-Patchfeld-Port nicht gefunden');
+
+    // 1:1 beidseitig setzen; bestehende Strecken beider Ports vorher loesen
+    // (Eindeutigkeit von linkedPanelPortId), dann gegenseitig verknuepfen.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.patchPanelPort.updateMany({
+        where: { linkedPanelPortId: { in: [portId, targetId] } },
+        data: { linkedPanelPortId: null },
+      });
+      await tx.patchPanelPort.update({ where: { id: portId }, data: { linkedPanelPortId: null } });
+      await tx.patchPanelPort.update({ where: { id: targetId }, data: { linkedPanelPortId: null } });
+      await tx.patchPanelPort.update({ where: { id: portId }, data: { linkedPanelPortId: targetId } });
+      await tx.patchPanelPort.update({ where: { id: targetId }, data: { linkedPanelPortId: portId } });
+    });
+    return this.prisma.patchPanelPort.findUnique({ where: { id: portId }, include: panelPortInclude });
+  }
 }
 
 @Controller('patchpanels')
@@ -195,6 +251,8 @@ class PatchPanelsController {
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePatchPanelDto) { return this.svc.update(id, dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch('ports/:portId/link')
   linkPort(@Param('portId', ParseIntPipe) portId: number, @Body() dto: LinkPortDto) { return this.svc.linkPort(portId, dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch('ports/:portId/panel-link')
+  linkPanelPort(@Param('portId', ParseIntPipe) portId: number, @Body() dto: LinkPanelPortDto) { return this.svc.linkPanelPort(portId, dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch('ports/:portId')
   updatePort(@Param('portId', ParseIntPipe) portId: number, @Body() dto: UpdatePanelPortDto) { return this.svc.updatePort(portId, dto); }
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
