@@ -63,6 +63,8 @@ export function Dashboard() {
     { label: 'Standorte', value: stats.sites },
     { label: 'Racks', value: stats.racks },
     { label: 'Switches', value: stats.switches },
+    // SD-RED-Kachel nur einblenden, wenn welche vorhanden sind.
+    ...(stats.sdReds > 0 ? [{ label: 'SD-REDs', value: stats.sdReds }] : []),
     { label: 'Ports', value: stats.ports },
     { label: 'Belegte Ports', value: stats.usedPorts, color: '#2e7d32' },
     { label: 'Freie Ports', value: stats.freePorts, color: '#757575' },

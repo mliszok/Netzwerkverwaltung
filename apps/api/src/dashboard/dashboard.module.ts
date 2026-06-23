@@ -14,6 +14,7 @@ class DashboardService {
       sites,
       racks,
       switches,
+      sdReds,
       ports,
       usedPorts,
       vlans,
@@ -26,7 +27,9 @@ class DashboardService {
     ] = await Promise.all([
       this.prisma.site.count({ where: { tenantId } }),
       this.prisma.rack.count({ where: { tenantId } }),
-      this.prisma.switch.count({ where: { tenantId } }),
+      // Nur echte Switche zählen; SD-RED-Appliances separat ausweisen.
+      this.prisma.switch.count({ where: { tenantId, kind: 'SWITCH' } }),
+      this.prisma.switch.count({ where: { tenantId, kind: 'SD_RED' } }),
       this.prisma.port.count({ where: portWhere }),
       this.prisma.port.count({ where: { ...portWhere, status: { not: PortStatus.FREE } } }),
       this.prisma.vlan.count({ where: { tenantId } }),
@@ -46,6 +49,7 @@ class DashboardService {
       sites,
       racks,
       switches,
+      sdReds,
       ports,
       usedPorts,
       freePorts: ports - usedPorts,

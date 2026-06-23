@@ -305,6 +305,7 @@ export interface DashboardStats {
   sites: number;
   racks: number;
   switches: number;
+  sdReds: number;
   ports: number;
   usedPorts: number;
   freePorts: number;
