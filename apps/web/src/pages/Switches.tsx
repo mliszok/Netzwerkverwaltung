@@ -261,7 +261,7 @@ export function Switches() {
   return (
     <Box>
       <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
-        <Typography variant="h5">Switches</Typography>
+        <Typography variant="h5">Netzwerkknoten</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
         <Box sx={{ flex: 1 }} />
         <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
@@ -273,18 +273,18 @@ export function Switches() {
           {checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit prüfen'}
         </Button>
         <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
-          onClick={() => setQr({ title: 'QR-Etiketten – Switches', labels: (data ?? []).map(switchLabel) })}>
+          onClick={() => setQr({ title: 'QR-Etiketten – Netzwerkknoten', labels: (data ?? []).map(switchLabel) })}>
           Etiketten drucken
         </Button>
         {canWrite && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-            Neuer Switch
+            Neuer Netzwerkknoten
           </Button>
         )}
       </Stack>
       <Grid container spacing={2}>
         {groups.length === 0 && (
-          <Grid item xs={12}><Typography color="text.secondary">Keine Switches.</Typography></Grid>
+          <Grid item xs={12}><Typography color="text.secondary">Keine Netzwerkknoten.</Typography></Grid>
         )}
         {groups.map((site) => (
           <Fragment key={site.key}>
@@ -382,7 +382,7 @@ export function Switches() {
 
       <FormDialog
         open={editing !== null}
-        title={editing?.id ? 'Switch bearbeiten' : 'Neuer Switch'}
+        title={editing?.id ? 'Netzwerkknoten bearbeiten' : 'Neuer Netzwerkknoten'}
         onSubmit={handleSubmit}
         onCancel={() => setEditing(null)}
         loading={saveMutation.isPending}
@@ -623,10 +623,10 @@ export function Switches() {
 
       <ConfirmDialog
         open={toDelete !== null}
-        title="Switch löschen"
+        title="Netzwerkknoten löschen"
         message={
           toDelete
-            ? `Switch „${toDelete.hostname}" mit ${toDelete._count?.ports ?? toDelete.portCount} Ports wirklich löschen? ` +
+            ? `Netzwerkknoten „${toDelete.hostname}" mit ${toDelete._count?.ports ?? toDelete.portCount} Ports wirklich löschen? ` +
               'Alle Ports und deren Verbindungen werden mit entfernt.'
             : ''
         }

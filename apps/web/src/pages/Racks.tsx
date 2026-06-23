@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -22,7 +22,7 @@ import { GroupRow } from '../components/GroupRow';
 import { errorMessage, roomLabel } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { useCollapse } from '../lib/useCollapse';
-import type { Rack, Room } from '../types';
+import type { Building, Floor, Rack, Room } from '../types';
 
 const rackLabel = (r: Rack): QrLabel => ({
   id: r.id, title: r.name, sub: r.room ? roomLabel(r.room) : undefined, path: `/racks/${r.id}`,
@@ -31,15 +31,20 @@ const rackLabel = (r: Rack): QrLabel => ({
 interface RackForm {
   name: string;
   heightUnits: string;
+  // Gebäude/Geschoss dienen nur der kaskadierenden Raumauswahl (nicht gespeichert).
+  buildingId: string;
+  floorId: string;
   roomId: string;
   description: string;
 }
-const EMPTY: RackForm = { name: '', heightUnits: '42', roomId: '', description: '' };
+const EMPTY: RackForm = { name: '', heightUnits: '42', buildingId: '', floorId: '', roomId: '', description: '' };
 
 function toForm(r: Rack): RackForm {
   return {
     name: r.name,
     heightUnits: String(r.heightUnits),
+    buildingId: r.room?.floor?.buildingId != null ? String(r.room.floor.buildingId) : '',
+    floorId: r.room?.floorId != null ? String(r.room.floorId) : '',
     roomId: r.roomId != null ? String(r.roomId) : '',
     description: r.description ?? '',
   };
@@ -80,6 +85,38 @@ export function Racks() {
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
   const openEdit = (r: Rack) => { setForm(toForm(r)); setFormError(undefined); setEditing({ id: r.id }); };
+
+  // Standort für die Raumauswahl: beim Anlegen aus dem Übersichtsfilter, beim
+  // Bearbeiten aus dem bestehenden Raum des Racks (damit es filterunabhängig geht).
+  const editingRack = editing?.id != null ? (data ?? []).find((r) => r.id === editing.id) : undefined;
+  const dialogSiteId = editing?.id
+    ? (editingRack?.room?.floor?.building?.siteId ?? siteId)
+    : siteId;
+
+  // Kaskade Gebäude -> Geschoss -> Raum, abgeleitet aus der Raumliste.
+  const dialogBuildings = useMemo(() => {
+    const m = new Map<number, Building>();
+    for (const r of rooms ?? []) {
+      const b = r.floor?.building;
+      if (b && dialogSiteId != null && b.siteId === dialogSiteId) m.set(b.id, b);
+    }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [rooms, dialogSiteId]);
+
+  const dialogFloors = useMemo(() => {
+    const m = new Map<number, Floor>();
+    for (const r of rooms ?? []) {
+      const fl = r.floor;
+      if (fl && form.buildingId !== '' && fl.buildingId === Number(form.buildingId)) m.set(fl.id, fl);
+    }
+    return [...m.values()].sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || a.name.localeCompare(b.name));
+  }, [rooms, form.buildingId]);
+
+  const dialogRooms = useMemo(() => (
+    (rooms ?? [])
+      .filter((r) => form.floorId !== '' && r.floorId === Number(form.floorId))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  ), [rooms, form.floorId]);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -127,7 +164,13 @@ export function Racks() {
           Etiketten drucken
         </Button>
         {canWrite && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neues Rack</Button>
+          <Tooltip title={siteId == null ? 'Erst oben einen Standort wählen' : ''}>
+            <span>
+              <Button variant="contained" startIcon={<AddIcon />} disabled={siteId == null} onClick={openCreate}>
+                Neues Rack
+              </Button>
+            </span>
+          </Tooltip>
         )}
       </Stack>
       <Card>
@@ -141,7 +184,7 @@ export function Racks() {
                   <TableCell>Name</TableCell>
                   <TableCell>Raum</TableCell>
                   <TableCell align="right">HE</TableCell>
-                  <TableCell align="right">Switches</TableCell>
+                  <TableCell align="right">Netzwerkknoten</TableCell>
                   <TableCell align="right">Patchfelder</TableCell>
                   <TableCell align="right">Aktionen</TableCell>
                 </TableRow>
@@ -212,10 +255,24 @@ export function Racks() {
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
           <TextField label="Höheneinheiten (HE)" type="number" value={form.heightUnits} fullWidth
             onChange={(e) => setForm((f) => ({ ...f, heightUnits: e.target.value }))} />
+          <TextField select label="Gebäude" value={form.buildingId} fullWidth
+            disabled={dialogSiteId == null}
+            helperText={dialogSiteId == null ? 'Erst in der Übersicht einen Standort wählen' : undefined}
+            onChange={(e) => setForm((f) => ({ ...f, buildingId: e.target.value, floorId: '', roomId: '' }))}>
+            <MenuItem value="">— keines —</MenuItem>
+            {dialogBuildings.map((b) => <MenuItem key={b.id} value={String(b.id)}>{b.name}</MenuItem>)}
+          </TextField>
+          <TextField select label="Geschoss" value={form.floorId} fullWidth
+            disabled={form.buildingId === ''}
+            onChange={(e) => setForm((f) => ({ ...f, floorId: e.target.value, roomId: '' }))}>
+            <MenuItem value="">— keines —</MenuItem>
+            {dialogFloors.map((fl) => <MenuItem key={fl.id} value={String(fl.id)}>{fl.name}</MenuItem>)}
+          </TextField>
           <TextField select label="Raum" value={form.roomId} fullWidth
+            disabled={form.floorId === ''}
             onChange={(e) => setForm((f) => ({ ...f, roomId: e.target.value }))}>
             <MenuItem value="">— keiner —</MenuItem>
-            {rooms?.map((r) => <MenuItem key={r.id} value={String(r.id)}>{roomLabel(r)}</MenuItem>)}
+            {dialogRooms.map((r) => <MenuItem key={r.id} value={String(r.id)}>{r.name}</MenuItem>)}
           </TextField>
           <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
@@ -228,7 +285,7 @@ export function Racks() {
         message={toDelete
           ? `Rack „${toDelete.name}" wirklich löschen?` +
             ((toDelete._count?.switches || toDelete._count?.patchPanels)
-              ? ` Enthält ${toDelete._count?.switches ?? 0} Switch(es) und ${toDelete._count?.patchPanels ?? 0} Patchfeld(er) — deren Rack-Zuordnung wird entfernt.`
+              ? ` Enthält ${toDelete._count?.switches ?? 0} Netzwerkknoten und ${toDelete._count?.patchPanels ?? 0} Patchfeld(er) — deren Rack-Zuordnung wird entfernt.`
               : '')
           : ''}
         destructive

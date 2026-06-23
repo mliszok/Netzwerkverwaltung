@@ -37,7 +37,7 @@ const drawerWidth = 240;
 const nav = [
   { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
   { label: 'Standorte', path: '/sites', icon: <PlaceIcon /> },
-  { label: 'Switches', path: '/switches', icon: <RouterIcon /> },
+  { label: 'Netzwerkknoten', path: '/switches', icon: <RouterIcon /> },
   { label: 'Topologie', path: '/topology', icon: <HubIcon /> },
   { label: 'Racks', path: '/racks', icon: <DnsIcon /> },
   { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },

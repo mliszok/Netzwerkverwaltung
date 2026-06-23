@@ -76,7 +76,7 @@ export function RoomDetail() {
           ))}
         </Section>
 
-        <Section icon={<RouterIcon color="primary" />} title="Switches" count={switches.length}>
+        <Section icon={<RouterIcon color="primary" />} title="Netzwerkknoten" count={switches.length}>
           {switches.map((s) => (
             <ListItemButton key={s.id} onClick={() => navigate(`/switches/${s.id}`)}>
               <ListItemText
