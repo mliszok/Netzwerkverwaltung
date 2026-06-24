@@ -84,9 +84,10 @@ function toForm(sw: SwitchModel): SwitchForm {
     rackPosition: sw.rackPosition != null ? String(sw.rackPosition) : '',
     rackUnits: String(sw.rackUnits ?? 1),
     portCount: String(sw.portCount),
-    // WAN-/SFP-Ports werden nur beim Anlegen erzeugt; im Edit nicht relevant.
+    // WAN-Ports werden nur beim Anlegen erzeugt; im Edit nicht relevant.
     wanPortCount: '1',
-    sfpPortCount: '0',
+    // SFP-Anzahl aus den aktuell markierten Ports vorbelegen (Massen-Markierung im Edit).
+    sfpPortCount: String(sw.sfpPortCount ?? 0),
     description: sw.description ?? '',
   };
 }
@@ -205,6 +206,12 @@ export function Switches() {
         const newPos = orNullNum(form.rackPosition);
         if (newRackId !== (editingSwitch?.rackId ?? null)) payload.rackId = newRackId;
         if (newPos !== (editingSwitch?.rackPosition ?? null)) payload.rackPosition = newPos;
+        // SFP-Massen-Markierung nur senden, wenn der Wert geändert wurde (sonst
+        // würden manuell pro Port gesetzte SFP-Markierungen überschrieben).
+        if (form.kind === 'SWITCH') {
+          const newSfp = num(form.sfpPortCount) ?? 0;
+          if (newSfp !== (editingSwitch?.sfpPortCount ?? 0)) payload.sfpPortCount = newSfp;
+        }
         await api.patch(`/switches/${editing.id}`, payload);
       } else {
         payload.rackId = orNullNum(form.rackId);
@@ -501,17 +508,15 @@ export function Switches() {
                     : 'Legt die Ports beim Anlegen an'}
                   fullWidth
                 />
-                {/* SFP-Ports nur beim Anlegen; markiert die letzten N Ports als Glasfaser. */}
-                {!editing?.id && (
-                  <TextField
-                    label="davon SFP-Ports"
-                    type="number"
-                    value={form.sfpPortCount}
-                    onChange={(e) => setForm((f) => ({ ...f, sfpPortCount: e.target.value }))}
-                    helperText="die letzten N Ports als SFP"
-                    fullWidth
-                  />
-                )}
+                {/* SFP-Ports: markiert die letzten N Ports als Glasfaser (auch nachträglich). */}
+                <TextField
+                  label="davon SFP-Ports"
+                  type="number"
+                  value={form.sfpPortCount}
+                  onChange={(e) => setForm((f) => ({ ...f, sfpPortCount: e.target.value }))}
+                  helperText={editing?.id ? 'setzt die letzten N Ports auf SFP' : 'die letzten N Ports als SFP'}
+                  fullWidth
+                />
               </Stack>
             </>
           ) : (

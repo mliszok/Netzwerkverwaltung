@@ -76,6 +76,8 @@ class UpdateSwitchDto {
   @IsOptional() @IsInt() rackPosition?: number | null;
   @IsOptional() @IsInt() @Min(1) rackUnits?: number;
   @IsOptional() @IsInt() @Min(0) portCount?: number;
+  // Nur Switch: setzt die letzten N Ports auf SFP, alle übrigen auf Kupfer (Massen-Markierung).
+  @IsOptional() @IsInt() @Min(0) @Max(8) sfpPortCount?: number;
   @IsOptional() @IsString() description?: string;
 }
 
@@ -126,9 +128,12 @@ class SwitchesService {
       include: {
         rack: { include: { room: { include: { floor: { include: { building: { include: { site: true } } } } } } } },
         _count: { select: { ports: true } },
+        // Nur die SFP-Port-IDs (für die Vorbelegung des SFP-Felds im Bearbeiten-Dialog).
+        ports: { where: { medium: PortMedium.SFP }, select: { id: true } },
       },
     });
-    return switches.map(stripSnmpSecrets);
+    // ports-Array nicht mit ausliefern – nur die abgeleitete Anzahl.
+    return switches.map(({ ports, ...sw }) => stripSnmpSecrets({ ...sw, sfpPortCount: ports.length }));
   }
 
   async findOne(id: number) {
@@ -190,6 +195,8 @@ class SwitchesService {
 
   async update(id: number, dto: UpdateSwitchDto) {
     const current = await this.findOne(id);
+    // sfpPortCount ist kein Switch-Feld, sondern steuert die Port-Markierung.
+    const { sfpPortCount, ...switchData } = dto;
 
     // Rack-„verbaut"-Schutz: Solange der Switch eine Rack-Position belegt, darf
     // das Rack nicht über das normale Update entfernt/gewechselt werden.
@@ -208,7 +215,31 @@ class SwitchesService {
       await this.adjustPorts(id, current.portCount, dto.portCount, current.kind);
     }
 
-    return this.prisma.switch.update({ where: { id }, data: dto });
+    await this.prisma.switch.update({ where: { id }, data: switchData });
+
+    // Massen-Markierung der SFP-Ports (nur klassischer Switch): die letzten N
+    // Ports werden SFP, alle übrigen Kupfer. Erst nach evtl. Portanzahl-Angleich.
+    if (sfpPortCount !== undefined && current.kind === NodeKind.SWITCH) {
+      await this.applySfpPorts(id, sfpPortCount);
+    }
+
+    return this.findOne(id);
+  }
+
+  /** Setzt die letzten `sfpCount` Ports (nach Port-Reihenfolge) auf SFP, den Rest auf Kupfer. */
+  private async applySfpPorts(switchId: number, sfpCount: number) {
+    const ports = await this.prisma.port.findMany({
+      where: { switchId },
+      orderBy: { id: 'asc' },
+      select: { id: true },
+    });
+    const n = Math.max(0, Math.min(sfpCount, ports.length));
+    const sfpIds = ports.slice(ports.length - n).map((p) => p.id);
+    const copperIds = ports.slice(0, ports.length - n).map((p) => p.id);
+    await this.prisma.$transaction([
+      this.prisma.port.updateMany({ where: { id: { in: copperIds } }, data: { medium: PortMedium.COPPER } }),
+      this.prisma.port.updateMany({ where: { id: { in: sfpIds } }, data: { medium: PortMedium.SFP } }),
+    ]);
   }
 
   /**

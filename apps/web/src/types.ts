@@ -166,6 +166,8 @@ export interface SwitchModel {
   rackPosition?: number | null;
   rackUnits: number;
   portCount: number;
+  // Anzahl der als SFP markierten Ports (abgeleitet, nur in der Liste geliefert).
+  sfpPortCount?: number;
   description?: string | null;
   rack?: Rack;
   ports?: Port[];
