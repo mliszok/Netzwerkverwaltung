@@ -298,12 +298,18 @@ enum PortStatus {
   UPLINK // blau (Trunk/Uplink)
 }
 
+enum PortMedium {
+  COPPER // Kupfer (RJ45)
+  SFP // SFP/SFP+ (Glasfaser/DAC)
+}
+
 model Port {
   id           Int        @id @default(autoincrement())
   name         String // z.B. Gi1/0/24
   description  String?
   mode         PortMode   @default(ACCESS)
   status       PortStatus @default(FREE)
+  medium       PortMedium @default(COPPER) // Kupfer-RJ45 oder SFP-Slot
   speed        String? // z.B. 1G, 10G
   duplex       String? // full / half / auto
   macAddresses String[]   @default([])

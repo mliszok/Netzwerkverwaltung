@@ -13,7 +13,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { NodeKind, PortMode, PortStatus, Role } from '@prisma/client';
+import { NodeKind, PortMedium, PortMode, PortStatus, Role } from '@prisma/client';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -50,6 +50,8 @@ class CreateSwitchDto {
   @IsOptional() @IsIn(['SWITCH', 'SD_RED']) kind?: NodeKind;
   // Nur SD-RED: Anzahl der WAN-/Uplink-Ports (z. B. RED 20 = 1, RED 60 = 2).
   @IsOptional() @IsInt() @Min(0) @Max(4) wanPortCount?: number;
+  // Nur Switch: Anzahl der SFP-/Glasfaser-Ports (die letzten N Ports werden als SFP angelegt).
+  @IsOptional() @IsInt() @Min(0) @Max(8) sfpPortCount?: number;
   @IsOptional() @IsString() vendor?: string;
   @IsOptional() @IsString() model?: string;
   @IsOptional() @IsString() managementIp?: string;
@@ -85,8 +87,9 @@ function lanPortName(kind: NodeKind, index: number): string {
   return kind === NodeKind.SD_RED ? `LAN${index}` : `Gi1/0/${index}`;
 }
 
-// SD-RED WAN-/Uplink-Ports werden als TRUNK angelegt; daraus leitet der
-// PortStatusService stabil den Status UPLINK ab (siehe port-status.service.ts).
+// SD-RED WAN-/Uplink-Ports werden als freie ACCESS-Ports angelegt. Als Uplink
+// (TRUNK -> Status UPLINK) markiert man sie erst manuell, wenn dort tatsächlich
+// etwas angeschlossen ist (siehe port-status.service.ts).
 const WAN_PORT_PREFIX = 'WAN';
 function wanPortName(index: number, total: number): string {
   return total <= 1 ? WAN_PORT_PREFIX : `${WAN_PORT_PREFIX}${index}`;
@@ -141,37 +144,43 @@ class SwitchesService {
   }
 
   async create(dto: CreateSwitchDto) {
-    // wanPortCount ist kein Switch-Feld, sondern steuert nur die Port-Anlage.
-    const { wanPortCount, ...rest } = dto;
+    // wanPortCount/sfpPortCount sind keine Switch-Felder, sondern steuern nur die Port-Anlage.
+    const { wanPortCount, sfpPortCount, ...rest } = dto;
     const kind = dto.kind ?? NodeKind.SWITCH;
     const portCount = dto.portCount ?? DEFAULT_PORT_COUNT[kind];
     // WAN-Ports nur bei SD-RED (Default 1); bei Switch immer 0.
     const wanCount = kind === NodeKind.SD_RED ? wanPortCount ?? 1 : 0;
+    // SFP-Ports nur beim klassischen Switch; die letzten N LAN-Ports werden als SFP markiert.
+    const sfpCount = kind === NodeKind.SWITCH ? Math.min(sfpPortCount ?? 0, portCount) : 0;
 
     const sw = await this.prisma.switch.create({
       data: { ...rest, kind, portCount, tenantId: this.tenant.requireTenantId() },
     });
 
-    // LAN-/Daten-Ports automatisch erzeugen (standardmäßig frei) ...
+    // LAN-/Daten-Ports automatisch erzeugen (standardmäßig frei); die letzten
+    // sfpCount Ports sind SFP-Slots statt Kupfer-RJ45.
     const ports: {
       name: string;
       switchId: number;
       mode: PortMode;
       status: PortStatus;
+      medium?: PortMedium;
       description?: string;
     }[] = Array.from({ length: portCount }, (_, i) => ({
       name: lanPortName(kind, i + 1),
       switchId: sw.id,
       mode: PortMode.ACCESS,
       status: PortStatus.FREE,
+      medium: i >= portCount - sfpCount ? PortMedium.SFP : PortMedium.COPPER,
     }));
-    // ... plus WAN-/Uplink-Ports (TRUNK -> Status UPLINK) bei der SD-RED.
+    // ... plus WAN-/Uplink-Ports bei der SD-RED. Diese werden NICHT automatisch
+    // als Uplink markiert – das geschieht manuell, sobald dort etwas hängt.
     for (let i = 1; i <= wanCount; i++) {
       ports.push({
         name: wanPortName(i, wanCount),
         switchId: sw.id,
-        mode: PortMode.TRUNK,
-        status: PortStatus.UPLINK,
+        mode: PortMode.ACCESS,
+        status: PortStatus.FREE,
         description: 'WAN/Uplink – Tunnel zur zentralen Firewall',
       });
     }

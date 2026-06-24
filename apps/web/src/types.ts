@@ -3,6 +3,7 @@
 export type Role = 'ADMIN' | 'TECHNICIAN' | 'READER';
 export type PortMode = 'ACCESS' | 'TRUNK';
 export type PortStatus = 'ACTIVE' | 'FREE' | 'RESERVED' | 'ERROR' | 'UPLINK';
+export type PortMedium = 'COPPER' | 'SFP';
 export type DeviceType =
   | 'PC' | 'NOTEBOOK' | 'PRINTER' | 'PHONE' | 'ACCESS_POINT'
   | 'CAMERA' | 'SERVER' | 'NAS' | 'IOT' | 'OTHER';
@@ -177,6 +178,7 @@ export interface Port {
   description?: string | null;
   mode: PortMode;
   status: PortStatus;
+  medium?: PortMedium;
   speed?: string | null;
   duplex?: string | null;
   macAddresses: string[];

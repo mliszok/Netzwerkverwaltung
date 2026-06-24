@@ -49,12 +49,14 @@ interface SwitchForm {
   rackUnits: string;
   portCount: string;
   wanPortCount: string;
+  sfpPortCount: string;
   description: string;
 }
 
 const EMPTY: SwitchForm = {
   kind: 'SWITCH', hostname: '', vendor: '', model: '', managementIp: '', serialNumber: '', firmware: '',
-  siteId: '', rackId: '', rackPosition: '', rackUnits: '1', portCount: '', wanPortCount: '1', description: '',
+  siteId: '', rackId: '', rackPosition: '', rackUnits: '1', portCount: '', wanPortCount: '1', sfpPortCount: '0',
+  description: '',
 };
 
 // Auswählbare SD-RED-Modelle mit voreingestellter Port-Bestückung.
@@ -82,8 +84,9 @@ function toForm(sw: SwitchModel): SwitchForm {
     rackPosition: sw.rackPosition != null ? String(sw.rackPosition) : '',
     rackUnits: String(sw.rackUnits ?? 1),
     portCount: String(sw.portCount),
-    // WAN-Ports werden nur beim Anlegen erzeugt; im Edit nicht relevant.
+    // WAN-/SFP-Ports werden nur beim Anlegen erzeugt; im Edit nicht relevant.
     wanPortCount: '1',
+    sfpPortCount: '0',
     description: sw.description ?? '',
   };
 }
@@ -208,6 +211,8 @@ export function Switches() {
         payload.rackPosition = orNullNum(form.rackPosition);
         // WAN-Port-Anzahl nur für die SD-RED relevant.
         if (form.kind === 'SD_RED') payload.wanPortCount = num(form.wanPortCount) ?? 1;
+        // SFP-Port-Anzahl nur für den klassischen Switch relevant.
+        if (form.kind === 'SWITCH') payload.sfpPortCount = num(form.sfpPortCount) ?? 0;
         await api.post('/switches', payload);
       }
     },
@@ -485,16 +490,29 @@ export function Switches() {
                 onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))}
                 fullWidth
               />
-              <TextField
-                label="Port-Anzahl"
-                type="number"
-                value={form.portCount}
-                onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
-                helperText={editing?.id
-                  ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
-                  : 'Legt die Ports beim Anlegen an'}
-                fullWidth
-              />
+              <Stack direction="row" spacing={2}>
+                <TextField
+                  label="Port-Anzahl"
+                  type="number"
+                  value={form.portCount}
+                  onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
+                  helperText={editing?.id
+                    ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
+                    : 'Legt die Ports beim Anlegen an'}
+                  fullWidth
+                />
+                {/* SFP-Ports nur beim Anlegen; markiert die letzten N Ports als Glasfaser. */}
+                {!editing?.id && (
+                  <TextField
+                    label="davon SFP-Ports"
+                    type="number"
+                    value={form.sfpPortCount}
+                    onChange={(e) => setForm((f) => ({ ...f, sfpPortCount: e.target.value }))}
+                    helperText="die letzten N Ports als SFP"
+                    fullWidth
+                  />
+                )}
+              </Stack>
             </>
           ) : (
             <>

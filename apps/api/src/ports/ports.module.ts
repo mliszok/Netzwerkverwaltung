@@ -10,7 +10,7 @@ import {
   Patch,
   Query,
 } from '@nestjs/common';
-import { PortMode, Role } from '@prisma/client';
+import { PortMedium, PortMode, Role } from '@prisma/client';
 import { IsArray, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
@@ -25,6 +25,7 @@ class UpdatePortDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsEnum(PortMode) mode?: PortMode;
+  @IsOptional() @IsEnum(PortMedium) medium?: PortMedium;
   @IsOptional() @IsString() speed?: string;
   @IsOptional() @IsString() duplex?: string;
   @IsOptional() @IsArray() @IsString({ each: true }) macAddresses?: string[];

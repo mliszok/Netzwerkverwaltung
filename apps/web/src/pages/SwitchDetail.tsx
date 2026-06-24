@@ -16,12 +16,27 @@ import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import { SnmpConfigCard } from '../components/SnmpConfigCard';
 import type { Device, Outlet, PatchPanel, Port, SwitchModel, Vlan } from '../types';
 
+// WAN-/Uplink-Port einer SD-RED (Name beginnt mit "WAN").
+function isWanPort(port: Port): boolean {
+  return port.name.startsWith('WAN');
+}
+
+// SFP-/Glasfaser-Port (Slot statt Kupfer-RJ45).
+function isSfpPort(port: Port): boolean {
+  return port.medium === 'SFP';
+}
+
+// Akzentfarbe zur Hervorhebung der SFP-Ports.
+const SFP_ACCENT = '#f5a623';
+
 function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
   const color = portStatusColor[port.status];
+  const sfp = isSfpPort(port);
   const tooltip = (
     <Box sx={{ p: 0.5 }}>
       <Typography variant="subtitle2">{port.name}</Typography>
       <Typography variant="caption" display="block">Status: {portStatusLabel[port.status]}</Typography>
+      <Typography variant="caption" display="block">Anschluss: {sfp ? 'SFP (Glasfaser/DAC)' : 'Kupfer (RJ45)'}</Typography>
       <Typography variant="caption" display="block">VLAN: {vlanText(port) || '-'}</Typography>
       <Typography variant="caption" display="block">Beschreibung: {port.description ?? '-'}</Typography>
       <Typography variant="caption" display="block">Patchfeld: {port.patchPanelPort ? `${port.patchPanelPort.patchPanel?.name ?? ''}:${port.patchPanelPort.number}` : '-'}</Typography>
@@ -36,10 +51,21 @@ function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
       <Box
         onClick={onClick}
         sx={{
+          position: 'relative',
           width: 38, height: 38, borderRadius: 1, bgcolor: color, color: '#fff', cursor: 'pointer',
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600,
-          border: '2px solid rgba(255,255,255,0.15)', transition: 'transform .1s',
+          // SFP-Ports: amberfarbener, gestrichelter Rahmen statt des dezenten Standardrahmens.
+          border: sfp ? `2px dashed ${SFP_ACCENT}` : '2px solid rgba(255,255,255,0.15)',
+          transition: 'transform .1s',
           '&:hover': { transform: 'scale(1.12)', boxShadow: 3 },
+          // Kleiner Eck-Punkt als zusätzlicher SFP-Indikator.
+          ...(sfp && {
+            '&::after': {
+              content: '""', position: 'absolute', top: 2, right: 2,
+              width: 6, height: 6, borderRadius: '50%', bgcolor: SFP_ACCENT,
+              boxShadow: '0 0 0 1px rgba(0,0,0,0.35)',
+            },
+          }),
         }}
       >
         {num}
@@ -75,13 +101,23 @@ export function SwitchDetail() {
   });
 
   // Ports in Spalten zu je 2 (oben ungerade, unten gerade) wie auf echter Hardware.
-  const columns = useMemo(() => {
+  // Sonderports werden mit Abstand abgesetzt: SD-RED -> LAN/WAN, Switch -> Kupfer/SFP.
+  const portGroups = useMemo(() => {
     const ports = sw?.ports ?? [];
-    const cols: Port[][] = [];
-    for (let i = 0; i < ports.length; i += 2) {
-      cols.push(ports.slice(i, i + 2));
+    const toColumns = (ps: Port[]) => {
+      const cols: Port[][] = [];
+      for (let i = 0; i < ps.length; i += 2) cols.push(ps.slice(i, i + 2));
+      return cols;
+    };
+    if (sw?.kind === 'SD_RED') {
+      const lan = ports.filter((p) => !isWanPort(p));
+      const wan = ports.filter((p) => isWanPort(p));
+      return [toColumns(lan), toColumns(wan)].filter((g) => g.length > 0);
     }
-    return cols;
+    // Klassischer Switch: Kupfer-Ports zuerst, SFP-Ports als abgesetzte Gruppe.
+    const copper = ports.filter((p) => !isSfpPort(p));
+    const sfp = ports.filter((p) => isSfpPort(p));
+    return [toColumns(copper), toColumns(sfp)].filter((g) => g.length > 0);
   }, [sw]);
 
   const selected = sw?.ports?.find((p) => p.id === selectedId) ?? null;
@@ -114,10 +150,22 @@ export function SwitchDetail() {
       <Card sx={{ mb: 2, bgcolor: 'background.default' }}>
         <CardContent>
           <Box sx={{ display: 'flex', gap: 0.7, overflowX: 'auto', p: 1, bgcolor: '#1b1f27', borderRadius: 2 }}>
-            {columns.map((col, i) => (
-              <Box key={i} sx={{ display: 'flex', flexDirection: 'column', gap: 0.7 }}>
-                {col.map((p) => (
-                  <PortCell key={p.id} port={p} onClick={() => setSelectedId(p.id)} />
+            {portGroups.map((group, gi) => (
+              <Box
+                key={gi}
+                sx={{
+                  display: 'flex',
+                  gap: 0.7,
+                  // Abstand zwischen LAN- und WAN-Gruppe (durch Trennlinie hervorgehoben).
+                  ...(gi > 0 && { ml: 2, pl: 2, borderLeft: '1px dashed rgba(255,255,255,0.25)' }),
+                }}
+              >
+                {group.map((col, i) => (
+                  <Box key={i} sx={{ display: 'flex', flexDirection: 'column', gap: 0.7 }}>
+                    {col.map((p) => (
+                      <PortCell key={p.id} port={p} onClick={() => setSelectedId(p.id)} />
+                    ))}
+                  </Box>
                 ))}
               </Box>
             ))}
@@ -127,6 +175,14 @@ export function SwitchDetail() {
             {Object.entries(portStatusLabel).map(([k, label]) => (
               <Chip key={k} size="small" label={label} sx={{ bgcolor: portStatusColor[k], color: '#fff' }} />
             ))}
+            {sw.ports?.some(isSfpPort) && (
+              <Chip
+                size="small"
+                label="SFP-Port"
+                variant="outlined"
+                sx={{ border: `2px dashed ${SFP_ACCENT}`, color: SFP_ACCENT }}
+              />
+            )}
           </Stack>
         </CardContent>
       </Card>
@@ -153,18 +209,36 @@ export function SwitchDetail() {
                       />
                       <Typography variant="caption" color="text.secondary">(automatisch)</Typography>
                     </Box>
-                    <FormControlLabel
-                      control={(
-                        <Switch
-                          checked={selected.mode === 'TRUNK'}
-                          onChange={(e) => updatePort.mutate({
-                            portId: selected.id,
-                            body: { mode: (e.target.checked ? 'TRUNK' : 'ACCESS') as Port['mode'] },
-                          })}
-                        />
-                      )}
-                      label="Als Trunk/Uplink"
-                    />
+                    {/* Bei der SD-RED dürfen nur die WAN-Ports als Uplink markiert werden. */}
+                    {(sw.kind !== 'SD_RED' || isWanPort(selected)) && (
+                      <FormControlLabel
+                        control={(
+                          <Switch
+                            checked={selected.mode === 'TRUNK'}
+                            onChange={(e) => updatePort.mutate({
+                              portId: selected.id,
+                              body: { mode: (e.target.checked ? 'TRUNK' : 'ACCESS') as Port['mode'] },
+                            })}
+                          />
+                        )}
+                        label="Als Trunk/Uplink"
+                      />
+                    )}
+                    {/* Anschlussart nur beim klassischen Switch umschaltbar (SD-RED hat keine SFP-Slots). */}
+                    {sw.kind !== 'SD_RED' && (
+                      <FormControlLabel
+                        control={(
+                          <Switch
+                            checked={isSfpPort(selected)}
+                            onChange={(e) => updatePort.mutate({
+                              portId: selected.id,
+                              body: { medium: (e.target.checked ? 'SFP' : 'COPPER') as Port['medium'] },
+                            })}
+                          />
+                        )}
+                        label="SFP-Port (Glasfaser)"
+                      />
+                    )}
                     <FormControl size="small" fullWidth>
                       <InputLabel>VLAN (untagged/Access)</InputLabel>
                       <Select
