@@ -18,6 +18,7 @@ import { IsEnum, IsInt, IsOptional, IsString, MinLength } from 'class-validator'
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
@@ -273,19 +274,22 @@ class PatchPlansController {
   @Roles(Role.ADMIN) @Delete(':id')
   remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
 
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/items')
+  // Item hinzufügen/entfernen ändert den Plan (Rückgabe = Plan) → UPDATE, sonst
+  // würde es als „CREATE"/„DELETE PatchPlans #PlanId" fehlinterpretiert.
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Post(':id/items')
   addItem(@Param('id', ParseIntPipe) id: number, @Body() dto: AddItemDto) { return this.svc.addItem(id, dto); }
 
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete('items/:itemId')
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Delete('items/:itemId')
   removeItem(@Param('itemId', ParseIntPipe) itemId: number) { return this.svc.removeItem(itemId); }
 
-  @Roles(Role.ADMIN) @Post(':id/approve')
+  // Statuswechsel = UPDATE des Plans (nicht CREATE).
+  @Roles(Role.ADMIN) @AuditAction('UPDATE') @Post(':id/approve')
   approve(@Param('id', ParseIntPipe) id: number) { return this.svc.approve(id); }
 
-  @Roles(Role.ADMIN) @Post(':id/reopen')
+  @Roles(Role.ADMIN) @AuditAction('UPDATE') @Post(':id/reopen')
   reopen(@Param('id', ParseIntPipe) id: number) { return this.svc.reopen(id); }
 
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/implement')
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Post(':id/implement')
   implement(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: JwtUser) { return this.svc.implement(id, user.id); }
 }
 

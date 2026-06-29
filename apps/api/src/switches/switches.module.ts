@@ -18,6 +18,7 @@ import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-va
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { NoAudit } from '../common/decorators/no-audit.decorator';
+import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { buildSnmpData, snmpStatus, snmpTargetFrom, SNMP_CLEARED, type SnmpRecord } from '../common/snmp/snmp-credentials';
 import { fetchIfStatus } from '../topology/snmp-lldp';
@@ -416,7 +417,8 @@ class SwitchesController {
   @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.findOne(id); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateSwitchDto) { return this.svc.create(dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSwitchDto) { return this.svc.update(id, dto); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/remove-from-rack') removeFromRack(@Param('id', ParseIntPipe) id: number) { return this.svc.removeFromRack(id); }
+  // Aus dem Rack nehmen = Stammdatenänderung (Rack/Position) → UPDATE, nicht CREATE.
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Post(':id/remove-from-rack') removeFromRack(@Param('id', ParseIntPipe) id: number) { return this.svc.removeFromRack(id); }
   @Get(':id/snmp') getSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.getSnmp(id); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id/snmp') setSnmp(@Param('id', ParseIntPipe) id: number, @Body() dto: SnmpConfigDto) { return this.svc.setSnmp(id, dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete(':id/snmp') clearSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.clearSnmp(id); }

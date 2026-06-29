@@ -25,6 +25,7 @@ import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 
 type RackItemType = 'switch' | 'patchpanel' | 'rackdevice';
@@ -225,8 +226,10 @@ class RacksController {
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id/layout')
   updateLayout(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateLayoutDto) { return this.svc.updateLayout(id, dto); }
 
-  // Rack-Foto: hochladen (multipart, Feld "file"), abrufen, loeschen.
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/photo')
+  // Rack-Foto: hochladen (multipart, Feld "file"), abrufen, loeschen. Hoch-/Entladen
+  // ändert das Rack (Foto) → UPDATE, damit das Löschen des Fotos nicht als „DELETE Rack"
+  // im Verlauf erscheint.
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Post(':id/photo')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PHOTO_BYTES } }))
   uploadPhoto(@Param('id', ParseIntPipe) id: number, @UploadedFile() file: UploadedImage) {
     return this.svc.setPhoto(id, file);
@@ -237,7 +240,7 @@ class RacksController {
     res.setHeader('Content-Type', photo.mimeType);
     return new StreamableFile(Buffer.from(photo.data));
   }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete(':id/photo')
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Delete(':id/photo')
   deletePhoto(@Param('id', ParseIntPipe) id: number) { return this.svc.deletePhoto(id); }
 
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }

@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { concatMap } from 'rxjs/operators';
 import { AuditService } from '../../audit/audit.module';
 import { NO_AUDIT_KEY } from '../decorators/no-audit.decorator';
+import { AUDIT_ACTION_KEY, type AuditActionType } from '../decorators/audit-action.decorator';
 
 const METHOD_ACTION: Record<string, 'CREATE' | 'UPDATE' | 'DELETE'> = {
   POST: 'CREATE',
@@ -69,7 +70,13 @@ export class AuditInterceptor implements NestInterceptor {
     if (noAudit) return next.handle();
 
     const req = context.switchToHttp().getRequest();
-    const action = METHOD_ACTION[req.method as string];
+    // Aktion aus der HTTP-Methode ableiten, per @AuditAction() überschreibbar
+    // (z.B. Aktions-POST = UPDATE statt CREATE).
+    const override = this.reflector.getAllAndOverride<AuditActionType>(AUDIT_ACTION_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    const action = override ?? METHOD_ACTION[req.method as string];
     const controller = context.getClass().name;
     if (!action || SKIP_CONTROLLERS.has(controller)) return next.handle();
 
