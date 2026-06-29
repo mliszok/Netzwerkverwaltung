@@ -1,8 +1,8 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack, Table,
+  Box, Button, Card, CardContent, Chip, Divider, IconButton, LinearProgress, MenuItem, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -18,10 +18,12 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { GroupRow } from '../components/GroupRow';
+import { EntitySelect } from '../components/EntitySelect';
+import { PanelOutletFields, type PanelOutletInput } from '../components/PanelOutletFields';
 import { errorMessage } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { useCollapse } from '../lib/useCollapse';
-import type { PatchPanel, PatchPanelMedium, Rack } from '../types';
+import type { Outlet, PatchPanel, PatchPanelMedium, Rack, Room } from '../types';
 
 const MEDIUM_LABEL: Record<PatchPanelMedium, string> = { COPPER: 'Kupfer', FIBER: 'Glasfaser' };
 
@@ -66,11 +68,24 @@ export function PatchPanels() {
     queryFn: async () => (await api.get<Rack[]>('/racks')).data,
     enabled: canWrite,
   });
+  // Räume & Dosen nur für den Anlegedialog (direkt Dosen mit anlegen/verknüpfen).
+  const { data: rooms } = useQuery({
+    queryKey: ['rooms'],
+    queryFn: async () => (await api.get<Room[]>('/rooms')).data,
+    enabled: canWrite,
+  });
+  const { data: outlets } = useQuery({
+    queryKey: ['outlets'],
+    queryFn: async () => (await api.get<Outlet[]>('/outlets')).data,
+    enabled: canWrite,
+  });
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_patchpanels');
 
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
   const [form, setForm] = useState<PanelForm>(EMPTY);
+  const [panelOutlets, setPanelOutlets] = useState<PanelOutletInput[]>([]);
+  const handlePanelOutletsChange = useCallback((o: PanelOutletInput[]) => setPanelOutlets(o), []);
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<PatchPanel | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
@@ -82,7 +97,7 @@ export function PatchPanels() {
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
   const colCount = canWrite ? 7 : 6;
 
-  const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
+  const openCreate = () => { setForm(EMPTY); setPanelOutlets([]); setFormError(undefined); setEditing({}); };
   const openEdit = (p: PatchPanel) => { setForm(toForm(p)); setFormError(undefined); setEditing({ id: p.id }); };
 
   const saveMutation = useMutation({
@@ -96,10 +111,20 @@ export function PatchPanels() {
         rackUnits: num(form.rackUnits),
       };
       payload.portCount = num(form.portCount);
-      if (editing?.id) await api.patch(`/patchpanels/${editing.id}`, payload);
-      else await api.post('/patchpanels', payload);
+      if (editing?.id) {
+        await api.patch(`/patchpanels/${editing.id}`, payload);
+      } else {
+        if (panelOutlets.length) payload.outlets = panelOutlets;
+        await api.post('/patchpanels', payload);
+      }
     },
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['patchpanels'] }); setEditing(null); },
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['patchpanels'] }),
+        qc.invalidateQueries({ queryKey: ['outlets'] }),
+      ]);
+      setEditing(null);
+    },
     onError: (e) => setFormError(errorMessage(e)),
   });
 
@@ -219,11 +244,12 @@ export function PatchPanels() {
             </TextField>
           </Stack>
           <Stack direction="row" spacing={2}>
-            <TextField select label="Rack" value={form.rackId} fullWidth
-              onChange={(e) => setForm((f) => ({ ...f, rackId: e.target.value }))}>
-              <MenuItem value="">— keines —</MenuItem>
-              {racks?.map((r) => <MenuItem key={r.id} value={String(r.id)}>{r.name}</MenuItem>)}
-            </TextField>
+            <EntitySelect
+              label="Rack"
+              value={form.rackId === '' ? '' : Number(form.rackId)}
+              onChange={(id) => setForm((f) => ({ ...f, rackId: id === '' ? '' : String(id) }))}
+              options={(racks ?? []).map((r) => ({ id: r.id, label: r.name, sub: r.room?.name ?? undefined }))}
+            />
             <TextField label="Position (HE)" type="number" value={form.rackPosition} fullWidth
               onChange={(e) => setForm((f) => ({ ...f, rackPosition: e.target.value }))} />
             <TextField label="Höhe (HE)" type="number" value={form.rackUnits} fullWidth
@@ -234,6 +260,17 @@ export function PatchPanels() {
               ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
               : 'Legt die Ports beim Anlegen an'}
             onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))} />
+          {!editing?.id && (
+            <>
+              <Divider />
+              <PanelOutletFields
+                portCount={Number(form.portCount) || 0}
+                rooms={rooms ?? []}
+                outlets={outlets ?? []}
+                onChange={handlePanelOutletsChange}
+              />
+            </>
+          )}
         </Stack>
       </FormDialog>
 

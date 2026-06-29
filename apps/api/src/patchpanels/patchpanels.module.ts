@@ -14,12 +14,21 @@ import {
   Query,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
 
+// Optionale Dose je Patchfeld-Port beim Anlegen: entweder eine bestehende Dose
+// verknuepfen (outletId) oder eine neue mit Beschriftung anlegen (label [+ roomId]).
+class PanelOutletDto {
+  @IsInt() portNumber: number;
+  @IsOptional() @IsString() label?: string;
+  @IsOptional() @IsInt() outletId?: number;
+  @IsOptional() @IsInt() roomId?: number;
+}
 class CreatePatchPanelDto {
   @IsString() name: string;
   @IsOptional() @IsIn(['COPPER', 'FIBER']) medium?: 'COPPER' | 'FIBER';
@@ -27,6 +36,9 @@ class CreatePatchPanelDto {
   @IsOptional() @IsInt() rackPosition?: number;
   @IsOptional() @IsInt() @Min(1) rackUnits?: number;
   @IsOptional() @IsInt() portCount?: number;
+  // Optional: direkt Dosen mit anlegen/verknuepfen (Port-Nr -> Dose).
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => PanelOutletDto)
+  outlets?: PanelOutletDto[];
 }
 class UpdatePatchPanelDto {
   @IsOptional() @IsString() name?: string;
@@ -47,6 +59,7 @@ class UpdatePanelPortDto {
   // null/Leerstring löscht die jeweilige Angabe.
   @IsOptional() @IsString() note?: string | null;
   @IsOptional() @IsString() color?: string | null;
+  @IsOptional() @IsBoolean() foreignUse?: boolean;
 }
 
 const panelPortInclude = {
@@ -87,14 +100,48 @@ class PatchPanelsService {
   }
 
   async create(dto: CreatePatchPanelDto) {
+    const tenantId = this.tenant.requireTenantId();
     const portCount = dto.portCount ?? 48;
-    const panel = await this.prisma.patchPanel.create({
-      data: { ...dto, portCount, tenantId: this.tenant.requireTenantId() },
+    const { outlets, ...panelData } = dto;
+
+    const panelId = await this.prisma.$transaction(async (tx) => {
+      const panel = await tx.patchPanel.create({ data: { ...panelData, portCount, tenantId } });
+      await tx.patchPanelPort.createMany({
+        data: Array.from({ length: portCount }, (_, i) => ({ number: i + 1, patchPanelId: panel.id })),
+      });
+
+      if (outlets?.length) {
+        const ports = await tx.patchPanelPort.findMany({ where: { patchPanelId: panel.id } });
+        const portIdByNumber = new Map(ports.map((p) => [p.number, p.id]));
+        for (const o of outlets) {
+          const portId = portIdByNumber.get(o.portNumber);
+          if (!portId) continue; // Portnummer ausserhalb des Patchfelds -> ueberspringen
+          let outletId = o.outletId ?? undefined;
+          if (outletId != null) {
+            // Bestehende Dose verknuepfen: Mandant pruefen und Doppelbelegung verhindern.
+            const existing = await tx.outlet.findFirst({
+              where: { id: outletId, tenantId },
+              include: { patchPanelPort: { select: { id: true } } },
+            });
+            if (!existing) throw new NotFoundException(`Datendose #${outletId} nicht gefunden`);
+            if (existing.patchPanelPort) {
+              throw new BadRequestException(`Datendose „${existing.label}" ist bereits einem Patchfeld-Port zugeordnet.`);
+            }
+          } else if (o.label?.trim()) {
+            const created = await tx.outlet.create({
+              data: { label: o.label.trim(), roomId: o.roomId ?? null, tenantId },
+            });
+            outletId = created.id;
+          } else {
+            continue; // weder Bezeichnung noch Dose -> nichts zu tun
+          }
+          await tx.patchPanelPort.update({ where: { id: portId }, data: { outletId } });
+        }
+      }
+      return panel.id;
     });
-    await this.prisma.patchPanelPort.createMany({
-      data: Array.from({ length: portCount }, (_, i) => ({ number: i + 1, patchPanelId: panel.id })),
-    });
-    return this.findOne(panel.id);
+
+    return this.findOne(panelId);
   }
 
   async update(id: number, dto: UpdatePatchPanelDto) {
@@ -188,9 +235,10 @@ class PatchPanelsService {
       where: { id: portId, patchPanel: { tenantId } },
     });
     if (!port) throw new NotFoundException('Patchfeld-Port nicht gefunden');
-    const data: { note?: string | null; color?: string | null } = {};
+    const data: { note?: string | null; color?: string | null; foreignUse?: boolean } = {};
     if ('note' in dto) data.note = dto.note?.trim() ? dto.note.trim() : null;
     if ('color' in dto) data.color = dto.color || null;
+    if ('foreignUse' in dto) data.foreignUse = !!dto.foreignUse;
     return this.prisma.patchPanelPort.update({ where: { id: portId }, data, include: panelPortInclude });
   }
 

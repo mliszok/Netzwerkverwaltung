@@ -128,6 +128,8 @@ export interface Rack {
   switches?: SwitchModel[];
   patchPanels?: PatchPanel[];
   rackDevices?: RackDevice[];
+  // Nur Metadaten (Bilddaten werden separat über /racks/:id/photo geladen).
+  photo?: { updatedAt: string } | null;
   _count?: { switches: number; patchPanels: number };
 }
 
@@ -273,6 +275,8 @@ export interface PatchPanelPort {
   outlet?: Outlet | null;
   note?: string | null;
   color?: string | null;
+  // Fremdnutzung: nur Fremdfarbe + graue Schraffur anzeigen (Belegungsstatus tritt zurück).
+  foreignUse?: boolean;
   // Physische Strecke (z.B. LWL) zu einem anderen Patchfeld-Port.
   linkedPanelPortId?: number | null;
   linkedPanelPort?: (PatchPanelPort & { patchPanel?: Pick<PatchPanel, 'id' | 'name' | 'medium'> }) | null;

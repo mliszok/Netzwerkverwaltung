@@ -14,6 +14,7 @@ import UndoIcon from '@mui/icons-material/Undo';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { errorMessage } from '../lib/format';
+import { EntitySelect } from '../components/EntitySelect';
 import { STATUS_META } from './PatchPlans';
 import type { PatchPanel, PatchPlan, PatchPlanAction, Port, SwitchModel } from '../types';
 
@@ -192,30 +193,40 @@ function AddItemForm({ planId, onAdded, onError }: { planId: number; onAdded: ()
           </TextField>
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField select label="Switch" value={switchId} size="small" fullWidth
-              onChange={(e) => { setSwitchId(e.target.value); setSwitchPortId(''); }}>
-              <MenuItem value=""><em>—</em></MenuItem>
-              {switches?.map((s) => <MenuItem key={s.id} value={String(s.id)}>{s.hostname}</MenuItem>)}
-            </TextField>
-            <TextField select label="Switch-Port" value={switchPortId} size="small" fullWidth disabled={switchId === ''}
-              onChange={(e) => setSwitchPortId(e.target.value)}>
-              <MenuItem value=""><em>—</em></MenuItem>
-              {ports?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>)}
-            </TextField>
+            <EntitySelect
+              label="Switch"
+              value={switchId === '' ? '' : Number(switchId)}
+              onChange={(id) => { setSwitchId(id === '' ? '' : String(id)); setSwitchPortId(''); }}
+              placeholder="suchen…"
+              options={(switches ?? []).map((s) => ({ id: s.id, label: s.hostname }))}
+            />
+            <EntitySelect
+              label="Switch-Port"
+              disabled={switchId === ''}
+              value={switchPortId === '' ? '' : Number(switchPortId)}
+              onChange={(id) => setSwitchPortId(id === '' ? '' : String(id))}
+              options={(ports ?? []).map((p) => ({ id: p.id, label: p.name }))}
+            />
           </Stack>
 
           {action === 'CONNECT' && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <TextField select label="Patchfeld" value={panelId} size="small" fullWidth
-                onChange={(e) => { setPanelId(e.target.value); setPanelPortId(''); }}>
-                <MenuItem value=""><em>—</em></MenuItem>
-                {panels?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>)}
-              </TextField>
-              <TextField select label="Patchfeld-Port" value={panelPortId} size="small" fullWidth disabled={panelId === ''}
-                onChange={(e) => setPanelPortId(e.target.value)}>
-                <MenuItem value=""><em>—</em></MenuItem>
-                {panel?.ports?.map((p) => <MenuItem key={p.id} value={String(p.id)}>Port {p.number}</MenuItem>)}
-              </TextField>
+              <EntitySelect
+                label="Patchfeld"
+                value={panelId === '' ? '' : Number(panelId)}
+                onChange={(id) => { setPanelId(id === '' ? '' : String(id)); setPanelPortId(''); }}
+                placeholder="suchen…"
+                options={(panels ?? []).map((p) => ({
+                  id: p.id, label: p.name, sub: p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer',
+                }))}
+              />
+              <EntitySelect
+                label="Patchfeld-Port"
+                disabled={panelId === ''}
+                value={panelPortId === '' ? '' : Number(panelPortId)}
+                onChange={(id) => setPanelPortId(id === '' ? '' : String(id))}
+                options={(panel?.ports ?? []).map((p) => ({ id: p.id, label: `Port ${p.number}` }))}
+              />
             </Stack>
           )}
 

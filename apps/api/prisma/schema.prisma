@@ -153,8 +153,21 @@ model Rack {
   switches    Switch[]
   patchPanels PatchPanel[]
   rackDevices RackDevice[]
+  photo       RackPhoto?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+}
+
+// Optionales Foto eines Racks (in der DB als Bytea abgelegt, 1:1 zum Rack).
+// Bewusst eigene Tabelle, damit die Bilddaten nicht bei jeder Rack-Abfrage
+// mitgeladen werden. Mandantentrennung erfolgt ueber das verknuepfte Rack.
+model RackPhoto {
+  id        Int      @id @default(autoincrement())
+  rack      Rack     @relation(fields: [rackId], references: [id], onDelete: Cascade)
+  rackId    Int      @unique
+  mimeType  String
+  data      Bytes
+  updatedAt DateTime @updatedAt
 }
 
 // ---------------------------------------------------------------------------
@@ -395,6 +408,10 @@ model PatchPanelPort {
   // Markierungsfarbe (Hex), um Sonder-/Fremdports optisch hervorzuheben.
   note  String?
   color String?
+  // Fremdnutzung: Port gehoert zu einer fremden Struktur. Wenn true, zaehlt in der
+  // Ansicht nur die Fremdfarbe (Belegungsstatus tritt zurueck) und die Port-Kachel
+  // wird mit grauer Schraffur hinterlegt.
+  foreignUse Boolean @default(false)
 
   // Gegenstelle Switch-Port (1:1, Rueckseite der Backreferenz auf Port)
   switchPort Port?

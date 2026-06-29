@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, Snackbar, Stack, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Dialog, IconButton, LinearProgress, Snackbar, Stack, Tooltip, Typography,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import RouterIcon from '@mui/icons-material/Router';
@@ -10,6 +10,8 @@ import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputCompone
 import DeveloperBoardIcon from '@mui/icons-material/DeveloperBoard';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
+import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import {
   DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragEndEvent,
@@ -149,6 +151,7 @@ export function RackDetail() {
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} alignItems="flex-start">
           <RackFrame rack={rack} mounted={mounted} canEdit={canEdit} onEditDevice={onEditDevice} />
           <Tray items={tray} canEdit={canEdit} onEditDevice={onEditDevice} />
+          <RackPhotoCard rack={rack} canEdit={canEdit} onError={setError} />
         </Stack>
       </DndContext>
 
@@ -250,6 +253,93 @@ function MountedItem({ item, heightUnits, canEdit, onEditDevice }: {
         </IconButton>
       )}
     </Box>
+  );
+}
+
+/**
+ * Foto-Karte neben dem Rack: Bild wird (authentifiziert) als Blob geladen,
+ * Hochladen/Ersetzen per Datei-Dialog, Klick öffnet eine Vollbild-Vorschau.
+ */
+function RackPhotoCard({ rack, canEdit, onError }: {
+  rack: Rack; canEdit: boolean; onError: (m: string) => void;
+}) {
+  const qc = useQueryClient();
+  const [url, setUrl] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Bilddaten als Blob laden (mit Auth-/Tenant-Header) und als Object-URL anzeigen.
+  // updatedAt im Dep-Array sorgt nach Ersetzen für ein frisches Bild.
+  useEffect(() => {
+    if (!rack.photo) { setUrl(null); return; }
+    let active = true;
+    let created: string | null = null;
+    api.get(`/racks/${rack.id}/photo`, { responseType: 'blob' })
+      .then((res) => { if (!active) return; created = URL.createObjectURL(res.data); setUrl(created); })
+      .catch(() => { if (active) setUrl(null); });
+    return () => { active = false; if (created) URL.revokeObjectURL(created); };
+  }, [rack.id, rack.photo?.updatedAt]);
+
+  const refresh = () => qc.invalidateQueries({ queryKey: ['rack', String(rack.id)] });
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      await api.post(`/racks/${rack.id}/photo`, fd);
+    },
+    onSuccess: refresh,
+    onError: (e) => onError(errorMessage(e)),
+  });
+  const del = useMutation({
+    mutationFn: async () => { await api.delete(`/racks/${rack.id}/photo`); },
+    onSuccess: refresh,
+    onError: (e) => onError(errorMessage(e)),
+  });
+
+  const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) upload.mutate(file);
+    e.target.value = ''; // gleiche Datei erneut wählbar machen
+  };
+
+  return (
+    <Card sx={{ minWidth: 240, maxWidth: 360 }}>
+      <CardContent>
+        <Stack direction="row" alignItems="center" sx={{ mb: 1 }}>
+          <Typography variant="subtitle2" sx={{ flex: 1 }}>Foto</Typography>
+          {canEdit && (
+            <Button size="small" startIcon={<PhotoCameraIcon />} disabled={upload.isPending}
+              onClick={() => inputRef.current?.click()}>
+              {rack.photo ? 'Ersetzen' : 'Hochladen'}
+            </Button>
+          )}
+        </Stack>
+        <input ref={inputRef} type="file" accept="image/*" hidden onChange={pick} />
+        {url ? (
+          <>
+            <Box
+              component="img" src={url} alt={`Foto ${rack.name}`}
+              onClick={() => setZoom(true)}
+              sx={{ width: '100%', borderRadius: 1, cursor: 'zoom-in', display: 'block' }}
+            />
+            {canEdit && (
+              <Button size="small" color="error" startIcon={<DeleteIcon />} sx={{ mt: 1 }}
+                disabled={del.isPending} onClick={() => del.mutate()}>
+                Foto entfernen
+              </Button>
+            )}
+            <Dialog open={zoom} onClose={() => setZoom(false)} maxWidth="lg">
+              <Box component="img" src={url} alt={`Foto ${rack.name}`}
+                sx={{ maxWidth: '90vw', maxHeight: '90vh', display: 'block' }} />
+            </Dialog>
+          </>
+        ) : (
+          <Typography variant="caption" color="text.secondary">
+            {upload.isPending ? 'Wird hochgeladen…' : 'Kein Foto hinterlegt.'}
+          </Typography>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

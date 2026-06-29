@@ -14,6 +14,7 @@ import { errorMessage, vlanText } from '../lib/format';
 import { ExportMenu } from '../components/ExportMenu';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import { SnmpConfigCard } from '../components/SnmpConfigCard';
+import { EntitySelect } from '../components/EntitySelect';
 import type { Device, Outlet, PatchPanel, Port, SwitchModel, Vlan } from '../types';
 
 // WAN-/Uplink-Port einer SD-RED (Name beginnt mit "WAN").
@@ -399,16 +400,17 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
             </Box>
           ) : (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 2 }}>
-              <FormControl size="small" sx={{ flex: 1 }}>
-                <InputLabel>Datendose</InputLabel>
-                <Select label="Datendose" value={outletId}
-                  onChange={(e) => setOutletId(e.target.value === '' ? '' : Number(e.target.value))}>
-                  <MenuItem value=""><em>—</em></MenuItem>
-                  {outlets?.map((o) => (
-                    <MenuItem key={o.id} value={o.id}>{o.label}{o.room?.name ? ` (${o.room.name})` : ''}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              <Box sx={{ flex: 1 }}>
+                <EntitySelect
+                  label="Datendose"
+                  value={outletId}
+                  onChange={setOutletId}
+                  placeholder="suchen…"
+                  options={(outlets ?? [])
+                    .filter((o) => !o.patchPanelPort)
+                    .map((o) => ({ id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum' }))}
+                />
+              </Box>
               <Button size="small" variant="contained" disabled={busy || outletId === ''}
                 onClick={() => linkOutlet.mutate({ portId: pp.id, outlet: Number(outletId) })}>
                 Verbinden
@@ -421,23 +423,25 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
           <Typography variant="caption" color="text.secondary">
             Diesen Switch-Port mit einem Patchfeld-Port verbinden:
           </Typography>
-          <FormControl size="small" fullWidth>
-            <InputLabel>Patchfeld</InputLabel>
-            <Select label="Patchfeld" value={panelId}
-              onChange={(e) => { setPanelId(e.target.value === '' ? '' : Number(e.target.value)); setPpPortId(''); }}>
-              <MenuItem value=""><em>—</em></MenuItem>
-              {panels?.map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
-            </Select>
-          </FormControl>
+          <EntitySelect
+            label="Patchfeld"
+            value={panelId}
+            onChange={(id) => { setPanelId(id); setPpPortId(''); }}
+            placeholder="suchen…"
+            options={(panels ?? []).map((p) => ({
+              id: p.id, label: p.name, sub: p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer',
+            }))}
+          />
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <FormControl size="small" sx={{ flex: 1 }} disabled={panelId === ''}>
-              <InputLabel>Port</InputLabel>
-              <Select label="Port" value={ppPortId}
-                onChange={(e) => setPpPortId(e.target.value === '' ? '' : Number(e.target.value))}>
-                <MenuItem value=""><em>—</em></MenuItem>
-                {freePorts.map((p) => <MenuItem key={p.id} value={p.id}>Port {p.number}</MenuItem>)}
-              </Select>
-            </FormControl>
+            <Box sx={{ flex: 1 }}>
+              <EntitySelect
+                label="Port"
+                disabled={panelId === ''}
+                value={ppPortId}
+                onChange={setPpPortId}
+                options={freePorts.map((p) => ({ id: p.id, label: `Port ${p.number}` }))}
+              />
+            </Box>
             <Button size="small" variant="contained" disabled={busy || ppPortId === ''}
               onClick={() => linkPanel.mutate(Number(ppPortId))}>
               Verbinden
@@ -461,20 +465,19 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
         </Box>
       ) : (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <FormControl size="small" sx={{ flex: 1 }}>
-            <InputLabel>Gerät</InputLabel>
-            <Select label="Gerät" value={deviceId}
-              onChange={(e) => setDeviceId(e.target.value === '' ? '' : Number(e.target.value))}>
-              <MenuItem value=""><em>—</em></MenuItem>
-              {/* Geräte an einer Dose sind bereits strukturiert verbunden und
-                  stehen für den Direktanschluss nicht zur Verfügung. */}
-              {devices?.filter((d) => d.outletId == null).map((d) => (
-                <MenuItem key={d.id} value={d.id}>
-                  {d.name}{d.ipAddress ? ` · ${d.ipAddress}` : ''}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <Box sx={{ flex: 1 }}>
+            {/* Geräte an einer Dose sind bereits strukturiert verbunden und
+                stehen für den Direktanschluss nicht zur Verfügung. */}
+            <EntitySelect
+              label="Gerät"
+              value={deviceId}
+              onChange={setDeviceId}
+              placeholder="suchen…"
+              options={(devices ?? [])
+                .filter((d) => d.outletId == null)
+                .map((d) => ({ id: d.id, label: d.name, sub: d.ipAddress ?? undefined }))}
+            />
+          </Box>
           <Button size="small" variant="contained" disabled={busy || deviceId === ''}
             onClick={() => linkDevice.mutate({ devId: Number(deviceId), portId: port.id })}>
             Anschließen

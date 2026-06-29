@@ -5,6 +5,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Injectable,
   NotFoundException,
   Param,
@@ -12,7 +13,13 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { Role } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
@@ -21,6 +28,17 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 
 type RackItemType = 'switch' | 'patchpanel' | 'rackdevice';
+
+// Maximale Bildgroesse fuer Rack-Fotos (auch hart im FileInterceptor begrenzt).
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+// Minimal benoetigte Felder der von Multer (Memory-Storage) gelieferten Datei –
+// vermeidet die Abhaengigkeit auf @types/multer.
+interface UploadedImage {
+  buffer: Buffer;
+  mimetype: string;
+  size: number;
+}
 
 class CreateRackDto {
   @IsString() name: string;
@@ -69,6 +87,8 @@ class RacksService {
         switches: { orderBy: { rackPosition: 'asc' } },
         patchPanels: { orderBy: { rackPosition: 'asc' } },
         rackDevices: { orderBy: { rackPosition: 'asc' }, include: { category: true } },
+        // Nur Metadaten (keine Bilddaten) – signalisiert dem Frontend, ob ein Foto da ist.
+        photo: { select: { updatedAt: true } },
       },
     });
     if (!rack) throw new NotFoundException('Rack nicht gefunden');
@@ -87,6 +107,37 @@ class RacksService {
   async remove(id: number) {
     await this.findOne(id);
     return this.prisma.rack.delete({ where: { id } });
+  }
+
+  /** Speichert/ersetzt das Rack-Foto (als Bytea in der DB). */
+  async setPhoto(id: number, file?: UploadedImage) {
+    await this.findOne(id); // Mandanten-/Existenzpruefung
+    if (!file) throw new BadRequestException('Keine Datei empfangen.');
+    if (!file.mimetype?.startsWith('image/')) {
+      throw new BadRequestException('Nur Bilddateien sind erlaubt.');
+    }
+    // Prisma 7 erwartet ein Uint8Array (mit eigenem ArrayBuffer) fuer Bytes.
+    const data = new Uint8Array(file.buffer);
+    await this.prisma.rackPhoto.upsert({
+      where: { rackId: id },
+      create: { rackId: id, mimeType: file.mimetype, data },
+      update: { mimeType: file.mimetype, data },
+    });
+    return { ok: true };
+  }
+
+  /** Liefert die Bilddaten (oder 404, wenn kein Foto hinterlegt ist). */
+  async getPhoto(id: number) {
+    await this.findOne(id);
+    const photo = await this.prisma.rackPhoto.findUnique({ where: { rackId: id } });
+    if (!photo) throw new NotFoundException('Kein Foto vorhanden');
+    return photo;
+  }
+
+  async deletePhoto(id: number) {
+    await this.findOne(id);
+    await this.prisma.rackPhoto.deleteMany({ where: { rackId: id } });
+    return { ok: true };
   }
 
   /**
@@ -173,6 +224,22 @@ class RacksController {
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateRackDto) { return this.svc.update(id, dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id/layout')
   updateLayout(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateLayoutDto) { return this.svc.updateLayout(id, dto); }
+
+  // Rack-Foto: hochladen (multipart, Feld "file"), abrufen, loeschen.
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/photo')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PHOTO_BYTES } }))
+  uploadPhoto(@Param('id', ParseIntPipe) id: number, @UploadedFile() file: UploadedImage) {
+    return this.svc.setPhoto(id, file);
+  }
+  @Get(':id/photo') @Header('Cache-Control', 'no-cache')
+  async getPhoto(@Param('id', ParseIntPipe) id: number, @Res({ passthrough: true }) res: Response) {
+    const photo = await this.svc.getPhoto(id);
+    res.setHeader('Content-Type', photo.mimeType);
+    return new StreamableFile(Buffer.from(photo.data));
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete(':id/photo')
+  deletePhoto(@Param('id', ParseIntPipe) id: number) { return this.svc.deletePhoto(id); }
+
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
 }
 

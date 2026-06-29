@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Divider, Drawer, FormControl, IconButton, InputLabel,
-  LinearProgress, MenuItem, Select, Stack, TextField, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Divider, Drawer, FormControlLabel, IconButton,
+  LinearProgress, Stack, Switch, TextField, Tooltip, Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
@@ -12,6 +12,7 @@ import { portStatusColor, portStatusLabel } from '../theme';
 import { useAuth } from '../store/auth';
 import { errorMessage } from '../lib/format';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
+import { EntitySelect } from '../components/EntitySelect';
 import type { Outlet, PatchPanel, PatchPanelPort } from '../types';
 
 // Eine Patchfeld-Port-Seite ist belegt, wenn ein Switch-Port (vordere Seite) bzw.
@@ -25,9 +26,13 @@ function portColor(p: PatchPanelPort): string {
 }
 
 function PortCell({ port, fiber, onClick }: { port: PatchPanelPort; fiber: boolean; onClick: () => void }) {
+  // Fremdnutzung: nur die Fremdfarbe zaehlt, die Kachel wird grau schraffiert.
+  const foreign = !!port.foreignUse;
+  const foreignColor = port.color || '#d32f2f';
   const tooltip = (
     <Box sx={{ p: 0.5 }}>
       <Typography variant="subtitle2">Port {port.number}</Typography>
+      {foreign && <Typography variant="caption" display="block">⚠️ Fremdnutzung</Typography>}
       <Typography variant="caption" display="block">
         Switch: {port.switchPort ? `${port.switchPort.switch?.hostname ?? ''} ${port.switchPort.name}` : '-'}
       </Typography>
@@ -48,10 +53,17 @@ function PortCell({ port, fiber, onClick }: { port: PatchPanelPort; fiber: boole
           position: 'relative',
           // Glasfaser-Ports rund (LC-Kupplung), Kupfer-Ports eckig (RJ45).
           width: 38, height: 38, borderRadius: fiber ? '50%' : 1,
-          bgcolor: portColor(port), color: '#fff', cursor: 'pointer',
+          // Fremdnutzung: Fremdfarbe als Grundton, sonst die Belegungsfarbe.
+          bgcolor: foreign ? foreignColor : portColor(port), color: '#fff', cursor: 'pointer',
+          // Graue Schraffur ueber der Fremdfarbe.
+          backgroundImage: foreign
+            ? 'repeating-linear-gradient(45deg, rgba(110,110,110,0.65) 0 4px, transparent 4px 8px)'
+            : undefined,
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600,
           // Markierungsfarbe als auffälliger Ring; sonst dezenter Standard-Rand.
-          border: port.color ? `3px solid ${port.color}` : '2px solid rgba(255,255,255,0.15)',
+          border: foreign
+            ? `2px solid ${foreignColor}`
+            : port.color ? `3px solid ${port.color}` : '2px solid rgba(255,255,255,0.15)',
           transition: 'transform .1s',
           '&:hover': { transform: 'scale(1.12)', boxShadow: 3 },
         }}
@@ -110,6 +122,13 @@ export function PatchPanelDetail() {
               <Box sx={{ width: 14, height: 14, borderRadius: 0.5, border: '3px solid #d32f2f' }} />
               <Typography variant="caption" color="text.secondary">farbig = Markierung (z.B. Fremdstruktur)</Typography>
             </Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Box sx={{
+                width: 14, height: 14, borderRadius: 0.5, bgcolor: '#d32f2f',
+                backgroundImage: 'repeating-linear-gradient(45deg, rgba(110,110,110,0.65) 0 3px, transparent 3px 6px)',
+              }} />
+              <Typography variant="caption" color="text.secondary">schraffiert = Fremdnutzung</Typography>
+            </Box>
           </Stack>
         </CardContent>
       </Card>
@@ -159,6 +178,7 @@ function PortPanel({
   // Markierung/Notiz (vorbelegt aus dem Port; Komponente wird je Port neu gemountet).
   const [note, setNote] = useState(port.note ?? '');
   const [color, setColor] = useState(port.color ?? '');
+  const [foreignUse, setForeignUse] = useState(!!port.foreignUse);
   // Ziel der Patchfeld<->Patchfeld-Strecke (LWL).
   const [targetPanelId, setTargetPanelId] = useState<number | ''>('');
   const [targetPortId, setTargetPortId] = useState<number | ''>('');
@@ -196,12 +216,15 @@ function PortPanel({
   });
 
   const saveMark = useMutation({
-    mutationFn: async (body: { note: string | null; color: string | null }) =>
+    mutationFn: async (body: { note: string | null; color: string | null; foreignUse: boolean }) =>
       (await api.patch(`/patchpanels/ports/${port.id}`, body)).data,
     onSuccess: () => { setError(undefined); onChanged(); },
     onError: (e) => setError(errorMessage(e)),
   });
-  const markDirty = (note ?? '') !== (port.note ?? '') || (color ?? '') !== (port.color ?? '');
+  const markDirty =
+    (note ?? '') !== (port.note ?? '') ||
+    (color ?? '') !== (port.color ?? '') ||
+    foreignUse !== !!port.foreignUse;
 
   // Verbindungskette: Switch-Port -> Patchfeld-Port -> Dose -> Gerät
   const chain: ChainStep[] = [];
@@ -256,16 +279,18 @@ function PortPanel({
             </Box>
           ) : (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <FormControl size="small" sx={{ flex: 1 }}>
-                <InputLabel>Datendose</InputLabel>
-                <Select label="Datendose" value={outletId}
-                  onChange={(e) => setOutletId(e.target.value === '' ? '' : Number(e.target.value))}>
-                  <MenuItem value=""><em>—</em></MenuItem>
-                  {outlets?.map((o) => (
-                    <MenuItem key={o.id} value={o.id}>{o.label}{o.room?.name ? ` (${o.room.name})` : ''}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              <Box sx={{ flex: 1 }}>
+                <EntitySelect
+                  label="Datendose"
+                  value={outletId}
+                  onChange={setOutletId}
+                  placeholder="suchen…"
+                  options={(outlets ?? [])
+                    // Bereits einem Patchfeld-Port zugeordnete Dosen ausblenden (1:1).
+                    .filter((o) => !o.patchPanelPort)
+                    .map((o) => ({ id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum' }))}
+                />
+              </Box>
               <Button size="small" variant="contained" disabled={linkOutlet.isPending || outletId === ''}
                 onClick={() => linkOutlet.mutate(Number(outletId))}>
                 Verbinden
@@ -294,33 +319,30 @@ function PortPanel({
             </Box>
           ) : (
             <>
-              <FormControl size="small" fullWidth>
-                <InputLabel>Ziel-Patchfeld</InputLabel>
-                <Select label="Ziel-Patchfeld" value={targetPanelId}
-                  onChange={(e) => { setTargetPanelId(e.target.value === '' ? '' : Number(e.target.value)); setTargetPortId(''); }}>
-                  <MenuItem value=""><em>—</em></MenuItem>
-                  {panels?.map((pp) => (
-                    <MenuItem key={pp.id} value={pp.id}>
-                      {pp.name}{pp.medium === 'FIBER' ? ' (Glasfaser)' : ''}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              <EntitySelect
+                label="Ziel-Patchfeld"
+                value={targetPanelId}
+                onChange={(id) => { setTargetPanelId(id); setTargetPortId(''); }}
+                placeholder="suchen…"
+                options={(panels ?? []).map((pp) => ({
+                  id: pp.id, label: pp.name, sub: pp.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer',
+                }))}
+              />
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <FormControl size="small" sx={{ flex: 1 }} disabled={targetPanelId === ''}>
-                  <InputLabel>Ziel-Port</InputLabel>
-                  <Select label="Ziel-Port" value={targetPortId}
-                    onChange={(e) => setTargetPortId(e.target.value === '' ? '' : Number(e.target.value))}>
-                    <MenuItem value=""><em>—</em></MenuItem>
-                    {(targetPanel?.ports ?? [])
+                <Box sx={{ flex: 1 }}>
+                  <EntitySelect
+                    label="Ziel-Port"
+                    disabled={targetPanelId === ''}
+                    value={targetPortId}
+                    onChange={setTargetPortId}
+                    options={(targetPanel?.ports ?? [])
                       .filter((tp) => tp.id !== port.id)
-                      .map((tp) => (
-                        <MenuItem key={tp.id} value={tp.id} disabled={!!tp.linkedPanelPort}>
-                          Port {tp.number}{tp.linkedPanelPort ? ' (belegt)' : ''}
-                        </MenuItem>
-                      ))}
-                  </Select>
-                </FormControl>
+                      .map((tp) => ({
+                        id: tp.id, label: `Port ${tp.number}`,
+                        sub: tp.linkedPanelPort ? 'belegt' : undefined, disabled: !!tp.linkedPanelPort,
+                      }))}
+                  />
+                </Box>
                 <Button size="small" variant="contained" disabled={linkPanel.isPending || targetPortId === ''}
                   onClick={() => linkPanel.mutate(Number(targetPortId))}>
                   Verbinden
@@ -338,13 +360,17 @@ function PortPanel({
           <Typography variant="caption" color="text.secondary">
             z.B. um Ports zu kennzeichnen, die in eine fremde Struktur gehen.
           </Typography>
+          <FormControlLabel
+            control={<Switch color="warning" checked={foreignUse} onChange={(e) => setForeignUse(e.target.checked)} />}
+            label="Fremdnutzung (nur Fremdfarbe + Schraffur anzeigen)"
+          />
           <TextField
             label="Notiz" value={note} size="small" fullWidth multiline minRows={2}
             onChange={(e) => setNote(e.target.value)}
           />
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <TextField
-              type="color" label="Farbe" size="small" sx={{ width: 80 }}
+              type="color" label={foreignUse ? 'Fremdfarbe' : 'Farbe'} size="small" sx={{ width: 80 }}
               value={color || '#d32f2f'}
               onChange={(e) => setColor(e.target.value)}
             />
@@ -353,7 +379,7 @@ function PortPanel({
             <Button
               size="small" variant="contained"
               disabled={!markDirty || saveMark.isPending}
-              onClick={() => saveMark.mutate({ note: note.trim() || null, color: color || null })}
+              onClick={() => saveMark.mutate({ note: note.trim() || null, color: color || null, foreignUse })}
             >
               Speichern
             </Button>
