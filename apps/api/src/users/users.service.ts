@@ -81,6 +81,19 @@ export class UsersService {
     if (dto.role !== undefined) data.role = dto.role;
     if (dto.password) data.passwordHash = await bcrypt.hash(dto.password, 10);
     if (dto.defaultTenantId !== undefined) data.defaultTenantId = dto.defaultTenantId;
+    // Sicherheitskritische Aenderungen (Passwort/Rolle/E-Mail) machen bestehende
+    // Sitzungen ungueltig: gespeicherten Refresh-Token loeschen -> erzwingt einen
+    // neuen Login. Der bereits ausgegebene Access-Token laeuft regulaer nach
+    // JWT_ACCESS_TTL (Default 15min) ab. Greift fuer Admin- wie Selbst-Update
+    // (beide laufen ueber diese Methode).
+    let securityChange = !!dto.password;
+    if (!securityChange && (dto.email !== undefined || dto.role !== undefined)) {
+      const cur = await this.prisma.user.findUnique({ where: { id }, select: { email: true, role: true } });
+      securityChange =
+        (dto.email !== undefined && dto.email !== cur?.email) ||
+        (dto.role !== undefined && dto.role !== cur?.role);
+    }
+    if (securityChange) data.refreshToken = null;
     // Mandanten-Zuordnung komplett ersetzen, wenn angegeben.
     if (dto.tenantIds !== undefined) {
       data.tenants = { deleteMany: {}, create: dto.tenantIds.map((tenantId) => ({ tenantId })) };

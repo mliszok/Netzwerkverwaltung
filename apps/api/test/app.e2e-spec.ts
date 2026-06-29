@@ -435,4 +435,36 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       expect(audit.body.length).toBe(0);
     });
   });
+
+  describe('Session-/Token-Sicherheit', () => {
+    const rawLogin = (email: string, password: string) =>
+      request(app.getHttpServer()).post('/api/auth/login').send({ email, password });
+    const rawRefresh = (refreshToken: string) =>
+      request(app.getHttpServer()).post('/api/auth/refresh').send({ refreshToken });
+
+    it('Passwortänderung durch Admin macht bestehende Refresh-Token ungültig (401)', async () => {
+      const u = await post('/api/users', adminToken,
+        { name: 'Sess', email: 'sess@test.de', password: 'secret1', role: 'READER', tenantIds: [t1] }, t1).expect(201);
+      const login = await rawLogin('sess@test.de', 'secret1').expect(200);
+      // Sicherheitskritische Änderung -> gespeicherter Refresh-Token wird geleert.
+      await patch(`/api/users/${u.body.id}`, adminToken, { password: 'secret2' }, t1).expect(200);
+      await rawRefresh(login.body.refreshToken).expect(401);
+    });
+
+    it('Rollenänderung macht bestehende Refresh-Token ungültig (401)', async () => {
+      const u = await post('/api/users', adminToken,
+        { name: 'SessR', email: 'sessr@test.de', password: 'secret1', role: 'READER', tenantIds: [t1] }, t1).expect(201);
+      const login = await rawLogin('sessr@test.de', 'secret1').expect(200);
+      await patch(`/api/users/${u.body.id}`, adminToken, { role: 'TECHNICIAN' }, t1).expect(200);
+      await rawRefresh(login.body.refreshToken).expect(401);
+    });
+
+    it('reine Namensänderung lässt den Refresh-Token gültig (200)', async () => {
+      const u = await post('/api/users', adminToken,
+        { name: 'SessN', email: 'sessn@test.de', password: 'secret1', role: 'READER', tenantIds: [t1] }, t1).expect(201);
+      const login = await rawLogin('sessn@test.de', 'secret1').expect(200);
+      await patch(`/api/users/${u.body.id}`, adminToken, { name: 'SessN-neu' }, t1).expect(200);
+      await rawRefresh(login.body.refreshToken).expect(200);
+    });
+  });
 });
