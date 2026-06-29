@@ -73,14 +73,17 @@ export function groupBySiteThenFloor<T>(
   items: T[],
   getRoom: (t: T) => Room | null | undefined,
 ): SiteGroup<T>[] {
-  const sites = new Map<string, { siteName: string; floors: Map<string, FloorGroup<T>> }>();
+  const sites = new Map<string, { siteName: string; sortOrder: number; floors: Map<string, FloorGroup<T>> }>();
   for (const it of items) {
     const room = getRoom(it);
     const site = siteOf(room);
     const floor = floorOf(room);
     const siteKey = site ? `s${site.id}` : 'none';
     let s = sites.get(siteKey);
-    if (!s) { s = { siteName: site?.name ?? UNASSIGNED, floors: new Map() }; sites.set(siteKey, s); }
+    if (!s) {
+      s = { siteName: site?.name ?? UNASSIGNED, sortOrder: site?.sortOrder ?? 0, floors: new Map() };
+      sites.set(siteKey, s);
+    }
     const floorKey = `${siteKey}-${floor ? `f${floor.id}` : 'none'}`;
     let f = s.floors.get(floorKey);
     if (!f) {
@@ -99,14 +102,19 @@ export function groupBySiteThenFloor<T>(
     .map(([key, s]) => ({
       key,
       siteName: s.siteName,
+      sortOrder: s.sortOrder,
       count: [...s.floors.values()].reduce((n, f) => n + f.items.length, 0),
       floors: [...s.floors.values()].sort(sortFloors),
     }))
+    // Standorte in der manuellen Reihenfolge (sortOrder) wie auf der Standorte-Seite,
+    // „Nicht zugeordnet" stets ans Ende.
     .sort((a, b) => {
       if (a.key === 'none') return 1;
       if (b.key === 'none') return -1;
-      return a.siteName.localeCompare(b.siteName);
-    });
+      return a.sortOrder - b.sortOrder || a.siteName.localeCompare(b.siteName);
+    })
+    // sortOrder ist nur ein Sortier-Hilfsfeld und gehört nicht in den SiteGroup-Typ.
+    .map(({ sortOrder: _sortOrder, ...group }) => group);
 }
 
 /** Alle Klapp-Schlüssel (Standorte + Etagen) – für „Alle aus-/einklappen". */

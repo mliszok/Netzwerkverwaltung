@@ -1,6 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { join } from 'path';
@@ -36,6 +36,7 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { TenantGuard } from './common/tenant/tenant.guard';
 import { TenantContextMiddleware } from './common/tenant/tenant-context.middleware';
 import { AuditInterceptor } from './common/audit/audit.interceptor';
+import { PrismaExceptionFilter } from './common/prisma/prisma-exception.filter';
 
 @Module({
   imports: [
@@ -86,6 +87,8 @@ import { AuditInterceptor } from './common/audit/audit.interceptor';
     { provide: APP_GUARD, useClass: TenantGuard },
     // Schreibende Anfragen zentral ins Auditlog schreiben
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
+    // Bekannte Prisma-Fehler (z.B. Doppelbelegung) sauber als HTTP-Status abbilden
+    { provide: APP_FILTER, useClass: PrismaExceptionFilter },
   ],
 })
 export class AppModule implements NestModule {

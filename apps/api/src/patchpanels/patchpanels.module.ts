@@ -215,8 +215,17 @@ class PatchPanelsService {
     });
     if (!port) throw new NotFoundException('Patchfeld-Port nicht gefunden');
     if (dto.outletId != null) {
-      const outlet = await this.prisma.outlet.findFirst({ where: { id: dto.outletId, tenantId } });
+      const outlet = await this.prisma.outlet.findFirst({
+        where: { id: dto.outletId, tenantId },
+        include: { patchPanelPort: { select: { id: true } } },
+      });
       if (!outlet) throw new NotFoundException('Datendose nicht gefunden');
+      // Doppelbelegung verhindern (sonst Unique-Verletzung -> 500): jede Dose 1:1.
+      if (outlet.patchPanelPort && outlet.patchPanelPort.id !== portId) {
+        throw new BadRequestException(
+          `Datendose „${outlet.label}" ist bereits einem anderen Patchfeld-Port zugeordnet.`,
+        );
+      }
     }
     const result = await this.prisma.patchPanelPort.update({
       where: { id: portId },

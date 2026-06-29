@@ -86,6 +86,28 @@ class DashboardService {
       });
     }
 
+    // Ports mit dokumentiertem Endgerät, die laut SNMP keinen Link haben (down).
+    // Endgerät = direkt am Port ODER über die Kette Port -> Patchfeld -> Dose -> Gerät.
+    const portsNoLink = await this.prisma.port.findMany({
+      where: { linkActive: false, switch: { tenantId } },
+      include: {
+        switch: { select: { hostname: true } },
+        device: { select: { name: true } },
+        patchPanelPort: { include: { outlet: { include: { devices: { select: { name: true } } } } } },
+      },
+    });
+    for (const p of portsNoLink) {
+      const endpoint = p.device ?? p.patchPanelPort?.outlet?.devices?.[0];
+      if (!endpoint) continue;
+      issues.push({
+        type: 'PORT_GERAET_OHNE_LINK',
+        message: `Port ${p.switch.hostname} ${p.name}: Endgerät „${endpoint.name}" dokumentiert, aber SNMP meldet keinen Link (down)`,
+        objectType: 'Port',
+        objectId: p.id,
+        link: `/switches/${p.switchId}`,
+      });
+    }
+
     // Ports ohne VLAN-Zuordnung, die aktiv sind
     const activeWithoutVlan = await this.prisma.port.findMany({
       where: { status: PortStatus.ACTIVE, vlanId: null, switch: { tenantId } },

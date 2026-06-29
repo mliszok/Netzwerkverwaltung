@@ -18,7 +18,8 @@ import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-va
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
-import { buildSnmpData, snmpStatus, SNMP_CLEARED } from '../common/snmp/snmp-credentials';
+import { buildSnmpData, snmpStatus, snmpTargetFrom, SNMP_CLEARED, type SnmpRecord } from '../common/snmp/snmp-credentials';
+import { fetchIfStatus } from '../topology/snmp-lldp';
 
 // Spalten mit verschluesselten SNMP-Secrets – werden nie an den Client gesendet.
 const SNMP_SECRET_COLUMNS = ['snmpCommunityEnc', 'snmpV3AuthKeyEnc', 'snmpV3PrivKeyEnc'] as const;
@@ -83,6 +84,11 @@ class UpdateSwitchDto {
 
 // Standard-Portanzahl je Knotenart, falls im Anlegen-Dialog nichts gesetzt wird.
 const DEFAULT_PORT_COUNT: Record<NodeKind, number> = { SWITCH: 48, SD_RED: 4 };
+
+// Portnamen fuer den Abgleich SNMP<->Datenbank normalisieren (Gross/Klein, Leerzeichen).
+function normPortName(name: string | null | undefined): string {
+  return (name ?? '').trim().toLowerCase();
+}
 
 // Name eines LAN-/Daten-Ports nach Knotenart: Switch -> Cisco-Stil, SD-RED -> LANx.
 function lanPortName(kind: NodeKind, index: number): string {
@@ -353,6 +359,52 @@ class SwitchesService {
     await this.prisma.switch.update({ where: { id }, data: { snmpInherit: true, ...SNMP_CLEARED } });
     return { ok: true };
   }
+
+  /**
+   * Fragt per SNMP den Betriebsstatus (ifOperStatus) aller Ports ab und schreibt
+   * je Port linkActive (up/down) + linkStatusAt. Abgleich Port<->ifEntry ueber den
+   * Portnamen (ifName/ifDescr). Manueller Abruf (wie der Topologie-Scan).
+   */
+  async pollLinkStatus(id: number) {
+    const tenantId = this.tenant.requireTenantId();
+    const sw = await this.prisma.switch.findFirst({
+      where: { id, tenantId },
+      select: {
+        id: true, kind: true, managementIp: true, ...this.snmpSelect,
+        ports: { select: { id: true, name: true } },
+      },
+    });
+    if (!sw) throw new NotFoundException('Switch nicht gefunden');
+    if (sw.kind === 'SD_RED') throw new BadRequestException('SD-RED-Appliances haben kein lokales SNMP.');
+
+    const tenantDefault = await this.prisma.snmpDefault.findUnique({ where: { tenantId } });
+    const record: SnmpRecord = sw.snmpInherit && tenantDefault ? tenantDefault : sw;
+    const target = snmpTargetFrom(record, sw.managementIp);
+    if (!target) {
+      throw new BadRequestException(
+        'Kein nutzbarer SNMP-Zugang: Bitte Zugangsdaten (oder Mandanten-Standard) und eine Management-IP hinterlegen.',
+      );
+    }
+
+    let statuses;
+    try {
+      statuses = await fetchIfStatus(target);
+    } catch (e) {
+      throw new BadRequestException(`SNMP-Abruf fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`);
+    }
+
+    const upByName = new Map(statuses.map((s) => [normPortName(s.name), s.up]));
+    const now = new Date();
+    const ops: Promise<unknown>[] = [];
+    for (const p of sw.ports) {
+      const up = upByName.get(normPortName(p.name));
+      if (up === undefined) continue; // kein passendes ifEntry -> Status unveraendert lassen
+      ops.push(this.prisma.port.update({ where: { id: p.id }, data: { linkActive: up, linkStatusAt: now } }));
+    }
+    if (ops.length) await this.prisma.$transaction(ops as any);
+
+    return { polled: statuses.length, matched: ops.length, total: sw.ports.length, at: now };
+  }
 }
 
 @Controller('switches')
@@ -367,6 +419,7 @@ class SwitchesController {
   @Get(':id/snmp') getSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.getSnmp(id); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id/snmp') setSnmp(@Param('id', ParseIntPipe) id: number, @Body() dto: SnmpConfigDto) { return this.svc.setSnmp(id, dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete(':id/snmp') clearSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.clearSnmp(id); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/poll-status') pollStatus(@Param('id', ParseIntPipe) id: number) { return this.svc.pollLinkStatus(id); }
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
 }
 

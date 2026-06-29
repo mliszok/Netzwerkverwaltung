@@ -203,3 +203,51 @@ export async function fetchLldpNeighbors(target: SnmpTarget): Promise<LldpNeighb
     }
   }
 }
+
+// IF-MIB-OIDs fuer den Betriebsstatus der Ports (Link aktiv/inaktiv).
+const IF_OID = {
+  ifDescr: '1.3.6.1.2.1.2.2.1.2', // Portname (klassisch, z.B. "GigabitEthernet1/0/1")
+  ifOperStatus: '1.3.6.1.2.1.2.2.1.8', // 1=up, 2=down, ...
+  ifName: '1.3.6.1.2.1.31.1.1.1.1', // ifXTable-Kurzname (z.B. "Gi1/0/1"), bevorzugt
+};
+
+export interface IfStatus {
+  ifIndex: number;
+  name: string;
+  up: boolean;
+}
+
+/**
+ * Liest den Betriebsstatus (ifOperStatus) je Port eines Geraets aus und ordnet
+ * ihn dem Portnamen zu (ifName bevorzugt, sonst ifDescr). Wirft bei Verbindungs-/
+ * Auth-Fehlern.
+ */
+export async function fetchIfStatus(target: SnmpTarget): Promise<IfStatus[]> {
+  const session = createSession(target);
+  try {
+    const [descrs, names, opers] = await Promise.all([
+      walk(session, IF_OID.ifDescr).catch(() => [] as Varbind[]),
+      walk(session, IF_OID.ifName).catch(() => [] as Varbind[]),
+      walk(session, IF_OID.ifOperStatus),
+    ]);
+    // ifIndex -> Name; ifName ueberschreibt ifDescr (kuerzere, an Switch-Namen angelehnte Form).
+    const nameByIdx = new Map<string, string>();
+    for (const vb of descrs) { const n = bufToStr(vb.value); if (n) nameByIdx.set(lastIndex(vb.oid), n); }
+    for (const vb of names) { const n = bufToStr(vb.value); if (n) nameByIdx.set(lastIndex(vb.oid), n); }
+
+    const out: IfStatus[] = [];
+    for (const vb of opers) {
+      const idx = lastIndex(vb.oid);
+      const name = nameByIdx.get(idx);
+      if (!name) continue;
+      out.push({ ifIndex: Number(idx), name, up: Number(vb.value) === 1 });
+    }
+    return out;
+  } finally {
+    try {
+      session.close();
+    } catch {
+      /* ignore */
+    }
+  }
+}

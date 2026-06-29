@@ -3,10 +3,12 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Divider, Drawer, FormControl, FormControlLabel,
-  IconButton, InputLabel, LinearProgress, MenuItem, Select, Stack, Switch, Tooltip, Typography,
+  IconButton, InputLabel, LinearProgress, MenuItem, Select, Snackbar, Stack, Switch, Tooltip, Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
+import EditIcon from '@mui/icons-material/Edit';
+import NetworkCheckIcon from '@mui/icons-material/NetworkCheck';
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { useAuth } from '../store/auth';
@@ -14,6 +16,7 @@ import { errorMessage, vlanText } from '../lib/format';
 import { ExportMenu } from '../components/ExportMenu';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import { SnmpConfigCard } from '../components/SnmpConfigCard';
+import { SwitchFormDialog } from '../components/SwitchFormDialog';
 import { EntitySelect } from '../components/EntitySelect';
 import type { Device, Outlet, PatchPanel, Port, SwitchModel, Vlan } from '../types';
 
@@ -42,6 +45,12 @@ function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
       <Typography variant="caption" display="block">Beschreibung: {port.description ?? '-'}</Typography>
       <Typography variant="caption" display="block">Patchfeld: {port.patchPanelPort ? `${port.patchPanelPort.patchPanel?.name ?? ''}:${port.patchPanelPort.number}` : '-'}</Typography>
       <Typography variant="caption" display="block">Dose: {port.patchPanelPort?.outlet?.label ?? '-'}</Typography>
+      {port.linkActive != null && (
+        <Typography variant="caption" display="block">
+          Link: {port.linkActive ? 'aktiv (up)' : 'kein Link (down)'}
+          {port.linkStatusAt ? ` · ${new Date(port.linkStatusAt).toLocaleString()}` : ''}
+        </Typography>
+      )}
     </Box>
   );
   // Kurzlabel aus dem Namen: Gi1/0/24 -> 24, LAN3 -> 3, WAN -> WAN.
@@ -67,6 +76,15 @@ function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
               boxShadow: '0 0 0 1px rgba(0,0,0,0.35)',
             },
           }),
+          // Link-Status aus SNMP (unten links): grün = aktiv, rot = kein Link.
+          ...(port.linkActive != null && {
+            '&::before': {
+              content: '""', position: 'absolute', bottom: 2, left: 2,
+              width: 6, height: 6, borderRadius: '50%',
+              bgcolor: port.linkActive ? '#39d353' : '#c62828',
+              boxShadow: '0 0 0 1px rgba(0,0,0,0.45)',
+            },
+          }),
         }}
       >
         {num}
@@ -82,6 +100,8 @@ export function SwitchDetail() {
   const role = useAuth((s) => s.user?.role);
   const canEdit = role === 'ADMIN' || role === 'TECHNICIAN';
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [pollMsg, setPollMsg] = useState<string>();
 
   const { data: sw, isLoading } = useQuery({
     queryKey: ['switch', id],
@@ -99,6 +119,17 @@ export function SwitchDetail() {
       qc.invalidateQueries({ queryKey: ['switch', id] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
+  });
+
+  // SNMP-Abruf des Link-Status (ifOperStatus) aller Ports – manuell ausgelöst.
+  const pollStatus = useMutation({
+    mutationFn: async () =>
+      (await api.post(`/switches/${id}/poll-status`)).data as { polled: number; matched: number; total: number },
+    onSuccess: (r) => {
+      setPollMsg(`Link-Status abgerufen: ${r.matched} von ${r.total} Ports aktualisiert.`);
+      qc.invalidateQueries({ queryKey: ['switch', id] });
+    },
+    onError: (e) => setPollMsg(errorMessage(e)),
   });
 
   // Ports in Spalten zu je 2 (oben ungerade, unten gerade) wie auf echter Hardware.
@@ -131,13 +162,27 @@ export function SwitchDetail() {
     <Box>
       <Stack direction="row" alignItems="center" sx={{ mb: 0.5 }}>
         <Typography variant="h5">{sw.hostname}</Typography>
+        {sw.kind === 'SD_RED' && <Chip size="small" color="secondary" label="SD-RED" sx={{ ml: 1 }} />}
         <Box sx={{ flex: 1 }} />
+        {canEdit && sw.kind !== 'SD_RED' && (
+          <Button size="small" startIcon={<NetworkCheckIcon />} sx={{ mr: 1 }} disabled={pollStatus.isPending}
+            onClick={() => pollStatus.mutate()}>
+            {pollStatus.isPending ? 'Frage ab…' : 'Link-Status abrufen'}
+          </Button>
+        )}
+        {canEdit && (
+          <Button size="small" startIcon={<EditIcon />} sx={{ mr: 1 }} onClick={() => setEditOpen(true)}>
+            Bearbeiten
+          </Button>
+        )}
         <ExportMenu
           basePath={`/export/switches/${id}/ports`}
           baseName={`portliste-${sw.hostname}`}
           label="Portliste exportieren"
         />
       </Stack>
+
+      <SwitchFormDialog open={editOpen} value={sw} onClose={() => setEditOpen(false)} />
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {sw.vendor} {sw.model} · {sw.managementIp} · SN {sw.serialNumber ?? '-'} · FW {sw.firmware ?? '-'}
         {sw.rack ? ` · Rack ${sw.rack.name}` : ''}
@@ -183,6 +228,14 @@ export function SwitchDetail() {
                 variant="outlined"
                 sx={{ border: `2px dashed ${SFP_ACCENT}`, color: SFP_ACCENT }}
               />
+            )}
+            {sw.ports?.some((p) => p.linkActive != null) && (
+              <>
+                <Chip size="small" variant="outlined" label="● Link aktiv"
+                  sx={{ color: '#39d353', borderColor: '#39d353' }} />
+                <Chip size="small" variant="outlined" label="● kein Link"
+                  sx={{ color: '#c62828', borderColor: '#c62828' }} />
+              </>
             )}
           </Stack>
         </CardContent>
@@ -290,7 +343,8 @@ export function SwitchDetail() {
                 <>
                   <Divider sx={{ mb: 2 }} />
                   <Typography variant="subtitle2" sx={{ mb: 1 }}>Verkabelung</Typography>
-                  <PortCabling port={selected} switchId={id} />
+                  <PortCabling port={selected} switchId={id}
+                    siteId={sw.rack?.room?.floor?.building?.site?.id} />
                   <Divider sx={{ my: 2 }} />
                 </>
               )}
@@ -305,12 +359,15 @@ export function SwitchDetail() {
           )}
         </Box>
       </Drawer>
+
+      <Snackbar open={!!pollMsg} autoHideDuration={6000} onClose={() => setPollMsg(undefined)}
+        message={pollMsg} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
     </Box>
   );
 }
 
 // Verkabelungssteuerung: Switch-Port <-> Patchfeld-Port <-> Datendose verbinden/trennen.
-function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
+function PortCabling({ port, switchId, siteId }: { port: Port; switchId?: string; siteId?: number }) {
   const qc = useQueryClient();
   const [panelId, setPanelId] = useState<number | ''>('');
   const [ppPortId, setPpPortId] = useState<number | ''>('');
@@ -428,9 +485,12 @@ function PortCabling({ port, switchId }: { port: Port; switchId?: string }) {
             value={panelId}
             onChange={(id) => { setPanelId(id); setPpPortId(''); }}
             placeholder="suchen…"
-            options={(panels ?? []).map((p) => ({
-              id: p.id, label: p.name, sub: p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer',
-            }))}
+            options={(panels ?? [])
+              // Nur Patchfelder am Standort des Switches anbieten (sofern bekannt).
+              .filter((p) => siteId == null || p.rack?.room?.floor?.building?.site?.id === siteId)
+              .map((p) => ({
+                id: p.id, label: p.name, sub: p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer',
+              }))}
           />
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box sx={{ flex: 1 }}>

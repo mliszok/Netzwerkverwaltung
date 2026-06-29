@@ -194,6 +194,9 @@ function PortPanel({
     queryFn: async () => (await api.get<PatchPanel[]>('/patchpanels')).data,
     enabled: canEdit,
   });
+  // Standort des aktuellen Patchfelds (aus der Liste abgeleitet – der Einzelabruf
+  // lädt die Raum-/Standort-Kette nicht mit).
+  const currentSiteId = panels?.find((p) => p.id === panelId)?.rack?.room?.floor?.building?.site?.id;
   // Ports des gewählten Ziel-Patchfelds (zur Port-Auswahl).
   const { data: targetPanel } = useQuery({
     queryKey: ['patchpanel', String(targetPanelId)],
@@ -260,8 +263,13 @@ function PortPanel({
 
   return (
     <>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h6">Port {port.number}</Typography>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
+        <Box>
+          <Typography variant="overline" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2 }}>
+            {panelName}
+          </Typography>
+          <Typography variant="h6">Port {port.number}</Typography>
+        </Box>
         <IconButton onClick={onClose}><CloseIcon /></IconButton>
       </Box>
 
@@ -324,9 +332,12 @@ function PortPanel({
                 value={targetPanelId}
                 onChange={(id) => { setTargetPanelId(id); setTargetPortId(''); }}
                 placeholder="suchen…"
-                options={(panels ?? []).map((pp) => ({
-                  id: pp.id, label: pp.name, sub: pp.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer',
-                }))}
+                options={(panels ?? [])
+                  // Nur Patchfelder am selben Standort (sofern bekannt).
+                  .filter((pp) => currentSiteId == null || pp.rack?.room?.floor?.building?.site?.id === currentSiteId)
+                  .map((pp) => ({
+                    id: pp.id, label: pp.name, sub: pp.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer',
+                  }))}
               />
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Box sx={{ flex: 1 }}>

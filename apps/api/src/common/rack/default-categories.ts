@@ -10,5 +10,6 @@ export const DEFAULT_RACK_DEVICE_CATEGORIES: { name: string; color: string }[] =
   { name: 'Fachboden', color: '#757575' },
   { name: 'Blende', color: '#9e9e9e' },
   { name: 'Kabelmanagement', color: '#546e7a' },
+  { name: 'Rangierpanel', color: '#8d6e63' },
   { name: 'Sonstiges', color: '#607d8b' },
 ];

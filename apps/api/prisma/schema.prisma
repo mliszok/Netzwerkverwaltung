@@ -352,6 +352,11 @@ model Port {
   linkDiscoverySource String? // null = manuell, "LLDP" = automatisch erkannt
   linkLastSeenAt      DateTime? // letzter Scan, der diesen Uplink bestaetigt hat
 
+  // Betriebsstatus aus SNMP (ifOperStatus): true=Link aktiv (up), false=kein Link
+  // (down), null=noch nie abgefragt. linkStatusAt = Zeitpunkt der letzten Abfrage.
+  linkActive   Boolean?
+  linkStatusAt DateTime?
+
   // Topologie: erkannte Nachbarschaften, bei denen dieser Port der lokale Port ist
   neighborLinks NeighborLink[]
 

@@ -19,8 +19,11 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CsvImportDialog } from '../components/CsvImportDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
+import { TableSearch, matchesSearch } from '../components/TableSearch';
 import { GroupRow } from '../components/GroupRow';
-import { errorMessage, roomLabel } from '../lib/format';
+import { RoomPicker } from '../components/RoomPicker';
+import { EntitySelect } from '../components/EntitySelect';
+import { errorMessage } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { useCollapse } from '../lib/useCollapse';
 import type { Device, DeviceType, Outlet, Room } from '../types';
@@ -87,6 +90,7 @@ export function Devices() {
   });
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_devices');
+  const [search, setSearch] = useState('');
 
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
   const [form, setForm] = useState<DeviceForm>(EMPTY);
@@ -96,7 +100,12 @@ export function Devices() {
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
-  const groups = groupBySiteThenFloor((data ?? []).filter((d) => matchesSite(d.room, siteId)), (d) => d.room);
+  const groups = groupBySiteThenFloor(
+    (data ?? [])
+      .filter((d) => matchesSite(d.room, siteId))
+      .filter((d) => matchesSearch(search, [d.name, d.ipAddress, d.macAddress, d.room?.name, d.outlet?.label, typeLabel(d.type)])),
+    (d) => d.room,
+  );
   const groupKeys = allGroupKeys(groups);
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
 
@@ -161,6 +170,7 @@ export function Devices() {
       <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
         <Typography variant="h5">Geräte</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
+        <TableSearch value={search} onChange={setSearch} placeholder="Name, IP, MAC, Raum…" />
         <Box sx={{ flex: 1 }} />
         <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
           disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
@@ -302,34 +312,30 @@ export function Devices() {
               fullWidth
             />
           </Stack>
-          <TextField
-            select
-            label="Raum"
+          {/* Standort → Gebäude → Etage → Raum; Raumwechsel setzt die Dose zurück. */}
+          <RoomPicker
+            rooms={rooms ?? []}
             value={form.roomId}
-            onChange={(e) => setForm((f) => ({ ...f, roomId: e.target.value }))}
-            fullWidth
-          >
-            <MenuItem value="">— keiner —</MenuItem>
-            {rooms?.map((r) => (
-              <MenuItem key={r.id} value={String(r.id)}>{roomLabel(r)}</MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
+            onChange={(roomId) => setForm((f) => ({ ...f, roomId, outletId: '' }))}
+          />
+          {/* Nur Dosen des gewählten Raums (plus die aktuell zugeordnete beim Bearbeiten). */}
+          <EntitySelect
             label="Datendose"
-            value={form.outletId}
-            onChange={(e) => setForm((f) => ({ ...f, outletId: e.target.value }))}
-            fullWidth
-          >
-            <MenuItem value="">— keine —</MenuItem>
-            {outlets?.map((o) => (
-              // Defekte Dosen sind nicht waehlbar (Backend lehnt sie ab) –
-              // ausser sie ist bereits zugeordnet, damit Bearbeiten moeglich bleibt.
-              <MenuItem key={o.id} value={String(o.id)} disabled={o.defective && String(o.id) !== form.outletId}>
-                {o.label}{o.room?.name ? ` (${o.room.name})` : ''}{o.defective ? ' — defekt' : ''}
-              </MenuItem>
-            ))}
-          </TextField>
+            disabled={form.roomId === ''}
+            value={form.outletId === '' ? '' : Number(form.outletId)}
+            onChange={(id) => setForm((f) => ({ ...f, outletId: id === '' ? '' : String(id) }))}
+            placeholder="suchen…"
+            options={(outlets ?? [])
+              .filter((o) => (form.roomId !== '' && String(o.roomId) === form.roomId) || String(o.id) === form.outletId)
+              .map((o) => ({
+                id: o.id,
+                label: o.label,
+                // Defekte Dosen sind nicht wählbar (Backend lehnt sie ab) – außer der
+                // aktuell zugeordneten, damit Bearbeiten möglich bleibt.
+                sub: o.defective ? 'defekt' : undefined,
+                disabled: o.defective && String(o.id) !== form.outletId,
+              }))}
+          />
         </Stack>
       </FormDialog>
 

@@ -180,6 +180,8 @@ function AddItemForm({ planId, onAdded, onError }: { planId: number; onAdded: ()
   });
 
   const canAdd = switchPortId !== '' && (action === 'DISCONNECT' || panelPortId !== '');
+  // Standort des gewählten Switches → Patchfeld-Auswahl darauf einschränken.
+  const switchSiteId = switches?.find((s) => String(s.id) === switchId)?.rack?.room?.floor?.building?.site?.id;
 
   return (
     <Card>
@@ -216,9 +218,11 @@ function AddItemForm({ planId, onAdded, onError }: { planId: number; onAdded: ()
                 value={panelId === '' ? '' : Number(panelId)}
                 onChange={(id) => { setPanelId(id === '' ? '' : String(id)); setPanelPortId(''); }}
                 placeholder="suchen…"
-                options={(panels ?? []).map((p) => ({
-                  id: p.id, label: p.name, sub: p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer',
-                }))}
+                options={(panels ?? [])
+                  .filter((p) => switchSiteId == null || p.rack?.room?.floor?.building?.site?.id === switchSiteId)
+                  .map((p) => ({
+                    id: p.id, label: p.name, sub: p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer',
+                  }))}
               />
               <EntitySelect
                 label="Patchfeld-Port"

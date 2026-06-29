@@ -18,6 +18,7 @@ import { useAuth } from '../store/auth';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
+import { TableSearch, matchesSearch } from '../components/TableSearch';
 import { RoomPicker } from '../components/RoomPicker';
 import { BulkOutletFields, type BulkOutletData } from '../components/BulkOutletFields';
 import { GroupRow } from '../components/GroupRow';
@@ -66,6 +67,7 @@ export function Outlets() {
   const [toDelete, setToDelete] = useState<Outlet | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
   const [defectiveOnly, setDefectiveOnly] = useState(false);
+  const [search, setSearch] = useState('');
   // Klapp-Zustand der Standort-/Etagengruppen (standardmäßig alles offen).
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
   // Anlege-Modus: einzeln oder mehrere (Muster-Generator).
@@ -76,7 +78,9 @@ export function Outlets() {
 
   const visible = (data ?? [])
     .filter((o) => (defectiveOnly ? o.defective : true))
-    .filter((o) => matchesSite(o.room, siteId));
+    .filter((o) => matchesSite(o.room, siteId))
+    .filter((o) => matchesSearch(search, [o.label, o.description, o.room?.name,
+      o.patchPanelPort?.patchPanel?.name]));
   const groups = groupBySiteThenFloor(visible, (o) => o.room);
   const groupKeys = allGroupKeys(groups);
   const defectiveCount = data?.filter((o) => o.defective).length ?? 0;
@@ -141,6 +145,7 @@ export function Outlets() {
       <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
         <Typography variant="h5">Datendosen</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
+        <TableSearch value={search} onChange={setSearch} placeholder="Dose, Raum, Patchfeld…" />
         <Box sx={{ flex: 1 }} />
         <Chip
           icon={<ReportProblemIcon />}

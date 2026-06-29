@@ -194,6 +194,9 @@ export interface Port {
   patchPanelPortId?: number | null;
   patchPanelPort?: PatchPanelPort | null;
   device?: Device | null;
+  // Betriebsstatus aus SNMP (ifOperStatus): true=Link aktiv, false=kein Link, null=unbekannt.
+  linkActive?: boolean | null;
+  linkStatusAt?: string | null;
   // Switch-zu-Switch-Uplink (Topologie)
   linkedPortId?: number | null;
   linkDiscoverySource?: string | null;

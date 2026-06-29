@@ -23,9 +23,14 @@ export function RoomPicker({ rooms, value, onChange }: {
   const [floorId, setFloorId] = useState(current?.floor ? String(current.floor.id) : '');
 
   const sites = useMemo(() => {
-    const m = new Map<number, string>();
-    for (const r of rooms) { const s = r.floor?.building?.site; if (s) m.set(s.id, s.name); }
-    return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+    const m = new Map<number, { name: string; sortOrder: number }>();
+    for (const r of rooms) {
+      const s = r.floor?.building?.site;
+      if (s) m.set(s.id, { name: s.name, sortOrder: s.sortOrder ?? 0 });
+    }
+    // Wie auf der Standorte-Seite: manuelle Reihenfolge (sortOrder), dann Name.
+    return [...m].map(([id, v]) => ({ id, name: v.name, sortOrder: v.sortOrder }))
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   }, [rooms]);
 
   const buildings = useMemo(() => {
