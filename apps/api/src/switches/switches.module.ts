@@ -17,6 +17,7 @@ import { NodeKind, PortMedium, PortMode, PortStatus, Role } from '@prisma/client
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { NoAudit } from '../common/decorators/no-audit.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { buildSnmpData, snmpStatus, snmpTargetFrom, SNMP_CLEARED, type SnmpRecord } from '../common/snmp/snmp-credentials';
 import { fetchIfStatus } from '../topology/snmp-lldp';
@@ -419,7 +420,8 @@ class SwitchesController {
   @Get(':id/snmp') getSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.getSnmp(id); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id/snmp') setSnmp(@Param('id', ParseIntPipe) id: number, @Body() dto: SnmpConfigDto) { return this.svc.setSnmp(id, dto); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete(':id/snmp') clearSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.clearSnmp(id); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/poll-status') pollStatus(@Param('id', ParseIntPipe) id: number) { return this.svc.pollLinkStatus(id); }
+  // Reiner SNMP-Status-Refresh – nicht ins Audit schreiben (Datenminimierung, keine Dokumentationsänderung).
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @NoAudit() @Post(':id/poll-status') pollStatus(@Param('id', ParseIntPipe) id: number) { return this.svc.pollLinkStatus(id); }
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
 }
 

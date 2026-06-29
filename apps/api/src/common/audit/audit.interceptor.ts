@@ -1,7 +1,9 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { concatMap } from 'rxjs/operators';
 import { AuditService } from '../../audit/audit.module';
+import { NO_AUDIT_KEY } from '../decorators/no-audit.decorator';
 
 const METHOD_ACTION: Record<string, 'CREATE' | 'UPDATE' | 'DELETE'> = {
   POST: 'CREATE',
@@ -51,10 +53,20 @@ function sanitize(body: unknown): unknown {
  */
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
-  constructor(private readonly audit: AuditService) {}
+  constructor(
+    private readonly audit: AuditService,
+    private readonly reflector: Reflector,
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (context.getType() !== 'http') return next.handle();
+
+    // Per @NoAudit() markierte Endpoints (z.B. reine Status-Refreshes) auslassen.
+    const noAudit = this.reflector.getAllAndOverride<boolean>(NO_AUDIT_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (noAudit) return next.handle();
 
     const req = context.switchToHttp().getRequest();
     const action = METHOD_ACTION[req.method as string];
