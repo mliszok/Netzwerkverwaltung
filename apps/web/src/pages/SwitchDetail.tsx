@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Divider, Drawer, FormControl, FormControlLabel,
-  IconButton, InputLabel, LinearProgress, MenuItem, Select, Snackbar, Stack, Switch, Tooltip, Typography,
+  IconButton, InputLabel, LinearProgress, MenuItem, Select, Stack, Switch, Tooltip, Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
@@ -13,10 +13,12 @@ import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { useAuth } from '../store/auth';
 import { errorMessage, vlanText } from '../lib/format';
+import { toast } from '../lib/toast';
 import { ExportMenu } from '../components/ExportMenu';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import { SnmpConfigCard } from '../components/SnmpConfigCard';
 import { SwitchFormDialog } from '../components/SwitchFormDialog';
+import { HistoryPanel } from '../components/HistoryPanel';
 import { EntitySelect } from '../components/EntitySelect';
 import type { Device, Outlet, PatchPanel, Port, SwitchModel, Vlan } from '../types';
 
@@ -101,7 +103,6 @@ export function SwitchDetail() {
   const canEdit = role === 'ADMIN' || role === 'TECHNICIAN';
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [pollMsg, setPollMsg] = useState<string>();
 
   const { data: sw, isLoading } = useQuery({
     queryKey: ['switch', id],
@@ -126,10 +127,10 @@ export function SwitchDetail() {
     mutationFn: async () =>
       (await api.post(`/switches/${id}/poll-status`)).data as { polled: number; matched: number; total: number },
     onSuccess: (r) => {
-      setPollMsg(`Link-Status abgerufen: ${r.matched} von ${r.total} Ports aktualisiert.`);
+      toast.success(`Link-Status abgerufen: ${r.matched} von ${r.total} Ports aktualisiert.`);
       qc.invalidateQueries({ queryKey: ['switch', id] });
     },
-    onError: (e) => setPollMsg(errorMessage(e)),
+    onError: (e) => toast.error(errorMessage(e)),
   });
 
   // Ports in Spalten zu je 2 (oben ungerade, unten gerade) wie auf echter Hardware.
@@ -238,6 +239,13 @@ export function SwitchDetail() {
               </>
             )}
           </Stack>
+        </CardContent>
+      </Card>
+
+      <Card sx={{ mb: 2, maxWidth: 600 }}>
+        <CardContent>
+          <Typography variant="h6" gutterBottom>Verlauf</Typography>
+          <HistoryPanel objectType="Switches" objectId={sw.id} />
         </CardContent>
       </Card>
 
@@ -359,9 +367,6 @@ export function SwitchDetail() {
           )}
         </Box>
       </Drawer>
-
-      <Snackbar open={!!pollMsg} autoHideDuration={6000} onClose={() => setPollMsg(undefined)}
-        message={pollMsg} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
     </Box>
   );
 }

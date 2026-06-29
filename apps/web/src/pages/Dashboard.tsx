@@ -2,13 +2,22 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link as RouterLink } from 'react-router-dom';
 import {
-  Alert, Box, Card, CardContent, Chip, Grid, LinearProgress, Link, List, ListItem,
+  Alert, Box, Card, CardContent, Chip, Divider, Grid, LinearProgress, Link, List, ListItem,
   ListItemText, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import { api } from '../api/client';
 import { ExportMenu } from '../components/ExportMenu';
 import { LocationFilter } from '../components/LocationFilter';
 import type { ConsistencyReport, DashboardStats, Floor } from '../types';
+
+function StatRow({ label, value, color }: { label: string; value: number; color?: string }) {
+  return (
+    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body1" sx={{ fontWeight: 700, color }}>{value}</Typography>
+    </Box>
+  );
+}
 
 function Kpi({ label, value, color }: { label: string; value: number; color?: string }) {
   return (
@@ -126,6 +135,24 @@ export function Dashboard() {
               <LinearProgress variant="determinate" value={usage} sx={{ height: 10, borderRadius: 5, my: 1 }} />
               <Typography variant="body2" color="text.secondary">
                 {stats.usedPorts} von {stats.ports} Ports belegt
+              </Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item xs={12} md={4}>
+          <Card>
+            <CardContent>
+              <Typography variant="h6" gutterBottom>Verkabelung & Link-Status</Typography>
+              <Stack spacing={0.75}>
+                <StatRow label="Kupfer-Ports" value={stats.copperPorts} />
+                <StatRow label="SFP-/Glasfaser-Ports" value={stats.sfpPorts} />
+                <Divider sx={{ my: 0.5 }} />
+                <StatRow label="Link aktiv (SNMP)" value={stats.linkUp} color="#2e7d32" />
+                <StatRow label="kein Link" value={stats.linkDown} color={stats.linkDown ? '#c62828' : undefined} />
+              </Stack>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                Link-Status je Switch über „Link-Status abrufen" aktualisieren.
               </Typography>
             </CardContent>
           </Card>

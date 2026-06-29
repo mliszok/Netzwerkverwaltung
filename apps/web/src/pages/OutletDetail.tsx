@@ -8,6 +8,7 @@ import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import { EntitySelect } from '../components/EntitySelect';
+import { HistoryPanel } from '../components/HistoryPanel';
 import { useAuth } from '../store/auth';
 import { errorMessage, vlanText } from '../lib/format';
 import type { Outlet, PatchPanel } from '../types';
@@ -69,6 +70,12 @@ export function OutletDetail() {
               </CardContent>
             </Card>
             {canEdit && <PatchAssignmentCard outlet={outlet} onError={setError} />}
+            <Card>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>Verlauf</Typography>
+                <HistoryPanel objectType="Outlets" objectId={outlet.id} />
+              </CardContent>
+            </Card>
           </Stack>
         </Grid>
         <Grid item xs={12} md={7}>

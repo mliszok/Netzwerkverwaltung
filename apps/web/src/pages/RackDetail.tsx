@@ -20,6 +20,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { RackDeviceDialog } from '../components/RackDeviceDialog';
+import { HistoryPanel } from '../components/HistoryPanel';
 import { errorMessage, roomLabel } from '../lib/format';
 import type { PatchPanel, Rack, RackDevice, SwitchModel } from '../types';
 
@@ -154,6 +155,13 @@ export function RackDetail() {
           <RackPhotoCard rack={rack} canEdit={canEdit} onError={setError} />
         </Stack>
       </DndContext>
+
+      <Card sx={{ mt: 3, maxWidth: 600 }}>
+        <CardContent>
+          <Typography variant="h6" gutterBottom>Verlauf</Typography>
+          <HistoryPanel objectType="Racks" objectId={rack.id} />
+        </CardContent>
+      </Card>
 
       <RackDeviceDialog
         open={deviceDialog.open}

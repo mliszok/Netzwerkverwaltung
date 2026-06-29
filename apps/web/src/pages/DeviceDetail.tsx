@@ -1,9 +1,10 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Box, Card, CardContent, Grid, LinearProgress, Typography } from '@mui/material';
+import { Box, Card, CardContent, Grid, LinearProgress, Stack, Typography } from '@mui/material';
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
+import { HistoryPanel } from '../components/HistoryPanel';
 import { vlanText } from '../lib/format';
 import type { Device } from '../types';
 
@@ -63,15 +64,23 @@ export function DeviceDetail() {
       <Typography variant="h5" sx={{ mb: 2 }}>{device.name}</Typography>
       <Grid container spacing={2}>
         <Grid item xs={12} md={5}>
-          <Card>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>Stammdaten</Typography>
-              <Field label="Typ" value={typeLabel[device.type]} />
-              <Field label="IP-Adresse" value={device.ipAddress} />
-              <Field label="MAC-Adresse" value={device.macAddress} />
-              <Field label="Raum" value={device.room?.name} />
-            </CardContent>
-          </Card>
+          <Stack spacing={2}>
+            <Card>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>Stammdaten</Typography>
+                <Field label="Typ" value={typeLabel[device.type]} />
+                <Field label="IP-Adresse" value={device.ipAddress} />
+                <Field label="MAC-Adresse" value={device.macAddress} />
+                <Field label="Raum" value={device.room?.name} />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>Verlauf</Typography>
+                <HistoryPanel objectType="Devices" objectId={device.id} />
+              </CardContent>
+            </Card>
+          </Stack>
         </Grid>
         <Grid item xs={12} md={7}>
           <Typography variant="h6" sx={{ mb: 1 }}>Verbindungskette</Typography>

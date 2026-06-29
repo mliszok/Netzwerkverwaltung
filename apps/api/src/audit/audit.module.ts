@@ -53,6 +53,25 @@ export class AuditService {
     });
   }
 
+  /**
+   * Verlauf eines einzelnen Objekts (Detailseiten). Mandantengefiltert und ohne
+   * Aktor-E-Mail (nur Name) – daher auch für Techniker/Leser freigegeben.
+   */
+  findForObject(objectType: string, objectId: string) {
+    if (!objectType || !objectId) return [];
+    const tenantId = this.tenant.tenantId;
+    return this.prisma.auditLog.findMany({
+      where: { objectType, objectId, ...(tenantId != null ? { tenantId } : {}) },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true, objectType: true, objectId: true, action: true, createdAt: true,
+        oldValue: true, newValue: true,
+        user: { select: { name: true } },
+      },
+    });
+  }
+
   findAll(filter: { objectType?: string; objectId?: string; take?: number }) {
     // Mandantentrennung: ist ein Mandant aktiv, nur dessen Historie zeigen.
     // Ohne aktive Auswahl (Admin) bleibt die mandantenübergreifende Sicht.
@@ -103,6 +122,13 @@ export class AuditService {
 @Controller('audit')
 class AuditController {
   constructor(private readonly svc: AuditService) {}
+
+  // Verlauf eines einzelnen Objekts (Detailseiten) – mandantengefiltert, ohne
+  // Aktor-Mail; für alle authentifizierten Rollen freigegeben.
+  @Get('object')
+  findForObject(@Query('objectType') objectType: string, @Query('objectId') objectId: string) {
+    return this.svc.findForObject(objectType, objectId);
+  }
 
   // Auditlog enthält personenbezogene Daten (Akteur, Änderungs-Payloads) –
   // nur Admins dürfen es einsehen (DSGVO B1).

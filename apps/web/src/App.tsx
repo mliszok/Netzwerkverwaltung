@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, type ComponentType } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { CssBaseline, ThemeProvider, CircularProgress, Box } from '@mui/material';
 import { buildTheme } from './theme';
@@ -6,29 +6,46 @@ import { useUi } from './store/ui';
 import { useAuth } from './store/auth';
 import { useTenant, useCurrentTenant } from './store/tenant';
 import { Layout } from './components/Layout';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ToastProvider } from './components/ToastProvider';
 import { Login } from './pages/Login';
-import { Dashboard } from './pages/Dashboard';
-import { Sites } from './pages/Sites';
-import { Switches } from './pages/Switches';
-import { SwitchDetail } from './pages/SwitchDetail';
-import { Topology } from './pages/Topology';
-import { Vlans } from './pages/Vlans';
-import { Ipam } from './pages/Ipam';
-import { Devices } from './pages/Devices';
-import { Racks } from './pages/Racks';
-import { RackDetail } from './pages/RackDetail';
-import { PatchPlans } from './pages/PatchPlans';
-import { PatchPlanDetail } from './pages/PatchPlanDetail';
-import { Outlets } from './pages/Outlets';
-import { PatchPanels } from './pages/PatchPanels';
-import { PatchPanelDetail } from './pages/PatchPanelDetail';
-import { Settings } from './pages/Settings';
-import { SearchPage } from './pages/Search';
-import { DeviceDetail } from './pages/DeviceDetail';
-import { OutletDetail } from './pages/OutletDetail';
-import { RoomDetail } from './pages/RoomDetail';
-import { Consistency } from './pages/Consistency';
-import { Changes } from './pages/Changes';
+
+// Seiten werden code-gesplittet (route-basiertes Lazy-Loading), damit der initiale
+// Bundle klein bleibt. Named-Exports werden für React.lazy in default verpackt.
+function lazyPage<M, K extends keyof M>(loader: () => Promise<M>, name: K) {
+  return lazy(() => loader().then((m) => ({ default: m[name] as ComponentType })));
+}
+
+const Dashboard = lazyPage(() => import('./pages/Dashboard'), 'Dashboard');
+const Sites = lazyPage(() => import('./pages/Sites'), 'Sites');
+const Switches = lazyPage(() => import('./pages/Switches'), 'Switches');
+const SwitchDetail = lazyPage(() => import('./pages/SwitchDetail'), 'SwitchDetail');
+const Topology = lazyPage(() => import('./pages/Topology'), 'Topology');
+const Vlans = lazyPage(() => import('./pages/Vlans'), 'Vlans');
+const Ipam = lazyPage(() => import('./pages/Ipam'), 'Ipam');
+const Devices = lazyPage(() => import('./pages/Devices'), 'Devices');
+const Racks = lazyPage(() => import('./pages/Racks'), 'Racks');
+const RackDetail = lazyPage(() => import('./pages/RackDetail'), 'RackDetail');
+const PatchPlans = lazyPage(() => import('./pages/PatchPlans'), 'PatchPlans');
+const PatchPlanDetail = lazyPage(() => import('./pages/PatchPlanDetail'), 'PatchPlanDetail');
+const Outlets = lazyPage(() => import('./pages/Outlets'), 'Outlets');
+const PatchPanels = lazyPage(() => import('./pages/PatchPanels'), 'PatchPanels');
+const PatchPanelDetail = lazyPage(() => import('./pages/PatchPanelDetail'), 'PatchPanelDetail');
+const Settings = lazyPage(() => import('./pages/Settings'), 'Settings');
+const SearchPage = lazyPage(() => import('./pages/Search'), 'SearchPage');
+const DeviceDetail = lazyPage(() => import('./pages/DeviceDetail'), 'DeviceDetail');
+const OutletDetail = lazyPage(() => import('./pages/OutletDetail'), 'OutletDetail');
+const RoomDetail = lazyPage(() => import('./pages/RoomDetail'), 'RoomDetail');
+const Consistency = lazyPage(() => import('./pages/Consistency'), 'Consistency');
+const Changes = lazyPage(() => import('./pages/Changes'), 'Changes');
+
+function CenteredSpinner() {
+  return (
+    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
+      <CircularProgress />
+    </Box>
+  );
+}
 
 function ProtectedRoutes() {
   const user = useAuth((s) => s.user);
@@ -45,31 +62,35 @@ function ProtectedRoutes() {
   }
   return (
     <Layout>
-      <Routes>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/sites" element={<Sites />} />
-        <Route path="/switches" element={<Switches />} />
-        <Route path="/switches/:id" element={<SwitchDetail />} />
-        <Route path="/topology" element={<Topology />} />
-        <Route path="/racks" element={<Racks />} />
-        <Route path="/racks/:id" element={<RackDetail />} />
-        {patchPlanning && <Route path="/patchplans" element={<PatchPlans />} />}
-        {patchPlanning && <Route path="/patchplans/:id" element={<PatchPlanDetail />} />}
-        <Route path="/patchpanels" element={<PatchPanels />} />
-        <Route path="/patchpanels/:id" element={<PatchPanelDetail />} />
-        <Route path="/vlans" element={<Vlans />} />
-        <Route path="/ipam" element={<Ipam />} />
-        <Route path="/devices" element={<Devices />} />
-        <Route path="/outlets" element={<Outlets />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="/search" element={<SearchPage />} />
-        <Route path="/changes" element={<Changes />} />
-        <Route path="/consistency" element={<Consistency />} />
-        <Route path="/devices/:id" element={<DeviceDetail />} />
-        <Route path="/outlets/:id" element={<OutletDetail />} />
-        <Route path="/rooms/:id" element={<RoomDetail />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <ErrorBoundary>
+        <Suspense fallback={<CenteredSpinner />}>
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/sites" element={<Sites />} />
+            <Route path="/switches" element={<Switches />} />
+            <Route path="/switches/:id" element={<SwitchDetail />} />
+            <Route path="/topology" element={<Topology />} />
+            <Route path="/racks" element={<Racks />} />
+            <Route path="/racks/:id" element={<RackDetail />} />
+            {patchPlanning && <Route path="/patchplans" element={<PatchPlans />} />}
+            {patchPlanning && <Route path="/patchplans/:id" element={<PatchPlanDetail />} />}
+            <Route path="/patchpanels" element={<PatchPanels />} />
+            <Route path="/patchpanels/:id" element={<PatchPanelDetail />} />
+            <Route path="/vlans" element={<Vlans />} />
+            <Route path="/ipam" element={<Ipam />} />
+            <Route path="/devices" element={<Devices />} />
+            <Route path="/outlets" element={<Outlets />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/changes" element={<Changes />} />
+            <Route path="/consistency" element={<Consistency />} />
+            <Route path="/devices/:id" element={<DeviceDetail />} />
+            <Route path="/outlets/:id" element={<OutletDetail />} />
+            <Route path="/rooms/:id" element={<RoomDetail />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
     </Layout>
   );
 }
@@ -95,16 +116,18 @@ export default function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-          <CircularProgress />
-        </Box>
-      ) : (
-        <Routes>
-          <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
-          <Route path="/*" element={<ProtectedRoutes />} />
-        </Routes>
-      )}
+      <ToastProvider>
+        {loading ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+            <CircularProgress />
+          </Box>
+        ) : (
+          <Routes>
+            <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+            <Route path="/*" element={<ProtectedRoutes />} />
+          </Routes>
+        )}
+      </ToastProvider>
     </ThemeProvider>
   );
 }

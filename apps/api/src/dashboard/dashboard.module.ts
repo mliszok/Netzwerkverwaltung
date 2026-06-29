@@ -1,5 +1,5 @@
 import { Controller, Get, Injectable, Module } from '@nestjs/common';
-import { PortStatus } from '@prisma/client';
+import { PortMedium, PortStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 
@@ -17,6 +17,10 @@ class DashboardService {
       sdReds,
       ports,
       usedPorts,
+      copperPorts,
+      sfpPorts,
+      linkUp,
+      linkDown,
       vlans,
       outlets,
       patchPanels,
@@ -32,6 +36,10 @@ class DashboardService {
       this.prisma.switch.count({ where: { tenantId, kind: 'SD_RED' } }),
       this.prisma.port.count({ where: portWhere }),
       this.prisma.port.count({ where: { ...portWhere, status: { not: PortStatus.FREE } } }),
+      this.prisma.port.count({ where: { ...portWhere, medium: PortMedium.COPPER } }),
+      this.prisma.port.count({ where: { ...portWhere, medium: PortMedium.SFP } }),
+      this.prisma.port.count({ where: { ...portWhere, linkActive: true } }),
+      this.prisma.port.count({ where: { ...portWhere, linkActive: false } }),
       this.prisma.vlan.count({ where: { tenantId } }),
       this.prisma.outlet.count({ where: { tenantId } }),
       this.prisma.patchPanel.count({ where: { tenantId } }),
@@ -53,6 +61,10 @@ class DashboardService {
       ports,
       usedPorts,
       freePorts: ports - usedPorts,
+      copperPorts,
+      sfpPorts,
+      linkUp,
+      linkDown,
       vlans,
       outlets,
       patchPanels,

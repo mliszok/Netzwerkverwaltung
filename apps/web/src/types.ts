@@ -325,6 +325,10 @@ export interface DashboardStats {
   ports: number;
   usedPorts: number;
   freePorts: number;
+  copperPorts: number;
+  sfpPorts: number;
+  linkUp: number;
+  linkDown: number;
   vlans: number;
   outlets: number;
   patchPanels: number;
