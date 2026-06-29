@@ -15,6 +15,11 @@ build/
 # Prisma
 apps/api/prisma/*.db
 
+# TLS-Zertifikate (HTTPS, internes LAN) – nie einchecken, nur certs/README.md
+certs/*.crt
+certs/*.key
+certs/*.pem
+
 # Logs
 *.log
 npm-debug.log*

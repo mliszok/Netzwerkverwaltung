@@ -65,6 +65,9 @@ services:
       - api
     ports:
       - "8080:80"   # <-- linke Zahl = Browser-Port: http://NAS-IP:8080
+    # HTTPS (opt-in, selbstsigniert): Anleitung in apps/web/nginx.https.conf +
+    # certs/README.md. Dann zusaetzlich "8443:443" freigeben, nginx.https.conf
+    # nach /etc/nginx/conf.d/default.conf und certs nach /etc/nginx/certs mounten.
 
 volumes:
   nv-pgdata:
