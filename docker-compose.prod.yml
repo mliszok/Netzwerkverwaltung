@@ -13,7 +13,9 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-netadmin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bitte-aendern}
+      # Kein Fallback: fehlt das Passwort, bricht compose mit klarer Meldung ab,
+      # statt mit einem bekannten Default-Wert hochzukommen.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD muss in der .env gesetzt sein}
       POSTGRES_DB: ${POSTGRES_DB:-netzwerkverwaltung}
     volumes:
       - nv-pgdata:/var/lib/postgresql/data
@@ -35,13 +37,18 @@ services:
     environment:
       NODE_ENV: production
       API_PORT: 3000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-netadmin}:${POSTGRES_PASSWORD:-bitte-aendern}@db:5432/${POSTGRES_DB:-netzwerkverwaltung}?schema=public
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-bitte-langes-zufallsgeheimnis-setzen}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-bitte-anderes-langes-zufallsgeheimnis}
+      # Secrets bewusst OHNE Fallback (:?...). Fehlt ein Wert, bricht der Start
+      # mit klarer Meldung ab – es darf nie ein bekannter Default-Wert greifen.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-netadmin}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD muss gesetzt sein}@db:5432/${POSTGRES_DB:-netzwerkverwaltung}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET muss gesetzt sein (langer Zufallswert)}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET muss gesetzt sein (anderer langer Zufallswert)}
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
       JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-7d}
-      NV_SECRET_KEY: ${NV_SECRET_KEY:-bitte-langen-zufallsschluessel-setzen}
-      WEB_ORIGIN: ${WEB_ORIGIN:-*}
+      NV_SECRET_KEY: ${NV_SECRET_KEY:?NV_SECRET_KEY muss gesetzt sein (Schluessel fuer SNMP-Secrets)}
+      # Konkrete Origin(s) der SPA, kommagetrennt – NICHT "*". Produktiv laeuft die
+      # SPA same-origin ueber den nginx-Proxy, daher ist CORS dort i.d.R. irrelevant;
+      # bleibt der Wert leer, gilt der lokale Dev-Default (harmlos, da same-origin).
+      WEB_ORIGIN: ${WEB_ORIGIN:-}
       # Beim allerersten Start einmalig auf true setzen, danach wieder false.
       RUN_SEED: ${RUN_SEED:-false}
 

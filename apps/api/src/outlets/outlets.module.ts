@@ -18,6 +18,7 @@ import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsSt
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { TenantFkService } from '../common/tenant/tenant-fk.service';
 
 class CreateOutletDto {
   @IsString() label: string;
@@ -56,7 +57,7 @@ const outletInclude = {
 
 @Injectable()
 class OutletsService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext, private fk: TenantFkService) {}
 
   findAll(roomId?: number) {
     return this.prisma.outlet.findMany({
@@ -96,6 +97,7 @@ class OutletsService {
   }
 
   async create(dto: CreateOutletDto) {
+    await this.fk.assertRoom(dto.roomId);
     await this.assertUniqueLabel(dto.label, dto.roomId ?? null);
     return this.prisma.outlet.create({ data: { ...dto, tenantId: this.tenant.requireTenantId() } });
   }
@@ -134,6 +136,7 @@ class OutletsService {
 
   async update(id: number, dto: UpdateOutletDto) {
     const current = await this.findOne(id);
+    await this.fk.assertRoom(dto.roomId);
     // Bei Änderung von Bezeichnung oder Raum auf Doppelung im Zielraum prüfen.
     if (dto.label !== undefined || dto.roomId !== undefined) {
       const label = dto.label ?? current.label;

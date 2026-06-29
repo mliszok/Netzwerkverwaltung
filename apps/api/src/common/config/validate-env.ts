@@ -14,8 +14,10 @@ const REQUIRED = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'NV_SECRET_KEY'];
 /** Mindestlaenge fuer Secrets in Produktion (Zeichen). */
 const MIN_SECRET_LENGTH = 16;
 
-// Bekannte Platzhalter aus den Beispieldateien – duerfen produktiv nicht stehen
-// bleiben. Vergleich case-insensitive (Teilstring).
+// Bekannte Platzhalter aus den Beispieldateien (docker-compose.*.yml, .env*.example)
+// – duerfen produktiv nicht stehen bleiben. Vergleich case-insensitive (Teilstring),
+// daher decken die Wortbestandteile auch zusammengesetzte Werte ab
+// (z.B. CHANGE_ME_LANGER_ZUFALLSWERT_1, bitte-langes-zufallsgeheimnis-setzen).
 const FORBIDDEN_PLACEHOLDERS = [
   'dev-access-secret',
   'dev-refresh-secret',
@@ -23,6 +25,14 @@ const FORBIDDEN_PLACEHOLDERS = [
   'change_me',
   'changeme',
   'bitte-aendern',
+  // JWT/NV-Beispielwerte aus den Compose-/.env-Vorlagen:
+  'zufallswert',
+  'zufallsgeheimnis',
+  'zufallsschluessel',
+  'hier-setzen',
+  'ein-sicheres-passwort',
+  'beispiel',
+  'platzhalter',
 ];
 
 function isPlaceholder(value: string): boolean {

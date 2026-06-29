@@ -227,6 +227,8 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 
 ## Roadmap (laut Spezifikation, noch offen)
 
+Ausführlicher Arbeits-Backlog: [BACKLOG.md](BACKLOG.md).
+
 - Konfigurationsimport per SSH für Cisco/Aruba/UniFi u. a.
 - Grafische Topologieansicht (React-Flow) auf Basis der erkannten Uplinks
 - CDP-Unterstützung (zusätzlich zu LLDP) bei der Topologieerkennung

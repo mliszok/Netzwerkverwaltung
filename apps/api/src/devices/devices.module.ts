@@ -18,6 +18,7 @@ import { IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
 
 class CreateDeviceDto {
@@ -73,6 +74,7 @@ class DevicesService {
   constructor(
     private prisma: PrismaService,
     private tenant: TenantContext,
+    private fk: TenantFkService,
     private portStatus: PortStatusService,
   ) {}
 
@@ -133,6 +135,7 @@ class DevicesService {
   async create(dto: CreateDeviceDto) {
     const tenantId = this.tenant.requireTenantId();
     this.assertSingleConnection(dto.portId ?? null, dto.outletId ?? null);
+    await this.fk.assertRoom(dto.roomId);
     await this.assertPort(dto.portId, tenantId);
     await this.assertOutletUsable(dto.outletId, tenantId);
     const device = await this.prisma.device.create({ data: { ...dto, tenantId } });
@@ -146,6 +149,7 @@ class DevicesService {
     const effPort = dto.portId !== undefined ? dto.portId : before.portId;
     const effOutlet = dto.outletId !== undefined ? dto.outletId : before.outletId;
     this.assertSingleConnection(effPort, effOutlet);
+    await this.fk.assertRoom(dto.roomId);
     await this.assertPort(dto.portId, this.tenant.requireTenantId());
     // Nur bei aktiver Neu-Zuordnung pruefen – bestehende Belegungen bleiben unberuehrt.
     if (dto.outletId != null) await this.assertOutletUsable(dto.outletId, this.tenant.requireTenantId());

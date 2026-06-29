@@ -19,6 +19,7 @@ import { Type } from 'class-transformer';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
 
 // Optionale Dose je Patchfeld-Port beim Anlegen: entweder eine bestehende Dose
@@ -76,6 +77,7 @@ class PatchPanelsService {
   constructor(
     private prisma: PrismaService,
     private tenant: TenantContext,
+    private fk: TenantFkService,
     private portStatus: PortStatusService,
   ) {}
 
@@ -101,6 +103,11 @@ class PatchPanelsService {
 
   async create(dto: CreatePatchPanelDto) {
     const tenantId = this.tenant.requireTenantId();
+    // Fremdschluessel aus dem Body gegen den aktiven Mandanten pruefen.
+    await this.fk.assertRack(dto.rackId);
+    for (const roomId of new Set((dto.outlets ?? []).map((o) => o.roomId).filter((r): r is number => r != null))) {
+      await this.fk.assertRoom(roomId);
+    }
     const portCount = dto.portCount ?? 48;
     const { outlets, ...panelData } = dto;
 
@@ -146,6 +153,7 @@ class PatchPanelsService {
 
   async update(id: number, dto: UpdatePatchPanelDto) {
     const panel = await this.findOne(id);
+    await this.fk.assertRack(dto.rackId);
     // Portanzahl angleichen: bei Erhöhung neue Ports anlegen, bei Verringerung
     // die obersten Ports entfernen – aber nur, wenn sie unbelegt sind.
     if (dto.portCount !== undefined && dto.portCount !== panel.portCount) {

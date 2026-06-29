@@ -265,12 +265,31 @@ class TopologyService {
     if (!localPortId) {
       throw new BadRequestException('Lokaler Port konnte nicht ermittelt werden – bitte manuell waehlen.');
     }
+    // Der (ggf. manuell gewaehlte) lokale Port muss tatsaechlich zum erkannten
+    // lokalen Switch dieses Mandanten gehoeren – sonst koennte ein fremder Port
+    // untergeschoben werden (Tenant-Isolation / erwarteter Switch).
+    const localPort = await this.prisma.port.findFirst({
+      where: { id: localPortId, switchId: link.localSwitchId, switch: { tenantId } },
+      select: { id: true },
+    });
+    if (!localPort) {
+      throw new BadRequestException('Der gewaehlte lokale Port gehoert nicht zum erkannten Switch.');
+    }
 
     // Remote-Port auf dem Nachbar-Switch aufloesen (per Name) oder explizit gewaehlt.
     let remotePortId = dto.remotePortId ?? null;
-    if (!remotePortId) {
+    if (remotePortId) {
+      // Explizit gewaehlter Remote-Port muss zum erkannten Nachbar-Switch (Mandant) gehoeren.
+      const chosen = await this.prisma.port.findFirst({
+        where: { id: remotePortId, switchId: link.matchedSwitchId, switch: { tenantId } },
+        select: { id: true },
+      });
+      if (!chosen) {
+        throw new BadRequestException('Der gewaehlte Remote-Port gehoert nicht zum Nachbar-Switch.');
+      }
+    } else {
       const remotePorts = await this.prisma.port.findMany({
-        where: { switchId: link.matchedSwitchId },
+        where: { switchId: link.matchedSwitchId, switch: { tenantId } },
         select: { id: true, name: true },
       });
       const want = normPort(link.remotePortId);

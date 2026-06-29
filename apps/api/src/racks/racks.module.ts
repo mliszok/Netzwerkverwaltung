@@ -27,6 +27,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { TenantFkService } from '../common/tenant/tenant-fk.service';
 
 type RackItemType = 'switch' | 'patchpanel' | 'rackdevice';
 
@@ -67,7 +68,7 @@ class UpdateLayoutDto {
 
 @Injectable()
 class RacksService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext, private fk: TenantFkService) {}
 
   findAll(roomId?: number) {
     return this.prisma.rack.findMany({
@@ -96,12 +97,14 @@ class RacksService {
     return rack;
   }
 
-  create(dto: CreateRackDto) {
+  async create(dto: CreateRackDto) {
+    await this.fk.assertRoom(dto.roomId);
     return this.prisma.rack.create({ data: { ...dto, tenantId: this.tenant.requireTenantId() } });
   }
 
   async update(id: number, dto: UpdateRackDto) {
     await this.findOne(id);
+    await this.fk.assertRoom(dto.roomId);
     return this.prisma.rack.update({ where: { id }, data: dto });
   }
 

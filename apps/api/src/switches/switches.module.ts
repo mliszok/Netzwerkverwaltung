@@ -20,6 +20,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { NoAudit } from '../common/decorators/no-audit.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { buildSnmpData, snmpStatus, snmpTargetFrom, SNMP_CLEARED, type SnmpRecord } from '../common/snmp/snmp-credentials';
 import { fetchIfStatus } from '../topology/snmp-lldp';
 
@@ -127,7 +128,7 @@ const portChainInclude = {
 
 @Injectable()
 class SwitchesService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(private prisma: PrismaService, private tenant: TenantContext, private fk: TenantFkService) {}
 
   async findAll(rackId?: number) {
     const switches = await this.prisma.switch.findMany({
@@ -157,6 +158,7 @@ class SwitchesService {
   }
 
   async create(dto: CreateSwitchDto) {
+    await this.fk.assertRack(dto.rackId);
     // wanPortCount/sfpPortCount sind keine Switch-Felder, sondern steuern nur die Port-Anlage.
     const { wanPortCount, sfpPortCount, ...rest } = dto;
     const kind = dto.kind ?? NodeKind.SWITCH;
@@ -203,6 +205,7 @@ class SwitchesService {
 
   async update(id: number, dto: UpdateSwitchDto) {
     const current = await this.findOne(id);
+    await this.fk.assertRack(dto.rackId);
     // sfpPortCount ist kein Switch-Feld, sondern steuert die Port-Markierung.
     const { sfpPortCount, ...switchData } = dto;
 

@@ -17,6 +17,7 @@ import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
 
 // Der Status (FREE/ACTIVE/UPLINK) wird automatisch abgeleitet und ist hier
@@ -58,6 +59,7 @@ class PortsService {
     private prisma: PrismaService,
     private audit: AuditService,
     private tenant: TenantContext,
+    private fk: TenantFkService,
     private portStatus: PortStatusService,
   ) {}
 
@@ -87,13 +89,9 @@ class PortsService {
     const tenantId = this.tenant.requireTenantId();
     // taggedVlanIds ist kein Port-Skalarfeld – getrennt behandeln.
     const { taggedVlanIds, ...portData } = dto;
-    // Verkabelungsziel muss zum selben Mandanten gehören.
-    if (dto.patchPanelPortId != null) {
-      const target = await this.prisma.patchPanelPort.findFirst({
-        where: { id: dto.patchPanelPortId, patchPanel: { tenantId } },
-      });
-      if (!target) throw new NotFoundException('Patchfeld-Port nicht gefunden');
-    }
+    // Fremdschluessel aus dem Body muessen zum aktiven Mandanten gehoeren.
+    await this.fk.assertPatchPanelPort(dto.patchPanelPortId);
+    await this.fk.assertVlan(dto.vlanId);
     // Getaggte VLANs validieren (müssen zum Mandanten gehören).
     const taggedIds = taggedVlanIds ? [...new Set(taggedVlanIds)] : undefined;
     if (taggedIds?.length) {

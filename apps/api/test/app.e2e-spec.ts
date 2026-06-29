@@ -227,6 +227,81 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
   });
 
+  describe('Fremdschlüssel-Tampering – Stammdaten (Tenant-Isolation)', () => {
+    // Legt eine vollstaendige Raumkette (Site->Building->Floor->Room) im Mandanten an
+    // und liefert die Room-ID zurueck.
+    const makeRoom = async (tenant: number, name: string): Promise<number> => {
+      const site = await post('/api/sites', adminToken, { name: `S-${name}` }, tenant).expect(201);
+      const b = await post('/api/buildings', adminToken, { name: `B-${name}`, siteId: site.body.id }, tenant).expect(201);
+      const f = await post('/api/floors', adminToken, { name: `F-${name}`, buildingId: b.body.id }, tenant).expect(201);
+      const r = await post('/api/rooms', adminToken, { name: `R-${name}`, floorId: f.body.id }, tenant).expect(201);
+      return r.body.id;
+    };
+
+    let roomT2: number;
+    let rackT2: number;
+    let vlanT2: number;
+
+    beforeAll(async () => {
+      roomT2 = await makeRoom(t2, 'tamper');
+      const rack = await post('/api/racks', adminToken, { name: 'rack-T2', roomId: roomT2 }, t2).expect(201);
+      rackT2 = rack.body.id;
+      const vlan = await post('/api/vlans', adminToken, { vlanId: 777, name: 'vlan-T2' }, t2).expect(201);
+      vlanT2 = vlan.body.id;
+    });
+
+    it('Port nicht mit VLAN eines fremden Mandanten belegbar (404)', async () => {
+      const sw = await post('/api/switches', adminToken, { hostname: 'sw-vlan-tamper', portCount: 1 }, t1).expect(201);
+      await patch(`/api/ports/${sw.body.ports[0].id}`, adminToken, { vlanId: vlanT2 }, t1).expect(404);
+    });
+
+    it('Rack nicht in einem Raum eines fremden Mandanten anlegbar (404)', async () => {
+      await post('/api/racks', adminToken, { name: 'rack-tamper', roomId: roomT2 }, t1).expect(404);
+    });
+
+    it('Switch nicht in ein Rack eines fremden Mandanten setzbar (404)', async () => {
+      await post('/api/switches', adminToken, { hostname: 'sw-rack-tamper', portCount: 1, rackId: rackT2 }, t1).expect(404);
+    });
+
+    it('Patchfeld nicht in ein Rack eines fremden Mandanten setzbar (404)', async () => {
+      await post('/api/patchpanels', adminToken, { name: 'pp-rack-tamper', portCount: 1, rackId: rackT2 }, t1).expect(404);
+    });
+
+    it('Patchfeld-Anlage mit Dose in fremdem Raum wird abgelehnt (404)', async () => {
+      await post('/api/patchpanels', adminToken,
+        { name: 'pp-outlet-tamper', portCount: 1, outlets: [{ portNumber: 1, label: 'X', roomId: roomT2 }] }, t1)
+        .expect(404);
+    });
+
+    it('Datendose nicht in einem Raum eines fremden Mandanten anlegbar (404)', async () => {
+      await post('/api/outlets', adminToken, { label: 'do-room-tamper', roomId: roomT2 }, t1).expect(404);
+    });
+
+    it('Gerät nicht in einem Raum eines fremden Mandanten anlegbar (404)', async () => {
+      await post('/api/devices', adminToken, { name: 'dev-room-tamper', type: 'PC', roomId: roomT2 }, t1).expect(404);
+    });
+
+    it('Topologie-Confirm: fremder lokaler Port wird abgelehnt (400)', async () => {
+      // Zwei T1-Switche + ein erkannter Nachbarschafts-Link (direkt in der DB geseedet).
+      const swA = await post('/api/switches', adminToken, { hostname: 'topo-A', portCount: 1 }, t1).expect(201);
+      const swB = await post('/api/switches', adminToken, { hostname: 'topo-B', portCount: 1 }, t1).expect(201);
+      const swForeign = await post('/api/switches', adminToken, { hostname: 'topo-foreign', portCount: 1 }, t2).expect(201);
+
+      const scan = await prisma.topologyScan.create({ data: { tenantId: t1, status: 'DONE', source: 'LLDP_SNMP' } });
+      const link = await prisma.neighborLink.create({
+        data: {
+          scanId: scan.id, tenantId: t1,
+          localSwitchId: swA.body.id, localPortId: swA.body.ports[0].id,
+          matchedSwitchId: swB.body.id, matchState: 'MATCHED', reviewState: 'PENDING',
+        },
+      });
+
+      // Untergeschobener lokaler Port aus einem fremden Mandanten -> abgelehnt.
+      await post('/api/topology/links/confirm', adminToken,
+        { neighborLinkId: link.id, localPortId: swForeign.body.ports[0].id }, t1).expect(400);
+    });
+  });
+
   describe('Benutzerverwaltung', () => {
     it('Nicht-Admin darf die Benutzerliste nicht abrufen (403)', async () => {
       await get('/api/users', readerToken, t1).expect(403);
