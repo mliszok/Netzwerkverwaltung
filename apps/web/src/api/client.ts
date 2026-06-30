@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { toast } from '../lib/toast';
 
 const baseURL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000') + '/api';
 
@@ -41,11 +42,23 @@ api.interceptors.request.use((config) => {
 // Bei 401 einmalig versuchen, den Access-Token per Refresh-Token zu erneuern.
 let refreshing: Promise<string | null> | null = null;
 
+function redirectToLogin() {
+  if (!window.location.pathname.endsWith('/login')) {
+    window.location.assign('/login');
+  }
+}
+
 api.interceptors.response.use(
   (res) => res,
   async (error) => {
-    const original = error.config;
-    if (error.response?.status === 401 && !original._retry && tokenStore.refresh) {
+    const original = error.config ?? {};
+    const status: number | undefined = error.response?.status;
+    const url: string = original.url ?? '';
+    // Auth-Aufrufe (Login/Refresh) behandeln ihre Fehler selbst (inline) – hier
+    // keine globalen Toasts/Redirects auslösen.
+    const isAuthCall = url.includes('/auth/');
+
+    if (status === 401 && !original._retry && tokenStore.refresh) {
       original._retry = true;
       try {
         refreshing =
@@ -70,6 +83,22 @@ api.interceptors.response.use(
         }
       } catch {
         tokenStore.clear();
+      }
+      // Refresh endgültig fehlgeschlagen -> Sitzung abgelaufen.
+      if (!isAuthCall) {
+        toast.error('Sitzung abgelaufen – bitte neu anmelden.');
+        redirectToLogin();
+      }
+      return Promise.reject(error);
+    }
+
+    // Globale Anzeige für übergreifende Fehler. 4xx (außer dem o. g. 401) bleiben
+    // bewusst bei den lokalen Inline-Meldungen, um Doppelanzeigen zu vermeiden.
+    if (!isAuthCall) {
+      if (!error.response) {
+        toast.error('Keine Verbindung zum Server.');
+      } else if (status !== undefined && status >= 500) {
+        toast.error(`Serverfehler (${status}). Bitte später erneut versuchen.`);
       }
     }
     return Promise.reject(error);

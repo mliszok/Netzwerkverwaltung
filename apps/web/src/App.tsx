@@ -38,6 +38,7 @@ const OutletDetail = lazyPage(() => import('./pages/OutletDetail'), 'OutletDetai
 const RoomDetail = lazyPage(() => import('./pages/RoomDetail'), 'RoomDetail');
 const Consistency = lazyPage(() => import('./pages/Consistency'), 'Consistency');
 const Changes = lazyPage(() => import('./pages/Changes'), 'Changes');
+const NotFound = lazyPage(() => import('./pages/NotFound'), 'NotFound');
 
 function CenteredSpinner() {
   return (
@@ -87,7 +88,7 @@ function ProtectedRoutes() {
             <Route path="/devices/:id" element={<DeviceDetail />} />
             <Route path="/outlets/:id" element={<OutletDetail />} />
             <Route path="/rooms/:id" element={<RoomDetail />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
       </ErrorBoundary>
