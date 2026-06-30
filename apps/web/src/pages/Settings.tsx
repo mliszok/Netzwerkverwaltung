@@ -59,7 +59,7 @@ function AccountTab() {
   const submit = () => {
     setError(undefined); setSuccess(false);
     if (!name.trim() || !email.trim()) { setError('Name und E-Mail sind erforderlich.'); return; }
-    if (password && password.length < 6) { setError('Das Passwort muss mindestens 6 Zeichen haben.'); return; }
+    if (password && password.length < 12) { setError('Das Passwort muss mindestens 12 Zeichen haben.'); return; }
     if (password && password !== confirm) { setError('Die Passwörter stimmen nicht überein.'); return; }
     save.mutate();
   };
@@ -89,6 +89,7 @@ function AccountTab() {
           )}
           <Typography variant="subtitle2" color="text.secondary">Passwort ändern (leer lassen, um es beizubehalten)</Typography>
           <TextField label="Neues Passwort" type="password" value={password}
+            helperText="Mindestens 12 Zeichen, kein gängiges Passwort."
             onChange={(e) => setPassword(e.target.value)} fullWidth autoComplete="new-password" />
           <TextField label="Passwort bestätigen" type="password" value={confirm}
             onChange={(e) => setConfirm(e.target.value)} fullWidth autoComplete="new-password" />
@@ -154,8 +155,8 @@ function UsersTab() {
   const submit = () => {
     setFormError(undefined);
     if (!form.name.trim() || !form.email.trim()) { setFormError('Name und E-Mail sind erforderlich.'); return; }
-    if (!editing?.id && form.password.length < 6) { setFormError('Das Passwort muss mindestens 6 Zeichen haben.'); return; }
-    if (editing?.id && form.password && form.password.length < 6) { setFormError('Das Passwort muss mindestens 6 Zeichen haben.'); return; }
+    if (!editing?.id && form.password.length < 12) { setFormError('Das Passwort muss mindestens 12 Zeichen haben.'); return; }
+    if (editing?.id && form.password && form.password.length < 12) { setFormError('Das Passwort muss mindestens 12 Zeichen haben.'); return; }
     save.mutate();
   };
 
@@ -256,6 +257,7 @@ function UsersTab() {
           <TextField label={editing?.id ? 'Neues Passwort (optional)' : 'Passwort'} type="password"
             value={form.password} fullWidth autoComplete="new-password"
             required={!editing?.id}
+            helperText="Mindestens 12 Zeichen, kein gängiges Passwort."
             onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
         </Stack>
       </FormDialog>

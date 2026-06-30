@@ -94,7 +94,7 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
 
     it('register akzeptiert kein role-Feld (verhindert Rechte-Eskalation)', async () => {
-      await post('/api/auth/register', adminToken, { email: 'x@y.de', name: 'X', password: 'secret1', role: 'ADMIN' })
+      await post('/api/auth/register', adminToken, { email: 'x@y.de', name: 'X', password: 'Str0ngPass!2026', role: 'ADMIN' })
         .expect(400);
     });
 
@@ -310,11 +310,18 @@ describe('Netzwerkverwaltung API (e2e)', () => {
 
     it('Admin legt Benutzer mit Mandanten-Zuordnung an', async () => {
       const res = await post('/api/users', adminToken,
-        { name: 'Neu', email: 'neu@test.de', password: 'secret1', role: 'TECHNICIAN', tenantIds: [t1] }, t1).expect(201);
+        { name: 'Neu', email: 'neu@test.de', password: 'Str0ngPass!2026', role: 'TECHNICIAN', tenantIds: [t1] }, t1).expect(201);
       expect(res.body.tenants.map((t: { id: number }) => t.id)).toContain(t1);
       expect(res.body).not.toHaveProperty('passwordHash');
       await request(app.getHttpServer()).delete(`/api/users/${res.body.id}`)
         .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1)).expect(200);
+    });
+
+    it('Passwort-Policy: zu kurzes oder gängiges Passwort wird abgelehnt (400)', async () => {
+      await post('/api/users', adminToken,
+        { name: 'Schwach', email: 'schwach@test.de', password: 'kurz', role: 'READER', tenantIds: [t1] }, t1).expect(400);
+      await post('/api/users', adminToken,
+        { name: 'Schwach2', email: 'schwach2@test.de', password: 'Passwort1234', role: 'READER', tenantIds: [t1] }, t1).expect(400);
     });
 
     it('Selbst-Update ändert den Namen, aber keine Rolle', async () => {
@@ -444,25 +451,25 @@ describe('Netzwerkverwaltung API (e2e)', () => {
 
     it('Passwortänderung durch Admin macht bestehende Refresh-Token ungültig (401)', async () => {
       const u = await post('/api/users', adminToken,
-        { name: 'Sess', email: 'sess@test.de', password: 'secret1', role: 'READER', tenantIds: [t1] }, t1).expect(201);
-      const login = await rawLogin('sess@test.de', 'secret1').expect(200);
+        { name: 'Sess', email: 'sess@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] }, t1).expect(201);
+      const login = await rawLogin('sess@test.de', 'Str0ngPass!2026').expect(200);
       // Sicherheitskritische Änderung -> gespeicherter Refresh-Token wird geleert.
-      await patch(`/api/users/${u.body.id}`, adminToken, { password: 'secret2' }, t1).expect(200);
+      await patch(`/api/users/${u.body.id}`, adminToken, { password: 'Str0ngPass!2030' }, t1).expect(200);
       await rawRefresh(login.body.refreshToken).expect(401);
     });
 
     it('Rollenänderung macht bestehende Refresh-Token ungültig (401)', async () => {
       const u = await post('/api/users', adminToken,
-        { name: 'SessR', email: 'sessr@test.de', password: 'secret1', role: 'READER', tenantIds: [t1] }, t1).expect(201);
-      const login = await rawLogin('sessr@test.de', 'secret1').expect(200);
+        { name: 'SessR', email: 'sessr@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] }, t1).expect(201);
+      const login = await rawLogin('sessr@test.de', 'Str0ngPass!2026').expect(200);
       await patch(`/api/users/${u.body.id}`, adminToken, { role: 'TECHNICIAN' }, t1).expect(200);
       await rawRefresh(login.body.refreshToken).expect(401);
     });
 
     it('reine Namensänderung lässt den Refresh-Token gültig (200)', async () => {
       const u = await post('/api/users', adminToken,
-        { name: 'SessN', email: 'sessn@test.de', password: 'secret1', role: 'READER', tenantIds: [t1] }, t1).expect(201);
-      const login = await rawLogin('sessn@test.de', 'secret1').expect(200);
+        { name: 'SessN', email: 'sessn@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] }, t1).expect(201);
+      const login = await rawLogin('sessn@test.de', 'Str0ngPass!2026').expect(200);
       await patch(`/api/users/${u.body.id}`, adminToken, { name: 'SessN-neu' }, t1).expect(200);
       await rawRefresh(login.body.refreshToken).expect(200);
     });

@@ -1,14 +1,15 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { IsArray, IsEmail, IsEnum, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsArray, IsEmail, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
+import { IsStrongPassword } from '../common/validators/strong-password.validator';
 import { UsersService } from './users.service';
 
 class CreateUserDto {
   @IsString() name: string;
   @IsEmail() email: string;
-  @IsString() @MinLength(6) password: string;
+  @IsString() @IsStrongPassword() password: string;
   @IsOptional() @IsEnum(Role) role?: Role;
   @IsOptional() @IsArray() @IsInt({ each: true }) tenantIds?: number[];
 }
@@ -17,7 +18,7 @@ class UpdateUserDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsEnum(Role) role?: Role;
-  @IsOptional() @IsString() @MinLength(6) password?: string;
+  @IsOptional() @IsString() @IsStrongPassword() password?: string;
   @IsOptional() @IsArray() @IsInt({ each: true }) tenantIds?: number[];
 }
 
@@ -25,7 +26,7 @@ class UpdateUserDto {
 class UpdateSelfDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsEmail() email?: string;
-  @IsOptional() @IsString() @MinLength(6) password?: string;
+  @IsOptional() @IsString() @IsStrongPassword() password?: string;
   // Standard-Mandant: number setzt, null entfernt die Vorauswahl.
   @IsOptional() @IsInt() defaultTenantId?: number | null;
 }
