@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
+import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { Role, User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -79,13 +79,18 @@ export class AuthService {
 
   private async issueTokens(user: User, markLogin = false) {
     const payload = { sub: user.id, email: user.email, role: user.role };
+    // jsonwebtoken (ueber @nestjs/jwt v11) typt expiresIn streng als
+    // number | ms.StringValue; unsere Werte kommen als string aus der Config –
+    // zur Laufzeit akzeptiert jsonwebtoken Dauer-Strings ("15m"/"7d") weiterhin.
+    const accessTtl = this.config.get<string>('JWT_ACCESS_TTL', '15m') as JwtSignOptions['expiresIn'];
+    const refreshTtl = this.config.get<string>('JWT_REFRESH_TTL', '7d') as JwtSignOptions['expiresIn'];
     const accessToken = await this.jwt.signAsync(payload, {
       secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
-      expiresIn: this.config.get<string>('JWT_ACCESS_TTL', '15m'),
+      expiresIn: accessTtl,
     });
     const refreshToken = await this.jwt.signAsync(payload, {
       secret: this.config.getOrThrow<string>('JWT_REFRESH_SECRET'),
-      expiresIn: this.config.get<string>('JWT_REFRESH_TTL', '7d'),
+      expiresIn: refreshTtl,
     });
     await this.prisma.user.update({
       where: { id: user.id },

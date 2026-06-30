@@ -1,6 +1,6 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
-Stand: 2026-06-29
+Stand: 2026-06-30 (nach Nest-11-Upgrade)
 
 Grundlage: `npm audit --omit=dev` (nur produktive Abhaengigkeiten – Dev-Tools
 wie Jest/ts-node sind nicht Teil des ausgelieferten Containers).
@@ -18,26 +18,27 @@ npm audit fix
 Empfehlung: Diese Pruefung in der CI laufen lassen (z.B. `npm audit --omit=dev
 --audit-level=high`) und neue High-Findings als Build-Warnung sichtbar machen.
 
-## Bereits behoben (nicht-brechend)
+## Bereits behoben
 
-- **form-data** `4.0.5 → 4.0.6` (High) – per `npm audit fix`. Schliesst eine
-  der zuvor 4 High-Findings.
+- **form-data** `4.0.5 → 4.0.6` (High) – per `npm audit fix`.
+- **Nest 10 → 11** (Branch `chore/nest11`): hebt `@nestjs/platform-express`,
+  `jwt`, `passport`, `config@4`, `schedule@6`, `cli/schematics/testing@11`,
+  `@types/express@5`. Bringt Express 5 (qs-Fix) und multer 2.x. **Prod-Audit
+  17 → 9** – die komplette Kette `qs / body-parser / express` ist weg.
 
-## Akzeptierte Ausnahmen (erfordern Major-Upgrade)
+## Akzeptierte Ausnahmen (kein non-breaking Fix verfuegbar)
 
-Alle verbleibenden Findings lassen sich nur ueber **Breaking-Upgrades** beheben
-(`@nestjs/platform-express` 10 → 11 bzw. `@nestjs/schedule` 4 → 6). Das ist ein
-bewusst separater, zu testender Schritt (eigener Branch `chore/dep-audit`), kein
-Blind-`--force` auf `main`.
+Die verbleibenden 9 Findings (Stand nach Nest 11) lassen sich NICHT sauber
+beheben: `npm audit fix` wuerde absurde Downgrades erzwingen (z.B. `@nestjs/core@7`,
+`prisma@6`, `exceljs@3`), weil die betroffenen Pakete bereits auf der **neuesten**
+Version sind und der Fix upstream (noch) fehlt.
 
-| Paket | Über | Schwere | Art | Behebung |
-|-------|------|---------|-----|----------|
-| multer | @nestjs/platform-express@10 | High | DoS (Upload) | platform-express@11 |
-| qs / body-parser / express | @nestjs/platform-express@10 | Moderate | DoS (`qs.stringify`) | platform-express@11 |
-| uuid (<11.1.1) | exceljs, @nestjs/schedule@4 | Moderate | Buffer-Bounds | @nestjs/schedule@6 / exceljs |
-| lodash | exceljs u.a. | Moderate | Prototype Pollution (`_.unset/_.omit`) | transitive |
+| Paket | Über | Schwere | Art | Status |
+|-------|------|---------|-----|--------|
+| multer 2.1.1 | @nestjs/platform-express@11 | High | DoS (deeply nested fields / aborted-upload cleanup) | neueste Version, Fix upstream offen |
+| uuid 8.3.2 | exceljs 4.4.0 | Moderate | Buffer-Bounds (v3/v5/v6 mit `buf`) | exceljs nutzt uuid v4 ohne `buf` → nicht ausnutzbar |
 
-### Warum vorerst vertretbar (Mitigations)
+### Warum vertretbar (Mitigations)
 
 Die offenen Findings sind ueberwiegend **Denial-of-Service-Vektoren**, keine
 RCE/Datenabfluss. Im konkreten Betrieb stark abgeschwaecht:
@@ -50,12 +51,14 @@ RCE/Datenabfluss. Im konkreten Betrieb stark abgeschwaecht:
   rate-limitiert) – DoS setzt also ein gueltiges Konto voraus.
 - **multer** wird nur fuer **einen** Upload genutzt (Rack-Foto, `@Roles(ADMIN,
   TECHNICIAN)`), hart auf **5 MB / 1 Datei** begrenzt (`client_max_body_size 6m`
-  in nginx + `limits.fileSize` im FileInterceptor).
-- `qs`/`lodash`/`uuid`-Pfade sind interne, nicht von beliebigem Nutzer-Input in
-  den verwundbaren Code-Pfad steuerbare Verwendungen.
+  in nginx + `limits.fileSize` im FileInterceptor). Der „deeply nested fields"-
+  Vektor greift nicht: es gibt nur **ein** Datei-Feld, keine verschachtelten
+  Formularfelder.
+- **uuid** (ueber exceljs, nur XLSX-Export): exceljs erzeugt v4-UUIDs (random)
+  ohne `buf`-Argument – der verwundbare Pfad (v3/v5/v6 mit `buf`) wird nie betreten.
 
-## Geplante Behebung (Backlog)
+## Restbehebung (Backlog)
 
-Nest **10 → 11** auf eigenem Branch durchziehen (zieht `platform-express@11`,
-`@nestjs/schedule@6`), App + e2e-Tests gegen die Testdatenbank gruen halten,
-dann nach `main` mergen. Damit fallen die multer/qs/uuid-Findings weg.
+Auf neue Upstream-Releases warten: ein **multer**-Patch (in `platform-express`
+nachziehen, sobald verfuegbar) bzw. eine **exceljs**-Version mit `uuid@>=11`.
+Beides per `npm audit --omit=dev` periodisch (oder in CI) nachhalten.

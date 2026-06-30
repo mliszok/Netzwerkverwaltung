@@ -1,4 +1,4 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -34,7 +34,6 @@ import { TopologyModule } from './topology/topology.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { TenantGuard } from './common/tenant/tenant.guard';
-import { TenantContextMiddleware } from './common/tenant/tenant-context.middleware';
 import { AuditInterceptor } from './common/audit/audit.interceptor';
 import { PrismaExceptionFilter } from './common/prisma/prisma-exception.filter';
 
@@ -91,8 +90,4 @@ import { PrismaExceptionFilter } from './common/prisma/prisma-exception.filter';
     { provide: APP_FILTER, useClass: PrismaExceptionFilter },
   ],
 })
-export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer.apply(TenantContextMiddleware).forRoutes('*');
-  }
-}
+export class AppModule {}

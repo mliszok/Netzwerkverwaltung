@@ -4,6 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { assertSecureEnv } from './common/config/validate-env';
+import { TenantContext } from './common/tenant/tenant-context.service';
+import { TenantContextMiddleware } from './common/tenant/tenant-context.middleware';
 
 async function bootstrap() {
   // Fail-Fast: Server gar nicht erst starten, wenn Pflicht-Secrets fehlen oder
@@ -17,6 +19,13 @@ async function bootstrap() {
   // damit die separat ausgelieferte SPA (andere Origin/Port) die API weiter
   // ansprechen darf; CORS regelt den eigentlichen Zugriff.
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+  // Mandanten-Kontext (AsyncLocalStorage) pro Request eroeffnen – global als
+  // Express-Middleware registriert (laeuft vor den Guards). Frueher ueber
+  // MiddlewareConsumer.forRoutes('*'); global ist robuster gegenueber der
+  // path-to-regexp-v8-Wildcard-Syntax in Express 5 / Nest 11.
+  const tenantMiddleware = new TenantContextMiddleware(app.get(TenantContext));
+  app.use(tenantMiddleware.use.bind(tenantMiddleware));
 
   // Hinter dem nginx-Reverse-Proxy steht die echte Client-IP in
   // X-Forwarded-For; ohne trust proxy wuerde das Rate-Limit alle Nutzer als
