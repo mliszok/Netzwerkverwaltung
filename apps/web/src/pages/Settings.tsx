@@ -410,6 +410,14 @@ function TenantsTab() {
 // ---------------------------------------------------------------------------
 // Tab "Sicherung" – Mandanten-Backup (JSON-Export/-Import), nur Admin
 // ---------------------------------------------------------------------------
+interface BackupPreview {
+  valid: boolean;
+  version?: number | null;
+  tenantName?: string | null;
+  exportedAt?: string | null;
+  counts?: Record<string, number>;
+  issues: string[];
+}
 function BackupTab() {
   const qc = useQueryClient();
   const reloadTenants = useTenant((s) => s.load);
@@ -422,6 +430,21 @@ function BackupTab() {
   const [error, setError] = useState<string>();
   const [info, setInfo] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
+  // Geführter Import: erst Vorschau, dann bestätigen.
+  const [preview, setPreview] = useState<{ backup: unknown; data: BackupPreview } | null>(null);
+
+  const onPickFile = async (file: File) => {
+    setError(undefined); setInfo(undefined); setPreview(null);
+    try {
+      const backup = JSON.parse(await file.text());
+      const data = (await api.post<BackupPreview>('/backup/preview', { backup })).data;
+      setPreview({ backup, data });
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
 
   const doExport = async () => {
     setError(undefined); setInfo(undefined);
@@ -443,19 +466,16 @@ function BackupTab() {
   };
 
   const importMut = useMutation({
-    mutationFn: async (file: File) => {
-      const backup = JSON.parse(await file.text());
-      return (await api.post<{ name: string; counts: Record<string, number> }>('/backup/import', { backup })).data;
-    },
+    mutationFn: async (backup: unknown) =>
+      (await api.post<{ name: string; counts: Record<string, number> }>('/backup/import', { backup })).data,
     onSuccess: async (res) => {
-      setError(undefined);
+      setError(undefined); setPreview(null);
       const sum = Object.entries(res.counts).map(([k, v]) => `${v} ${k}`).join(', ');
       setInfo(`Mandant „${res.name}" importiert (${sum}).`);
       await qc.invalidateQueries({ queryKey: ['tenants'] });
       await reloadTenants();
     },
     onError: (e) => { setInfo(undefined); setError(errorMessage(e)); },
-    onSettled: () => { if (fileRef.current) fileRef.current.value = ''; },
   });
 
   return (
@@ -491,15 +511,42 @@ function BackupTab() {
           disabled={importMut.isPending}
           onClick={() => fileRef.current?.click()}
         >
-          {importMut.isPending ? 'Importiere …' : 'Backup-Datei wählen'}
+          Backup-Datei wählen
         </Button>
         <input
           ref={fileRef}
           type="file"
           accept=".json,application/json"
           hidden
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) importMut.mutate(f); }}
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) onPickFile(f); }}
         />
+
+        {preview && (
+          <Box sx={{ mt: 2, p: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+            <Typography variant="subtitle2" gutterBottom>Vorschau</Typography>
+            <Typography variant="body2">
+              Mandant: <strong>{preview.data.tenantName ?? '—'}</strong>
+              {preview.data.version != null && ` · Version ${preview.data.version}`}
+              {preview.data.exportedAt && ` · exportiert ${new Date(preview.data.exportedAt).toLocaleString('de-DE')}`}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {Object.entries(preview.data.counts ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(', ') || 'Keine Datensätze'}
+            </Typography>
+            {preview.data.issues.map((m, i) => (
+              <Alert key={i} severity="error" sx={{ mt: 1 }}>{m}</Alert>
+            ))}
+            <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+              <Button
+                variant="contained"
+                disabled={!preview.data.valid || importMut.isPending}
+                onClick={() => importMut.mutate(preview.backup)}
+              >
+                {importMut.isPending ? 'Importiere …' : 'Als neuen Mandanten importieren'}
+              </Button>
+              <Button onClick={() => setPreview(null)} disabled={importMut.isPending}>Abbrechen</Button>
+            </Stack>
+          </Box>
+        )}
       </CardContent>
     </Card>
   );

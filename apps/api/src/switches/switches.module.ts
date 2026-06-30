@@ -4,6 +4,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Injectable,
   Module,
   NotFoundException,
@@ -380,6 +382,33 @@ class SwitchesService {
   }
 
   /**
+   * Testet die SNMP-Erreichbarkeit eines Switches (geführter Workflow: vor dem
+   * Speichern/Scannen prüfen), ohne etwas zu schreiben. Liefert ok + Meldung.
+   */
+  async testSnmp(id: number): Promise<{ ok: boolean; message: string; interfaces?: number }> {
+    const tenantId = this.tenant.requireTenantId();
+    const sw = await this.prisma.switch.findFirst({
+      where: { id, tenantId },
+      select: { id: true, kind: true, managementIp: true, ...this.snmpSelect },
+    });
+    if (!sw) throw new NotFoundException('Switch nicht gefunden');
+    if (sw.kind === 'SD_RED') return { ok: false, message: 'SD-RED-Appliances haben kein lokales SNMP.' };
+
+    const tenantDefault = await this.prisma.snmpDefault.findUnique({ where: { tenantId } });
+    const record: SnmpRecord = sw.snmpInherit && tenantDefault ? tenantDefault : sw;
+    const target = snmpTargetFrom(record, sw.managementIp);
+    if (!target) {
+      return { ok: false, message: 'Kein nutzbarer SNMP-Zugang oder keine Management-IP hinterlegt.' };
+    }
+    try {
+      const st = await fetchIfStatus(target);
+      return { ok: true, message: `Erreichbar – ${st.length} Interfaces erkannt.`, interfaces: st.length };
+    } catch (e) {
+      return { ok: false, message: `SNMP-Abruf fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+
+  /**
    * Fragt per SNMP den Betriebsstatus (ifOperStatus) aller Ports ab und schreibt
    * je Port linkActive (up/down) + linkStatusAt. Abgleich Port<->ifEntry ueber den
    * Portnamen (ifName/ifDescr). Manueller Abruf (wie der Topologie-Scan).
@@ -441,6 +470,8 @@ class SwitchesController {
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete(':id/snmp') clearSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.clearSnmp(id); }
   // Reiner SNMP-Status-Refresh – nicht ins Audit schreiben (Datenminimierung, keine Dokumentationsänderung).
   @Roles(Role.ADMIN, Role.TECHNICIAN) @NoAudit() @Post(':id/poll-status') pollStatus(@Param('id', ParseIntPipe) id: number) { return this.svc.pollLinkStatus(id); }
+  // SNMP-Erreichbarkeit testen (kein Schreibvorgang) – nicht ins Audit.
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @NoAudit() @HttpCode(HttpStatus.OK) @Post(':id/snmp-test') snmpTest(@Param('id', ParseIntPipe) id: number) { return this.svc.testSnmp(id); }
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
 }
 

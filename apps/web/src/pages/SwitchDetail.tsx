@@ -133,6 +133,13 @@ export function SwitchDetail() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
+  // SNMP-Erreichbarkeit testen (vor Scan/Speichern) – ohne Schreibvorgang.
+  const testSnmp = useMutation({
+    mutationFn: async () => (await api.post(`/switches/${id}/snmp-test`)).data as { ok: boolean; message: string },
+    onSuccess: (r) => { if (r.ok) toast.success(r.message); else toast.error(r.message); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
   // Ports in Spalten zu je 2 (oben ungerade, unten gerade) wie auf echter Hardware.
   // Sonderports werden mit Abstand abgesetzt: SD-RED -> LAN/WAN, Switch -> Kupfer/SFP.
   const portGroups = useMemo(() => {
@@ -165,6 +172,12 @@ export function SwitchDetail() {
         <Typography variant="h5">{sw.hostname}</Typography>
         {sw.kind === 'SD_RED' && <Chip size="small" color="secondary" label="SD-RED" sx={{ ml: 1 }} />}
         <Box sx={{ flex: 1 }} />
+        {canEdit && sw.kind !== 'SD_RED' && (
+          <Button size="small" startIcon={<NetworkCheckIcon />} sx={{ mr: 1 }} disabled={testSnmp.isPending}
+            onClick={() => testSnmp.mutate()}>
+            {testSnmp.isPending ? 'Teste…' : 'SNMP testen'}
+          </Button>
+        )}
         {canEdit && sw.kind !== 'SD_RED' && (
           <Button size="small" startIcon={<NetworkCheckIcon />} sx={{ mr: 1 }} disabled={pollStatus.isPending}
             onClick={() => pollStatus.mutate()}>

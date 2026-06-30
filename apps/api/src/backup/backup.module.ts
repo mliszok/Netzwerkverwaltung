@@ -3,6 +3,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Injectable,
   Module,
   NotFoundException,
@@ -76,6 +78,33 @@ class BackupService {
       sites, buildings, floors, rooms, racks, vlans, subnets, switches: switchesSafe, ports,
       portTaggedVlans, patchPanels, patchPanelPorts, outlets, devices, patchPlans, patchPlanItems,
       rackDeviceCategories, rackDevices,
+    };
+  }
+
+  /**
+   * Vorschau eines Backups vor dem Import (geführter Workflow): prüft Struktur/
+   * Version und zählt die Datensätze je Typ, ohne etwas anzulegen.
+   */
+  preview(doc: any) {
+    const issues: string[] = [];
+    if (!doc || typeof doc !== 'object' || !Array.isArray(doc.sites)) {
+      return { valid: false, issues: ['Ungültige Backup-Datei (keine „sites"-Liste gefunden).'] };
+    }
+    if (doc.version !== undefined && doc.version !== SUPPORTED_BACKUP_VERSION) {
+      issues.push(`Nicht unterstützte Backup-Version ${doc.version} (erwartet ${SUPPORTED_BACKUP_VERSION}).`);
+    }
+    const count = (k: string) => (Array.isArray(doc[k]) ? doc[k].length : 0);
+    return {
+      valid: issues.length === 0,
+      version: doc.version ?? null,
+      tenantName: doc.tenant?.name ?? null,
+      exportedAt: doc.exportedAt ?? null,
+      counts: {
+        sites: count('sites'), racks: count('racks'), vlans: count('vlans'), subnets: count('subnets'),
+        switches: count('switches'), ports: count('ports'), patchPanels: count('patchPanels'),
+        outlets: count('outlets'), devices: count('devices'), rackDevices: count('rackDevices'),
+      },
+      issues,
     };
   }
 
@@ -238,6 +267,10 @@ class BackupController {
 
   @Roles(Role.ADMIN) @Get('tenant/:id/export')
   export(@Param('id', ParseIntPipe) id: number) { return this.svc.export(id); }
+
+  @Roles(Role.ADMIN) @Post('preview')
+  @HttpCode(HttpStatus.OK)
+  preview(@Body() dto: ImportBackupDto) { return this.svc.preview(dto.backup); }
 
   @Roles(Role.ADMIN) @Post('import')
   import(@Body() dto: ImportBackupDto) { return this.svc.import(dto.backup); }

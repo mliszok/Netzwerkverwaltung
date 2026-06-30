@@ -548,4 +548,25 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       await post('/api/switches', adminToken, { hostname: 'dup-host', portCount: 1 }, t2).expect(201);
     });
   });
+
+  describe('Geführte Workflows', () => {
+    it('Backup-Vorschau meldet Mandant/Counts (valid) und falsche Version (invalid)', async () => {
+      const exported = await get(`/api/backup/tenant/${t1}/export`, adminToken, t1).expect(200);
+      const ok = await post('/api/backup/preview', adminToken, { backup: exported.body }, t1).expect(200);
+      expect(ok.body.valid).toBe(true);
+      expect(ok.body.tenantName).toBe('T1');
+      expect(typeof ok.body.counts.switches).toBe('number');
+
+      const bad = await post('/api/backup/preview', adminToken, { backup: { version: 99, sites: [] } }, t1).expect(200);
+      expect(bad.body.valid).toBe(false);
+      expect(bad.body.issues.length).toBeGreaterThan(0);
+    });
+
+    it('SNMP-Test ohne Management-IP meldet ok=false (200)', async () => {
+      const sw = await post('/api/switches', adminToken, { hostname: 'sw-snmptest', portCount: 1 }, t1).expect(201);
+      const res = await post(`/api/switches/${sw.body.id}/snmp-test`, adminToken, {}, t1).expect(200);
+      expect(res.body.ok).toBe(false);
+      expect(typeof res.body.message).toBe('string');
+    });
+  });
 });
