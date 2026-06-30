@@ -177,6 +177,56 @@ class DashboardService {
       });
     }
 
+    // Doppelte MAC-Adressen (mandantenweit). Normalisiert (ohne Trenner, klein).
+    const macDevices = await this.prisma.device.findMany({
+      where: { tenantId, NOT: { macAddress: null } },
+      select: { id: true, name: true, macAddress: true },
+    });
+    const byMac = new Map<string, { id: number; name: string }[]>();
+    for (const d of macDevices) {
+      const norm = (d.macAddress ?? '').toLowerCase().replace(/[:-]/g, '').trim();
+      if (!norm) continue;
+      (byMac.get(norm) ?? byMac.set(norm, []).get(norm)!).push({ id: d.id, name: d.name });
+    }
+    for (const [, owners] of byMac) {
+      if (owners.length < 2) continue;
+      for (const o of owners) {
+        issues.push({
+          type: 'MAC_DOPPELT',
+          message: `MAC-Adresse mehrfach vergeben: „${o.name}" (auch ${owners.filter((x) => x.id !== o.id).map((x) => x.name).join(', ')})`,
+          objectType: 'Device',
+          objectId: o.id,
+          link: `/devices/${o.id}`,
+        });
+      }
+    }
+
+    // Doppelte IP-Adressen (mandantenweit) über Geräte-IP + Switch-Management-IP.
+    const [ipDevices, ipSwitches] = await Promise.all([
+      this.prisma.device.findMany({ where: { tenantId, NOT: { ipAddress: null } }, select: { id: true, name: true, ipAddress: true } }),
+      this.prisma.switch.findMany({ where: { tenantId, NOT: { managementIp: null } }, select: { id: true, hostname: true, managementIp: true } }),
+    ]);
+    const byIp = new Map<string, { kind: 'device' | 'switch'; id: number; label: string }[]>();
+    const pushIp = (ip: string | null, e: { kind: 'device' | 'switch'; id: number; label: string }) => {
+      const key = (ip ?? '').trim();
+      if (!key) return;
+      (byIp.get(key) ?? byIp.set(key, []).get(key)!).push(e);
+    };
+    for (const d of ipDevices) pushIp(d.ipAddress, { kind: 'device', id: d.id, label: d.name });
+    for (const s of ipSwitches) pushIp(s.managementIp, { kind: 'switch', id: s.id, label: s.hostname });
+    for (const [ip, owners] of byIp) {
+      if (owners.length < 2) continue;
+      for (const o of owners) {
+        issues.push({
+          type: 'IP_DOPPELT',
+          message: `IP ${ip} mehrfach vergeben: „${o.label}" (auch ${owners.filter((x) => x !== o).map((x) => x.label).join(', ')})`,
+          objectType: o.kind === 'switch' ? 'Switch' : 'Device',
+          objectId: o.id,
+          link: o.kind === 'switch' ? `/switches/${o.id}` : `/devices/${o.id}`,
+        });
+      }
+    }
+
     return { count: issues.length, issues };
   }
 }

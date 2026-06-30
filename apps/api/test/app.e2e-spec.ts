@@ -520,4 +520,32 @@ describe('Netzwerkverwaltung API (e2e)', () => {
         .expect(201);
     });
   });
+
+  describe('Health-Endpoint', () => {
+    it('GET /health ist öffentlich und meldet DB-Status (200)', async () => {
+      const res = await request(app.getHttpServer()).get('/api/health').expect(200);
+      expect(res.body.status).toBe('ok');
+      expect(res.body.db).toBe('up');
+      expect(typeof res.body.uptimeSeconds).toBe('number');
+    });
+  });
+
+  describe('Datenqualität / Validierung', () => {
+    it('ungültige IP/MAC bei Geräten werden abgelehnt (400)', async () => {
+      await post('/api/devices', adminToken, { name: 'bad-ip', type: 'PC', ipAddress: '999.1.1.1' }, t1).expect(400);
+      await post('/api/devices', adminToken, { name: 'bad-mac', type: 'PC', macAddress: 'ZZ:11:22:33:44:55' }, t1).expect(400);
+    });
+
+    it('gültige IP/MAC werden akzeptiert (201)', async () => {
+      await post('/api/devices', adminToken,
+        { name: 'good-net', type: 'PC', ipAddress: '10.0.0.5', macAddress: '00:11:22:33:44:55' }, t1).expect(201);
+    });
+
+    it('doppelter Switch-Hostname im selben Mandanten wird abgelehnt (400)', async () => {
+      await post('/api/switches', adminToken, { hostname: 'dup-host', portCount: 1 }, t1).expect(201);
+      await post('/api/switches', adminToken, { hostname: 'dup-host', portCount: 1 }, t1).expect(400);
+      // Im anderen Mandanten ist derselbe Hostname erlaubt.
+      await post('/api/switches', adminToken, { hostname: 'dup-host', portCount: 1 }, t2).expect(201);
+    });
+  });
 });

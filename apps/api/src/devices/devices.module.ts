@@ -19,13 +19,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
+import { IsIpv4OrEmpty, IsMacOrEmpty } from '../common/validators/network.validator';
 import { PortStatusService } from '../common/port-status/port-status.service';
 
 class CreateDeviceDto {
   @IsString() name: string;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
-  @IsOptional() @IsString() ipAddress?: string;
-  @IsOptional() @IsString() macAddress?: string;
+  @IsOptional() @IsString() @IsIpv4OrEmpty() ipAddress?: string;
+  @IsOptional() @IsString() @IsMacOrEmpty() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number;
   @IsOptional() @IsInt() portId?: number | null;
@@ -33,8 +34,8 @@ class CreateDeviceDto {
 class UpdateDeviceDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
-  @IsOptional() @IsString() ipAddress?: string;
-  @IsOptional() @IsString() macAddress?: string;
+  @IsOptional() @IsString() @IsIpv4OrEmpty() ipAddress?: string;
+  @IsOptional() @IsString() @IsMacOrEmpty() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number | null;
   @IsOptional() @IsInt() portId?: number | null;

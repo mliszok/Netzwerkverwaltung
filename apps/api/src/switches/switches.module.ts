@@ -21,6 +21,7 @@ import { NoAudit } from '../common/decorators/no-audit.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
+import { IsIpv4OrEmpty } from '../common/validators/network.validator';
 import { buildSnmpData, snmpStatus, snmpTargetFrom, SNMP_CLEARED, type SnmpRecord } from '../common/snmp/snmp-credentials';
 import { fetchIfStatus } from '../topology/snmp-lldp';
 
@@ -58,7 +59,7 @@ class CreateSwitchDto {
   @IsOptional() @IsInt() @Min(0) @Max(8) sfpPortCount?: number;
   @IsOptional() @IsString() vendor?: string;
   @IsOptional() @IsString() model?: string;
-  @IsOptional() @IsString() managementIp?: string;
+  @IsOptional() @IsString() @IsIpv4OrEmpty() managementIp?: string;
   @IsOptional() @IsString() serialNumber?: string;
   @IsOptional() @IsString() firmware?: string;
   @IsOptional() @IsInt() rackId?: number;
@@ -72,7 +73,7 @@ class UpdateSwitchDto {
   @IsOptional() @IsIn(['SWITCH', 'SD_RED']) kind?: NodeKind;
   @IsOptional() @IsString() vendor?: string;
   @IsOptional() @IsString() model?: string;
-  @IsOptional() @IsString() managementIp?: string;
+  @IsOptional() @IsString() @IsIpv4OrEmpty() managementIp?: string;
   @IsOptional() @IsString() serialNumber?: string;
   @IsOptional() @IsString() firmware?: string;
   // null = aus dem Rack lösen (siehe „verbaut"-Schutz in update()).
@@ -130,6 +131,17 @@ const portChainInclude = {
 class SwitchesService {
   constructor(private prisma: PrismaService, private tenant: TenantContext, private fk: TenantFkService) {}
 
+  /** Hostname muss je Mandant eindeutig sein (Datenqualitaet). */
+  private async assertUniqueHostname(hostname: string, exceptId?: number) {
+    const name = hostname.trim();
+    if (!name) return;
+    const dupe = await this.prisma.switch.findFirst({
+      where: { tenantId: this.tenant.requireTenantId(), hostname: name, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      select: { id: true },
+    });
+    if (dupe) throw new BadRequestException(`Hostname „${name}" ist bereits vergeben.`);
+  }
+
   async findAll(rackId?: number) {
     const switches = await this.prisma.switch.findMany({
       where: { tenantId: this.tenant.requireTenantId(), rackId: rackId ?? undefined },
@@ -159,6 +171,7 @@ class SwitchesService {
 
   async create(dto: CreateSwitchDto) {
     await this.fk.assertRack(dto.rackId);
+    await this.assertUniqueHostname(dto.hostname);
     // wanPortCount/sfpPortCount sind keine Switch-Felder, sondern steuern nur die Port-Anlage.
     const { wanPortCount, sfpPortCount, ...rest } = dto;
     const kind = dto.kind ?? NodeKind.SWITCH;
@@ -206,6 +219,7 @@ class SwitchesService {
   async update(id: number, dto: UpdateSwitchDto) {
     const current = await this.findOne(id);
     await this.fk.assertRack(dto.rackId);
+    if (dto.hostname !== undefined) await this.assertUniqueHostname(dto.hostname, id);
     // sfpPortCount ist kein Switch-Feld, sondern steuert die Port-Markierung.
     const { sfpPortCount, ...switchData } = dto;
 

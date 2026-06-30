@@ -18,18 +18,19 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { ipInCidr, ipToInt, parseCidr } from '../common/ip/ipv4';
+import { IsIpv4OrEmpty } from '../common/validators/network.validator';
 
 class CreateSubnetDto {
   @IsString() name: string;
   @IsString() cidr: string;
-  @IsOptional() @IsString() gateway?: string;
+  @IsOptional() @IsString() @IsIpv4OrEmpty() gateway?: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsInt() vlanId?: number | null;
 }
 class UpdateSubnetDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() cidr?: string;
-  @IsOptional() @IsString() gateway?: string;
+  @IsOptional() @IsString() @IsIpv4OrEmpty() gateway?: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsInt() vlanId?: number | null;
 }

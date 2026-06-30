@@ -30,6 +30,7 @@ import { ImportModule } from './import/import.module';
 import { BackupModule } from './backup/backup.module';
 import { RackDevicesModule } from './rackdevices/rackdevices.module';
 import { TopologyModule } from './topology/topology.module';
+import { HealthModule } from './health/health.module';
 
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -76,6 +77,7 @@ import { PrismaExceptionFilter } from './common/prisma/prisma-exception.filter';
     BackupModule,
     RackDevicesModule,
     TopologyModule,
+    HealthModule,
   ],
   providers: [
     // Rate-Limit zuerst (greift auch fuer @Public-Routen wie /auth/login),
