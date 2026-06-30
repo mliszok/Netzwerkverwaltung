@@ -27,8 +27,12 @@ export function CsvImportDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<ImportResult | null>(null);
+  // Welcher Modus beim nächsten Dateidialog gilt: Probelauf oder echter Import.
+  const [dryRun, setDryRun] = useState(false);
 
   const reset = () => { setError(undefined); setResult(null); setBusy(false); };
+
+  const pickFile = (asDryRun: boolean) => { setDryRun(asDryRun); fileRef.current?.click(); };
 
   const downloadTemplate = async () => {
     try {
@@ -49,9 +53,10 @@ export function CsvImportDialog({
     setBusy(true);
     try {
       const csv = await file.text();
-      const { data } = await api.post<ImportResult>(importPath, { csv });
+      const { data } = await api.post<ImportResult>(importPath, { csv, dryRun });
       setResult(data);
-      if (data.created > 0) onImported();
+      // Nur beim echten Import die übergeordnete Liste aktualisieren.
+      if (!data.dryRun && data.created > 0) onImported();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -77,13 +82,21 @@ export function CsvImportDialog({
             Vorlage herunterladen
           </Button>
           <Button
+            startIcon={<UploadFileIcon />}
+            size="small"
+            disabled={busy}
+            onClick={() => pickFile(true)}
+          >
+            {busy && dryRun ? 'Prüfe …' : 'Probelauf (Vorschau)'}
+          </Button>
+          <Button
             variant="contained"
             startIcon={<UploadFileIcon />}
             size="small"
             disabled={busy}
-            onClick={() => fileRef.current?.click()}
+            onClick={() => pickFile(false)}
           >
-            {busy ? 'Importiere …' : 'CSV-Datei wählen'}
+            {busy && !dryRun ? 'Importiere …' : 'CSV-Datei importieren'}
           </Button>
           <input
             ref={fileRef}
@@ -98,10 +111,13 @@ export function CsvImportDialog({
 
         {result && (
           <Box>
-            <Alert severity={result.errors.length > 0 ? 'warning' : 'success'} sx={{ mb: 1 }}>
-              {result.created} von {result.total} Zeilen importiert
+            <Alert severity={result.errors.length > 0 ? 'warning' : (result.dryRun ? 'info' : 'success')} sx={{ mb: 1 }}>
+              {result.dryRun
+                ? `Probelauf: ${result.created} von ${result.total} Zeilen würden importiert`
+                : `${result.created} von ${result.total} Zeilen importiert`}
               {result.errors.length > 0 ? `, ${result.errors.length} Fehler` : ''}
               {result.warnings.length > 0 ? `, ${result.warnings.length} Hinweis(e)` : ''}.
+              {result.dryRun ? ' Es wurde nichts angelegt.' : ''}
             </Alert>
             {(result.errors.length > 0 || result.warnings.length > 0) && (
               <List dense sx={{ maxHeight: 220, overflow: 'auto' }}>

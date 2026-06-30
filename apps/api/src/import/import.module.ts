@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Module, Post } from '@nestjs/common';
 import { DeviceType, Role } from '@prisma/client';
-import { IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
@@ -13,11 +13,14 @@ const MAX_CSV_ROWS = 5000;
 class ImportCsvDto {
   @IsString() @MaxLength(MAX_CSV_CHARS, { message: `CSV ist zu gross (max. ${MAX_CSV_CHARS} Zeichen).` })
   csv: string;
+  // Probelauf (geführter Workflow): nur prüfen/zählen, nichts anlegen.
+  @IsOptional() @IsBoolean() dryRun?: boolean;
 }
 
 interface ImportResult {
   total: number;
   created: number;
+  dryRun: boolean;
   errors: { line: number; message: string }[];
   warnings: { line: number; message: string }[];
 }
@@ -50,7 +53,8 @@ class ImportController {
       roomsByName.set(key, [...(roomsByName.get(key) ?? []), r.id]);
     }
 
-    const result: ImportResult = { total: records.length, created: 0, errors: [], warnings: [] };
+    const dryRun = dto.dryRun ?? false;
+    const result: ImportResult = { total: records.length, created: 0, dryRun, errors: [], warnings: [] };
 
     for (let i = 0; i < records.length; i++) {
       const rec = records[i];
@@ -86,6 +90,11 @@ class ImportController {
         }
       }
 
+      // Probelauf: nichts schreiben, aber als „würde angelegt" zählen.
+      if (dryRun) {
+        result.created++;
+        continue;
+      }
       try {
         await this.prisma.device.create({
           data: {

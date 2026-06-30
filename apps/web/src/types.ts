@@ -76,6 +76,7 @@ export interface ReachabilityResult {
 export interface ImportResult {
   total: number;
   created: number;
+  dryRun?: boolean;
   errors: { line: number; message: string }[];
   warnings: { line: number; message: string }[];
 }
