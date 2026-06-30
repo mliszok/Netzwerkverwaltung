@@ -562,6 +562,68 @@ function SnmpDefaultTab() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Tab "Audit" – Aufbewahrung des Auditlogs (Retention + manueller Purge), Admin
+// ---------------------------------------------------------------------------
+interface RetentionStatus {
+  retentionDays: number;
+  total: number;
+  oldestAt: string | null;
+  lastPurge: { at: string; deleted: number } | null;
+}
+function AuditRetentionTab() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ['audit-retention'],
+    queryFn: async () => (await api.get<RetentionStatus>('/audit/retention')).data,
+  });
+  const purge = useMutation({
+    mutationFn: async () => (await api.post<{ deleted: number; retentionDays: number }>('/audit/purge')).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['audit-retention'] }),
+  });
+  const fmt = (d?: string | null) => (d ? new Date(d).toLocaleString('de-DE') : '–');
+
+  return (
+    <Card sx={{ maxWidth: 640 }}>
+      <CardContent>
+        <Typography variant="h6" gutterBottom>Audit-Aufbewahrung</Typography>
+        {isLoading || !data ? <LinearProgress /> : (
+          <Stack spacing={1.5} sx={{ mt: 1 }}>
+            <Typography variant="body2">
+              Aufbewahrungsfrist:{' '}
+              <strong>{data.retentionDays > 0 ? `${data.retentionDays} Tage` : 'unbegrenzt'}</strong>
+            </Typography>
+            <Typography variant="body2">Einträge gesamt: <strong>{data.total}</strong></Typography>
+            <Typography variant="body2">Ältester Eintrag: <strong>{fmt(data.oldestAt)}</strong></Typography>
+            <Typography variant="body2">
+              Letzter Purge:{' '}
+              <strong>{data.lastPurge ? `${fmt(data.lastPurge.at)} (${data.lastPurge.deleted} gelöscht)` : 'in dieser Laufzeit noch keiner'}</strong>
+            </Typography>
+            {purge.isError && <Alert severity="error">{errorMessage(purge.error)}</Alert>}
+            {purge.isSuccess && <Alert severity="success">{purge.data.deleted} Einträge gelöscht.</Alert>}
+            {data.retentionDays === 0 ? (
+              <Alert severity="info">
+                Keine Aufbewahrungsfrist gesetzt – es werden keine Einträge automatisch gelöscht.
+                Über die Umgebungsvariable <code>AUDIT_RETENTION_DAYS</code> (z.&nbsp;B. 365) aktivierbar.
+              </Alert>
+            ) : (
+              <Typography variant="caption" color="text.secondary">
+                Der Purge läuft täglich automatisch (nachts). „Jetzt anwenden" startet ihn sofort.
+              </Typography>
+            )}
+            <Box>
+              <Button variant="outlined" onClick={() => purge.mutate()}
+                disabled={purge.isPending || data.retentionDays === 0}>
+                Jetzt anwenden
+              </Button>
+            </Box>
+          </Stack>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Settings() {
   const role = useAuth((s) => s.user?.role);
   const isAdmin = role === 'ADMIN';
@@ -576,12 +638,14 @@ export function Settings() {
         {isAdmin && <Tab label="Mandanten" />}
         {isAdmin && <Tab label="SNMP" />}
         {isAdmin && <Tab label="Sicherung" />}
+        {isAdmin && <Tab label="Audit" />}
       </Tabs>
       {tab === 0 && <AccountTab />}
       {isAdmin && tab === 1 && <UsersTab />}
       {isAdmin && tab === 2 && <TenantsTab />}
       {isAdmin && tab === 3 && <SnmpDefaultTab />}
       {isAdmin && tab === 4 && <BackupTab />}
+      {isAdmin && tab === 5 && <AuditRetentionTab />}
     </Box>
   );
 }

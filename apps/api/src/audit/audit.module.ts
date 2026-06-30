@@ -20,6 +20,9 @@ import { TenantContext } from '../common/tenant/tenant-context.service';
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
+  // Letzter Purge-Lauf dieser Laufzeit (fuer die Admin-Statusanzeige). Nicht
+  // persistent – nach einem Neustart null, bis der naechste Lauf erfolgt.
+  private lastPurge: { at: string; deleted: number } | null = null;
 
   constructor(
     private prisma: PrismaService,
@@ -95,6 +98,29 @@ export class AuditService {
   }
 
   /**
+   * Status der Audit-Aufbewahrung fuer die Admin-Anzeige: konfigurierte
+   * Aufbewahrungsfrist, Gesamtzahl der Eintraege, aeltester Eintrag und der
+   * letzte Purge-Lauf dieser Laufzeit.
+   */
+  async retentionStatus(): Promise<{
+    retentionDays: number;
+    total: number;
+    oldestAt: Date | null;
+    lastPurge: { at: string; deleted: number } | null;
+  }> {
+    const [total, oldest] = await Promise.all([
+      this.prisma.auditLog.count(),
+      this.prisma.auditLog.findFirst({ orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+    ]);
+    return {
+      retentionDays: this.retentionDays(),
+      total,
+      oldestAt: oldest?.createdAt ?? null,
+      lastPurge: this.lastPurge,
+    };
+  }
+
+  /**
    * Löscht Audit-Einträge, die älter als AUDIT_RETENTION_DAYS sind
    * (Speicherbegrenzung/Löschkonzept, DSGVO B4). Mandantenübergreifend, da im
    * Cron-/Wartungskontext kein Mandant aktiv ist. Gibt die Anzahl zurück.
@@ -106,6 +132,7 @@ export class AuditService {
     const res = await this.prisma.auditLog.deleteMany({
       where: { createdAt: { lt: cutoff } },
     });
+    this.lastPurge = { at: new Date().toISOString(), deleted: res.count };
     if (res.count > 0) {
       this.logger.log(`${res.count} Audit-Einträge älter als ${days} Tage entfernt.`);
     }
@@ -140,6 +167,14 @@ class AuditController {
     @Query('take') take?: string,
   ) {
     return this.svc.findAll({ objectType, objectId, take: take ? Number(take) : undefined });
+  }
+
+  // Status der Aufbewahrung (Retention, Anzahl, ältester Eintrag, letzter Purge)
+  // für die Admin-Anzeige.
+  @Roles(Role.ADMIN)
+  @Get('retention')
+  retention() {
+    return this.svc.retentionStatus();
   }
 
   // Manuell die Aufbewahrungsfrist anwenden (alte Einträge löschen). Läuft sonst
