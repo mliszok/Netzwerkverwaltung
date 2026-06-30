@@ -24,6 +24,7 @@ import DarkModeIcon from '@mui/icons-material/DarkMode';
 import SettingsIcon from '@mui/icons-material/Settings';
 import HubIcon from '@mui/icons-material/Hub';
 import LogoutIcon from '@mui/icons-material/Logout';
+import MenuIcon from '@mui/icons-material/Menu';
 import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
 import { useTenant, useCurrentTenant } from '../store/tenant';
@@ -80,6 +81,13 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const [options, setOptions] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+  // Mobiler (temporärer) Drawer – auf Desktop ist der Drawer permanent sichtbar.
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const goTo = (path: string) => {
+    navigate(path);
+    setMobileOpen(false);
+  };
 
   const switchTenant = (id: number) => {
     if (id === currentId) return;
@@ -104,13 +112,53 @@ export function Layout({ children }: { children: ReactNode }) {
     }
   };
 
+  const drawerContent = (
+    <>
+      <Toolbar />
+      <Box sx={{ overflow: 'auto', display: 'flex', flexDirection: 'column', height: '100%' }}>
+        <List>
+          {navItems.map((item) => (
+            <ListItemButton
+              key={item.path}
+              selected={location.pathname === item.path}
+              onClick={() => goTo(item.path)}
+            >
+              <ListItemIcon>{item.icon}</ListItemIcon>
+              <ListItemText primary={item.label} />
+            </ListItemButton>
+          ))}
+        </List>
+        <Box sx={{ flexGrow: 1 }} />
+        <Box sx={{ p: 2 }}>
+          <Typography variant="caption" color="text.secondary" display="block">
+            Version {APP_VERSION}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" display="block">
+            © {copyrightYears} Max Liszok. Alle Rechte vorbehalten.
+          </Typography>
+        </Box>
+      </Box>
+    </>
+  );
+
   return (
     <Box sx={{ display: 'flex' }}>
       <AppBar position="fixed" color="default" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
-        <Toolbar sx={{ gap: 2 }}>
+        <Toolbar sx={{ gap: { xs: 1, sm: 2 } }}>
+          <IconButton
+            aria-label="Menü öffnen"
+            edge="start"
+            onClick={() => setMobileOpen(true)}
+            sx={{ display: { sm: 'none' } }}
+          >
+            <MenuIcon />
+          </IconButton>
           <Typography
             variant="h6"
-            sx={{ fontWeight: 700, color: 'primary.main', flexShrink: 0, width: { sm: drawerWidth - 32 } }}
+            sx={{
+              fontWeight: 700, color: 'primary.main', flexShrink: 0,
+              width: { sm: drawerWidth - 32 }, display: { xs: 'none', sm: 'block' },
+            }}
           >
             Netzwerkverwaltung
           </Typography>
@@ -181,41 +229,34 @@ export function Layout({ children }: { children: ReactNode }) {
         </Toolbar>
       </AppBar>
 
-      <Drawer
-        variant="permanent"
-        sx={{
-          width: drawerWidth,
-          flexShrink: 0,
-          [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box' },
-        }}
-      >
-        <Toolbar />
-        <Box sx={{ overflow: 'auto', display: 'flex', flexDirection: 'column', height: '100%' }}>
-          <List>
-            {navItems.map((item) => (
-              <ListItemButton
-                key={item.path}
-                selected={location.pathname === item.path}
-                onClick={() => navigate(item.path)}
-              >
-                <ListItemIcon>{item.icon}</ListItemIcon>
-                <ListItemText primary={item.label} />
-              </ListItemButton>
-            ))}
-          </List>
-          <Box sx={{ flexGrow: 1 }} />
-          <Box sx={{ p: 2 }}>
-            <Typography variant="caption" color="text.secondary" display="block">
-              Version {APP_VERSION}
-            </Typography>
-            <Typography variant="caption" color="text.secondary" display="block">
-              © {copyrightYears} Max Liszok. Alle Rechte vorbehalten.
-            </Typography>
-          </Box>
-        </Box>
-      </Drawer>
+      <Box component="nav" sx={{ width: { sm: drawerWidth }, flexShrink: { sm: 0 } }}>
+        {/* Mobil: temporärer Drawer, über das Hamburger-Menü gesteuert. */}
+        <Drawer
+          variant="temporary"
+          open={mobileOpen}
+          onClose={() => setMobileOpen(false)}
+          ModalProps={{ keepMounted: true }}
+          sx={{
+            display: { xs: 'block', sm: 'none' },
+            [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box' },
+          }}
+        >
+          {drawerContent}
+        </Drawer>
+        {/* Desktop: permanenter Drawer. */}
+        <Drawer
+          variant="permanent"
+          sx={{
+            display: { xs: 'none', sm: 'block' },
+            [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box' },
+          }}
+          open
+        >
+          {drawerContent}
+        </Drawer>
+      </Box>
 
-      <Box component="main" sx={{ flexGrow: 1, p: 3, width: `calc(100% - ${drawerWidth}px)` }}>
+      <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, sm: 3 }, width: { sm: `calc(100% - ${drawerWidth}px)` } }}>
         <Toolbar />
         {children}
       </Box>
