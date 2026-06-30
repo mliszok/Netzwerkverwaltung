@@ -474,4 +474,23 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       await rawRefresh(login.body.refreshToken).expect(200);
     });
   });
+
+  describe('Upload-Härtung (Rack-Foto)', () => {
+    const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+
+    it('lehnt Nicht-Bilder trotz image/*-MIME ab (400) und akzeptiert echte Bild-Signatur (201)', async () => {
+      const rack = await post('/api/racks', adminToken, { name: 'rack-foto' }, t1).expect(201);
+      const url = `/api/racks/${rack.body.id}/photo`;
+      // Gefälschter MIME-Typ, aber kein Bildinhalt -> abgelehnt.
+      await request(app.getHttpServer()).post(url)
+        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1))
+        .attach('file', Buffer.from('das ist kein bild'), { filename: 'fake.png', contentType: 'image/png' })
+        .expect(400);
+      // Echte PNG-Signatur -> akzeptiert.
+      await request(app.getHttpServer()).post(url)
+        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1))
+        .attach('file', PNG_HEADER, { filename: 'real.png', contentType: 'image/png' })
+        .expect(201);
+    });
+  });
 });

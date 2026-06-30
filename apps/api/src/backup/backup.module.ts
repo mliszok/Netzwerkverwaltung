@@ -22,6 +22,10 @@ class ImportBackupDto {
   @IsObject() backup: Record<string, any>;
 }
 
+// Schema-Version des JSON-Backups. Beim Import wird sie geprueft, damit nur das
+// bekannte Format eingelesen wird.
+const SUPPORTED_BACKUP_VERSION = 1;
+
 // Hilfstyp: Zuordnung alte ID -> neue ID je Entität beim Import.
 type IdMap = Record<number, number>;
 
@@ -59,7 +63,7 @@ class BackupService {
     ]);
 
     return {
-      version: 1,
+      version: SUPPORTED_BACKUP_VERSION,
       exportedAt: new Date().toISOString(),
       tenant: { name: tenant.name, patchPlanningEnabled: tenant.patchPlanningEnabled },
       sites, buildings, floors, rooms, racks, vlans, subnets, switches, ports,
@@ -72,6 +76,13 @@ class BackupService {
   async import(doc: any) {
     if (!doc || typeof doc !== 'object' || !Array.isArray(doc.sites)) {
       throw new BadRequestException('Ungültige Backup-Datei.');
+    }
+    // Versionspruefung: nur das bekannte Schema (version 1) importieren, damit
+    // ein aelteres/neueres oder fremdes Format nicht still falsch eingelesen wird.
+    if (doc.version !== undefined && doc.version !== SUPPORTED_BACKUP_VERSION) {
+      throw new BadRequestException(
+        `Nicht unterstuetzte Backup-Version (${doc.version}). Erwartet: ${SUPPORTED_BACKUP_VERSION}.`,
+      );
     }
 
     const baseName = `${doc.tenant?.name ?? 'Import'} (Import)`;

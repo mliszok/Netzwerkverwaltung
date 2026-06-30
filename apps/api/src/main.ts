@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { assertSecureEnv } from './common/config/validate-env';
@@ -12,8 +13,14 @@ async function bootstrap() {
   // (in Produktion) unsicher sind.
   assertSecureEnv();
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
+
+  // Body-Limit explizit auf 5 MB setzen (Express-Default waere 100 kb). Noetig
+  // fuer den JSON-Backup-Import groesserer Mandanten und den CSV-Import; gleicht
+  // dem Rack-Foto-Limit. Begrenzt zugleich den Missbrauch (zu grosse Payloads).
+  app.useBodyParser('json', { limit: '5mb' });
+  app.useBodyParser('urlencoded', { limit: '5mb', extended: true });
 
   // Sicherheits-Header (DSGVO B6). crossOriginResourcePolicy auf "cross-origin",
   // damit die separat ausgelieferte SPA (andere Origin/Port) die API weiter

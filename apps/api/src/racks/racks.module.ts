@@ -28,6 +28,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
+import { detectImageType } from '../common/upload/image-signature';
 
 type RackItemType = 'switch' | 'patchpanel' | 'rackdevice';
 
@@ -117,15 +118,18 @@ class RacksService {
   async setPhoto(id: number, file?: UploadedImage) {
     await this.findOne(id); // Mandanten-/Existenzpruefung
     if (!file) throw new BadRequestException('Keine Datei empfangen.');
-    if (!file.mimetype?.startsWith('image/')) {
-      throw new BadRequestException('Nur Bilddateien sind erlaubt.');
+    // Echte Bildtyp-Pruefung anhand der Datei-Signatur (Magic Bytes) – der
+    // gemeldete MIME-Typ ist faelschbar. Der erkannte Typ wird gespeichert.
+    const detected = detectImageType(file.buffer);
+    if (!detected) {
+      throw new BadRequestException('Die Datei ist kein unterstuetztes Bild (PNG, JPEG, GIF, WEBP, BMP).');
     }
     // Prisma 7 erwartet ein Uint8Array (mit eigenem ArrayBuffer) fuer Bytes.
     const data = new Uint8Array(file.buffer);
     await this.prisma.rackPhoto.upsert({
       where: { rackId: id },
-      create: { rackId: id, mimeType: file.mimetype, data },
-      update: { mimeType: file.mimetype, data },
+      create: { rackId: id, mimeType: detected, data },
+      update: { mimeType: detected, data },
     });
     return { ok: true };
   }

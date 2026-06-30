@@ -1,13 +1,18 @@
-import { Body, Controller, Get, Module, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Module, Post } from '@nestjs/common';
 import { DeviceType, Role } from '@prisma/client';
-import { IsString } from 'class-validator';
+import { IsString, MaxLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { csvToRecords } from '../common/csv/csv';
 
+// Obergrenzen fuer den CSV-Import (Ressourcenschutz, BACKLOG P1).
+const MAX_CSV_CHARS = 1_000_000; // ~1 MB Text
+const MAX_CSV_ROWS = 5000;
+
 class ImportCsvDto {
-  @IsString() csv: string;
+  @IsString() @MaxLength(MAX_CSV_CHARS, { message: `CSV ist zu gross (max. ${MAX_CSV_CHARS} Zeichen).` })
+  csv: string;
 }
 
 interface ImportResult {
@@ -32,6 +37,9 @@ class ImportController {
   async devices(@Body() dto: ImportCsvDto): Promise<ImportResult> {
     const tenantId = this.tenant.requireTenantId();
     const records = csvToRecords(dto.csv ?? '');
+    if (records.length > MAX_CSV_ROWS) {
+      throw new BadRequestException(`Zu viele Zeilen (${records.length}). Maximal ${MAX_CSV_ROWS} pro Import.`);
+    }
 
     // Raum-Namen -> IDs (für optionale Zuordnung). Mehrdeutige Namen werden als
     // solche erkannt und führen zu einer Warnung statt einer falschen Zuordnung.
