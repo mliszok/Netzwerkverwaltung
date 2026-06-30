@@ -1,0 +1,115 @@
+# Datenschutz-Betriebskonzept (DSGVO)
+
+> **Hinweis:** Dieses Dokument beschreibt die **technische** Sicht der Anwendung
+> „Netzwerkverwaltung" und dient als Vorlage. Die rechtliche Bewertung
+> (Rechtsgrundlagen, Aufbewahrungsfristen, Meldewege) ist mit dem/der
+> **Datenschutzbeauftragten (DSB)** bzw. der Rechtsabteilung abzustimmen. Mit
+> `<…>` markierte Stellen vor dem Produktivbetrieb ausfuellen.
+
+Stand: 2026-06-30 · App-Version ab 1.25
+
+## 1. Verantwortlichkeit
+
+- **Verantwortlicher (Art. 4 Nr. 7):** `<Organisation, Anschrift>`
+- **Datenschutzbeauftragte/r:** `<Name, Kontakt>`
+- **Technischer Betrieb:** `<Team/Person>` (Betrieb auf QNAP Container Station,
+  siehe `docker-compose.cs.yml`).
+- **Auftragsverarbeitung (Art. 28):** Die Anwendung laeuft selbst-gehostet (kein
+  externer Cloud-Dienst). Werden Backups/Logs an Dritte ausgelagert, ist ein
+  **AVV** abzuschliessen. `<ggf. Dienstleister benennen>`
+
+## 2. Verarbeitungsverzeichnis (Art. 30)
+
+| Verarbeitung | Zweck | Datenarten | Betroffene | Rechtsgrundlage | Aufbewahrung |
+|--------------|-------|-----------|-----------|-----------------|--------------|
+| Benutzerkonten | Authentifizierung, Rollen/Zugriff | E-Mail, Name, `passwordHash` (bcrypt), Rolle, `refreshToken` (gehasht), `lastLoginAt` | Beschäftigte (Admins/Technik) | Art. 6 (1) b/f; § 26 BDSG | bis Kontolöschung |
+| Änderungsprotokoll (Audit) | Nachvollziehbarkeit von Änderungen, IT-Sicherheit | Akteur (User), Zeitstempel, Objekt, alte/neue Werte (Secrets maskiert) | Beschäftigte | Art. 6 (1) f (IT-Sicherheit) | `AUDIT_RETENTION_DAYS` (empf. 365 Tage) |
+| Netzdokumentation | Betrieb/Doku des Netzwerks | Gerätenamen, IP, MAC, Standort, Beschreibungen | ggf. mittelbar Personen (Gerätezuordnung) | Art. 6 (1) f | bis Ausserbetriebnahme |
+| SNMP-Topologie | Automatische Verkabelungserkennung | SNMP-Zugangsdaten (verschlüsselt), Nachbarschaftsdaten | – (technische Daten) | Art. 6 (1) f | bis Löschung des Geräts |
+| Backups | Ausfallsicherung | s. unten (enthält PII) | s. o. | Art. 6 (1) f | Rotation, z. B. 14 Tage |
+
+> **IP/MAC** gelten nach EuGH (Breyer) als ggf. personenbeziehbar; Gerätenamen
+> können Klarnamen enthalten → s. Datenminimierung (Abschnitt 6).
+
+## 3. Rollen- und Berechtigungskonzept
+
+Drei Rollen (RBAC, serverseitig erzwungen über Guards):
+
+| Rolle | Rechte |
+|-------|--------|
+| **ADMIN** | Vollzugriff inkl. Benutzer-/Mandantenverwaltung, Auditlog, Backup, SNMP-Defaults |
+| **TECHNICIAN** | Anlegen/Ändern fachlicher Daten; kein Auditlog, keine Benutzerverwaltung |
+| **READER** | Nur Lesen |
+
+- **Mandantentrennung:** Jeder Datenzugriff ist auf den aktiven Mandanten
+  (`X-Tenant-Id`) beschränkt; Fremdschlüssel werden serverseitig gegen den
+  Mandanten geprüft (`TenantFkService`). READER/TECHNICIAN sehen nur zugewiesene
+  Mandanten.
+- **Auditlog-Einsicht** ist auf ADMIN beschränkt; der Objekt-Verlauf auf
+  Detailseiten zeigt nur Name (ohne E-Mail) und ist daher allen Rollen zugänglich.
+
+## 4. Betroffenenrechte (Art. 15–18, 21)
+
+Prozesse für Auskunft, Berichtigung, Löschung, Einschränkung:
+
+- **Auskunft (Art. 15):** Admin kann zu einer Person Benutzerkonto und – über das
+  Auditlog (`objectType=Users`) – die sie betreffenden Einträge zusammenstellen.
+  `<Zuständigkeit/Frist intern festlegen>`
+- **Berichtigung (Art. 16):** Benutzerdaten über die Benutzerverwaltung änderbar.
+- **Löschung (Art. 17):** Konto löschen (Benutzerverwaltung). Audit-Einträge
+  werden über `AUDIT_RETENTION_DAYS` automatisch nach Frist entfernt; eine
+  gezielte Sofortlöschung erfolgt manuell auf DB-Ebene. *(Hinweis: ein
+  Self-Service-Export/-Erase pro Person ist noch nicht implementiert – Backlog B8.)*
+- **Einschränkung/Widerspruch (Art. 18/21):** organisatorisch über Konto-
+  Deaktivierung (Rolle/Zugang entziehen). `<Prozess festlegen>`
+
+## 5. Technisch-organisatorische Maßnahmen (Art. 32)
+
+**Umgesetzt in der Anwendung:**
+
+- **Passwörter:** bcrypt-Hash; Policy für neue Passwörter (min. 12 Zeichen +
+  Blockliste). Login rate-limitiert (10/min).
+- **Sessions:** JWT (Access 15 min, Refresh gehasht in DB); sicherheitskritische
+  Änderungen (Passwort/Rolle/E-Mail) invalidieren bestehende Refresh-Token.
+- **SNMP-Zugangsdaten** ruhend AES-256-GCM-verschlüsselt (`NV_SECRET_KEY`); in
+  Auditlog/Backup maskiert bzw. ausgeschlossen.
+- **Zugriffskontrolle:** globale JWT-Pflicht, RBAC, Mandanten-Guard.
+- **Transportverschlüsselung:** HTTPS opt-in (nginx, `apps/web/nginx.https.conf`),
+  Security-Header (CSP, HSTS bei HTTPS, X-Content-Type-Options u. a.).
+- **Härtung:** Helmet, Rate-Limiting (Throttler), Fail-Fast bei unsicherer
+  Konfiguration, Upload-/Import-Limits, echte Bildtyp-Prüfung.
+- **Datenminimierung Logging:** Audit maskiert Secrets (Deny-by-default);
+  reine Statusabfragen sind vom Audit ausgenommen (`@NoAudit`).
+- **Speicherbegrenzung:** Audit-Retention (`AUDIT_RETENTION_DAYS`), Backup-Rotation.
+
+**Organisatorisch (umzusetzen/zu dokumentieren):**
+
+- Backups verschlüsselt und zugriffsbeschränkt ablegen, `NV_SECRET_KEY` getrennt
+  aufbewahren (siehe [BACKUP.md](../BACKUP.md) Abschnitt 3).
+- Patchmanagement: Abhängigkeiten regelmäßig prüfen
+  (siehe [DEPENDENCY-AUDIT.md](DEPENDENCY-AUDIT.md)).
+- Seed-Admin (`admin@example.com` / Default-Passwort) nach Erststart **sofort**
+  ändern bzw. Konto entfernen; `RUN_SEED=false` setzen.
+- Berechtigungen/Konten regelmäßig prüfen (Need-to-know).
+
+## 6. Datenminimierung
+
+- In Gerätenamen/Beschreibungen **keine Klarnamen** verwenden (z. B. „PC-Raum101"
+  statt „PC Max Mustermann"). `<als interne Vorgabe verankern>`
+- Nur erforderliche Felder pflegen; Altdaten regelmäßig bereinigen.
+
+## 7. Verarbeitete personenbezogene Daten (Übersicht)
+
+User (E-Mail, Name, `passwordHash`, `refreshToken`, `lastLoginAt`) · Device
+(Name, IP, MAC) · Audit (Akteur + Änderungs-Payloads) · Freitext-Beschreibungen
+in Room/Outlet/Switch · Backups (JSON ohne Benutzer/Audit; `pg_dump` inkl.
+`passwordHash`).
+
+## 8. Offene Punkte / Backlog
+
+- **B8:** Self-Service „Personendaten exportieren/löschen" pro Person.
+- **B7:** Tokens optional in HttpOnly-Cookies statt `localStorage`.
+- HTTPS in der konkreten Umgebung aktivieren (Zertifikate verteilen).
+
+Verweise: [BACKUP.md](../BACKUP.md), [DEPENDENCY-AUDIT.md](DEPENDENCY-AUDIT.md),
+[BACKLOG.md](../BACKLOG.md).

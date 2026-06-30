@@ -225,6 +225,13 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - ✅ SNMP-Konfiguration je Switch und als Mandanten-Standard (Secrets verschlüsselt)
 - ✅ Automatische Topologieerkennung über LLDP via SNMP (Uplink-Vorschläge mit Review)
 
+## Dokumentation
+
+- [BACKLOG.md](BACKLOG.md) – Arbeits-Backlog (Sicherheit, DSGVO, UX, Betrieb)
+- [BACKUP.md](BACKUP.md) – Datensicherung, Restore, Backup-Matrix
+- [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md) – DSGVO-Betriebskonzept (VVT, TOM, Betroffenenrechte)
+- [docs/DEPENDENCY-AUDIT.md](docs/DEPENDENCY-AUDIT.md) – Abhängigkeits-Audit & Ausnahmen
+
 ## Roadmap (laut Spezifikation, noch offen)
 
 Ausführlicher Arbeits-Backlog: [BACKLOG.md](BACKLOG.md).
