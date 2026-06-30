@@ -102,3 +102,34 @@ Backups enthalten **personenbezogene Daten** und sind entsprechend zu behandeln:
    dokumentieren. Das Auditlog in der DB wird zusätzlich über `AUDIT_RETENTION_DAYS` automatisch
    begrenzt (siehe Konfiguration).
 4. **Restore-Tests** nur in einer geschützten Umgebung, Test-Dumps anschließend löschen.
+
+---
+
+## 4. Backup-Matrix (JSON-Mandanten-Backup)
+
+Was das **JSON-Mandanten-Backup** (Ebene 2) je Modell abdeckt. Alles Übrige ist
+ausschließlich im **Voll-Backup** (`pg_dump`, Ebene 1) enthalten.
+
+| Modell | JSON-Backup | Hinweis |
+|--------|:-----------:|---------|
+| Sites / Buildings / Floors / Rooms | ✅ enthalten + restauriert | Standorthierarchie |
+| Racks, RackDeviceCategories, RackDevices | ✅ | |
+| VLANs, Subnets | ✅ | |
+| Switches | ✅ inkl. `kind` (SWITCH/SD-RED) | **ohne** SNMP-Zugangsdaten (s. u.) |
+| Ports (inkl. VLAN-/Tagged-/Patch-Verknüpfung) | ✅ | |
+| PatchPanels | ✅ inkl. `medium` (Kupfer/LWL) | |
+| PatchPanelPorts | ✅ inkl. `note`/`color`/`foreignUse`, Dosen-Zuordnung | |
+| Outlets (Datendosen) | ✅ inkl. `defective` | |
+| Devices (Endgeräte) | ✅ | |
+| PatchPlans / PatchPlanItems | ✅ | `createdBy` wird nicht gesetzt |
+| **Benutzer / Passwörter** | ❌ nur `pg_dump` | global, E-Mail eindeutig → Importkollision |
+| **Auditlog** | ❌ nur `pg_dump` | personenbezogen, mandantenspezifisch gefiltert |
+| **Rack-Fotos** (RackPhoto, binär) | ❌ nur `pg_dump` | Bilddaten nicht im JSON |
+| **SNMP-Zugangsdaten** (Switch-Secrets, SnmpDefault) | ❌ bewusst | Sicherheit – nach Import **neu konfigurieren** |
+| **Topologie-Uplinks** (`Port.linkedPortId`, `PatchPanelPort.linkedPanelPortId`) | ❌ | nach Import per Topologie-Scan / manuell neu erfassen |
+| **Live-Link-Status** (`Port.linkActive`/`linkStatusAt`), TopologyScan/NeighborLink | ❌ | transient, per SNMP-Poll/Scan neu erhoben |
+
+> **Restore-Test:** Mandant exportieren → importieren (legt „… (Import)" an) →
+> Stichprobe prüfen (Switch-`kind`, Patchfeld-`medium`, Port↔Dose-Verkabelung).
+> Danach SNMP neu hinterlegen und einen Topologie-Scan starten, um die Uplinks
+> wiederherzustellen. Test-Mandant anschließend löschen.

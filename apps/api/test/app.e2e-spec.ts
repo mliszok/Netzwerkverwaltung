@@ -475,6 +475,33 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
   });
 
+  describe('Backup Export/Import (Restore)', () => {
+    it('Export und Re-Import legen einen neuen Mandanten an und erhalten kind/medium', async () => {
+      // SD-RED (kind) + LWL-Patchfeld (medium) anlegen, dann exportieren/importieren.
+      await post('/api/switches', adminToken, { hostname: 'sw-backup', kind: 'SD_RED', wanPortCount: 1 }, t1).expect(201);
+      await post('/api/patchpanels', adminToken, { name: 'pp-backup', medium: 'FIBER', portCount: 2 }, t1).expect(201);
+
+      const exported = await get(`/api/backup/tenant/${t1}/export`, adminToken, t1).expect(200);
+      // SNMP-Secrets dürfen NICHT im JSON stehen.
+      const dump = JSON.stringify(exported.body);
+      expect(dump).not.toMatch(/snmpCommunityEnc|snmpV3AuthKeyEnc|snmpV3PrivKeyEnc/);
+
+      const imp = await post('/api/backup/import', adminToken, { backup: exported.body }, t1).expect(201);
+      const newTenantId = imp.body.tenantId as number;
+      expect(newTenantId).toBeTruthy();
+
+      // Im neuen Mandanten müssen kind und medium erhalten sein.
+      const sws = await get('/api/switches', adminToken, newTenantId).expect(200);
+      expect(sws.body.some((s: { hostname: string; kind: string }) => s.hostname === 'sw-backup' && s.kind === 'SD_RED')).toBe(true);
+      const panels = await get('/api/patchpanels', adminToken, newTenantId).expect(200);
+      expect(panels.body.some((p: { name: string; medium: string }) => p.name === 'pp-backup' && p.medium === 'FIBER')).toBe(true);
+    });
+
+    it('Import mit falscher Version wird abgelehnt (400)', async () => {
+      await post('/api/backup/import', adminToken, { backup: { version: 99, sites: [] } }, t1).expect(400);
+    });
+  });
+
   describe('Upload-Härtung (Rack-Foto)', () => {
     const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
 

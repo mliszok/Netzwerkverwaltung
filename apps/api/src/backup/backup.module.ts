@@ -62,11 +62,18 @@ class BackupService {
       this.prisma.rackDevice.findMany({ where: { tenantId } }),
     ]);
 
+    // SNMP-Secrets (verschluesselt) NICHT mit ins JSON-Backup schreiben – sie
+    // werden beim Import ohnehin nicht uebernommen und haetten im JSON nichts zu
+    // suchen. SNMP ist nach einem Import neu zu konfigurieren.
+    const switchesSafe = switches.map(
+      ({ snmpCommunityEnc, snmpV3AuthKeyEnc, snmpV3PrivKeyEnc, ...rest }) => rest,
+    );
+
     return {
       version: SUPPORTED_BACKUP_VERSION,
       exportedAt: new Date().toISOString(),
       tenant: { name: tenant.name, patchPlanningEnabled: tenant.patchPlanningEnabled },
-      sites, buildings, floors, rooms, racks, vlans, subnets, switches, ports,
+      sites, buildings, floors, rooms, racks, vlans, subnets, switches: switchesSafe, ports,
       portTaggedVlans, patchPanels, patchPanelPorts, outlets, devices, patchPlans, patchPlanItems,
       rackDeviceCategories, rackDevices,
     };
@@ -144,7 +151,8 @@ class BackupService {
       }
       for (const s of doc.switches ?? []) {
         const c = await tx.switch.create({ data: {
-          hostname: s.hostname, vendor: s.vendor ?? null, model: s.model ?? null, managementIp: s.managementIp ?? null,
+          hostname: s.hostname, kind: s.kind ?? 'SWITCH',
+          vendor: s.vendor ?? null, model: s.model ?? null, managementIp: s.managementIp ?? null,
           serialNumber: s.serialNumber ?? null, firmware: s.firmware ?? null,
           rackId: s.rackId != null ? rack[s.rackId] : null, rackPosition: s.rackPosition ?? null,
           rackUnits: s.rackUnits ?? 1, portCount: s.portCount ?? 0, description: s.description ?? null, tenantId: tid,
@@ -153,7 +161,8 @@ class BackupService {
       }
       for (const p of doc.patchPanels ?? []) {
         const c = await tx.patchPanel.create({ data: {
-          name: p.name, rackId: p.rackId != null ? rack[p.rackId] : null, rackPosition: p.rackPosition ?? null,
+          name: p.name, medium: p.medium ?? 'COPPER',
+          rackId: p.rackId != null ? rack[p.rackId] : null, rackPosition: p.rackPosition ?? null,
           rackUnits: p.rackUnits ?? 1, portCount: p.portCount ?? 0, tenantId: tid,
         } });
         panel[p.id] = c.id;
@@ -163,7 +172,11 @@ class BackupService {
         outlet[o.id] = c.id;
       }
       for (const pp of doc.patchPanelPorts ?? []) {
-        const c = await tx.patchPanelPort.create({ data: { number: pp.number, patchPanelId: panel[pp.patchPanelId], outletId: pp.outletId != null ? outlet[pp.outletId] : null } });
+        const c = await tx.patchPanelPort.create({ data: {
+          number: pp.number, patchPanelId: panel[pp.patchPanelId],
+          outletId: pp.outletId != null ? outlet[pp.outletId] : null,
+          note: pp.note ?? null, color: pp.color ?? null, foreignUse: !!pp.foreignUse,
+        } });
         panelPort[pp.id] = c.id;
       }
       for (const p of doc.ports ?? []) {
