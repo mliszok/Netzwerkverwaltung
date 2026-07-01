@@ -4,6 +4,7 @@ import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { MetricsService } from '../common/metrics/metrics.service';
 import { csvToRecords } from '../common/csv/csv';
 
 // Obergrenzen fuer den CSV-Import (Ressourcenschutz, BACKLOG P1).
@@ -34,7 +35,11 @@ const DEVICE_TEMPLATE =
 
 @Controller('import')
 class ImportController {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+    private metrics: MetricsService,
+  ) {}
 
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Post('devices')
   async devices(@Body() dto: ImportCsvDto): Promise<ImportResult> {
@@ -112,6 +117,11 @@ class ImportController {
       }
     }
 
+    // Nur echte Läufe zählen (Probelauf schreibt nichts).
+    if (!dryRun) {
+      this.metrics.inc('import_run');
+      if (result.errors.length) this.metrics.inc('import_error', result.errors.length);
+    }
     return result;
   }
 

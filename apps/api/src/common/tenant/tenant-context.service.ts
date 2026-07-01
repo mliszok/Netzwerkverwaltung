@@ -5,6 +5,8 @@ export interface TenantStore {
   tenantId: number | null;
   isAdmin: boolean;
   userId: number;
+  /** Korrelations-ID des Requests (für strukturierte Logs / Fehlersuche). */
+  requestId: string | null;
 }
 
 /**
@@ -22,7 +24,7 @@ export class TenantContext {
 
   /** Oeffnet einen frischen Kontext für den Request. */
   run(cb: () => void) {
-    this.als.run({ tenantId: null, isAdmin: false, userId: 0 }, cb);
+    this.als.run({ tenantId: null, isAdmin: false, userId: 0, requestId: null }, cb);
   }
 
   /** Befüllt den aktuellen Kontext (durch den Guard). */
@@ -37,6 +39,14 @@ export class TenantContext {
 
   get isAdmin(): boolean {
     return this.als.getStore()?.isAdmin ?? false;
+  }
+
+  get userId(): number | null {
+    return this.als.getStore()?.userId || null;
+  }
+
+  get requestId(): string | null {
+    return this.als.getStore()?.requestId ?? null;
   }
 
   /** Liefert die aktive tenantId oder wirft, wenn kein Mandant gewählt ist. */

@@ -16,6 +16,7 @@ import { Role } from '@prisma/client';
 import { IsObject } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { MetricsService } from '../common/metrics/metrics.service';
 
 // Backup eines kompletten Mandanten als JSON (Export/Import). Benutzer und
 // Audit-Log werden bewusst NICHT mit gesichert (Benutzer sind global, E-Mail
@@ -263,17 +264,28 @@ class BackupService {
 
 @Controller('backup')
 class BackupController {
-  constructor(private readonly svc: BackupService) {}
+  constructor(
+    private readonly svc: BackupService,
+    private readonly metrics: MetricsService,
+  ) {}
 
   @Roles(Role.ADMIN) @Get('tenant/:id/export')
-  export(@Param('id', ParseIntPipe) id: number) { return this.svc.export(id); }
+  async export(@Param('id', ParseIntPipe) id: number) {
+    const doc = await this.svc.export(id);
+    this.metrics.inc('backup_export');
+    return doc;
+  }
 
   @Roles(Role.ADMIN) @Post('preview')
   @HttpCode(HttpStatus.OK)
   preview(@Body() dto: ImportBackupDto) { return this.svc.preview(dto.backup); }
 
   @Roles(Role.ADMIN) @Post('import')
-  import(@Body() dto: ImportBackupDto) { return this.svc.import(dto.backup); }
+  async import(@Body() dto: ImportBackupDto) {
+    const res = await this.svc.import(dto.backup);
+    this.metrics.inc('backup_import');
+    return res;
+  }
 }
 
 @Module({

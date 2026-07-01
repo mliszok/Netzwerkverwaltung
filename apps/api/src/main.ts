@@ -7,6 +7,8 @@ import { AppModule } from './app.module';
 import { assertSecureEnv } from './common/config/validate-env';
 import { TenantContext } from './common/tenant/tenant-context.service';
 import { TenantContextMiddleware } from './common/tenant/tenant-context.middleware';
+import { HttpLoggerMiddleware } from './common/logging/http-logger.middleware';
+import { MetricsService } from './common/metrics/metrics.service';
 
 async function bootstrap() {
   // Fail-Fast: Server gar nicht erst starten, wenn Pflicht-Secrets fehlen oder
@@ -33,6 +35,11 @@ async function bootstrap() {
   // path-to-regexp-v8-Wildcard-Syntax in Express 5 / Nest 11.
   const tenantMiddleware = new TenantContextMiddleware(app.get(TenantContext));
   app.use(tenantMiddleware.use.bind(tenantMiddleware));
+
+  // Strukturiertes Request-Logging + Korrelations-ID (P2 „Observability").
+  // Nach der Tenant-Middleware, damit der ALS-Store bereits geöffnet ist.
+  const httpLogger = new HttpLoggerMiddleware(app.get(TenantContext), app.get(MetricsService));
+  app.use(httpLogger.use.bind(httpLogger));
 
   // Hinter dem nginx-Reverse-Proxy steht die echte Client-IP in
   // X-Forwarded-For; ohne trust proxy wuerde das Rate-Limit alle Nutzer als

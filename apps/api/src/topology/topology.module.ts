@@ -17,6 +17,7 @@ import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { MetricsService } from '../common/metrics/metrics.service';
 import { buildSnmpData, snmpStatus, snmpTargetFrom, type SnmpRecord } from '../common/snmp/snmp-credentials';
 import { fetchLldpNeighbors, type LldpNeighbor } from './snmp-lldp';
 
@@ -50,7 +51,11 @@ function normPort(name: string | null | undefined): string {
 
 @Injectable()
 class TopologyService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+    private metrics: MetricsService,
+  ) {}
 
   /**
    * Loest die Remote-Seite eines LLDP-Nachbarn gegen die bekannten Switche auf.
@@ -75,6 +80,7 @@ class TopologyService {
   /** Fuehrt einen Topologie-Scan ueber alle SNMP-konfigurierten Switche aus. */
   async scan() {
     const tenantId = this.tenant.requireTenantId();
+    this.metrics.inc('snmp_scan');
 
     const switches = await this.prisma.switch.findMany({
       // Nur echte Switche scannen; SD-RED-Appliances haben kein lokales SNMP/LLDP.
@@ -170,6 +176,7 @@ class TopologyService {
             linksFound++;
           }
         } catch (e) {
+          this.metrics.inc('snmp_scan_error');
           errors.push({ switchId: sw.id, hostname: sw.hostname, error: e instanceof Error ? e.message : String(e) });
         }
       }),
