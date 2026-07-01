@@ -37,6 +37,21 @@ export interface Vlan {
   _count?: { ports: number; taggedPorts?: number };
 }
 
+// Reichhaltige VLAN-Detailansicht (betroffene Ports, Subnetze, Endgeräte).
+export interface VlanDetailPort {
+  id: number;
+  name: string;
+  status: PortStatus;
+  mode: PortMode;
+  switch?: { id: number; hostname: string };
+  device?: { id: number; name: string; type: DeviceType; ipAddress?: string | null } | null;
+}
+export interface VlanDetail extends Vlan {
+  ports: VlanDetailPort[];
+  taggedPorts: { portId: number; port: VlanDetailPort }[];
+  subnets: Subnet[];
+}
+
 // IP-Adressverwaltung (IPAM)
 export interface Subnet {
   id: number;

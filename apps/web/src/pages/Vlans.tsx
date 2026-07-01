@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, Stack, Table, TableBody,
@@ -34,6 +35,7 @@ function toForm(v: Vlan): VlanForm {
 }
 
 export function Vlans() {
+  const navigate = useNavigate();
   const { canWrite, canDelete } = useRole();
   const qc = useQueryClient();
 
@@ -136,7 +138,8 @@ export function Vlans() {
               </TableHead>
               <TableBody>
                 {data?.map((v) => (
-                  <TableRow key={v.id} hover>
+                  <TableRow key={v.id} hover sx={{ cursor: 'pointer' }}
+                    onClick={() => navigate(`/vlans/${v.id}`)}>
                     <TableCell>
                       <Box sx={{ width: 20, height: 20, borderRadius: '50%', bgcolor: v.color }} />
                     </TableCell>
@@ -145,7 +148,7 @@ export function Vlans() {
                     <TableCell>{v.description}</TableCell>
                     <TableCell align="right"><Chip size="small" label={v._count?.ports ?? 0} /></TableCell>
                     {canWrite && (
-                      <TableCell align="right">
+                      <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                         <Tooltip title="Bearbeiten">
                           <IconButton size="small" onClick={() => openEdit(v)}>
                             <EditIcon fontSize="small" />

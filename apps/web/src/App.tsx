@@ -22,6 +22,7 @@ const Switches = lazyPage(() => import('./pages/Switches'), 'Switches');
 const SwitchDetail = lazyPage(() => import('./pages/SwitchDetail'), 'SwitchDetail');
 const Topology = lazyPage(() => import('./pages/Topology'), 'Topology');
 const Vlans = lazyPage(() => import('./pages/Vlans'), 'Vlans');
+const VlanDetail = lazyPage(() => import('./pages/VlanDetail'), 'VlanDetail');
 const Ipam = lazyPage(() => import('./pages/Ipam'), 'Ipam');
 const Devices = lazyPage(() => import('./pages/Devices'), 'Devices');
 const Racks = lazyPage(() => import('./pages/Racks'), 'Racks');
@@ -78,6 +79,7 @@ function ProtectedRoutes() {
             <Route path="/patchpanels" element={<PatchPanels />} />
             <Route path="/patchpanels/:id" element={<PatchPanelDetail />} />
             <Route path="/vlans" element={<Vlans />} />
+            <Route path="/vlans/:id" element={<VlanDetail />} />
             <Route path="/ipam" element={<Ipam />} />
             <Route path="/devices" element={<Devices />} />
             <Route path="/outlets" element={<Outlets />} />
