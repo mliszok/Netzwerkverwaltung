@@ -5,6 +5,7 @@ import {
   Alert, Box, Button, Card, CardContent, Chip, Divider, IconButton, LinearProgress, MenuItem,
   Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { ScrollTable } from '../components/ScrollTable';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
@@ -87,7 +88,7 @@ export function PatchPlanDetail() {
           {(plan.items?.length ?? 0) === 0 ? (
             <Typography variant="body2" color="text.secondary">Noch keine Positionen.</Typography>
           ) : (
-            <Table size="small">
+            <ScrollTable size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Aktion</TableCell>
@@ -126,7 +127,7 @@ export function PatchPlanDetail() {
                   </TableRow>
                 ))}
               </TableBody>
-            </Table>
+            </ScrollTable>
           )}
         </CardContent>
       </Card>

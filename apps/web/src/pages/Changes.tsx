@@ -4,6 +4,7 @@ import {
   Box, Card, CardContent, Chip, Collapse, IconButton, LinearProgress, MenuItem, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
+import { ScrollTable } from '../components/ScrollTable';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import { api } from '../api/client';
@@ -92,7 +93,8 @@ export function Changes() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
+        spacing={2} sx={{ mb: 2, flexWrap: 'wrap' }}>
         <Typography variant="h5">Änderungen</Typography>
         <Box sx={{ flex: 1 }} />
         <TextField select size="small" label="Objekttyp" value={type} sx={{ minWidth: 160 }}
@@ -115,7 +117,7 @@ export function Changes() {
               {data?.length ? 'Keine Änderungen für diesen Filter.' : 'Noch keine Änderungen.'}
             </Typography>
           ) : (
-            <Table size="small">
+            <ScrollTable size="small">
               <TableHead>
                 <TableRow>
                   <TableCell padding="checkbox" />
@@ -128,7 +130,7 @@ export function Changes() {
               <TableBody>
                 {filtered.map((c) => <ChangeRow key={c.id} c={c} />)}
               </TableBody>
-            </Table>
+            </ScrollTable>
           )}
         </CardContent>
       </Card>

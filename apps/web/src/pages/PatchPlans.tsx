@@ -5,6 +5,7 @@ import {
   Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { ScrollTable } from '../components/ScrollTable';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { api } from '../api/client';
@@ -59,7 +60,8 @@ export function PatchPlans() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
+        sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
         <Typography variant="h5">Patchplanung</Typography>
         <Box sx={{ flex: 1 }} />
         {canWrite && (
@@ -76,7 +78,7 @@ export function PatchPlans() {
           ) : (data?.length ?? 0) === 0 ? (
             <Typography variant="body2" color="text.secondary">Noch keine Patchpläne angelegt.</Typography>
           ) : (
-            <Table size="small">
+            <ScrollTable size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Titel</TableCell>
@@ -105,7 +107,7 @@ export function PatchPlans() {
                   </TableRow>
                 ))}
               </TableBody>
-            </Table>
+            </ScrollTable>
           )}
         </CardContent>
       </Card>

@@ -4,6 +4,7 @@ import {
   Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, Stack, Table, TableBody,
   TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { ScrollTable } from '../components/ScrollTable';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -109,7 +110,8 @@ export function Vlans() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
+        sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
         <Typography variant="h5">VLANs</Typography>
         <Box sx={{ flex: 1 }} />
         {canWrite && (
@@ -123,7 +125,7 @@ export function Vlans() {
           {isLoading ? (
             <LinearProgress />
           ) : (
-            <Table size="small">
+            <ScrollTable size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Farbe</TableCell>
@@ -167,7 +169,7 @@ export function Vlans() {
                   </TableRow>
                 ))}
               </TableBody>
-            </Table>
+            </ScrollTable>
           )}
         </CardContent>
       </Card>

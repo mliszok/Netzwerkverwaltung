@@ -5,6 +5,7 @@ import {
   Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { ScrollTable } from '../components/ScrollTable';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -167,7 +168,8 @@ export function Devices() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
+        spacing={2} sx={{ mb: 2, flexWrap: 'wrap' }}>
         <Typography variant="h5">Geräte</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
         <TableSearch value={search} onChange={setSearch} placeholder="Name, IP, MAC, Raum…" />
@@ -196,7 +198,7 @@ export function Devices() {
           {isLoading ? (
             <LinearProgress />
           ) : (
-            <Table size="small">
+            <ScrollTable size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Name</TableCell>
@@ -265,7 +267,7 @@ export function Devices() {
                   </Fragment>
                 ))}
               </TableBody>
-            </Table>
+            </ScrollTable>
           )}
         </CardContent>
       </Card>

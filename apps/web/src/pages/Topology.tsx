@@ -4,6 +4,7 @@ import {
   Alert, Box, Button, Card, CardContent, Chip, LinearProgress, MenuItem, Stack, Tab, Table, TableBody,
   TableCell, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { ScrollTable } from '../components/ScrollTable';
 import HubIcon from '@mui/icons-material/Hub';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
@@ -195,7 +196,8 @@ export function Topology() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
+        spacing={2} sx={{ mb: 2, flexWrap: 'wrap' }}>
         <HubIcon />
         <Typography variant="h5">Topologie</Typography>
         <Box sx={{ flex: 1 }} />
@@ -253,7 +255,7 @@ export function Topology() {
             </Alert>
           ) : null}
 
-          <Table size="small">
+          <ScrollTable size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Lokaler Port</TableCell>
@@ -327,7 +329,7 @@ export function Topology() {
                 );
               })}
             </TableBody>
-          </Table>
+          </ScrollTable>
         </CardContent>
       </Card>
 
@@ -335,7 +337,7 @@ export function Topology() {
       <Card>
         <CardContent>
           <Typography variant="h6" gutterBottom>Bestätigte Uplinks</Typography>
-          <Table size="small">
+          <ScrollTable size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Switch A</TableCell>
@@ -359,7 +361,7 @@ export function Topology() {
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </ScrollTable>
         </CardContent>
       </Card>
       </>)}

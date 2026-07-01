@@ -4,6 +4,7 @@ import {
   Alert, Box, Button, Card, CardContent, Chip, Collapse, IconButton, LinearProgress, MenuItem,
   Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import { ScrollTable } from '../components/ScrollTable';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -54,7 +55,7 @@ function SubnetDetailRow({ subnetId, open }: { subnetId: number; open: boolean }
       {data.used.length === 0 ? (
         <Typography variant="body2" color="text.secondary">Keine belegten Adressen in diesem Netz.</Typography>
       ) : (
-        <Table size="small">
+        <ScrollTable size="small">
           <TableHead>
             <TableRow>
               <TableCell>IP-Adresse</TableCell>
@@ -73,7 +74,7 @@ function SubnetDetailRow({ subnetId, open }: { subnetId: number; open: boolean }
               </TableRow>
             ))}
           </TableBody>
-        </Table>
+        </ScrollTable>
       )}
     </Box>
   );
@@ -141,7 +142,8 @@ export function Ipam() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
+        sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
         <Typography variant="h5">IP-Adressen</Typography>
         <Box sx={{ flex: 1 }} />
         {canWrite && (
@@ -155,7 +157,7 @@ export function Ipam() {
           ) : (data?.length ?? 0) === 0 ? (
             <Typography variant="body2" color="text.secondary">Noch keine Subnetze angelegt.</Typography>
           ) : (
-            <Table size="small">
+            <ScrollTable size="small">
               <TableHead>
                 <TableRow>
                   <TableCell />
@@ -211,7 +213,7 @@ export function Ipam() {
                   </Fragment>
                 ))}
               </TableBody>
-            </Table>
+            </ScrollTable>
           )}
         </CardContent>
       </Card>

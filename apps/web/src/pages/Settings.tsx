@@ -15,6 +15,7 @@ import { useTenant } from '../store/tenant';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SnmpCredentialFields, EMPTY_CRED, credFromStatus, snmpBody, type SnmpCredForm } from '../components/SnmpCredentialFields';
+import { ScrollTable } from '../components/ScrollTable';
 import { errorMessage } from '../lib/format';
 import type { Role, SnmpStatus, Tenant, User } from '../types';
 
@@ -171,7 +172,7 @@ function UsersTab() {
       </Stack>
       <Card>
         <CardContent>
-          <Table size="small">
+          <ScrollTable size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Name</TableCell>
@@ -210,7 +211,7 @@ function UsersTab() {
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </ScrollTable>
         </CardContent>
       </Card>
 
@@ -335,7 +336,7 @@ function TenantsTab() {
       </Stack>
       <Card>
         <CardContent>
-          <Table size="small">
+          <ScrollTable size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Name</TableCell>
@@ -376,7 +377,7 @@ function TenantsTab() {
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </ScrollTable>
         </CardContent>
       </Card>
 

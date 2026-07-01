@@ -6,6 +6,7 @@ import {
   Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, ToggleButton,
   ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
+import { ScrollTable } from '../components/ScrollTable';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -142,7 +143,8 @@ export function Outlets() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
+        spacing={2} sx={{ mb: 2, flexWrap: 'wrap' }}>
         <Typography variant="h5">Datendosen</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
         <TableSearch value={search} onChange={setSearch} placeholder="Dose, Raum, Patchfeld…" />
@@ -168,7 +170,7 @@ export function Outlets() {
           {isLoading ? (
             <LinearProgress />
           ) : (
-            <Table size="small">
+            <ScrollTable size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Bezeichnung</TableCell>
@@ -236,7 +238,7 @@ export function Outlets() {
                   </Fragment>
                 ))}
               </TableBody>
-            </Table>
+            </ScrollTable>
           )}
         </CardContent>
       </Card>
