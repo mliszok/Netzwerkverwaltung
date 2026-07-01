@@ -9,7 +9,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { errorMessage } from '../lib/format';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import { EntitySelect } from '../components/EntitySelect';
@@ -82,8 +82,7 @@ export function PatchPanelDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const role = useAuth((s) => s.user?.role);
-  const canEdit = role === 'ADMIN' || role === 'TECHNICIAN';
+  const { canWrite: canEdit } = useRole();
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const { data: panel, isLoading } = useQuery({

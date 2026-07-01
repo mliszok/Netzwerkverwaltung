@@ -34,6 +34,13 @@ import type { SearchResult } from '../types';
 
 const drawerWidth = 240;
 
+// Verständliche Rollenbezeichnung für die AppBar.
+const roleLabel: Record<string, string> = {
+  ADMIN: 'Administrator',
+  TECHNICIAN: 'Techniker',
+  READER: 'Nur-Lese',
+};
+
 // Marker `feature` schaltet einen Eintrag nur frei, wenn das Tool aktiv ist.
 const nav = [
   { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
@@ -219,7 +226,18 @@ export function Layout({ children }: { children: ReactNode }) {
           <Tooltip title="Einstellungen">
             <IconButton onClick={() => navigate('/settings')}><SettingsIcon /></IconButton>
           </Tooltip>
-          <Chip label={user?.role} size="small" color="primary" variant="outlined" />
+          <Tooltip
+            title={user?.role === 'READER'
+              ? 'Nur-Lese-Zugriff – Anlegen, Bearbeiten und Löschen sind Technikern und Administratoren vorbehalten'
+              : `Rolle: ${roleLabel[user?.role ?? ''] ?? user?.role ?? ''}`}
+          >
+            <Chip
+              label={roleLabel[user?.role ?? ''] ?? user?.role}
+              size="small"
+              color={user?.role === 'READER' ? 'default' : 'primary'}
+              variant="outlined"
+            />
+          </Tooltip>
           <Tooltip title={user?.name ?? ''}>
             <Avatar sx={{ width: 32, height: 32 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
           </Tooltip>

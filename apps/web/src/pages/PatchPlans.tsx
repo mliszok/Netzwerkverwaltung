@@ -9,7 +9,7 @@ import { ScrollTable } from '../components/ScrollTable';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { api } from '../api/client';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { errorMessage } from '../lib/format';
@@ -23,9 +23,7 @@ export const STATUS_META: Record<PatchPlanStatus, { label: string; color: 'defau
 
 export function PatchPlans() {
   const navigate = useNavigate();
-  const role = useAuth((s) => s.user?.role);
-  const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
-  const canDelete = role === 'ADMIN';
+  const { canWrite, canDelete } = useRole();
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({

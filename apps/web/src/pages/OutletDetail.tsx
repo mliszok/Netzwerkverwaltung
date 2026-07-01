@@ -9,15 +9,14 @@ import { portStatusColor, portStatusLabel } from '../theme';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import { EntitySelect } from '../components/EntitySelect';
 import { HistoryPanel } from '../components/HistoryPanel';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { errorMessage, vlanText } from '../lib/format';
 import type { Outlet, PatchPanel } from '../types';
 
 export function OutletDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const role = useAuth((s) => s.user?.role);
-  const canEdit = role === 'ADMIN' || role === 'TECHNICIAN';
+  const { canWrite: canEdit } = useRole();
   const [error, setError] = useState<string>();
 
   const { data: outlet, isLoading } = useQuery({

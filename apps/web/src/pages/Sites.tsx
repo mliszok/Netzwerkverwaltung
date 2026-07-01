@@ -13,7 +13,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import { api } from '../api/client';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { countLabel, errorMessage } from '../lib/format';
@@ -254,9 +254,7 @@ function SiteRow({ site, isFirst, isLast, onMove }: {
 }
 
 export function Sites() {
-  const role = useAuth((s) => s.user?.role);
-  const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
-  const canDelete = role === 'ADMIN';
+  const { canWrite, canDelete } = useRole();
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({

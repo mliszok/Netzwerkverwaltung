@@ -10,7 +10,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import RadarIcon from '@mui/icons-material/Radar';
 import { api } from '../api/client';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { FormDialog } from '../components/FormDialog';
 import { TopologyGraphView } from '../components/TopologyGraphView';
 import { errorMessage } from '../lib/format';
@@ -122,8 +122,7 @@ const matchChip: Record<NeighborLink['matchState'], { label: string; color: 'suc
 };
 
 export function Topology() {
-  const role = useAuth((s) => s.user?.role);
-  const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
+  const { canWrite } = useRole();
   const qc = useQueryClient();
   const [scanId, setScanId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string>();

@@ -11,6 +11,7 @@ import DownloadIcon from '@mui/icons-material/Download';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { useTenant } from '../store/tenant';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -805,8 +806,7 @@ function OperationsTab() {
 }
 
 export function Settings() {
-  const role = useAuth((s) => s.user?.role);
-  const isAdmin = role === 'ADMIN';
+  const { isAdmin } = useRole();
   const [tab, setTab] = useState(0);
 
   return (

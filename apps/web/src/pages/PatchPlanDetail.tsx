@@ -13,7 +13,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import PublishIcon from '@mui/icons-material/Publish';
 import UndoIcon from '@mui/icons-material/Undo';
 import { api } from '../api/client';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { errorMessage } from '../lib/format';
 import { EntitySelect } from '../components/EntitySelect';
 import { STATUS_META } from './PatchPlans';
@@ -23,9 +23,7 @@ export function PatchPlanDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const role = useAuth((s) => s.user?.role);
-  const isAdmin = role === 'ADMIN';
-  const canWrite = isAdmin || role === 'TECHNICIAN';
+  const { isAdmin, canWrite } = useRole();
   const [error, setError] = useState<string>();
 
   const { data: plan, isLoading } = useQuery({

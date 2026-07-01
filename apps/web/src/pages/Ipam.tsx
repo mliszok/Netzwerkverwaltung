@@ -11,7 +11,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import { api } from '../api/client';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { errorMessage } from '../lib/format';
@@ -81,9 +81,7 @@ function SubnetDetailRow({ subnetId, open }: { subnetId: number; open: boolean }
 }
 
 export function Ipam() {
-  const role = useAuth((s) => s.user?.role);
-  const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
-  const canDelete = role === 'ADMIN';
+  const { canWrite, canDelete } = useRole();
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({

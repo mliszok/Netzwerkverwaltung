@@ -11,7 +11,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import NetworkCheckIcon from '@mui/icons-material/NetworkCheck';
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { errorMessage, vlanText } from '../lib/format';
 import { toast } from '../lib/toast';
 import { ExportMenu } from '../components/ExportMenu';
@@ -99,8 +99,7 @@ export function SwitchDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const role = useAuth((s) => s.user?.role);
-  const canEdit = role === 'ADMIN' || role === 'TECHNICIAN';
+  const { canWrite: canEdit } = useRole();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editOpen, setEditOpen] = useState(false);
 

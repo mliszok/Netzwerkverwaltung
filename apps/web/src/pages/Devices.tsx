@@ -14,7 +14,7 @@ import UploadFileIcon from '@mui/icons-material/UploadFile';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CsvImportDialog } from '../components/CsvImportDialog';
@@ -70,9 +70,7 @@ function toForm(d: Device): DeviceForm {
 
 export function Devices() {
   const navigate = useNavigate();
-  const role = useAuth((s) => s.user?.role);
-  const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
-  const canDelete = role === 'ADMIN';
+  const { canWrite, canDelete } = useRole();
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({

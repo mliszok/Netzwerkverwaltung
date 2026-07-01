@@ -17,7 +17,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SwitchFormDialog } from '../components/SwitchFormDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
@@ -37,9 +37,7 @@ const switchLabel = (sw: SwitchModel): QrLabel => ({
 
 export function Switches() {
   const navigate = useNavigate();
-  const role = useAuth((s) => s.user?.role);
-  const canWrite = role === 'ADMIN' || role === 'TECHNICIAN';
-  const canDelete = role === 'ADMIN';
+  const { canWrite, canDelete } = useRole();
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({

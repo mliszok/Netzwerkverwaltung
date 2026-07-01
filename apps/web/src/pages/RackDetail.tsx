@@ -18,7 +18,7 @@ import {
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { api } from '../api/client';
-import { useAuth } from '../store/auth';
+import { useRole } from '../lib/useRole';
 import { RackDeviceDialog } from '../components/RackDeviceDialog';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { errorMessage, roomLabel } from '../lib/format';
@@ -81,8 +81,7 @@ export function RackDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const role = useAuth((s) => s.user?.role);
-  const canEdit = role === 'ADMIN' || role === 'TECHNICIAN';
+  const { canWrite: canEdit } = useRole();
   const [error, setError] = useState<string>();
   const [deviceDialog, setDeviceDialog] = useState<{ open: boolean; device: RackDevice | null }>({ open: false, device: null });
 
