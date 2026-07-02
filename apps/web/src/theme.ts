@@ -39,3 +39,22 @@ export const portStatusLabel: Record<string, string> = {
   ERROR: 'Fehler',
   UPLINK: 'Trunk/Uplink',
 };
+
+// Farbschema und Beschriftung des Geräte-Lebenszyklus (Asset-Status).
+export const deviceStatusColor: Record<string, string> = {
+  PLANNED: '#1565c0', // blau = geplant/bestellt
+  ACTIVE: '#2e7d32', // grün = im Betrieb
+  MAINTENANCE: '#f9a825', // gelb = in Wartung
+  DEFECTIVE: '#c62828', // rot = defekt
+  REPLACED: '#6d4c41', // braun = ersetzt
+  RETIRED: '#757575', // grau = ausgemustert
+};
+
+export const deviceStatusLabel: Record<string, string> = {
+  PLANNED: 'Geplant',
+  ACTIVE: 'Aktiv',
+  MAINTENANCE: 'In Wartung',
+  DEFECTIVE: 'Defekt',
+  REPLACED: 'Ersetzt',
+  RETIRED: 'Ausgemustert',
+};

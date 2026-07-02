@@ -15,7 +15,14 @@ import { useRole } from '../lib/useRole';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { errorMessage } from '../lib/format';
-import type { Subnet, SubnetDetail, Vlan } from '../types';
+import type { IpReservation, Subnet, SubnetAddress, SubnetDetail, Vlan } from '../types';
+
+// Beschriftung des Adress-„Besitzers" in der Belegungs-/Konfliktliste.
+const kindLabel: Record<SubnetAddress['kind'], string> = {
+  switch: 'Switch',
+  device: 'Gerät',
+  reservation: 'Reservierung',
+};
 
 interface SubnetForm {
   name: string;
@@ -69,7 +76,7 @@ function SubnetDetailRow({ subnetId, open }: { subnetId: number; open: boolean }
                 <TableCell>{u.ip}</TableCell>
                 <TableCell>{u.label}</TableCell>
                 <TableCell>
-                  <Chip size="small" label={u.kind === 'switch' ? 'Switch' : 'Gerät'} variant="outlined" />
+                  <Chip size="small" label={kindLabel[u.kind]} variant="outlined" />
                 </TableCell>
               </TableRow>
             ))}
@@ -77,6 +84,173 @@ function SubnetDetailRow({ subnetId, open }: { subnetId: number; open: boolean }
         </ScrollTable>
       )}
     </Box>
+  );
+}
+
+interface ReservationForm {
+  ipAddress: string;
+  hostname: string;
+  description: string;
+}
+const EMPTY_RES: ReservationForm = { ipAddress: '', hostname: '', description: '' };
+
+// Eigenständiger Abschnitt für fest vorgemerkte IP-Adressen (Reservierungen).
+function ReservationsCard() {
+  const { canWrite, canDelete } = useRole();
+  const qc = useQueryClient();
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['ip-reservations'],
+    queryFn: async () => (await api.get<IpReservation[]>('/ip-reservations')).data,
+  });
+
+  const [editing, setEditing] = useState<{ id?: number } | null>(null);
+  const [form, setForm] = useState<ReservationForm>(EMPTY_RES);
+  const [formError, setFormError] = useState<string>();
+  const [toDelete, setToDelete] = useState<IpReservation | null>(null);
+  const [deleteError, setDeleteError] = useState<string>();
+
+  const openCreate = () => { setForm(EMPTY_RES); setFormError(undefined); setEditing({}); };
+  const openEdit = (r: IpReservation) => {
+    setForm({ ipAddress: r.ipAddress, hostname: r.hostname ?? '', description: r.description ?? '' });
+    setFormError(undefined);
+    setEditing({ id: r.id });
+  };
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const str = (v: string) => (v.trim() === '' ? undefined : v.trim());
+      const payload = {
+        ipAddress: form.ipAddress.trim(),
+        hostname: str(form.hostname),
+        description: str(form.description),
+      };
+      if (editing?.id) await api.patch(`/ip-reservations/${editing.id}`, payload);
+      else await api.post('/ip-reservations', payload);
+    },
+    onSuccess: async () => {
+      // Konflikte hängen auch an Subnetzen – deren Detailansichten mit aktualisieren.
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['ip-reservations'] }),
+        qc.invalidateQueries({ queryKey: ['subnets'] }),
+        qc.invalidateQueries({ queryKey: ['subnet'] }),
+      ]);
+      setEditing(null);
+    },
+    onError: (e) => setFormError(errorMessage(e)),
+  });
+
+  const del = useMutation({
+    mutationFn: async (id: number) => { await api.delete(`/ip-reservations/${id}`); },
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['ip-reservations'] }),
+        qc.invalidateQueries({ queryKey: ['subnets'] }),
+        qc.invalidateQueries({ queryKey: ['subnet'] }),
+      ]);
+      setToDelete(null);
+    },
+    onError: (e) => setDeleteError(errorMessage(e)),
+  });
+
+  const handleSubmit = async () => {
+    setFormError(undefined);
+    if (!form.ipAddress.trim()) { setFormError('IP-Adresse ist erforderlich.'); return; }
+    await save.mutateAsync();
+  };
+
+  return (
+    <>
+      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
+        sx={{ mt: 4, mb: 2, flexWrap: 'wrap', gap: 1 }}>
+        <Typography variant="h5">IP-Reservierungen</Typography>
+        <Box sx={{ flex: 1 }} />
+        {canWrite && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neue Reservierung</Button>
+        )}
+      </Stack>
+      <Card>
+        <CardContent>
+          {isLoading ? (
+            <LinearProgress />
+          ) : (data?.length ?? 0) === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              Noch keine Reservierungen. Reservierte Adressen fließen in die Belegungs- und Konfliktanzeige der Subnetze ein.
+            </Typography>
+          ) : (
+            <ScrollTable size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>IP-Adresse</TableCell>
+                  <TableCell>Hostname / Zweck</TableCell>
+                  <TableCell>Beschreibung</TableCell>
+                  <TableCell>Konflikt</TableCell>
+                  <TableCell align="right">Aktionen</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data?.map((r) => (
+                  <TableRow key={r.id} hover>
+                    <TableCell>{r.ipAddress}</TableCell>
+                    <TableCell>{r.hostname ?? '-'}</TableCell>
+                    <TableCell>{r.description ?? '-'}</TableCell>
+                    <TableCell>
+                      {r.conflictWith
+                        ? <Chip size="small" color="warning" label={`belegt: ${r.conflictWith}`} />
+                        : <Chip size="small" color="success" variant="outlined" label="frei" />}
+                    </TableCell>
+                    <TableCell align="right">
+                      {canWrite && (
+                        <Tooltip title="Bearbeiten">
+                          <IconButton size="small" onClick={() => openEdit(r)}><EditIcon fontSize="small" /></IconButton>
+                        </Tooltip>
+                      )}
+                      {canDelete && (
+                        <Tooltip title="Löschen">
+                          <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(r); }}>
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </ScrollTable>
+          )}
+        </CardContent>
+      </Card>
+
+      <FormDialog
+        open={editing !== null}
+        title={editing?.id ? 'Reservierung bearbeiten' : 'Neue Reservierung'}
+        onSubmit={handleSubmit}
+        onCancel={() => setEditing(null)}
+        loading={save.isPending}
+        error={formError}
+      >
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField label="IP-Adresse" value={form.ipAddress} required fullWidth autoFocus placeholder="192.168.10.50"
+            onChange={(e) => setForm((f) => ({ ...f, ipAddress: e.target.value }))} />
+          <TextField label="Hostname / Zweck (optional)" value={form.hostname} fullWidth
+            onChange={(e) => setForm((f) => ({ ...f, hostname: e.target.value }))} />
+          <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+        </Stack>
+      </FormDialog>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Reservierung löschen"
+        message={toDelete ? `Reservierung für ${toDelete.ipAddress} wirklich löschen?` : ''}
+        destructive
+        confirmLabel="Löschen"
+        loading={del.isPending}
+        error={deleteError}
+        onConfirm={async () => { if (toDelete) await del.mutateAsync(toDelete.id); }}
+        onCancel={() => setToDelete(null)}
+      />
+    </>
   );
 }
 
@@ -215,6 +389,8 @@ export function Ipam() {
           )}
         </CardContent>
       </Card>
+
+      <ReservationsCard />
 
       <FormDialog
         open={editing !== null}

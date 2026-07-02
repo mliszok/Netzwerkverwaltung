@@ -69,6 +69,7 @@ model Tenant {
   neighborLinks        NeighborLink[]
   snmpDefault          SnmpDefault?
   auditLogs            AuditLog[]
+  ipReservations       IpReservation[]
 }
 
 // n:m – welche Benutzer auf welche Mandanten zugreifen duerfen.
@@ -478,23 +479,65 @@ enum DeviceType {
   OTHER
 }
 
+// Lebenszyklus-Status eines Endgeraets (Asset-Management ueber die Zeit).
+enum DeviceStatus {
+  PLANNED // geplant/bestellt, noch nicht in Betrieb
+  ACTIVE // im Betrieb (Default)
+  MAINTENANCE // voruebergehend in Wartung
+  DEFECTIVE // defekt, ausser Betrieb
+  REPLACED // durch ein Nachfolgegeraet abgeloest
+  RETIRED // ausgemustert / endgueltig ausser Betrieb
+}
+
 model Device {
-  id         Int        @id @default(autoincrement())
+  id         Int          @id @default(autoincrement())
   name       String
-  type       DeviceType @default(OTHER)
+  type       DeviceType   @default(OTHER)
+  status     DeviceStatus @default(ACTIVE)
   ipAddress  String?
   macAddress String?
-  room       Room?      @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  room       Room?        @relation(fields: [roomId], references: [id], onDelete: SetNull)
   roomId     Int?
-  outlet     Outlet?    @relation(fields: [outletId], references: [id], onDelete: SetNull)
+  outlet     Outlet?      @relation(fields: [outletId], references: [id], onDelete: SetNull)
   outletId   Int?
   // Optional: direkter Anschluss an einen Switch-Port (1:1)
-  port       Port?      @relation(fields: [portId], references: [id], onDelete: SetNull)
-  portId     Int?       @unique
-  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  port       Port?        @relation(fields: [portId], references: [id], onDelete: SetNull)
+  portId     Int?         @unique
+  tenant     Tenant       @relation(fields: [tenantId], references: [id])
   tenantId   Int
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
+
+  // Lifecycle-/Inventar-Metadaten (alle optional)
+  serialNumber     String? // Seriennummer
+  commissionedAt   DateTime? // Datum der Inbetriebnahme
+  decommissionedAt DateTime? // Datum der Ausserbetriebnahme
+  warrantyUntil    DateTime? // Garantie laeuft bis
+
+  // Nachfolgegeraet, das dieses Geraet ersetzt hat (Selbst-Relation).
+  replacedBy   Device?  @relation("DeviceReplacement", fields: [replacedById], references: [id], onDelete: SetNull)
+  replacedById Int?
+  replaces     Device[] @relation("DeviceReplacement")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// IP-Reservierungen: fest vorgemerkte Adressen (z.B. fuer geplante Geraete),
+// die zusaetzlich zu den aus Switches/Geraeten abgeleiteten Belegungen in die
+// Konfliktpruefung des IPAM einfliessen.
+// ---------------------------------------------------------------------------
+
+model IpReservation {
+  id          Int      @id @default(autoincrement())
+  ipAddress   String // reservierte IPv4-Adresse
+  hostname    String? // vorgesehener Hostname / Verwendungszweck
+  description String?
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId    Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, ipAddress]) // dieselbe Adresse nur einmal reservierbar
 }
 
 // ---------------------------------------------------------------------------

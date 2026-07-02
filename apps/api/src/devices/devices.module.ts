@@ -13,8 +13,8 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { DeviceType, Role } from '@prisma/client';
-import { IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
+import { DeviceStatus, DeviceType, Role } from '@prisma/client';
+import { IsDateString, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
@@ -25,20 +25,33 @@ import { PortStatusService } from '../common/port-status/port-status.service';
 class CreateDeviceDto {
   @IsString() name: string;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
+  @IsOptional() @IsEnum(DeviceStatus) status?: DeviceStatus;
   @IsOptional() @IsString() @IsIpv4OrEmpty() ipAddress?: string;
   @IsOptional() @IsString() @IsMacOrEmpty() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number;
   @IsOptional() @IsInt() portId?: number | null;
+  // Lifecycle-/Inventar-Felder (alle optional)
+  @IsOptional() @IsString() serialNumber?: string;
+  @IsOptional() @IsDateString() commissionedAt?: string | null;
+  @IsOptional() @IsDateString() decommissionedAt?: string | null;
+  @IsOptional() @IsDateString() warrantyUntil?: string | null;
+  @IsOptional() @IsInt() replacedById?: number | null;
 }
 class UpdateDeviceDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
+  @IsOptional() @IsEnum(DeviceStatus) status?: DeviceStatus;
   @IsOptional() @IsString() @IsIpv4OrEmpty() ipAddress?: string;
   @IsOptional() @IsString() @IsMacOrEmpty() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number | null;
   @IsOptional() @IsInt() portId?: number | null;
+  @IsOptional() @IsString() serialNumber?: string;
+  @IsOptional() @IsDateString() commissionedAt?: string | null;
+  @IsOptional() @IsDateString() decommissionedAt?: string | null;
+  @IsOptional() @IsDateString() warrantyUntil?: string | null;
+  @IsOptional() @IsInt() replacedById?: number | null;
 }
 
 // Vollständige Verbindungskette ausgehend vom Endgerät.
@@ -68,6 +81,9 @@ const deviceChainInclude = {
       taggedVlans: { include: { vlan: true } },
     },
   },
+  // Lifecycle: Nachfolgegerät bzw. Geräte, die dieses Gerät ersetzt hat.
+  replacedBy: { select: { id: true, name: true, type: true, status: true } },
+  replaces: { select: { id: true, name: true, type: true, status: true }, orderBy: { name: 'asc' as const } },
 };
 
 @Injectable()
@@ -86,13 +102,19 @@ class DevicesService {
     await this.portStatus.recomputeForOutlet(d.outletId);
   }
 
-  findAll(roomId?: number, type?: DeviceType) {
+  findAll(roomId?: number, type?: DeviceType, status?: DeviceStatus) {
     return this.prisma.device.findMany({
-      where: { tenantId: this.tenant.requireTenantId(), roomId: roomId ?? undefined, type: type ?? undefined },
+      where: {
+        tenantId: this.tenant.requireTenantId(),
+        roomId: roomId ?? undefined,
+        type: type ?? undefined,
+        status: status ?? undefined,
+      },
       orderBy: { name: 'asc' },
       include: {
         room: { include: { floor: { include: { building: { include: { site: true } } } } } },
         outlet: true,
+        replacedBy: { select: { id: true, name: true, status: true } },
       },
     });
   }
@@ -133,28 +155,61 @@ class DevicesService {
     }
   }
 
+  // Das als Ersatz gewählte Nachfolgegerät muss zum Mandanten gehören und darf
+  // nicht das Gerät selbst sein (Selbstreferenz).
+  private async assertReplacedBy(replacedById: number | null | undefined, selfId: number | undefined, tenantId: number) {
+    if (replacedById == null) return;
+    if (selfId != null && replacedById === selfId) {
+      throw new BadRequestException('Ein Gerät kann sich nicht selbst ersetzen.');
+    }
+    const target = await this.prisma.device.findFirst({ where: { id: replacedById, tenantId } });
+    if (!target) throw new NotFoundException('Nachfolgegerät nicht gefunden');
+  }
+
+  // Wandelt die optionalen Datumsfelder (ISO-Strings vom Client) in Date-Werte
+  // um; leere Strings/null werden zu null (Feld löschen), undefined bleibt unberührt.
+  private toDeviceData<
+    T extends {
+      commissionedAt?: string | null;
+      decommissionedAt?: string | null;
+      warrantyUntil?: string | null;
+    },
+  >(dto: T) {
+    const { commissionedAt, decommissionedAt, warrantyUntil, ...rest } = dto;
+    const toDate = (v?: string | null) => (v == null || v === '' ? null : new Date(v));
+    return {
+      ...rest,
+      ...(commissionedAt !== undefined ? { commissionedAt: toDate(commissionedAt) } : {}),
+      ...(decommissionedAt !== undefined ? { decommissionedAt: toDate(decommissionedAt) } : {}),
+      ...(warrantyUntil !== undefined ? { warrantyUntil: toDate(warrantyUntil) } : {}),
+    };
+  }
+
   async create(dto: CreateDeviceDto) {
     const tenantId = this.tenant.requireTenantId();
     this.assertSingleConnection(dto.portId ?? null, dto.outletId ?? null);
     await this.fk.assertRoom(dto.roomId);
     await this.assertPort(dto.portId, tenantId);
     await this.assertOutletUsable(dto.outletId, tenantId);
-    const device = await this.prisma.device.create({ data: { ...dto, tenantId } });
+    await this.assertReplacedBy(dto.replacedById, undefined, tenantId);
+    const device = await this.prisma.device.create({ data: { ...this.toDeviceData(dto), tenantId } });
     await this.refreshPorts(device);
     return device;
   }
 
   async update(id: number, dto: UpdateDeviceDto) {
     const before = await this.findOne(id);
+    const tenantId = this.tenant.requireTenantId();
     // Effektive Anschlusswerte nach dem Update gegen Doppelanschluss prüfen.
     const effPort = dto.portId !== undefined ? dto.portId : before.portId;
     const effOutlet = dto.outletId !== undefined ? dto.outletId : before.outletId;
     this.assertSingleConnection(effPort, effOutlet);
     await this.fk.assertRoom(dto.roomId);
-    await this.assertPort(dto.portId, this.tenant.requireTenantId());
+    await this.assertPort(dto.portId, tenantId);
     // Nur bei aktiver Neu-Zuordnung pruefen – bestehende Belegungen bleiben unberuehrt.
-    if (dto.outletId != null) await this.assertOutletUsable(dto.outletId, this.tenant.requireTenantId());
-    const updated = await this.prisma.device.update({ where: { id }, data: dto });
+    if (dto.outletId != null) await this.assertOutletUsable(dto.outletId, tenantId);
+    await this.assertReplacedBy(dto.replacedById, id, tenantId);
+    const updated = await this.prisma.device.update({ where: { id }, data: this.toDeviceData(dto) });
     // alte und neue Anschlussstellen aktualisieren
     await this.refreshPorts(before);
     await this.refreshPorts(updated);
@@ -173,8 +228,12 @@ class DevicesService {
 class DevicesController {
   constructor(private readonly svc: DevicesService) {}
 
-  @Get() findAll(@Query('roomId') roomId?: string, @Query('type') type?: DeviceType) {
-    return this.svc.findAll(roomId ? Number(roomId) : undefined, type);
+  @Get() findAll(
+    @Query('roomId') roomId?: string,
+    @Query('type') type?: DeviceType,
+    @Query('status') status?: DeviceStatus,
+  ) {
+    return this.svc.findAll(roomId ? Number(roomId) : undefined, type, status);
   }
   @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.findOne(id); }
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateDeviceDto) { return this.svc.create(dto); }

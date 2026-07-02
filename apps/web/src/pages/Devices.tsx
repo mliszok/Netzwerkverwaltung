@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack, Table,
+  Box, Button, Card, CardContent, Chip, Divider, IconButton, LinearProgress, MenuItem, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { ScrollTable } from '../components/ScrollTable';
@@ -27,7 +27,8 @@ import { EntitySelect } from '../components/EntitySelect';
 import { errorMessage } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { useCollapse } from '../lib/useCollapse';
-import type { Device, DeviceType, Outlet, Room } from '../types';
+import { deviceStatusColor, deviceStatusLabel } from '../theme';
+import type { Device, DeviceStatus, DeviceType, Outlet, Room } from '../types';
 
 const TYPES: { value: DeviceType; label: string }[] = [
   { value: 'PC', label: 'PC' },
@@ -41,29 +42,59 @@ const TYPES: { value: DeviceType; label: string }[] = [
   { value: 'IOT', label: 'IoT-Gerät' },
   { value: 'OTHER', label: 'Sonstiges' },
 ];
+const STATUSES: DeviceStatus[] = ['PLANNED', 'ACTIVE', 'MAINTENANCE', 'DEFECTIVE', 'REPLACED', 'RETIRED'];
 const typeLabel = (t: DeviceType) => TYPES.find((x) => x.value === t)?.label ?? t;
 const deviceLabel = (d: Device): QrLabel => ({
   id: d.id, title: d.name, sub: [typeLabel(d.type), d.ipAddress].filter(Boolean).join(' · '), path: `/devices/${d.id}`,
 });
 
+// Farbiger Chip für den Lebenszyklus-Status.
+function StatusChip({ status }: { status: DeviceStatus }) {
+  return (
+    <Chip
+      size="small"
+      label={deviceStatusLabel[status]}
+      sx={{ bgcolor: deviceStatusColor[status], color: '#fff' }}
+    />
+  );
+}
+
 interface DeviceForm {
   name: string;
   type: DeviceType;
+  status: DeviceStatus;
   ipAddress: string;
   macAddress: string;
   roomId: string;
   outletId: string;
+  serialNumber: string;
+  commissionedAt: string;
+  decommissionedAt: string;
+  warrantyUntil: string;
+  replacedById: string;
 }
-const EMPTY: DeviceForm = { name: '', type: 'PC', ipAddress: '', macAddress: '', roomId: '', outletId: '' };
+const EMPTY: DeviceForm = {
+  name: '', type: 'PC', status: 'ACTIVE', ipAddress: '', macAddress: '', roomId: '', outletId: '',
+  serialNumber: '', commissionedAt: '', decommissionedAt: '', warrantyUntil: '', replacedById: '',
+};
+
+// ISO-Datum (evtl. mit Uhrzeit) auf das reine yyyy-mm-dd für <input type="date"> kürzen.
+const dateInput = (v?: string | null) => (v ? v.slice(0, 10) : '');
 
 function toForm(d: Device): DeviceForm {
   return {
     name: d.name,
     type: d.type,
+    status: d.status,
     ipAddress: d.ipAddress ?? '',
     macAddress: d.macAddress ?? '',
     roomId: d.roomId != null ? String(d.roomId) : '',
     outletId: d.outletId != null ? String(d.outletId) : '',
+    serialNumber: d.serialNumber ?? '',
+    commissionedAt: dateInput(d.commissionedAt),
+    decommissionedAt: dateInput(d.decommissionedAt),
+    warrantyUntil: dateInput(d.warrantyUntil),
+    replacedById: d.replacedById != null ? String(d.replacedById) : '',
   };
 }
 
@@ -90,6 +121,7 @@ export function Devices() {
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_devices');
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<DeviceStatus | ''>('');
 
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
   const [form, setForm] = useState<DeviceForm>(EMPTY);
@@ -102,6 +134,7 @@ export function Devices() {
   const groups = groupBySiteThenFloor(
     (data ?? [])
       .filter((d) => matchesSite(d.room, siteId))
+      .filter((d) => statusFilter === '' || d.status === statusFilter)
       .filter((d) => matchesSearch(search, [d.name, d.ipAddress, d.macAddress, d.room?.name, d.outlet?.label, typeLabel(d.type)])),
     (d) => d.room,
   );
@@ -123,13 +156,22 @@ export function Devices() {
     mutationFn: async () => {
       const str = (s: string) => (s.trim() === '' ? undefined : s.trim());
       const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
+      // Für die Lifecycle-Felder null senden, damit ein Leeren beim Bearbeiten
+      // das Feld tatsächlich löscht (undefined würde von Prisma ignoriert).
+      const strOrNull = (s: string) => (s.trim() === '' ? null : s.trim());
       const payload = {
         name: form.name.trim(),
         type: form.type,
+        status: form.status,
         ipAddress: str(form.ipAddress),
         macAddress: str(form.macAddress),
         roomId: num(form.roomId),
         outletId: num(form.outletId),
+        serialNumber: strOrNull(form.serialNumber),
+        commissionedAt: strOrNull(form.commissionedAt),
+        decommissionedAt: strOrNull(form.decommissionedAt),
+        warrantyUntil: strOrNull(form.warrantyUntil),
+        replacedById: form.replacedById === '' ? null : Number(form.replacedById),
       };
       if (editing?.id) {
         await api.patch(`/devices/${editing.id}`, payload);
@@ -170,6 +212,15 @@ export function Devices() {
         spacing={2} sx={{ mb: 2, flexWrap: 'wrap' }}>
         <Typography variant="h5">Geräte</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
+        <TextField
+          select size="small" label="Status" value={statusFilter} sx={{ minWidth: 150 }}
+          onChange={(e) => setStatusFilter(e.target.value as DeviceStatus | '')}
+        >
+          <MenuItem value="">Alle Status</MenuItem>
+          {STATUSES.map((s) => (
+            <MenuItem key={s} value={s}>{deviceStatusLabel[s]}</MenuItem>
+          ))}
+        </TextField>
         <TableSearch value={search} onChange={setSearch} placeholder="Name, IP, MAC, Raum…" />
         <Box sx={{ flex: 1 }} />
         <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
@@ -201,6 +252,7 @@ export function Devices() {
                 <TableRow>
                   <TableCell>Name</TableCell>
                   <TableCell>Typ</TableCell>
+                  <TableCell>Status</TableCell>
                   <TableCell>IP-Adresse</TableCell>
                   <TableCell>MAC-Adresse</TableCell>
                   <TableCell>Raum</TableCell>
@@ -210,15 +262,15 @@ export function Devices() {
               </TableHead>
               <TableBody>
                 {groups.length === 0 && (
-                  <TableRow><TableCell colSpan={7}>Keine Geräte.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8}>Keine Geräte.</TableCell></TableRow>
                 )}
                 {groups.map((site) => (
                   <Fragment key={site.key}>
-                    <GroupRow colSpan={7} label={site.siteName} count={site.count}
+                    <GroupRow colSpan={8} label={site.siteName} count={site.count}
                       open={isOpen(site.key)} level={0} onToggle={() => toggle(site.key)} />
                     {isOpen(site.key) && site.floors.map((fl) => (
                       <Fragment key={fl.key}>
-                        <GroupRow colSpan={7} label={fl.label} count={fl.items.length}
+                        <GroupRow colSpan={8} label={fl.label} count={fl.items.length}
                           open={isOpen(fl.key)} level={1} onToggle={() => toggle(fl.key)} />
                         {isOpen(fl.key) && fl.items.map((d) => (
                   <TableRow
@@ -229,6 +281,7 @@ export function Devices() {
                   >
                     <TableCell>{d.name}</TableCell>
                     <TableCell><Chip size="small" label={typeLabel(d.type)} /></TableCell>
+                    <TableCell><StatusChip status={d.status} /></TableCell>
                     <TableCell>{d.ipAddress ?? '-'}</TableCell>
                     <TableCell>{d.macAddress ?? '-'}</TableCell>
                     <TableCell>{d.room?.name ?? '-'}</TableCell>
@@ -287,17 +340,30 @@ export function Devices() {
             fullWidth
             autoFocus
           />
-          <TextField
-            select
-            label="Typ"
-            value={form.type}
-            onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as DeviceType }))}
-            fullWidth
-          >
-            {TYPES.map((t) => (
-              <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>
-            ))}
-          </TextField>
+          <Stack direction="row" spacing={2}>
+            <TextField
+              select
+              label="Typ"
+              value={form.type}
+              onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as DeviceType }))}
+              fullWidth
+            >
+              {TYPES.map((t) => (
+                <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              label="Status"
+              value={form.status}
+              onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as DeviceStatus }))}
+              fullWidth
+            >
+              {STATUSES.map((s) => (
+                <MenuItem key={s} value={s}>{deviceStatusLabel[s]}</MenuItem>
+              ))}
+            </TextField>
+          </Stack>
           <Stack direction="row" spacing={2}>
             <TextField
               label="IP-Adresse"
@@ -334,6 +400,47 @@ export function Devices() {
                 // aktuell zugeordneten, damit Bearbeiten möglich bleibt.
                 sub: o.defective ? 'defekt' : undefined,
                 disabled: o.defective && String(o.id) !== form.outletId,
+              }))}
+          />
+
+          <Divider textAlign="left">
+            <Typography variant="caption" color="text.secondary">Lebenszyklus / Inventar</Typography>
+          </Divider>
+          <TextField
+            label="Seriennummer"
+            value={form.serialNumber}
+            onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))}
+            fullWidth
+          />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              type="date" label="In Betrieb seit" InputLabelProps={{ shrink: true }} fullWidth
+              value={form.commissionedAt}
+              onChange={(e) => setForm((f) => ({ ...f, commissionedAt: e.target.value }))}
+            />
+            <TextField
+              type="date" label="Außer Betrieb am" InputLabelProps={{ shrink: true }} fullWidth
+              value={form.decommissionedAt}
+              onChange={(e) => setForm((f) => ({ ...f, decommissionedAt: e.target.value }))}
+            />
+            <TextField
+              type="date" label="Garantie bis" InputLabelProps={{ shrink: true }} fullWidth
+              value={form.warrantyUntil}
+              onChange={(e) => setForm((f) => ({ ...f, warrantyUntil: e.target.value }))}
+            />
+          </Stack>
+          {/* Nachfolgegerät (Selbst-Referenz); das aktuelle Gerät ist ausgeschlossen. */}
+          <EntitySelect
+            label="Ersetzt durch (Nachfolgegerät)"
+            value={form.replacedById === '' ? '' : Number(form.replacedById)}
+            onChange={(id) => setForm((f) => ({ ...f, replacedById: id === '' ? '' : String(id) }))}
+            placeholder="Gerät suchen…"
+            options={(data ?? [])
+              .filter((o) => o.id !== editing?.id)
+              .map((o) => ({
+                id: o.id,
+                label: o.name,
+                sub: [typeLabel(o.type), o.ipAddress].filter(Boolean).join(' · ') || undefined,
               }))}
           />
         </Stack>

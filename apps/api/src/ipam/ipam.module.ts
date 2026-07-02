@@ -35,10 +35,10 @@ class UpdateSubnetDto {
   @IsOptional() @IsInt() vlanId?: number | null;
 }
 
-// Eine im Netz belegte Adresse mit ihrem „Besitzer".
+// Eine im Netz belegte bzw. reservierte Adresse mit ihrem „Besitzer".
 interface UsedAddress {
   ip: string;
-  kind: 'switch' | 'device';
+  kind: 'switch' | 'device' | 'reservation';
   id: number;
   label: string;
 }
@@ -51,9 +51,13 @@ class IpamService {
     return this.tenant.requireTenantId();
   }
 
-  /** Alle dokumentierten IPv4-Adressen des Mandanten (Switch-Management-IP + Geräte-IP). */
+  /**
+   * Alle bekannten IPv4-Adressen des Mandanten: Switch-Management-IP, Geräte-IP
+   * sowie fest vorgemerkte IP-Reservierungen. Reservierungen fließen so in die
+   * Belegungs- und Konfliktanzeige ein (z.B. reservierte IP kollidiert mit Gerät).
+   */
   private async addresses(tenantId: number): Promise<UsedAddress[]> {
-    const [switches, devices] = await Promise.all([
+    const [switches, devices, reservations] = await Promise.all([
       this.prisma.switch.findMany({
         where: { tenantId, NOT: { managementIp: null } },
         select: { id: true, hostname: true, managementIp: true },
@@ -61,6 +65,10 @@ class IpamService {
       this.prisma.device.findMany({
         where: { tenantId, NOT: { ipAddress: null } },
         select: { id: true, name: true, ipAddress: true },
+      }),
+      this.prisma.ipReservation.findMany({
+        where: { tenantId },
+        select: { id: true, ipAddress: true, hostname: true },
       }),
     ]);
     const entries: UsedAddress[] = [];
@@ -72,6 +80,11 @@ class IpamService {
     for (const d of devices) {
       if (d.ipAddress && ipToInt(d.ipAddress) != null) {
         entries.push({ ip: d.ipAddress, kind: 'device', id: d.id, label: d.name });
+      }
+    }
+    for (const r of reservations) {
+      if (ipToInt(r.ipAddress) != null) {
+        entries.push({ ip: r.ipAddress, kind: 'reservation', id: r.id, label: r.hostname || 'Reservierung' });
       }
     }
     return entries;
@@ -174,8 +187,112 @@ class IpamController {
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
 }
 
+// ---------------------------------------------------------------------------
+// IP-Reservierungen: fest vorgemerkte Adressen (z.B. für geplante Geräte).
+// ---------------------------------------------------------------------------
+
+class CreateReservationDto {
+  @IsString() ipAddress: string;
+  @IsOptional() @IsString() hostname?: string;
+  @IsOptional() @IsString() description?: string;
+}
+class UpdateReservationDto {
+  @IsOptional() @IsString() ipAddress?: string;
+  @IsOptional() @IsString() hostname?: string;
+  @IsOptional() @IsString() description?: string;
+}
+
+@Injectable()
+class IpReservationsService {
+  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+
+  private get tid() {
+    return this.tenant.requireTenantId();
+  }
+
+  private validateIp(ip: string) {
+    if (ipToInt(ip) == null) {
+      throw new BadRequestException(`Ungültige IPv4-Adresse: „${ip}".`);
+    }
+  }
+
+  // Doppelte Reservierung derselben Adresse pro Mandant abfangen (unique-Index),
+  // um eine sprechende Fehlermeldung statt eines 500ers zu liefern.
+  private async assertUniqueIp(ip: string, tenantId: number, exceptId?: number) {
+    const existing = await this.prisma.ipReservation.findFirst({
+      where: { tenantId, ipAddress: ip, NOT: exceptId ? { id: exceptId } : undefined },
+    });
+    if (existing) throw new BadRequestException(`Für ${ip} existiert bereits eine Reservierung.`);
+  }
+
+  /** Reservierungen des Mandanten inkl. Hinweis, ob die IP bereits belegt ist (Konflikt). */
+  async findAll() {
+    const tenantId = this.tid;
+    const [reservations, switches, devices] = await Promise.all([
+      this.prisma.ipReservation.findMany({ where: { tenantId }, orderBy: { ipAddress: 'asc' } }),
+      this.prisma.switch.findMany({
+        where: { tenantId, NOT: { managementIp: null } },
+        select: { id: true, hostname: true, managementIp: true },
+      }),
+      this.prisma.device.findMany({
+        where: { tenantId, NOT: { ipAddress: null } },
+        select: { id: true, name: true, ipAddress: true },
+      }),
+    ]);
+    // Belegte IP -> Bezeichnung des Besitzers (Switch/Gerät), für Konflikthinweis.
+    const owners = new Map<string, string>();
+    for (const s of switches) if (s.managementIp) owners.set(s.managementIp, s.hostname);
+    for (const d of devices) if (d.ipAddress) owners.set(d.ipAddress, d.name);
+    return reservations.map((r) => ({
+      ...r,
+      conflictWith: owners.get(r.ipAddress) ?? null,
+    }));
+  }
+
+  async create(dto: CreateReservationDto) {
+    const tenantId = this.tid;
+    const ip = dto.ipAddress.trim();
+    this.validateIp(ip);
+    await this.assertUniqueIp(ip, tenantId);
+    return this.prisma.ipReservation.create({
+      data: { ipAddress: ip, hostname: dto.hostname, description: dto.description, tenantId },
+    });
+  }
+
+  async update(id: number, dto: UpdateReservationDto) {
+    const tenantId = this.tid;
+    const existing = await this.prisma.ipReservation.findFirst({ where: { id, tenantId } });
+    if (!existing) throw new NotFoundException('Reservierung nicht gefunden');
+    const ip = dto.ipAddress?.trim();
+    if (ip !== undefined) {
+      this.validateIp(ip);
+      await this.assertUniqueIp(ip, tenantId, id);
+    }
+    return this.prisma.ipReservation.update({
+      where: { id },
+      data: { ipAddress: ip, hostname: dto.hostname, description: dto.description },
+    });
+  }
+
+  async remove(id: number) {
+    const existing = await this.prisma.ipReservation.findFirst({ where: { id, tenantId: this.tid } });
+    if (!existing) throw new NotFoundException('Reservierung nicht gefunden');
+    return this.prisma.ipReservation.delete({ where: { id } });
+  }
+}
+
+@Controller('ip-reservations')
+class IpReservationsController {
+  constructor(private readonly svc: IpReservationsService) {}
+
+  @Get() findAll() { return this.svc.findAll(); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateReservationDto) { return this.svc.create(dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateReservationDto) { return this.svc.update(id, dto); }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
+}
+
 @Module({
-  controllers: [IpamController],
-  providers: [IpamService],
+  controllers: [IpamController, IpReservationsController],
+  providers: [IpamService, IpReservationsService],
 })
 export class IpamModule {}

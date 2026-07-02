@@ -7,6 +7,8 @@ export type PortMedium = 'COPPER' | 'SFP';
 export type DeviceType =
   | 'PC' | 'NOTEBOOK' | 'PRINTER' | 'PHONE' | 'ACCESS_POINT'
   | 'CAMERA' | 'SERVER' | 'NAS' | 'IOT' | 'OTHER';
+export type DeviceStatus =
+  | 'PLANNED' | 'ACTIVE' | 'MAINTENANCE' | 'DEFECTIVE' | 'REPLACED' | 'RETIRED';
 
 export interface Tenant {
   id: number;
@@ -68,7 +70,7 @@ export interface Subnet {
 }
 export interface SubnetAddress {
   ip: string;
-  kind: 'switch' | 'device';
+  kind: 'switch' | 'device' | 'reservation';
   id: number;
   label: string;
 }
@@ -312,10 +314,18 @@ export interface Outlet {
   patchPanelPort?: PatchPanelPort | null;
 }
 
+// Kurzreferenz auf ein anderes Gerät (Nachfolger / ersetzte Geräte).
+export interface DeviceRef {
+  id: number;
+  name: string;
+  type?: DeviceType;
+  status: DeviceStatus;
+}
 export interface Device {
   id: number;
   name: string;
   type: DeviceType;
+  status: DeviceStatus;
   ipAddress?: string | null;
   macAddress?: string | null;
   roomId?: number | null;
@@ -324,6 +334,24 @@ export interface Device {
   outlet?: Outlet | null;
   portId?: number | null;
   port?: Port | null;
+  // Lifecycle-/Inventar-Felder
+  serialNumber?: string | null;
+  commissionedAt?: string | null;
+  decommissionedAt?: string | null;
+  warrantyUntil?: string | null;
+  replacedById?: number | null;
+  replacedBy?: DeviceRef | null;
+  replaces?: DeviceRef[];
+}
+
+// IP-Reservierung (fest vorgemerkte Adresse); conflictWith = Name eines
+// Switch/Geräts, das dieselbe IP bereits belegt (nur in der Listenantwort).
+export interface IpReservation {
+  id: number;
+  ipAddress: string;
+  hostname?: string | null;
+  description?: string | null;
+  conflictWith?: string | null;
 }
 
 export interface SearchResult {

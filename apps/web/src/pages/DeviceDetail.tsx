@@ -1,12 +1,15 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Box, Card, CardContent, Grid, LinearProgress, Stack, Typography } from '@mui/material';
+import { Box, Card, CardContent, Chip, Grid, Link, LinearProgress, Stack, Typography } from '@mui/material';
 import { api } from '../api/client';
-import { portStatusColor, portStatusLabel } from '../theme';
+import { portStatusColor, portStatusLabel, deviceStatusColor, deviceStatusLabel } from '../theme';
 import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { vlanText } from '../lib/format';
 import type { Device } from '../types';
+
+// ISO-Datum auf lokales Datum kürzen (nur Tag), ohne Zeitzone.
+const fmtDate = (v?: string | null) => (v ? new Date(v).toLocaleDateString('de-DE') : null);
 
 const typeLabel: Record<string, string> = {
   PC: 'PC', NOTEBOOK: 'Notebook', PRINTER: 'Drucker', PHONE: 'Telefon',
@@ -69,11 +72,47 @@ export function DeviceDetail() {
               <CardContent>
                 <Typography variant="h6" gutterBottom>Stammdaten</Typography>
                 <Field label="Typ" value={typeLabel[device.type]} />
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.5 }}>
+                  <Typography variant="body2" color="text.secondary">Status</Typography>
+                  <Chip size="small" label={deviceStatusLabel[device.status]}
+                    sx={{ bgcolor: deviceStatusColor[device.status], color: '#fff' }} />
+                </Box>
                 <Field label="IP-Adresse" value={device.ipAddress} />
                 <Field label="MAC-Adresse" value={device.macAddress} />
                 <Field label="Raum" value={device.room?.name} />
+                <Field label="Seriennummer" value={device.serialNumber} />
+                <Field label="In Betrieb seit" value={fmtDate(device.commissionedAt)} />
+                <Field label="Außer Betrieb am" value={fmtDate(device.decommissionedAt)} />
+                <Field label="Garantie bis" value={fmtDate(device.warrantyUntil)} />
               </CardContent>
             </Card>
+            {(device.replacedBy || (device.replaces?.length ?? 0) > 0) && (
+              <Card>
+                <CardContent>
+                  <Typography variant="h6" gutterBottom>Lebenszyklus</Typography>
+                  {device.replacedBy && (
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.5 }}>
+                      <Typography variant="body2" color="text.secondary">Ersetzt durch</Typography>
+                      <Link component="button" variant="body2" underline="hover"
+                        onClick={() => navigate(`/devices/${device.replacedBy!.id}`)}>
+                        {device.replacedBy.name}
+                      </Link>
+                    </Box>
+                  )}
+                  {(device.replaces?.length ?? 0) > 0 && (
+                    <Box sx={{ py: 0.5 }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Ersetzt folgende Geräte</Typography>
+                      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
+                        {device.replaces!.map((r) => (
+                          <Chip key={r.id} size="small" variant="outlined" clickable label={r.name}
+                            onClick={() => navigate(`/devices/${r.id}`)} />
+                        ))}
+                      </Stack>
+                    </Box>
+                  )}
+                </CardContent>
+              </Card>
+            )}
             <Card>
               <CardContent>
                 <Typography variant="h6" gutterBottom>Verlauf</Typography>
