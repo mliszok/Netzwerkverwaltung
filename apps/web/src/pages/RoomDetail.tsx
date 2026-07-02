@@ -5,6 +5,7 @@ import {
   Stack, Typography,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import PrintIcon from '@mui/icons-material/Print';
 import DnsIcon from '@mui/icons-material/Dns';
 import RouterIcon from '@mui/icons-material/Router';
 import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
@@ -62,8 +63,14 @@ export function RoomDetail() {
   return (
     <Box>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
-        <Button startIcon={<ArrowBackIcon />} size="small" onClick={() => navigate('/sites')}>Standorte</Button>
+        <Button startIcon={<ArrowBackIcon />} size="small" sx={{ displayPrint: 'none' }}
+          onClick={() => navigate('/sites')}>Standorte</Button>
         <Typography variant="h5">🚪 {room.name}</Typography>
+        <Box sx={{ flex: 1 }} />
+        <Button size="small" startIcon={<PrintIcon />} sx={{ displayPrint: 'none' }}
+          onClick={() => window.print()}>
+          Drucken
+        </Button>
       </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{chain}</Typography>
 

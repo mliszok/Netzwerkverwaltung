@@ -80,7 +80,7 @@ export function Racks() {
   // der Gruppe „Nicht zugeordnet" immer sichtbar.
   const groups = groupBySiteThenFloor((data ?? []).filter((r) => !r.room || matchesSite(r.room, siteId)), (r) => r.room);
   const groupKeys = allGroupKeys(groups);
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_racks');
 
   const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
   const openEdit = (r: Rack) => { setForm(toForm(r)); setFormError(undefined); setEditing({ id: r.id }); };

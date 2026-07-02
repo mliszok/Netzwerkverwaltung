@@ -26,6 +26,7 @@ import { TableSearch, matchesSearch } from '../components/TableSearch';
 import { errorMessage } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { useCollapse } from '../lib/useCollapse';
+import { usePersistentState } from '../lib/usePersistentState';
 import type { ReachabilityResult, SwitchModel } from '../types';
 
 const switchLabel = (sw: SwitchModel): QrLabel => ({
@@ -54,8 +55,9 @@ export function Switches() {
   // Ergebnis des Erreichbarkeits-Checks (TCP), je Switch-ID.
   const [reach, setReach] = useState<Record<number, ReachabilityResult>>({});
   // Klapp-Zustand der Standort-/Etagengruppen (standardmäßig alles offen).
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
-  const [search, setSearch] = useState('');
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_switches');
+  // Suchbegriff bleibt (wie der Standortfilter) über Besuche hinweg erhalten.
+  const [search, setSearch] = usePersistentState<string>('nv_search_switches', '');
 
   const checkReach = useMutation({
     mutationFn: async () => (await api.get<ReachabilityResult[]>('/reachability/switches')).data,

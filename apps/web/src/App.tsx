@@ -39,6 +39,7 @@ const OutletDetail = lazyPage(() => import('./pages/OutletDetail'), 'OutletDetai
 const RoomDetail = lazyPage(() => import('./pages/RoomDetail'), 'RoomDetail');
 const Consistency = lazyPage(() => import('./pages/Consistency'), 'Consistency');
 const Changes = lazyPage(() => import('./pages/Changes'), 'Changes');
+const QrScan = lazyPage(() => import('./pages/QrScan'), 'QrScan');
 const NotFound = lazyPage(() => import('./pages/NotFound'), 'NotFound');
 
 function CenteredSpinner() {
@@ -85,6 +86,7 @@ function ProtectedRoutes() {
             <Route path="/outlets" element={<Outlets />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/search" element={<SearchPage />} />
+            <Route path="/scan" element={<QrScan />} />
             <Route path="/changes" element={<Changes />} />
             <Route path="/consistency" element={<Consistency />} />
             <Route path="/devices/:id" element={<DeviceDetail />} />

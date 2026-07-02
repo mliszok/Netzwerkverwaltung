@@ -2,9 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  AppBar, Autocomplete, Avatar, Box, CircularProgress, Drawer, FormControl, IconButton, InputLabel,
-  List, ListItemButton, ListItemIcon, ListItemText, MenuItem, Select, TextField, Toolbar, Tooltip,
-  Typography, Chip,
+  AppBar, Autocomplete, Avatar, Box, CircularProgress, Drawer, FormControl, GlobalStyles, IconButton,
+  InputLabel, List, ListItemButton, ListItemIcon, ListItemText, MenuItem, Select, TextField, Toolbar,
+  Tooltip, Typography, Chip,
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import PlaceIcon from '@mui/icons-material/Place';
@@ -25,6 +25,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import HubIcon from '@mui/icons-material/Hub';
 import LogoutIcon from '@mui/icons-material/Logout';
 import MenuIcon from '@mui/icons-material/Menu';
+import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
 import { useTenant, useCurrentTenant } from '../store/tenant';
@@ -57,6 +58,7 @@ const nav = [
   { label: 'Konsistenzprüfung', path: '/consistency', icon: <FactCheckIcon /> },
   { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
   { label: 'Suche', path: '/search', icon: <SearchIcon /> },
+  { label: 'QR-Scan', path: '/scan', icon: <QrCodeScannerIcon /> },
 ];
 
 const resultPath = (r: SearchResult) => {
@@ -150,6 +152,17 @@ export function Layout({ children }: { children: ReactNode }) {
 
   return (
     <Box sx={{ display: 'flex' }}>
+      {/* Druckansicht: Chrome (AppBar, Navigation, seitliche Drawer) ausblenden,
+          Inhalt auf volle Breite – Seiten steuern Details über displayPrint.
+          Dialoge bleiben sichtbar (der QR-Etikettendruck läuft über einen Dialog). */}
+      <GlobalStyles styles={{
+        '@media print': {
+          '.MuiAppBar-root, .MuiDrawer-root': { display: 'none !important' },
+          main: { width: '100% !important', padding: '0 !important' },
+          // Statusfarben (Port-Kacheln, Rack-Einbauten, Chips) mitdrucken.
+          body: { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' },
+        },
+      }} />
       <AppBar position="fixed" color="default" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
         <Toolbar sx={{ gap: { xs: 1, sm: 2 } }}>
           <IconButton
@@ -247,7 +260,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </Toolbar>
       </AppBar>
 
-      <Box component="nav" sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 } }}>
+      <Box component="nav" sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 }, displayPrint: 'none' }}>
         {/* Mobil & Tablet-Hochformat (<900px): temporärer Drawer, über das Hamburger-Menü gesteuert. */}
         <Drawer
           variant="temporary"

@@ -93,7 +93,7 @@ export function PatchPanels() {
   const getRoom = (p: PatchPanel) => p.rack?.room;
   const groups = groupBySiteThenFloor((data ?? []).filter((p) => matchesSite(getRoom(p), siteId)), getRoom);
   const groupKeys = allGroupKeys(groups);
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_patchpanels');
   const colCount = canWrite ? 7 : 6;
 
   const openCreate = () => { setForm(EMPTY); setPanelOutlets([]); setFormError(undefined); setEditing({}); };

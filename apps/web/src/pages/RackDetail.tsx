@@ -12,6 +12,7 @@ import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
+import PrintIcon from '@mui/icons-material/Print';
 import {
   DndContext, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragEndEvent,
@@ -137,9 +138,14 @@ export function RackDetail() {
   return (
     <Box>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
-        <Button startIcon={<ArrowBackIcon />} size="small" onClick={() => navigate('/racks')}>Racks</Button>
+        <Button startIcon={<ArrowBackIcon />} size="small" sx={{ displayPrint: 'none' }}
+          onClick={() => navigate('/racks')}>Racks</Button>
         <Typography variant="h5">{rack.name}</Typography>
         <Box sx={{ flex: 1 }} />
+        <Button size="small" startIcon={<PrintIcon />} sx={{ displayPrint: 'none', mr: 1 }}
+          onClick={() => window.print()}>
+          Drucken
+        </Button>
         {canEdit && (
           <Button variant="contained" size="small" startIcon={<AddIcon />}
             onClick={() => setDeviceDialog({ open: true, device: null })}>
@@ -155,12 +161,17 @@ export function RackDetail() {
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} alignItems="flex-start">
           <RackFrame rack={rack} mounted={mounted} canEdit={canEdit} onEditDevice={onEditDevice} />
-          <Tray items={tray} canEdit={canEdit} onEditDevice={onEditDevice} />
-          <RackPhotoCard rack={rack} canEdit={canEdit} onError={setError} />
+          {/* Ablage, Foto und Verlauf gehören nicht auf den Ausdruck – dort zählt nur die Rack-Belegung. */}
+          <Box sx={{ displayPrint: 'none' }}>
+            <Tray items={tray} canEdit={canEdit} onEditDevice={onEditDevice} />
+          </Box>
+          <Box sx={{ displayPrint: 'none' }}>
+            <RackPhotoCard rack={rack} canEdit={canEdit} onError={setError} />
+          </Box>
         </Stack>
       </DndContext>
 
-      <Card sx={{ mt: 3, maxWidth: 600 }}>
+      <Card sx={{ mt: 3, maxWidth: 600, displayPrint: 'none' }}>
         <CardContent>
           <Typography variant="h6" gutterBottom>Verlauf</Typography>
           <HistoryPanel objectType="Racks" objectId={rack.id} />

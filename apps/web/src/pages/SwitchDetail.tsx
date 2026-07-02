@@ -9,6 +9,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
 import EditIcon from '@mui/icons-material/Edit';
 import NetworkCheckIcon from '@mui/icons-material/NetworkCheck';
+import DoneAllIcon from '@mui/icons-material/DoneAll';
+import PrintIcon from '@mui/icons-material/Print';
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { useRole } from '../lib/useRole';
@@ -35,7 +37,7 @@ function isSfpPort(port: Port): boolean {
 // Akzentfarbe zur Hervorhebung der SFP-Ports.
 const SFP_ACCENT = '#f5a623';
 
-function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
+function PortCell({ port, onClick, selected = false }: { port: Port; onClick: () => void; selected?: boolean }) {
   const color = portStatusColor[port.status];
   const sfp = isSfpPort(port);
   const tooltip = (
@@ -72,6 +74,8 @@ function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
           border: sfp ? `2px dashed ${SFP_ACCENT}` : '2px solid rgba(255,255,255,0.15)',
           transition: 'transform .1s',
           '&:hover': { transform: 'scale(1.12)', boxShadow: 3 },
+          // Mehrfachauswahl: heller Ring um ausgewählte Ports.
+          ...(selected && { outline: '3px solid #90caf9', outlineOffset: 1 }),
           // Kleiner Eck-Punkt als zusätzlicher SFP-Indikator.
           ...(sfp && {
             '&::after': {
@@ -104,6 +108,11 @@ export function SwitchDetail() {
   const { canWrite: canEdit } = useRole();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  // Mehrfachauswahl für Sammelaktionen (VLAN/Modus auf mehrere Ports anwenden).
+  const [multiMode, setMultiMode] = useState(false);
+  const [multiIds, setMultiIds] = useState<Set<number>>(new Set());
+  const [bulkVlan, setBulkVlan] = useState<'keep' | '' | number>('keep');
+  const [bulkMode, setBulkMode] = useState<'keep' | 'ACCESS' | 'TRUNK'>('keep');
 
   const { data: sw, isLoading } = useQuery({
     queryKey: ['switch', id],
@@ -132,6 +141,32 @@ export function SwitchDetail() {
       qc.invalidateQueries({ queryKey: ['switch', id] });
     },
     onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  // Sammelaktion: gewählte Änderungen auf alle ausgewählten Ports anwenden.
+  const bulkApply = useMutation({
+    mutationFn: async () => {
+      const body: Partial<Port> = {};
+      if (bulkVlan !== 'keep') body.vlanId = bulkVlan === '' ? null : bulkVlan;
+      if (bulkMode !== 'keep') body.mode = bulkMode;
+      await Promise.all([...multiIds].map((pid) => api.patch(`/ports/${pid}`, body)));
+      return multiIds.size;
+    },
+    onSuccess: (n) => {
+      toast.success(`${n} Ports aktualisiert.`);
+      setMultiIds(new Set());
+      setBulkVlan('keep');
+      setBulkMode('keep');
+      qc.invalidateQueries({ queryKey: ['switch', id] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const toggleMulti = (pid: number) => setMultiIds((prev) => {
+    const next = new Set(prev);
+    if (next.has(pid)) next.delete(pid); else next.add(pid);
+    return next;
   });
 
   // SNMP-Erreichbarkeit testen (vor Scan/Speichern) – ohne Schreibvorgang.
@@ -190,6 +225,10 @@ export function SwitchDetail() {
             Bearbeiten
           </Button>
         )}
+        <Button size="small" startIcon={<PrintIcon />} sx={{ mr: 1, displayPrint: 'none' }}
+          onClick={() => window.print()}>
+          Drucken
+        </Button>
         <ExportMenu
           basePath={`/export/switches/${id}/ports`}
           baseName={`portliste-${sw.hostname}`}
@@ -205,11 +244,73 @@ export function SwitchDetail() {
 
       {/* SNMP-Zugangsdaten für die automatische Topologieerkennung.
           Eine SD-RED hat kein lokales SNMP/LLDP -> Karte ausblenden. */}
-      {sw.kind !== 'SD_RED' && <SnmpConfigCard switchId={sw.id} canEdit={canEdit} />}
+      {sw.kind !== 'SD_RED' && (
+        <Box sx={{ displayPrint: 'none' }}>
+          <SnmpConfigCard switchId={sw.id} canEdit={canEdit} />
+        </Box>
+      )}
 
       {/* Grafische Switchansicht */}
       <Card sx={{ mb: 2, bgcolor: 'background.default' }}>
         <CardContent>
+          {/* Mehrfachauswahl: VLAN/Modus in einem Rutsch auf mehrere Ports anwenden. */}
+          {canEdit && sw.kind !== 'SD_RED' && (
+            <Stack direction="row" spacing={1} alignItems="center"
+              sx={{ mb: 1.5, flexWrap: 'wrap', rowGap: 1, displayPrint: 'none' }}>
+              <Button
+                size="small"
+                variant={multiMode ? 'contained' : 'outlined'}
+                startIcon={<DoneAllIcon />}
+                onClick={() => { setMultiMode(!multiMode); setMultiIds(new Set()); }}
+              >
+                {multiMode ? 'Mehrfachauswahl beenden' : 'Mehrfachauswahl'}
+              </Button>
+              {multiMode && (
+                <>
+                  <Typography variant="body2" color="text.secondary">
+                    {multiIds.size} {multiIds.size === 1 ? 'Port' : 'Ports'} ausgewählt
+                  </Typography>
+                  <FormControl size="small" sx={{ minWidth: 200 }}>
+                    <InputLabel>VLAN (untagged)</InputLabel>
+                    <Select
+                      label="VLAN (untagged)"
+                      value={bulkVlan}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setBulkVlan(v === 'keep' ? 'keep' : v === '' ? '' : Number(v));
+                      }}
+                    >
+                      <MenuItem value="keep"><em>unverändert</em></MenuItem>
+                      <MenuItem value=""><em>kein VLAN</em></MenuItem>
+                      {vlans?.map((v) => (
+                        <MenuItem key={v.id} value={v.id}>VLAN {v.vlanId} – {v.name}</MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <FormControl size="small" sx={{ minWidth: 150 }}>
+                    <InputLabel>Modus</InputLabel>
+                    <Select
+                      label="Modus"
+                      value={bulkMode}
+                      onChange={(e) => setBulkMode(e.target.value as 'keep' | 'ACCESS' | 'TRUNK')}
+                    >
+                      <MenuItem value="keep"><em>unverändert</em></MenuItem>
+                      <MenuItem value="ACCESS">Access</MenuItem>
+                      <MenuItem value="TRUNK">Trunk/Uplink</MenuItem>
+                    </Select>
+                  </FormControl>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    disabled={multiIds.size === 0 || (bulkVlan === 'keep' && bulkMode === 'keep') || bulkApply.isPending}
+                    onClick={() => bulkApply.mutate()}
+                  >
+                    {bulkApply.isPending ? 'Wende an…' : 'Anwenden'}
+                  </Button>
+                </>
+              )}
+            </Stack>
+          )}
           <Box sx={{ display: 'flex', gap: 0.7, overflowX: 'auto', p: 1, bgcolor: '#1b1f27', borderRadius: 2 }}>
             {portGroups.map((group, gi) => (
               <Box
@@ -224,7 +325,12 @@ export function SwitchDetail() {
                 {group.map((col, i) => (
                   <Box key={i} sx={{ display: 'flex', flexDirection: 'column', gap: 0.7 }}>
                     {col.map((p) => (
-                      <PortCell key={p.id} port={p} onClick={() => setSelectedId(p.id)} />
+                      <PortCell
+                        key={p.id}
+                        port={p}
+                        selected={multiMode && multiIds.has(p.id)}
+                        onClick={() => (multiMode ? toggleMulti(p.id) : setSelectedId(p.id))}
+                      />
                     ))}
                   </Box>
                 ))}
@@ -256,7 +362,7 @@ export function SwitchDetail() {
         </CardContent>
       </Card>
 
-      <Card sx={{ mb: 2, maxWidth: 600 }}>
+      <Card sx={{ mb: 2, maxWidth: 600, displayPrint: 'none' }}>
         <CardContent>
           <Typography variant="h6" gutterBottom>Verlauf</Typography>
           <HistoryPanel objectType="Switches" objectId={sw.id} />
@@ -273,18 +379,39 @@ export function SwitchDetail() {
                 <IconButton onClick={() => setSelectedId(null)}><CloseIcon /></IconButton>
               </Box>
 
+              {/* Kompakte Port-Infos für alle Rollen – auf Touch-Geräten der
+                  Ersatz für den Hover-Tooltip der Port-Kachel. */}
+              <Stack spacing={0.75} sx={{ mb: 2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                  <Chip
+                    size="small"
+                    label={portStatusLabel[selected.status]}
+                    sx={{ bgcolor: portStatusColor[selected.status], color: '#fff' }}
+                  />
+                  <Typography variant="caption" color="text.secondary">(automatisch)</Typography>
+                  <Chip size="small" variant="outlined"
+                    label={isSfpPort(selected) ? 'SFP (Glasfaser/DAC)' : 'Kupfer (RJ45)'} />
+                  {selected.linkActive != null && (
+                    <Chip size="small" variant="outlined"
+                      label={selected.linkActive ? '● Link aktiv' : '● kein Link'}
+                      sx={selected.linkActive
+                        ? { color: '#39d353', borderColor: '#39d353' }
+                        : { color: '#c62828', borderColor: '#c62828' }} />
+                  )}
+                </Box>
+                <Typography variant="body2" color="text.secondary">
+                  VLAN: {vlanText(selected) || '-'}
+                </Typography>
+                {selected.description && (
+                  <Typography variant="body2" color="text.secondary">
+                    Beschreibung: {selected.description}
+                  </Typography>
+                )}
+              </Stack>
+
               <Stack spacing={2} sx={{ mb: 3 }}>
                 {canEdit ? (
                   <>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Typography variant="body2" color="text.secondary">Status:</Typography>
-                      <Chip
-                        size="small"
-                        label={portStatusLabel[selected.status]}
-                        sx={{ bgcolor: portStatusColor[selected.status], color: '#fff' }}
-                      />
-                      <Typography variant="caption" color="text.secondary">(automatisch)</Typography>
-                    </Box>
                     {/* Bei der SD-RED dürfen nur die WAN-Ports als Uplink markiert werden. */}
                     {(sw.kind !== 'SD_RED' || isWanPort(selected)) && (
                       <FormControlLabel

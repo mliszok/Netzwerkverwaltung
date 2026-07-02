@@ -2,8 +2,8 @@ import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardContent, Chip, Divider, IconButton, LinearProgress, MenuItem, Stack, Table,
-  TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Divider, IconButton, LinearProgress, MenuItem,
+  Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { ScrollTable } from '../components/ScrollTable';
 import AddIcon from '@mui/icons-material/Add';
@@ -13,6 +13,7 @@ import QrCode2Icon from '@mui/icons-material/QrCode2';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
+import DoneAllIcon from '@mui/icons-material/DoneAll';
 import { api } from '../api/client';
 import { useRole } from '../lib/useRole';
 import { FormDialog } from '../components/FormDialog';
@@ -25,8 +26,10 @@ import { GroupRow } from '../components/GroupRow';
 import { RoomPicker } from '../components/RoomPicker';
 import { EntitySelect } from '../components/EntitySelect';
 import { errorMessage } from '../lib/format';
+import { toast } from '../lib/toast';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { useCollapse } from '../lib/useCollapse';
+import { usePersistentState } from '../lib/usePersistentState';
 import { deviceStatusColor, deviceStatusLabel } from '../theme';
 import type { Device, DeviceStatus, DeviceType, Outlet, Room } from '../types';
 
@@ -120,8 +123,9 @@ export function Devices() {
   });
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_devices');
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<DeviceStatus | ''>('');
+  // Suche und Statusfilter bleiben (wie der Standortfilter) über Besuche hinweg erhalten.
+  const [search, setSearch] = usePersistentState<string>('nv_search_devices', '');
+  const [statusFilter, setStatusFilter] = usePersistentState<DeviceStatus | ''>('nv_status_devices', '');
 
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
   const [form, setForm] = useState<DeviceForm>(EMPTY);
@@ -131,6 +135,14 @@ export function Devices() {
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
+  // Sammelbearbeitung: Auswahl per Checkbox, gemeinsame Felder in einem Rutsch setzen.
+  const [bulkIds, setBulkIds] = useState<Set<number>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkForm, setBulkForm] = useState<{ status: DeviceStatus | ''; type: DeviceType | ''; roomId: string }>(
+    { status: '', type: '', roomId: '' },
+  );
+  const [bulkError, setBulkError] = useState<string>();
+
   const groups = groupBySiteThenFloor(
     (data ?? [])
       .filter((d) => matchesSite(d.room, siteId))
@@ -139,7 +151,39 @@ export function Devices() {
     (d) => d.room,
   );
   const groupKeys = allGroupKeys(groups);
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_devices');
+
+  // Aktuell sichtbare (gefilterte) Geräte – Bezugsmenge für „alle auswählen".
+  const visibleDevices = groups.flatMap((site) => site.floors.flatMap((fl) => fl.items));
+  const allChecked = visibleDevices.length > 0 && visibleDevices.every((d) => bulkIds.has(d.id));
+  const someChecked = visibleDevices.some((d) => bulkIds.has(d.id));
+  const toggleBulk = (devId: number) => setBulkIds((prev) => {
+    const next = new Set(prev);
+    if (next.has(devId)) next.delete(devId); else next.add(devId);
+    return next;
+  });
+  const toggleBulkAll = () => setBulkIds(allChecked ? new Set() : new Set(visibleDevices.map((d) => d.id)));
+  // Checkbox-Spalte nur für Schreibrollen; Spaltenzahl für GroupRows/Leerzeile.
+  const colCount = canWrite ? 9 : 8;
+
+  const bulkMutation = useMutation({
+    mutationFn: async () => {
+      const payload: Record<string, unknown> = {};
+      if (bulkForm.status !== '') payload.status = bulkForm.status;
+      if (bulkForm.type !== '') payload.type = bulkForm.type;
+      // Raumwechsel löst die Datendose (sie gehört zum alten Raum).
+      if (bulkForm.roomId !== '') { payload.roomId = Number(bulkForm.roomId); payload.outletId = null; }
+      await Promise.all([...bulkIds].map((devId) => api.patch(`/devices/${devId}`, payload)));
+      return bulkIds.size;
+    },
+    onSuccess: async (n) => {
+      await qc.invalidateQueries({ queryKey: ['devices'] });
+      setBulkOpen(false);
+      setBulkIds(new Set());
+      toast.success(`${n} ${n === 1 ? 'Gerät' : 'Geräte'} aktualisiert.`);
+    },
+    onError: (e) => setBulkError(errorMessage(e)),
+  });
 
   const openCreate = () => {
     setForm(EMPTY);
@@ -223,6 +267,17 @@ export function Devices() {
         </TextField>
         <TableSearch value={search} onChange={setSearch} placeholder="Name, IP, MAC, Raum…" />
         <Box sx={{ flex: 1 }} />
+        {canWrite && bulkIds.size > 0 && (
+          <>
+            <Button variant="contained" color="secondary" startIcon={<DoneAllIcon />} sx={{ mr: 1 }}
+              onClick={() => { setBulkForm({ status: '', type: '', roomId: '' }); setBulkError(undefined); setBulkOpen(true); }}>
+              Sammelbearbeitung ({bulkIds.size})
+            </Button>
+            <Button sx={{ mr: 1 }} onClick={() => setBulkIds(new Set())}>
+              Auswahl aufheben
+            </Button>
+          </>
+        )}
         <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
           disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
           {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
@@ -250,6 +305,17 @@ export function Devices() {
             <ScrollTable size="small">
               <TableHead>
                 <TableRow>
+                  {canWrite && (
+                    <TableCell padding="checkbox">
+                      <Checkbox
+                        size="small"
+                        checked={allChecked}
+                        indeterminate={someChecked && !allChecked}
+                        onChange={toggleBulkAll}
+                        inputProps={{ 'aria-label': 'Alle sichtbaren Geräte auswählen' }}
+                      />
+                    </TableCell>
+                  )}
                   <TableCell>Name</TableCell>
                   <TableCell>Typ</TableCell>
                   <TableCell>Status</TableCell>
@@ -262,15 +328,15 @@ export function Devices() {
               </TableHead>
               <TableBody>
                 {groups.length === 0 && (
-                  <TableRow><TableCell colSpan={8}>Keine Geräte.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={colCount}>Keine Geräte.</TableCell></TableRow>
                 )}
                 {groups.map((site) => (
                   <Fragment key={site.key}>
-                    <GroupRow colSpan={8} label={site.siteName} count={site.count}
+                    <GroupRow colSpan={colCount} label={site.siteName} count={site.count}
                       open={isOpen(site.key)} level={0} onToggle={() => toggle(site.key)} />
                     {isOpen(site.key) && site.floors.map((fl) => (
                       <Fragment key={fl.key}>
-                        <GroupRow colSpan={8} label={fl.label} count={fl.items.length}
+                        <GroupRow colSpan={colCount} label={fl.label} count={fl.items.length}
                           open={isOpen(fl.key)} level={1} onToggle={() => toggle(fl.key)} />
                         {isOpen(fl.key) && fl.items.map((d) => (
                   <TableRow
@@ -279,6 +345,16 @@ export function Devices() {
                     sx={{ cursor: 'pointer' }}
                     onClick={() => navigate(`/devices/${d.id}`)}
                   >
+                    {canWrite && (
+                      <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          size="small"
+                          checked={bulkIds.has(d.id)}
+                          onChange={() => toggleBulk(d.id)}
+                          inputProps={{ 'aria-label': `${d.name} auswählen` }}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>{d.name}</TableCell>
                     <TableCell><Chip size="small" label={typeLabel(d.type)} /></TableCell>
                     <TableCell><StatusChip status={d.status} /></TableCell>
@@ -443,6 +519,59 @@ export function Devices() {
                 sub: [typeLabel(o.type), o.ipAddress].filter(Boolean).join(' · ') || undefined,
               }))}
           />
+        </Stack>
+      </FormDialog>
+
+      {/* Sammelbearbeitung: leere Felder bleiben unverändert. */}
+      <FormDialog
+        open={bulkOpen}
+        title={`Sammelbearbeitung – ${bulkIds.size} ${bulkIds.size === 1 ? 'Gerät' : 'Geräte'}`}
+        submitLabel="Anwenden"
+        onSubmit={async () => {
+          setBulkError(undefined);
+          if (bulkForm.status === '' && bulkForm.type === '' && bulkForm.roomId === '') {
+            setBulkError('Bitte mindestens ein Feld zum Ändern wählen.');
+            return;
+          }
+          await bulkMutation.mutateAsync();
+        }}
+        onCancel={() => setBulkOpen(false)}
+        loading={bulkMutation.isPending}
+        error={bulkError}
+      >
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <Typography variant="body2" color="text.secondary">
+            Die gewählten Werte werden auf alle ausgewählten Geräte angewendet.
+            Felder auf „unverändert" bleiben wie sie sind.
+          </Typography>
+          <TextField
+            select label="Status" fullWidth value={bulkForm.status}
+            onChange={(e) => setBulkForm((f) => ({ ...f, status: e.target.value as DeviceStatus | '' }))}
+          >
+            <MenuItem value=""><em>unverändert</em></MenuItem>
+            {STATUSES.map((s) => (
+              <MenuItem key={s} value={s}>{deviceStatusLabel[s]}</MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select label="Typ" fullWidth value={bulkForm.type}
+            onChange={(e) => setBulkForm((f) => ({ ...f, type: e.target.value as DeviceType | '' }))}
+          >
+            <MenuItem value=""><em>unverändert</em></MenuItem>
+            {TYPES.map((t) => (
+              <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>
+            ))}
+          </TextField>
+          <RoomPicker
+            rooms={rooms ?? []}
+            value={bulkForm.roomId}
+            onChange={(roomId) => setBulkForm((f) => ({ ...f, roomId }))}
+          />
+          {bulkForm.roomId !== '' && (
+            <Alert severity="info">
+              Der Raumwechsel entfernt eine ggf. zugeordnete Datendose (sie gehört zum alten Raum).
+            </Alert>
+          )}
         </Stack>
       </FormDialog>
 

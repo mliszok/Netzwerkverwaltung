@@ -7,6 +7,7 @@ import {
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
+import PrintIcon from '@mui/icons-material/Print';
 import { api } from '../api/client';
 import { portStatusColor, portStatusLabel } from '../theme';
 import { useRole } from '../lib/useRole';
@@ -104,6 +105,11 @@ export function PatchPanelDetail() {
         <Typography variant="h5">{panel.name}</Typography>
         <Chip size="small" variant="outlined" color={fiber ? 'info' : 'default'}
           label={fiber ? 'Glasfaser' : 'Kupfer'} />
+        <Box sx={{ flex: 1 }} />
+        <Button size="small" startIcon={<PrintIcon />} sx={{ displayPrint: 'none' }}
+          onClick={() => window.print()}>
+          Drucken
+        </Button>
       </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {panel.portCount} Ports{panel.rack?.name ? ` · Rack ${panel.rack.name}` : ''}
@@ -273,6 +279,19 @@ function PortPanel({
         </Box>
         <IconButton onClick={onClose}><CloseIcon /></IconButton>
       </Box>
+
+      {/* Für Nur-Lese-Rollen: Markierung/Notiz anzeigen (Editoren sehen die Felder unten).
+          Auf Touch-Geräten der Ersatz für den Hover-Tooltip der Port-Kachel. */}
+      {!canEdit && (port.foreignUse || port.note) && (
+        <Stack spacing={1} sx={{ mb: 2 }}>
+          {port.foreignUse && (
+            <Alert severity="warning" icon={false}>⚠️ Fremdnutzung – Port gehört zu einer fremden Struktur.</Alert>
+          )}
+          {port.note && (
+            <Typography variant="body2" color="text.secondary">📝 {port.note}</Typography>
+          )}
+        </Stack>
+      )}
 
       {canEdit && (
         <Stack spacing={1.5} sx={{ mb: 3 }}>

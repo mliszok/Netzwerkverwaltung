@@ -26,6 +26,7 @@ import { GroupRow } from '../components/GroupRow';
 import { errorMessage } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { useCollapse } from '../lib/useCollapse';
+import { usePersistentState } from '../lib/usePersistentState';
 import type { Outlet, Room } from '../types';
 
 interface OutletForm {
@@ -65,10 +66,11 @@ export function Outlets() {
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<Outlet | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
-  const [defectiveOnly, setDefectiveOnly] = useState(false);
-  const [search, setSearch] = useState('');
+  // Filter bleiben (wie der Standortfilter) über Besuche hinweg erhalten.
+  const [defectiveOnly, setDefectiveOnly] = usePersistentState('nv_defective_outlets', false);
+  const [search, setSearch] = usePersistentState<string>('nv_search_outlets', '');
   // Klapp-Zustand der Standort-/Etagengruppen (standardmäßig alles offen).
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse();
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_outlets');
   // Anlege-Modus: einzeln oder mehrere (Muster-Generator).
   const [createMode, setCreateMode] = useState<'single' | 'multi'>('single');
   const [bulkData, setBulkData] = useState<BulkOutletData | null>(null);
@@ -152,7 +154,7 @@ export function Outlets() {
           label={`Nur defekte${defectiveCount ? ` (${defectiveCount})` : ''}`}
           color={defectiveOnly ? 'error' : 'default'}
           variant={defectiveOnly ? 'filled' : 'outlined'}
-          onClick={() => setDefectiveOnly((v) => !v)}
+          onClick={() => setDefectiveOnly(!defectiveOnly)}
           sx={{ mr: 1 }}
         />
         <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
