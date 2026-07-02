@@ -65,6 +65,8 @@ function PortCell({ port, onClick }: { port: Port; onClick: () => void }) {
         sx={{
           position: 'relative',
           width: 38, height: 38, borderRadius: 1, bgcolor: color, color: '#fff', cursor: 'pointer',
+          // Touch-Geräte (Tablet): größere Kacheln für treffsichere Taps (Apple-Richtwert 44px).
+          '@media (pointer: coarse)': { width: 44, height: 44 },
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600,
           // SFP-Ports: amberfarbener, gestrichelter Rahmen statt des dezenten Standardrahmens.
           border: sfp ? `2px dashed ${SFP_ACCENT}` : '2px solid rgba(255,255,255,0.15)',

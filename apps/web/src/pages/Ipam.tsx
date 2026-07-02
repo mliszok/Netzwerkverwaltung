@@ -336,7 +336,7 @@ export function Ipam() {
                   <TableCell>Name</TableCell>
                   <TableCell>CIDR</TableCell>
                   <TableCell>VLAN</TableCell>
-                  <TableCell>Gateway</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Gateway</TableCell>
                   <TableCell align="right">Belegt</TableCell>
                   <TableCell align="right">Frei</TableCell>
                   <TableCell align="right">Aktionen</TableCell>
@@ -357,7 +357,7 @@ export function Ipam() {
                         {s.valid === false && <Chip size="small" color="error" label="ungültig" sx={{ ml: 1 }} />}
                       </TableCell>
                       <TableCell>{s.vlan ? `VLAN ${s.vlan.vlanId} – ${s.vlan.name}` : '-'}</TableCell>
-                      <TableCell>{s.gateway ?? '-'}</TableCell>
+                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{s.gateway ?? '-'}</TableCell>
                       <TableCell align="right">{s.usedCount ?? 0} / {s.usableHosts ?? 0}</TableCell>
                       <TableCell align="right">{s.freeCount ?? 0}</TableCell>
                       <TableCell align="right">

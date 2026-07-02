@@ -53,6 +53,8 @@ function PortCell({ port, fiber, onClick }: { port: PatchPanelPort; fiber: boole
           position: 'relative',
           // Glasfaser-Ports rund (LC-Kupplung), Kupfer-Ports eckig (RJ45).
           width: 38, height: 38, borderRadius: fiber ? '50%' : 1,
+          // Touch-Geräte (Tablet): größere Kacheln für treffsichere Taps (Apple-Richtwert 44px).
+          '@media (pointer: coarse)': { width: 44, height: 44 },
           // Fremdnutzung: Fremdfarbe als Grundton, sonst die Belegungsfarbe.
           bgcolor: foreign ? foreignColor : portColor(port), color: '#fff', cursor: 'pointer',
           // Graue Schraffur ueber der Fremdfarbe.

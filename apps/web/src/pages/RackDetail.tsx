@@ -13,7 +13,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import {
-  DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
+  DndContext, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
@@ -101,7 +101,12 @@ export function RackDetail() {
   const mounted = items.filter((i) => i.rackPosition != null);
   const tray = items.filter((i) => i.rackPosition == null);
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  // Maus: Drag ab 4px Bewegung. Touch: Drag erst nach kurzem Halten,
+  // damit ein Wisch über das Rack die Seite scrollt statt zu draggen.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
+  );
 
   if (isLoading || !rack) return <LinearProgress />;
 
@@ -236,6 +241,8 @@ function MountedItem({ item, heightUnits, canEdit, onEditDevice }: {
         bgcolor: item.color, color: '#fff', borderRadius: 0.75, px: 1,
         display: 'flex', alignItems: 'center', gap: 0.75, overflow: 'hidden',
         cursor: canEdit ? 'grab' : 'default', userSelect: 'none',
+        // 'manipulation' statt 'none': Wischen scrollt weiter, erst Halten startet den Drag.
+        touchAction: 'manipulation',
         boxShadow: 2, opacity: isDragging ? 0.4 : 1,
         transform: CSS.Translate.toString(transform), zIndex: isDragging ? 10 : 1,
         '&:hover': canEdit ? { filter: 'brightness(1.1)' } : undefined,
@@ -252,11 +259,11 @@ function MountedItem({ item, heightUnits, canEdit, onEditDevice }: {
       </Box>
       {canEdit && item.type === 'rackdevice' && (
         <IconButton
-          size="small" sx={{ color: '#fff', p: 0.25 }}
+          size="small" sx={{ color: '#fff', p: 0.25, '@media (pointer: coarse)': { p: 0.75 } }}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => { e.stopPropagation(); onEditDevice(item.id); }}
         >
-          <EditIcon sx={{ fontSize: 14 }} />
+          <EditIcon sx={{ fontSize: 14, '@media (pointer: coarse)': { fontSize: 18 } }} />
         </IconButton>
       )}
     </Box>
@@ -386,7 +393,8 @@ function TrayItem({ item, canEdit, onEditDevice }: {
       sx={{
         display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1,
         bgcolor: item.color, color: '#fff', cursor: canEdit ? 'grab' : 'default',
-        userSelect: 'none', opacity: isDragging ? 0.4 : 1, transform: CSS.Translate.toString(transform),
+        userSelect: 'none', touchAction: 'manipulation',
+        opacity: isDragging ? 0.4 : 1, transform: CSS.Translate.toString(transform),
       }}
     >
       {iconFor(item.type)}
@@ -396,11 +404,11 @@ function TrayItem({ item, canEdit, onEditDevice }: {
       </Box>
       {canEdit && item.type === 'rackdevice' && (
         <IconButton
-          size="small" sx={{ color: '#fff', p: 0.25 }}
+          size="small" sx={{ color: '#fff', p: 0.25, '@media (pointer: coarse)': { p: 0.75 } }}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => { e.stopPropagation(); onEditDevice(item.id); }}
         >
-          <EditIcon sx={{ fontSize: 14 }} />
+          <EditIcon sx={{ fontSize: 14, '@media (pointer: coarse)': { fontSize: 18 } }} />
         </IconButton>
       )}
       <Chip size="small" label={`${item.rackUnits} HE`} sx={{ bgcolor: 'rgba(0,0,0,0.25)', color: '#fff', height: 18, fontSize: 10 }} />

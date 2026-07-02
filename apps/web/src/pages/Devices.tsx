@@ -254,7 +254,7 @@ export function Devices() {
                   <TableCell>Typ</TableCell>
                   <TableCell>Status</TableCell>
                   <TableCell>IP-Adresse</TableCell>
-                  <TableCell>MAC-Adresse</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>MAC-Adresse</TableCell>
                   <TableCell>Raum</TableCell>
                   <TableCell>Datendose</TableCell>
                   <TableCell align="right">Aktionen</TableCell>
@@ -283,7 +283,7 @@ export function Devices() {
                     <TableCell><Chip size="small" label={typeLabel(d.type)} /></TableCell>
                     <TableCell><StatusChip status={d.status} /></TableCell>
                     <TableCell>{d.ipAddress ?? '-'}</TableCell>
-                    <TableCell>{d.macAddress ?? '-'}</TableCell>
+                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{d.macAddress ?? '-'}</TableCell>
                     <TableCell>{d.room?.name ?? '-'}</TableCell>
                     <TableCell>{d.outlet?.label ?? '-'}</TableCell>
                     <TableCell align="right" onClick={(e) => e.stopPropagation()}>

@@ -170,7 +170,7 @@ export function PatchPanels() {
                   <TableCell>Typ</TableCell>
                   <TableCell>Rack</TableCell>
                   <TableCell>Raum</TableCell>
-                  <TableCell align="right">Position (HE)</TableCell>
+                  <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>Position (HE)</TableCell>
                   <TableCell align="right">Ports</TableCell>
                   {canWrite && <TableCell align="right">Aktionen</TableCell>}
                 </TableRow>
@@ -197,7 +197,7 @@ export function PatchPanels() {
                         </TableCell>
                         <TableCell>{p.rack?.name ?? '-'}</TableCell>
                         <TableCell>{p.rack?.room?.name ?? '-'}</TableCell>
-                        <TableCell align="right">{p.rackPosition ?? '-'}</TableCell>
+                        <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>{p.rackPosition ?? '-'}</TableCell>
                         <TableCell align="right"><Chip size="small" label={p._count?.ports ?? p.portCount} /></TableCell>
                         {canWrite && (
                           <TableCell align="right" onClick={(e) => e.stopPropagation()}>

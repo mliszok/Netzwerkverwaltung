@@ -88,7 +88,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const [options, setOptions] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
-  // Mobiler (temporärer) Drawer – auf Desktop ist der Drawer permanent sichtbar.
+  // Temporärer Drawer für Mobil & Tablet-Hochformat (<md) – ab 900px ist der Drawer permanent sichtbar.
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const goTo = (path: string) => {
@@ -156,7 +156,7 @@ export function Layout({ children }: { children: ReactNode }) {
             aria-label="Menü öffnen"
             edge="start"
             onClick={() => setMobileOpen(true)}
-            sx={{ display: { sm: 'none' } }}
+            sx={{ display: { md: 'none' } }}
           >
             <MenuIcon />
           </IconButton>
@@ -164,7 +164,7 @@ export function Layout({ children }: { children: ReactNode }) {
             variant="h6"
             sx={{
               fontWeight: 700, color: 'primary.main', flexShrink: 0,
-              width: { sm: drawerWidth - 32 }, display: { xs: 'none', sm: 'block' },
+              width: { md: drawerWidth - 32 }, display: { xs: 'none', md: 'block' },
             }}
           >
             Netzwerkverwaltung
@@ -247,15 +247,15 @@ export function Layout({ children }: { children: ReactNode }) {
         </Toolbar>
       </AppBar>
 
-      <Box component="nav" sx={{ width: { sm: drawerWidth }, flexShrink: { sm: 0 } }}>
-        {/* Mobil: temporärer Drawer, über das Hamburger-Menü gesteuert. */}
+      <Box component="nav" sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 } }}>
+        {/* Mobil & Tablet-Hochformat (<900px): temporärer Drawer, über das Hamburger-Menü gesteuert. */}
         <Drawer
           variant="temporary"
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
           ModalProps={{ keepMounted: true }}
           sx={{
-            display: { xs: 'block', sm: 'none' },
+            display: { xs: 'block', md: 'none' },
             [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box' },
           }}
         >
@@ -265,7 +265,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <Drawer
           variant="permanent"
           sx={{
-            display: { xs: 'none', sm: 'block' },
+            display: { xs: 'none', md: 'block' },
             [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box' },
           }}
           open
@@ -274,7 +274,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </Drawer>
       </Box>
 
-      <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, sm: 3 }, width: { sm: `calc(100% - ${drawerWidth}px)` } }}>
+      <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, sm: 3 }, width: { md: `calc(100% - ${drawerWidth}px)` } }}>
         <Toolbar />
         {children}
       </Box>
