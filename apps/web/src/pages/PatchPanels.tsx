@@ -95,8 +95,18 @@ export function PatchPanels() {
   const groupKeys = allGroupKeys(groups);
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_patchpanels');
   const colCount = canWrite ? 7 : 6;
+  const editingPanel = editing?.id != null ? (data ?? []).find((p) => p.id === editing.id) : undefined;
+  const dialogSiteId = editing?.id != null
+    ? (editingPanel?.rack?.room?.floor?.building?.site?.id ?? siteId)
+    : siteId;
+  const dialogRacks = (racks ?? []).filter((r) => matchesSite(r.room, dialogSiteId));
+  const dialogRooms = (rooms ?? []).filter((r) => matchesSite(r, dialogSiteId));
+  const dialogOutlets = (outlets ?? []).filter((o) => matchesSite(o.room, dialogSiteId));
 
-  const openCreate = () => { setForm(EMPTY); setPanelOutlets([]); setFormError(undefined); setEditing({}); };
+  const openCreate = () => {
+    if (siteId == null) return;
+    setForm(EMPTY); setPanelOutlets([]); setFormError(undefined); setEditing({});
+  };
   const openEdit = (p: PatchPanel) => { setForm(toForm(p)); setFormError(undefined); setEditing({ id: p.id }); };
 
   const saveMutation = useMutation({
@@ -155,7 +165,13 @@ export function PatchPanels() {
           Etiketten drucken
         </Button>
         {canWrite && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neues Patchfeld</Button>
+          <Tooltip title={siteId == null ? 'Erst oben einen Standort wählen' : ''}>
+            <span>
+              <Button variant="contained" startIcon={<AddIcon />} disabled={siteId == null} onClick={openCreate}>
+                Neues Patchfeld
+              </Button>
+            </span>
+          </Tooltip>
         )}
       </Stack>
       <Card>
@@ -248,7 +264,7 @@ export function PatchPanels() {
               label="Rack"
               value={form.rackId === '' ? '' : Number(form.rackId)}
               onChange={(id) => setForm((f) => ({ ...f, rackId: id === '' ? '' : String(id) }))}
-              options={(racks ?? []).map((r) => ({ id: r.id, label: r.name, sub: r.room?.name ?? undefined }))}
+              options={dialogRacks.map((r) => ({ id: r.id, label: r.name, sub: r.room?.name ?? undefined }))}
             />
             <TextField label="Position (HE)" type="number" value={form.rackPosition} fullWidth
               onChange={(e) => setForm((f) => ({ ...f, rackPosition: e.target.value }))} />
@@ -265,8 +281,8 @@ export function PatchPanels() {
               <Divider />
               <PanelOutletFields
                 portCount={Number(form.portCount) || 0}
-                rooms={rooms ?? []}
-                outlets={outlets ?? []}
+                rooms={dialogRooms}
+                outlets={dialogOutlets}
                 onChange={handlePanelOutletsChange}
               />
             </>

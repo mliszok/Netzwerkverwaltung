@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Autocomplete, Box, TextField, Typography } from '@mui/material';
+import { Autocomplete, Box, TextField, Typography, useMediaQuery } from '@mui/material';
 
 export interface EntityOption {
   id: number;
@@ -31,6 +31,7 @@ export function EntitySelect({
   disabled?: boolean;
   placeholder?: string;
 }) {
+  const touchDropdown = useMediaQuery('(pointer: coarse)');
   const grouped = options.some((o) => o.group);
   const sorted = useMemo(() => {
     const arr = [...options];
@@ -54,7 +55,14 @@ export function EntitySelect({
       getOptionDisabled={(o) => !!o.disabled}
       isOptionEqualToValue={(o, v) => o.id === v.id}
       noOptionsText="Keine Treffer"
-      renderInput={(params) => <TextField {...params} label={label} placeholder={placeholder} />}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label={label}
+          placeholder={placeholder}
+          inputProps={{ ...params.inputProps, readOnly: touchDropdown }}
+        />
+      )}
       renderOption={(props, o) => {
         const { key: _key, ...rest } = props as typeof props & { key?: string };
         return (

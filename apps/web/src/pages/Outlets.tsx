@@ -81,7 +81,12 @@ export function Outlets() {
     .filter((o) => (defectiveOnly ? o.defective : true))
     .filter((o) => matchesSite(o.room, siteId))
     .filter((o) => matchesSearch(search, [o.label, o.description, o.room?.name,
-      o.patchPanelPort?.patchPanel?.name]));
+      o.room?.floor?.name, o.room?.floor?.building?.name, o.room?.floor?.building?.site?.name,
+      o.patchPanelPort?.patchPanel?.name,
+      o.patchPanelPort ? `Port ${o.patchPanelPort.number}` : undefined,
+      o.defective ? 'defekt' : 'ok funktionsfaehig',
+      ...(o.devices ?? []).flatMap((d) => [d.name, d.ipAddress, d.macAddress]),
+    ]));
   const groups = groupBySiteThenFloor(visible, (o) => o.room);
   const groupKeys = allGroupKeys(groups);
   const defectiveCount = data?.filter((o) => o.defective).length ?? 0;
@@ -147,7 +152,7 @@ export function Outlets() {
         spacing={2} sx={{ mb: 2, flexWrap: 'wrap' }}>
         <Typography variant="h5">Datendosen</Typography>
         <LocationFilter siteId={siteId} onChange={setSiteId} />
-        <TableSearch value={search} onChange={setSearch} placeholder="Dose, Raum, Patchfeld…" />
+        <TableSearch value={search} onChange={setSearch} placeholder="Dose, Raum, Standort, Gerät…" />
         <Box sx={{ flex: 1 }} />
         <Chip
           icon={<ReportProblemIcon />}

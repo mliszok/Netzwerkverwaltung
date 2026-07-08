@@ -2,13 +2,14 @@ import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Divider, IconButton, LinearProgress, MenuItem,
+  Alert, Box, Button, Card, CardContent, Checkbox, Chip, Divider, IconButton, InputAdornment, LinearProgress, MenuItem,
   Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { ScrollTable } from '../components/ScrollTable';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import ClearIcon from '@mui/icons-material/Clear';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
@@ -468,7 +469,12 @@ export function Devices() {
             onChange={(id) => setForm((f) => ({ ...f, outletId: id === '' ? '' : String(id) }))}
             placeholder="suchen…"
             options={(outlets ?? [])
-              .filter((o) => (form.roomId !== '' && String(o.roomId) === form.roomId) || String(o.id) === form.outletId)
+              .filter((o) => {
+                const current = String(o.id) === form.outletId;
+                const inRoom = form.roomId !== '' && String(o.roomId) === form.roomId;
+                const usedByOtherDevice = (o.devices ?? []).some((d) => d.id !== editing?.id);
+                return (inRoom || current) && (!usedByOtherDevice || current);
+              })
               .map((o) => ({
                 id: o.id,
                 label: o.label,
@@ -503,6 +509,20 @@ export function Devices() {
               type="date" label="Garantie bis" InputLabelProps={{ shrink: true }} fullWidth
               value={form.warrantyUntil}
               onChange={(e) => setForm((f) => ({ ...f, warrantyUntil: e.target.value }))}
+              InputProps={{
+                endAdornment: form.warrantyUntil ? (
+                  <InputAdornment position="end">
+                    <IconButton
+                      size="small"
+                      edge="end"
+                      aria-label="Garantie-Datum entfernen"
+                      onClick={() => setForm((f) => ({ ...f, warrantyUntil: '' }))}
+                    >
+                      <ClearIcon fontSize="small" />
+                    </IconButton>
+                  </InputAdornment>
+                ) : null,
+              }}
             />
           </Stack>
           {/* Nachfolgegerät (Selbst-Referenz); das aktuelle Gerät ist ausgeschlossen. */}
