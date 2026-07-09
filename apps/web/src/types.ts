@@ -277,6 +277,7 @@ export type PatchPanelMedium = 'COPPER' | 'FIBER';
 export interface PatchPanel {
   id: number;
   name: string;
+  description?: string | null;
   medium?: PatchPanelMedium;
   rackId?: number | null;
   rack?: Rack | null;

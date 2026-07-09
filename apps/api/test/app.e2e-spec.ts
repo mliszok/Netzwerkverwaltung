@@ -185,6 +185,21 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       expect(await portStatus()).toBe('FREE');
     });
 
+    it('direkte Port-Verbindung zu SD-RED -> UPLINK, trennen -> FREE', async () => {
+      const red = await post('/api/switches', adminToken, { hostname: 'red-direct', kind: 'SD_RED', portCount: 1 }, t1).expect(201);
+      const redPortId = red.body.ports[0].id;
+
+      await patch(`/api/ports/${portId}/direct-link`, adminToken, { targetPortId: redPortId }, t1).expect(200);
+      expect(await portStatus()).toBe('UPLINK');
+      let redDetail = await get(`/api/switches/${red.body.id}`, adminToken, t1).expect(200);
+      expect(redDetail.body.ports.find((p: { id: number }) => p.id === redPortId).status).toBe('UPLINK');
+
+      await patch(`/api/ports/${portId}/direct-link`, adminToken, { targetPortId: null }, t1).expect(200);
+      expect(await portStatus()).toBe('FREE');
+      redDetail = await get(`/api/switches/${red.body.id}`, adminToken, t1).expect(200);
+      expect(redDetail.body.ports.find((p: { id: number }) => p.id === redPortId).status).toBe('FREE');
+    });
+
     it('Verkabelung Port->Patchfeld->Dose + Gerät an Dose -> ACTIVE', async () => {
       const panel = await post('/api/patchpanels', adminToken, { name: 'pp-test', portCount: 2 }, t1).expect(201);
       const ppPortId = panel.body.ports[0].id;
@@ -217,6 +232,13 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       const portT2 = swT2.body.ports[0].id;
       const devT1 = await post('/api/devices', adminToken, { name: 'dev-tamper', type: 'PC' }, t1).expect(201);
       await patch(`/api/devices/${devT1.body.id}`, adminToken, { portId: portT2 }, t1).expect(404);
+    });
+
+    it('Switch-Port nicht direkt mit Port eines fremden Mandanten verbindbar (404)', async () => {
+      const swT1 = await post('/api/switches', adminToken, { hostname: 'sw-direct-t1', portCount: 1 }, t1).expect(201);
+      const swT2 = await post('/api/switches', adminToken, { hostname: 'sw-direct-t2', portCount: 1 }, t2).expect(201);
+      await patch(`/api/ports/${swT1.body.ports[0].id}/direct-link`, adminToken, { targetPortId: swT2.body.ports[0].id }, t1)
+        .expect(404);
     });
 
     it('Patchfeld-Port nicht mit Dose eines fremden Mandanten verknüpfbar (404)', async () => {

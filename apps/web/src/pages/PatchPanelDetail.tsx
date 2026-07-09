@@ -115,6 +115,11 @@ export function PatchPanelDetail() {
         {panel.portCount} Ports{panel.rack?.name ? ` · Rack ${panel.rack.name}` : ''}
         {panel.rackPosition ? ` · Position ${panel.rackPosition}` : ''}
       </Typography>
+      {panel.description && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2, maxWidth: 900 }}>
+          {panel.description}
+        </Typography>
+      )}
 
       <Card sx={{ mb: 2 }}>
         <CardContent>
@@ -203,7 +208,14 @@ function PortPanel({
   });
   // Standort des aktuellen Patchfelds (aus der Liste abgeleitet – der Einzelabruf
   // lädt die Raum-/Standort-Kette nicht mit).
-  const currentSiteId = panels?.find((p) => p.id === panelId)?.rack?.room?.floor?.building?.site?.id;
+  const currentPanel = panels?.find((p) => p.id === panelId);
+  const currentSiteId = currentPanel?.rack?.room?.floor?.building?.site?.id;
+  const outletOptions = (outlets ?? [])
+    // Bereits einem Patchfeld-Port zugeordnete Dosen ausblenden (1:1).
+    .filter((o) => !o.patchPanelPort)
+    // Nur Datendosen am Standort des Patchfelds anbieten (sofern bekannt).
+    .filter((o) => currentPanel != null && (currentSiteId == null || o.room?.floor?.building?.site?.id === currentSiteId))
+    .map((o) => ({ id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum' }));
   // Ports des gewählten Ziel-Patchfelds (zur Port-Auswahl).
   const { data: targetPanel } = useQuery({
     queryKey: ['patchpanel', String(targetPanelId)],
@@ -313,10 +325,7 @@ function PortPanel({
                   value={outletId}
                   onChange={setOutletId}
                   placeholder="suchen…"
-                  options={(outlets ?? [])
-                    // Bereits einem Patchfeld-Port zugeordnete Dosen ausblenden (1:1).
-                    .filter((o) => !o.patchPanelPort)
-                    .map((o) => ({ id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum' }))}
+                  options={outletOptions}
                 />
               </Box>
               <Button size="small" variant="contained" disabled={linkOutlet.isPending || outletId === ''}

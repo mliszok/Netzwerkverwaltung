@@ -12,6 +12,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ComputerIcon from '@mui/icons-material/Computer';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
@@ -68,6 +69,7 @@ export function Outlets() {
   const [deleteError, setDeleteError] = useState<string>();
   // Filter bleiben (wie der Standortfilter) über Besuche hinweg erhalten.
   const [defectiveOnly, setDefectiveOnly] = usePersistentState('nv_defective_outlets', false);
+  const [connectedOnly, setConnectedOnly] = usePersistentState('nv_connected_outlets', false);
   const [search, setSearch] = usePersistentState<string>('nv_search_outlets', '');
   // Klapp-Zustand der Standort-/Etagengruppen (standardmäßig alles offen).
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_outlets');
@@ -79,6 +81,7 @@ export function Outlets() {
 
   const visible = (data ?? [])
     .filter((o) => (defectiveOnly ? o.defective : true))
+    .filter((o) => (connectedOnly ? (o.devices?.length ?? 0) > 0 : true))
     .filter((o) => matchesSite(o.room, siteId))
     .filter((o) => matchesSearch(search, [o.label, o.description, o.room?.name,
       o.room?.floor?.name, o.room?.floor?.building?.name, o.room?.floor?.building?.site?.name,
@@ -90,6 +93,7 @@ export function Outlets() {
   const groups = groupBySiteThenFloor(visible, (o) => o.room);
   const groupKeys = allGroupKeys(groups);
   const defectiveCount = data?.filter((o) => o.defective).length ?? 0;
+  const connectedCount = data?.filter((o) => (o.devices?.length ?? 0) > 0).length ?? 0;
 
   const openCreate = () => {
     setForm(EMPTY); setFormError(undefined); setCreateMode('single'); setBulkData(null); setEditing({});
@@ -166,6 +170,13 @@ export function Outlets() {
             color={defectiveOnly ? 'error' : 'default'}
             variant={defectiveOnly ? 'filled' : 'outlined'}
             onClick={() => setDefectiveOnly(!defectiveOnly)}
+          />
+          <Chip
+            icon={<ComputerIcon />}
+            label={`Nur mit Gerät${connectedCount ? ` (${connectedCount})` : ''}`}
+            color={connectedOnly ? 'primary' : 'default'}
+            variant={connectedOnly ? 'filled' : 'outlined'}
+            onClick={() => setConnectedOnly(!connectedOnly)}
           />
           <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
             disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>

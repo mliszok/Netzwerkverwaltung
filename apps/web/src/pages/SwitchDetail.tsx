@@ -518,11 +518,22 @@ function PortCabling({ port, switchId, siteId }: { port: Port; switchId?: string
   const [panelId, setPanelId] = useState<number | ''>('');
   const [ppPortId, setPpPortId] = useState<number | ''>('');
   const [outletId, setOutletId] = useState<number | ''>('');
+  const [targetSwitchId, setTargetSwitchId] = useState<number | ''>('');
+  const [targetPortId, setTargetPortId] = useState<number | ''>('');
   const [error, setError] = useState<string>();
 
+  const { data: switches } = useQuery({
+    queryKey: ['switches'],
+    queryFn: async () => (await api.get<SwitchModel[]>('/switches')).data,
+  });
   const { data: panels } = useQuery({
     queryKey: ['patchpanels'],
     queryFn: async () => (await api.get<PatchPanel[]>('/patchpanels')).data,
+  });
+  const { data: targetSwitch } = useQuery({
+    queryKey: ['switch', String(targetSwitchId)],
+    queryFn: async () => (await api.get<SwitchModel>(`/switches/${targetSwitchId}`)).data,
+    enabled: targetSwitchId !== '',
   });
   const { data: panel } = useQuery({
     queryKey: ['patchpanel', panelId],
@@ -541,10 +552,24 @@ function PortCabling({ port, switchId, siteId }: { port: Port; switchId?: string
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['switch', switchId] });
+    if (targetSwitchId !== '') qc.invalidateQueries({ queryKey: ['switch', String(targetSwitchId)] });
+    qc.invalidateQueries({ queryKey: ['switches'] });
+    qc.invalidateQueries({ queryKey: ['topology-links'] });
     qc.invalidateQueries({ queryKey: ['dashboard'] });
     qc.invalidateQueries({ queryKey: ['devices'] });
   };
 
+  const linkDirect = useMutation({
+    mutationFn: async (target: number | null) =>
+      (await api.patch(`/ports/${port.id}/direct-link`, { targetPortId: target })).data,
+    onSuccess: () => {
+      invalidate();
+      setTargetSwitchId('');
+      setTargetPortId('');
+      setError(undefined);
+    },
+    onError: (e) => setError(errorMessage(e)),
+  });
   const linkPanel = useMutation({
     mutationFn: async (patchPanelPortId: number | null) =>
       (await api.patch(`/ports/${port.id}`, { patchPanelPortId })).data,
@@ -568,17 +593,67 @@ function PortCabling({ port, switchId, siteId }: { port: Port; switchId?: string
   const pp = port.patchPanelPort;
   // Freie Patchfeld-Ports des gewählten Patchfelds (ohne bereits belegten Switch-Port).
   const freePorts = (panel?.ports ?? []).filter((p) => !p.switchPort);
-  const busy = linkPanel.isPending || linkOutlet.isPending || linkDevice.isPending;
+  const currentSwitchId = switchId ? Number(switchId) : port.switchId;
+  const directBlocked = !!port.patchPanelPort || !!port.device;
+  const directTargetSwitches = (switches ?? [])
+    .filter((s) => s.id !== currentSwitchId)
+    // Nur Netzwerkknoten am Standort des aktuellen Ports anbieten (sofern bekannt).
+    .filter((s) => siteId == null || s.rack?.room?.floor?.building?.site?.id === siteId)
+    .map((s) => ({ id: s.id, label: s.hostname, sub: s.kind === 'SD_RED' ? 'SD-RED' : 'Switch' }));
+  const directTargetPorts = (targetSwitch?.ports ?? [])
+    .filter((p) => p.id !== port.id)
+    .map((p) => {
+      const busyReason = p.linkedPort ? 'direkt verbunden' : p.patchPanelPort ? 'Patchfeld' : p.device ? 'Endgerät' : undefined;
+      return { id: p.id, label: p.name, sub: busyReason, disabled: !!busyReason };
+    });
+  const busy = linkDirect.isPending || linkPanel.isPending || linkOutlet.isPending || linkDevice.isPending;
 
   return (
     <Stack spacing={1.5}>
       {error && <Alert severity="error" onClose={() => setError(undefined)}>{error}</Alert>}
 
-      {port.linkedPort && (
-        <Alert severity="info" icon={false} sx={{ py: 0.5 }}>
-          🔗 Uplink zu <strong>{port.linkedPort.switch?.hostname ?? 'Switch'}</strong> · {port.linkedPort.name}
-          {port.linkDiscoverySource === 'LLDP' ? ' (automatisch erkannt)' : ''}
-        </Alert>
+      <Divider />
+      <Typography variant="caption" color="text.secondary">Direkte Port-Verbindung:</Typography>
+      {port.linkedPort ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="body2" sx={{ flex: 1 }}>
+            🔗 {port.linkedPort.switch?.hostname ?? 'Switch'} · {port.linkedPort.name}
+            {port.linkDiscoverySource === 'LLDP' ? ' (automatisch erkannt)' : ''}
+          </Typography>
+          <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={busy}
+            onClick={() => linkDirect.mutate(null)}>
+            Trennen
+          </Button>
+        </Box>
+      ) : directBlocked ? (
+        <Typography variant="caption" color="text.secondary">
+          Für eine direkte Port-Verbindung zuerst Patchfeld oder direktes Endgerät trennen.
+        </Typography>
+      ) : (
+        <>
+          <EntitySelect
+            label="Netzwerkknoten"
+            value={targetSwitchId}
+            onChange={(sid) => { setTargetSwitchId(sid); setTargetPortId(''); }}
+            placeholder="suchen…"
+            options={directTargetSwitches}
+          />
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box sx={{ flex: 1 }}>
+              <EntitySelect
+                label="Gegen-Port"
+                disabled={targetSwitchId === ''}
+                value={targetPortId}
+                onChange={setTargetPortId}
+                options={directTargetPorts}
+              />
+            </Box>
+            <Button size="small" variant="contained" disabled={busy || targetPortId === ''}
+              onClick={() => linkDirect.mutate(Number(targetPortId))}>
+              Verbinden
+            </Button>
+          </Box>
+        </>
       )}
 
       {pp ? (

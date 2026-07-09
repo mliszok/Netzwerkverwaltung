@@ -34,17 +34,21 @@ const panelLabel = (p: PatchPanel): QrLabel => ({
 
 interface PanelForm {
   name: string;
+  description: string;
   medium: PatchPanelMedium;
   rackId: string;
   rackPosition: string;
   rackUnits: string;
   portCount: string;
 }
-const EMPTY: PanelForm = { name: '', medium: 'COPPER', rackId: '', rackPosition: '', rackUnits: '1', portCount: '24' };
+const EMPTY: PanelForm = {
+  name: '', description: '', medium: 'COPPER', rackId: '', rackPosition: '', rackUnits: '1', portCount: '24',
+};
 
 function toForm(p: PatchPanel): PanelForm {
   return {
     name: p.name,
+    description: p.description ?? '',
     medium: p.medium ?? 'COPPER',
     rackId: p.rackId != null ? String(p.rackId) : '',
     rackPosition: p.rackPosition != null ? String(p.rackPosition) : '',
@@ -94,7 +98,7 @@ export function PatchPanels() {
   const groups = groupBySiteThenFloor((data ?? []).filter((p) => matchesSite(getRoom(p), siteId)), getRoom);
   const groupKeys = allGroupKeys(groups);
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_patchpanels');
-  const colCount = canWrite ? 7 : 6;
+  const colCount = canWrite ? 8 : 7;
   const editingPanel = editing?.id != null ? (data ?? []).find((p) => p.id === editing.id) : undefined;
   const dialogSiteId = editing?.id != null
     ? (editingPanel?.rack?.room?.floor?.building?.site?.id ?? siteId)
@@ -114,6 +118,7 @@ export function PatchPanels() {
       const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
       const payload: Record<string, unknown> = {
         name: form.name.trim(),
+        description: form.description.trim() || null,
         medium: form.medium,
         rackId: num(form.rackId),
         rackPosition: num(form.rackPosition),
@@ -189,6 +194,7 @@ export function PatchPanels() {
               <TableHead>
                 <TableRow>
                   <TableCell>Name</TableCell>
+                  <TableCell>Bemerkung</TableCell>
                   <TableCell>Typ</TableCell>
                   <TableCell>Rack</TableCell>
                   <TableCell>Raum</TableCell>
@@ -212,6 +218,11 @@ export function PatchPanels() {
                         {isOpen(fl.key) && fl.items.map((p) => (
                       <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/patchpanels/${p.id}`)}>
                         <TableCell>{p.name}</TableCell>
+                        <TableCell>
+                          <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: 260 }}>
+                            {p.description ?? ''}
+                          </Typography>
+                        </TableCell>
                         <TableCell>
                           <Chip size="small" variant="outlined"
                             color={p.medium === 'FIBER' ? 'info' : 'default'}
@@ -265,6 +276,8 @@ export function PatchPanels() {
               <MenuItem value="FIBER">Glasfaser</MenuItem>
             </TextField>
           </Stack>
+          <TextField label="Bemerkung" value={form.description} multiline minRows={2} fullWidth
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
           <Stack direction="row" spacing={2}>
             <EntitySelect
               label="Rack"

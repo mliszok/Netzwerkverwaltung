@@ -32,6 +32,7 @@ class PanelOutletDto {
 }
 class CreatePatchPanelDto {
   @IsString() name: string;
+  @IsOptional() @IsString() description?: string;
   @IsOptional() @IsIn(['COPPER', 'FIBER']) medium?: 'COPPER' | 'FIBER';
   @IsOptional() @IsInt() rackId?: number;
   @IsOptional() @IsInt() rackPosition?: number;
@@ -43,6 +44,7 @@ class CreatePatchPanelDto {
 }
 class UpdatePatchPanelDto {
   @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsString() description?: string | null;
   @IsOptional() @IsIn(['COPPER', 'FIBER']) medium?: 'COPPER' | 'FIBER';
   @IsOptional() @IsInt() rackId?: number;
   @IsOptional() @IsInt() rackPosition?: number;
@@ -109,10 +111,12 @@ class PatchPanelsService {
       await this.fk.assertRoom(roomId);
     }
     const portCount = dto.portCount ?? 48;
-    const { outlets, ...panelData } = dto;
+    const { outlets, description, ...panelData } = dto;
 
     const panelId = await this.prisma.$transaction(async (tx) => {
-      const panel = await tx.patchPanel.create({ data: { ...panelData, portCount, tenantId } });
+      const panel = await tx.patchPanel.create({
+        data: { ...panelData, description: description?.trim() || null, portCount, tenantId },
+      });
       await tx.patchPanelPort.createMany({
         data: Array.from({ length: portCount }, (_, i) => ({ number: i + 1, patchPanelId: panel.id })),
       });
@@ -154,12 +158,19 @@ class PatchPanelsService {
   async update(id: number, dto: UpdatePatchPanelDto) {
     const panel = await this.findOne(id);
     await this.fk.assertRack(dto.rackId);
+    const { description, ...panelData } = dto;
     // Portanzahl angleichen: bei Erhöhung neue Ports anlegen, bei Verringerung
     // die obersten Ports entfernen – aber nur, wenn sie unbelegt sind.
     if (dto.portCount !== undefined && dto.portCount !== panel.portCount) {
       await this.adjustPorts(id, panel.portCount, dto.portCount);
     }
-    return this.prisma.patchPanel.update({ where: { id }, data: dto });
+    return this.prisma.patchPanel.update({
+      where: { id },
+      data: {
+        ...panelData,
+        ...(description !== undefined ? { description: description?.trim() || null } : {}),
+      },
+    });
   }
 
   /**

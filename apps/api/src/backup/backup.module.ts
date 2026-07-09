@@ -191,7 +191,7 @@ class BackupService {
       }
       for (const p of doc.patchPanels ?? []) {
         const c = await tx.patchPanel.create({ data: {
-          name: p.name, medium: p.medium ?? 'COPPER',
+          name: p.name, description: p.description ?? null, medium: p.medium ?? 'COPPER',
           rackId: p.rackId != null ? rack[p.rackId] : null, rackPosition: p.rackPosition ?? null,
           rackUnits: p.rackUnits ?? 1, portCount: p.portCount ?? 0, tenantId: tid,
         } });
@@ -212,11 +212,19 @@ class BackupService {
       for (const p of doc.ports ?? []) {
         const c = await tx.port.create({ data: {
           name: p.name, description: p.description ?? null, mode: p.mode ?? 'ACCESS', status: p.status ?? 'FREE',
-          speed: p.speed ?? null, duplex: p.duplex ?? null, macAddresses: p.macAddresses ?? [],
+          medium: p.medium ?? 'COPPER', speed: p.speed ?? null, duplex: p.duplex ?? null, macAddresses: p.macAddresses ?? [],
           switchId: sw[p.switchId], vlanId: p.vlanId != null ? vlan[p.vlanId] : null,
           patchPanelPortId: p.patchPanelPortId != null ? panelPort[p.patchPanelPortId] : null,
         } });
         port[p.id] = c.id;
+      }
+      for (const p of doc.ports ?? []) {
+        if (p.linkedPortId == null || port[p.id] == null || port[p.linkedPortId] == null) continue;
+        await tx.port.update({ where: { id: port[p.id] }, data: {
+          linkedPortId: port[p.linkedPortId],
+          linkDiscoverySource: p.linkDiscoverySource ?? null,
+          linkLastSeenAt: p.linkLastSeenAt ?? null,
+        } });
       }
       for (const t of doc.portTaggedVlans ?? []) {
         await tx.portTaggedVlan.create({ data: { portId: port[t.portId], vlanId: vlan[t.vlanId] } });

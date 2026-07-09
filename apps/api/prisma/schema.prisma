@@ -391,6 +391,7 @@ enum PatchPanelMedium {
 model PatchPanel {
   id           Int              @id @default(autoincrement())
   name         String
+  description  String?
   medium       PatchPanelMedium @default(COPPER) // Kupfer- oder Glasfaser-Patchfeld
   rack         Rack?            @relation(fields: [rackId], references: [id], onDelete: SetNull)
   rackId       Int?

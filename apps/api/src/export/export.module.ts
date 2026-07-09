@@ -22,6 +22,7 @@ const portInclude = {
   vlan: true,
   taggedVlans: { include: { vlan: true } },
   device: true,
+  linkedPort: { include: { switch: { select: { hostname: true } } } },
   patchPanelPort: {
     include: {
       patchPanel: { select: { name: true } },
@@ -78,6 +79,7 @@ class ExportService {
         { header: 'Modus', key: 'mode', width: 8 },
         { header: 'VLAN', key: 'vlan', width: 16 },
         { header: 'Beschreibung', key: 'description', width: 22 },
+        { header: 'Direktlink', key: 'directLink', width: 22 },
         { header: 'Patchfeld', key: 'patch', width: 16 },
         { header: 'Dose', key: 'outlet', width: 14 },
         { header: 'Endgerät', key: 'device', width: 18 },
@@ -89,6 +91,7 @@ class ExportService {
         mode: modeLabel[p.mode],
         vlan: this.vlanText(p),
         description: p.description ?? '',
+        directLink: p.linkedPort ? `${p.linkedPort.switch.hostname}:${p.linkedPort.name}` : '',
         patch: p.patchPanelPort ? `${p.patchPanelPort.patchPanel.name}:${p.patchPanelPort.number}` : '',
         outlet: p.patchPanelPort?.outlet?.label ?? '',
         device: this.devicesOf(p).map((d) => d.name).join(', '),
@@ -97,7 +100,7 @@ class ExportService {
   }
 
   /**
-   * Patchplan: nur Ports mit dokumentierter Verbindung (Patchfeld oder Gerät).
+   * Patchplan: nur Ports mit dokumentierter Verbindung (Patchfeld, Direktlink oder Gerät).
    * Optional gefiltert nach dem Verteiler-Standort (Standort/Etage des Switch-Racks).
    */
   async connectionsReport(filter?: { siteId?: number; floorId?: number }): Promise<ExportReport> {
@@ -115,7 +118,7 @@ class ExportService {
       orderBy: [{ switchId: 'asc' }, { id: 'asc' }],
       include: portInclude,
     });
-    const connected = ports.filter((p) => p.patchPanelPort || p.device);
+    const connected = ports.filter((p) => p.patchPanelPort || p.device || p.linkedPort);
     // Nach Verteiler-Standort -> Etage -> Switch -> Port sortieren (gruppierter Export).
     connected.sort((a, b) => {
       const la = switchLocation(a);
@@ -145,6 +148,7 @@ class ExportService {
         { header: 'Port', key: 'port', width: 12 },
         { header: 'Status', key: 'status', width: 10 },
         { header: 'VLAN', key: 'vlan', width: 16 },
+        { header: 'Direktlink', key: 'directLink', width: 22 },
         { header: 'Patchfeld', key: 'patch', width: 16 },
         { header: 'Dose', key: 'outlet', width: 14 },
         { header: 'Raum', key: 'room', width: 14 },
@@ -161,6 +165,7 @@ class ExportService {
           port: p.name,
           status: statusLabel[p.status],
           vlan: this.vlanText(p),
+          directLink: p.linkedPort ? `${p.linkedPort.switch.hostname}:${p.linkedPort.name}` : '',
           patch: p.patchPanelPort ? `${p.patchPanelPort.patchPanel.name}:${p.patchPanelPort.number}` : '',
           outlet: p.patchPanelPort?.outlet?.label ?? '',
           room: p.patchPanelPort?.outlet?.room?.name ?? '',
