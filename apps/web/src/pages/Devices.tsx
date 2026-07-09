@@ -253,8 +253,8 @@ export function Devices() {
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, alignItems: { xs: 'stretch', lg: 'flex-start' }, justifyContent: 'space-between', gap: 2, mb: 2 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', minWidth: 0, flex: '1 1 720px', width: { xs: '100%', lg: 'auto' } }}>
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, alignItems: { xs: 'stretch', lg: 'flex-start' }, justifyContent: 'space-between', gap: 1, mb: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 2, rowGap: 1, flexWrap: 'wrap', minWidth: 0, flex: { xs: '0 1 auto', lg: '1 1 720px' }, width: { xs: '100%', lg: 'auto' } }}>
           <Typography variant="h5" sx={{ flexShrink: 0 }}>Geräte</Typography>
           <LocationFilter siteId={siteId} onChange={setSiteId} />
           <TextField
