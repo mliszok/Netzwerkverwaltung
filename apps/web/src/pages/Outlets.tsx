@@ -148,28 +148,34 @@ export function Outlets() {
 
   return (
     <Box>
-      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
-        spacing={2} sx={{ mb: 2, flexWrap: 'wrap' }}>
-        <Typography variant="h5">Datendosen</Typography>
-        <LocationFilter siteId={siteId} onChange={setSiteId} />
-        <TableSearch value={search} onChange={setSearch} placeholder="Dose, Raum, Standort, Gerät…" />
-        <Box sx={{ flex: 1 }} />
-        <Chip
-          icon={<ReportProblemIcon />}
-          label={`Nur defekte${defectiveCount ? ` (${defectiveCount})` : ''}`}
-          color={defectiveOnly ? 'error' : 'default'}
-          variant={defectiveOnly ? 'filled' : 'outlined'}
-          onClick={() => setDefectiveOnly(!defectiveOnly)}
-          sx={{ mr: 1 }}
-        />
-        <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
-          disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
-          {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-        </Button>
-        {canWrite && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neue Datendose</Button>
-        )}
-      </Stack>
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, alignItems: { xs: 'stretch', lg: 'flex-start' }, justifyContent: 'space-between', gap: 2, mb: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', minWidth: 0, flex: '1 1 560px', width: { xs: '100%', lg: 'auto' } }}>
+          <Typography variant="h5" sx={{ flexShrink: 0 }}>Datendosen</Typography>
+          <LocationFilter siteId={siteId} onChange={setSiteId} />
+          <TableSearch value={search} onChange={setSearch} placeholder="Dose, Raum, Standort, Gerät…" />
+        </Box>
+        <Box sx={{
+          display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', lg: 'flex-end' },
+          width: { xs: '100%', lg: 'auto' },
+          gap: 1, flexWrap: 'wrap', maxWidth: '100%',
+          '& .MuiButton-root, & .MuiChip-root': { flexShrink: 0 },
+        }}>
+          <Chip
+            icon={<ReportProblemIcon />}
+            label={`Nur defekte${defectiveCount ? ` (${defectiveCount})` : ''}`}
+            color={defectiveOnly ? 'error' : 'default'}
+            variant={defectiveOnly ? 'filled' : 'outlined'}
+            onClick={() => setDefectiveOnly(!defectiveOnly)}
+          />
+          <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
+            disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
+            {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
+          </Button>
+          {canWrite && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neue Datendose</Button>
+          )}
+        </Box>
+      </Box>
       <Card>
         <CardContent>
           {isLoading ? (

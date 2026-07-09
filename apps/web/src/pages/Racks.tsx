@@ -150,29 +150,35 @@ export function Racks() {
 
   return (
     <Box>
-      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
-        spacing={2} sx={{ mb: 2, flexWrap: 'wrap' }}>
-        <Typography variant="h5">Racks</Typography>
-        <LocationFilter siteId={siteId} onChange={setSiteId} />
-        <Box sx={{ flex: 1 }} />
-        <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
-          disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
-          {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-        </Button>
-        <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
-          onClick={() => setQr({ title: 'QR-Etiketten – Racks', labels: (data ?? []).map(rackLabel) })}>
-          Etiketten drucken
-        </Button>
-        {canWrite && (
-          <Tooltip title={siteId == null ? 'Erst oben einen Standort wählen' : ''}>
-            <span>
-              <Button variant="contained" startIcon={<AddIcon />} disabled={siteId == null} onClick={openCreate}>
-                Neues Rack
-              </Button>
-            </span>
-          </Tooltip>
-        )}
-      </Stack>
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, alignItems: { xs: 'stretch', lg: 'flex-start' }, justifyContent: 'space-between', gap: 2, mb: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', minWidth: 0, flex: '1 1 320px', width: { xs: '100%', lg: 'auto' } }}>
+          <Typography variant="h5" sx={{ flexShrink: 0 }}>Racks</Typography>
+          <LocationFilter siteId={siteId} onChange={setSiteId} />
+        </Box>
+        <Box sx={{
+          display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', lg: 'flex-end' },
+          width: { xs: '100%', lg: 'auto' },
+          gap: 1, flexWrap: 'wrap', maxWidth: '100%', '& .MuiButton-root': { flexShrink: 0 },
+        }}>
+          <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
+            disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
+            {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
+          </Button>
+          <Button startIcon={<QrCode2Icon />} disabled={!data?.length}
+            onClick={() => setQr({ title: 'QR-Etiketten – Racks', labels: (data ?? []).map(rackLabel) })}>
+            Etiketten drucken
+          </Button>
+          {canWrite && (
+            <Tooltip title={siteId == null ? 'Erst oben einen Standort wählen' : ''}>
+              <Box component="span" sx={{ display: 'inline-flex' }}>
+                <Button variant="contained" startIcon={<AddIcon />} disabled={siteId == null} onClick={openCreate}>
+                  Neues Rack
+                </Button>
+              </Box>
+            </Tooltip>
+          )}
+        </Box>
+      </Box>
       <Card>
         <CardContent>
           {isLoading ? (

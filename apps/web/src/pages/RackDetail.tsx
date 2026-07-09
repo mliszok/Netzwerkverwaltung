@@ -26,6 +26,7 @@ import { errorMessage, roomLabel } from '../lib/format';
 import type { PatchPanel, Rack, RackDevice, SwitchModel } from '../types';
 
 const ROW_H = 26; // Pixel pro Höheneinheit (HE)
+const RACK_BORDER = 3;
 type ItemType = 'switch' | 'patchpanel' | 'rackdevice';
 
 interface RackItem {
@@ -196,12 +197,14 @@ function RackFrame({ rack, mounted, canEdit, onEditDevice }: {
   rack: Rack; mounted: RackItem[]; canEdit: boolean; onEditDevice: (id: number) => void;
 }) {
   const units = Array.from({ length: rack.heightUnits }, (_, i) => rack.heightUnits - i); // oben = höchste HE
+  const rackInnerHeight = rack.heightUnits * ROW_H;
+  const rackOuterHeight = rackInnerHeight + RACK_BORDER * 2;
   return (
     <Card>
       <CardContent>
         <Box sx={{ display: 'flex' }}>
           {/* HE-Nummerierung */}
-          <Box sx={{ mr: 0.5 }}>
+          <Box sx={{ mr: 0.5, pt: `${RACK_BORDER}px`, pb: `${RACK_BORDER}px` }}>
             {units.map((u) => (
               <Box key={u} sx={{ height: ROW_H, display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
                 pr: 0.5, fontSize: 11, color: 'text.secondary', fontVariantNumeric: 'tabular-nums', minWidth: 22 }}>
@@ -211,8 +214,8 @@ function RackFrame({ rack, mounted, canEdit, onEditDevice }: {
           </Box>
 
           {/* Rack-Körper: Slots als Hintergrund, Geräte absolut positioniert */}
-          <Box sx={{ position: 'relative', width: 320, border: '3px solid', borderColor: 'grey.700',
-            borderRadius: 1, bgcolor: '#11141a', height: rack.heightUnits * ROW_H }}>
+          <Box sx={{ position: 'relative', width: 320, border: `${RACK_BORDER}px solid`, borderColor: 'grey.700',
+            borderRadius: 1, bgcolor: '#11141a', height: rackOuterHeight }}>
             {units.map((u) => <Slot key={u} u={u} canEdit={canEdit} />)}
             {mounted.map((item) => (
               <MountedItem key={item.key} item={item} heightUnits={rack.heightUnits} canEdit={canEdit} onEditDevice={onEditDevice} />

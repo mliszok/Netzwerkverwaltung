@@ -253,51 +253,57 @@ export function Devices() {
 
   return (
     <Box>
-      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
-        spacing={2} sx={{ mb: 2, flexWrap: 'wrap' }}>
-        <Typography variant="h5">Geräte</Typography>
-        <LocationFilter siteId={siteId} onChange={setSiteId} />
-        <TextField
-          select size="small" label="Status" value={statusFilter} sx={{ minWidth: 150 }}
-          onChange={(e) => setStatusFilter(e.target.value as DeviceStatus | '')}
-        >
-          <MenuItem value="">Alle Status</MenuItem>
-          {STATUSES.map((s) => (
-            <MenuItem key={s} value={s}>{deviceStatusLabel[s]}</MenuItem>
-          ))}
-        </TextField>
-        <TableSearch value={search} onChange={setSearch} placeholder="Name, IP, MAC, Raum…" />
-        <Box sx={{ flex: 1 }} />
-        {canWrite && bulkIds.size > 0 && (
-          <>
-            <Button variant="contained" color="secondary" startIcon={<DoneAllIcon />} sx={{ mr: 1 }}
-              onClick={() => { setBulkForm({ status: '', type: '', roomId: '' }); setBulkError(undefined); setBulkOpen(true); }}>
-              Sammelbearbeitung ({bulkIds.size})
-            </Button>
-            <Button sx={{ mr: 1 }} onClick={() => setBulkIds(new Set())}>
-              Auswahl aufheben
-            </Button>
-          </>
-        )}
-        <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
-          disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
-          {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-        </Button>
-        <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
-          onClick={() => setQr({ title: 'QR-Etiketten – Geräte', labels: (data ?? []).map(deviceLabel) })}>
-          Etiketten drucken
-        </Button>
-        {canWrite && (
-          <Button startIcon={<UploadFileIcon />} sx={{ mr: 1 }} onClick={() => setImportOpen(true)}>
-            CSV-Import
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, alignItems: { xs: 'stretch', lg: 'flex-start' }, justifyContent: 'space-between', gap: 2, mb: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', minWidth: 0, flex: '1 1 720px', width: { xs: '100%', lg: 'auto' } }}>
+          <Typography variant="h5" sx={{ flexShrink: 0 }}>Geräte</Typography>
+          <LocationFilter siteId={siteId} onChange={setSiteId} />
+          <TextField
+            select size="small" label="Status" value={statusFilter} sx={{ minWidth: 150 }}
+            onChange={(e) => setStatusFilter(e.target.value as DeviceStatus | '')}
+          >
+            <MenuItem value="">Alle Status</MenuItem>
+            {STATUSES.map((s) => (
+              <MenuItem key={s} value={s}>{deviceStatusLabel[s]}</MenuItem>
+            ))}
+          </TextField>
+          <TableSearch value={search} onChange={setSearch} placeholder="Name, IP, MAC, Raum…" />
+        </Box>
+        <Box sx={{
+          display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', lg: 'flex-end' },
+          width: { xs: '100%', lg: 'auto' },
+          gap: 1, flexWrap: 'wrap', maxWidth: '100%', '& .MuiButton-root': { flexShrink: 0 },
+        }}>
+          {canWrite && bulkIds.size > 0 && (
+            <>
+              <Button variant="contained" color="secondary" startIcon={<DoneAllIcon />}
+                onClick={() => { setBulkForm({ status: '', type: '', roomId: '' }); setBulkError(undefined); setBulkOpen(true); }}>
+                Sammelbearbeitung ({bulkIds.size})
+              </Button>
+              <Button onClick={() => setBulkIds(new Set())}>
+                Auswahl aufheben
+              </Button>
+            </>
+          )}
+          <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
+            disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
+            {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
           </Button>
-        )}
-        {canWrite && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-            Neues Gerät
+          <Button startIcon={<QrCode2Icon />} disabled={!data?.length}
+            onClick={() => setQr({ title: 'QR-Etiketten – Geräte', labels: (data ?? []).map(deviceLabel) })}>
+            Etiketten drucken
           </Button>
-        )}
-      </Stack>
+          {canWrite && (
+            <Button startIcon={<UploadFileIcon />} onClick={() => setImportOpen(true)}>
+              CSV-Import
+            </Button>
+          )}
+          {canWrite && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+              Neues Gerät
+            </Button>
+          )}
+        </Box>
+      </Box>
       <Card>
         <CardContent>
           {isLoading ? (

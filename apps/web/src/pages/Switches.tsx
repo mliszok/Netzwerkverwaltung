@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
   Box, Button, Card, CardActionArea, CardContent, Chip, Divider, Grid, IconButton, LinearProgress,
-  Stack, Tooltip, Typography,
+  Tooltip, Typography,
 } from '@mui/material';
 import RouterIcon from '@mui/icons-material/Router';
 import LanIcon from '@mui/icons-material/Lan';
@@ -103,29 +103,36 @@ export function Switches() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
-        <Typography variant="h5">Netzwerkknoten</Typography>
-        <LocationFilter siteId={siteId} onChange={setSiteId} />
-        <TableSearch value={search} onChange={setSearch} placeholder="Host, IP, Modell, SN…" />
-        <Box sx={{ flex: 1 }} />
-        <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />} sx={{ mr: 1 }}
-          disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
-          {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-        </Button>
-        <Button startIcon={<NetworkPingIcon />} sx={{ mr: 1 }} disabled={!data?.length || checkReach.isPending}
-          onClick={() => checkReach.mutate()}>
-          {checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit prüfen'}
-        </Button>
-        <Button startIcon={<QrCode2Icon />} sx={{ mr: 1 }} disabled={!data?.length}
-          onClick={() => setQr({ title: 'QR-Etiketten – Netzwerkknoten', labels: (data ?? []).map(switchLabel) })}>
-          Etiketten drucken
-        </Button>
-        {canWrite && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-            Neuer Netzwerkknoten
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, alignItems: { xs: 'stretch', lg: 'flex-start' }, justifyContent: 'space-between', gap: 2, mb: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', minWidth: 0, flex: '1 1 580px', width: { xs: '100%', lg: 'auto' } }}>
+          <Typography variant="h5" sx={{ flexShrink: 0 }}>Netzwerkknoten</Typography>
+          <LocationFilter siteId={siteId} onChange={setSiteId} />
+          <TableSearch value={search} onChange={setSearch} placeholder="Host, IP, Modell, SN…" />
+        </Box>
+        <Box sx={{
+          display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', lg: 'flex-end' },
+          width: { xs: '100%', lg: 'auto' },
+          gap: 1, flexWrap: 'wrap', maxWidth: '100%', '& .MuiButton-root': { flexShrink: 0 },
+        }}>
+          <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
+            disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
+            {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
           </Button>
-        )}
-      </Stack>
+          <Button startIcon={<NetworkPingIcon />} disabled={!data?.length || checkReach.isPending}
+            onClick={() => checkReach.mutate()}>
+            {checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit prüfen'}
+          </Button>
+          <Button startIcon={<QrCode2Icon />} disabled={!data?.length}
+            onClick={() => setQr({ title: 'QR-Etiketten – Netzwerkknoten', labels: (data ?? []).map(switchLabel) })}>
+            Etiketten drucken
+          </Button>
+          {canWrite && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+              Neuer Netzwerkknoten
+            </Button>
+          )}
+        </Box>
+      </Box>
       <Grid container spacing={2}>
         {groups.length === 0 && (
           <Grid item xs={12}><Typography color="text.secondary">Keine Netzwerkknoten.</Typography></Grid>
