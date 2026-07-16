@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, Card, CardContent, Chip, Divider, Drawer, FormControl, FormControlLabel,
@@ -104,6 +104,7 @@ function PortCell({ port, onClick, selected = false }: { port: Port; onClick: ()
 export function SwitchDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const qc = useQueryClient();
   const { canWrite: canEdit } = useRole();
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -197,6 +198,13 @@ export function SwitchDetail() {
   }, [sw]);
 
   const selected = sw?.ports?.find((p) => p.id === selectedId) ?? null;
+
+  useEffect(() => {
+    const requestedPortId = Number(searchParams.get('port'));
+    if (Number.isInteger(requestedPortId) && sw?.ports?.some((p) => p.id === requestedPortId)) {
+      setSelectedId(requestedPortId);
+    }
+  }, [searchParams, sw]);
 
   if (isLoading || !sw) return <LinearProgress />;
 

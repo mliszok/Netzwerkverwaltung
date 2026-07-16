@@ -1,32 +1,34 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Box, Card, CardActionArea, CardContent, Chip, LinearProgress, Stack, TextField, Typography,
 } from '@mui/material';
 import { api } from '../api/client';
+import { searchResultPath } from '../lib/search';
 import type { SearchResult } from '../types';
-
-const path = (r: SearchResult) => {
-  switch (r.type) {
-    case 'switch': return `/switches/${r.id}`;
-    case 'device': return `/devices/${r.id}`;
-    case 'outlet': return `/outlets/${r.id}`;
-    case 'room': return `/rooms/${r.id}`;
-    case 'vlan': return `/vlans`;
-    default: return '#';
-  }
-};
 
 export function SearchPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const [q, setQ] = useState(params.get('q') ?? '');
+  const paramQ = params.get('q') ?? '';
+  const [q, setQ] = useState(paramQ);
+  const [debouncedQ, setDebouncedQ] = useState(paramQ);
+
+  useEffect(() => {
+    setQ(paramQ);
+    setDebouncedQ(paramQ);
+  }, [paramQ]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [q]);
 
   const { data, isFetching } = useQuery({
-    queryKey: ['search', q],
-    queryFn: async () => (await api.get<SearchResult[]>('/search', { params: { q } })).data,
-    enabled: q.trim().length > 0,
+    queryKey: ['search', debouncedQ],
+    queryFn: async () => (await api.get<SearchResult[]>('/search', { params: { q: debouncedQ } })).data,
+    enabled: debouncedQ.length > 0,
   });
 
   return (
@@ -44,7 +46,7 @@ export function SearchPage() {
       <Stack spacing={1}>
         {data?.map((r) => (
           <Card key={`${r.type}-${r.id}`}>
-            <CardActionArea onClick={() => navigate(path(r))}>
+            <CardActionArea onClick={() => navigate(searchResultPath(r))}>
               <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1.5 }}>
                 <Chip label={r.type} size="small" color="primary" variant="outlined" />
                 <Box>
@@ -55,7 +57,9 @@ export function SearchPage() {
             </CardActionArea>
           </Card>
         ))}
-        {data?.length === 0 && q && <Typography color="text.secondary">Keine Treffer.</Typography>}
+        {data?.length === 0 && debouncedQ && !isFetching && (
+          <Typography color="text.secondary">Keine Treffer.</Typography>
+        )}
       </Stack>
     </Box>
   );

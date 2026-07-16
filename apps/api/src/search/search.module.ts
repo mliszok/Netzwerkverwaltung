@@ -5,6 +5,7 @@ import { TenantContext } from '../common/tenant/tenant-context.service';
 export interface SearchResult {
   type: 'switch' | 'port' | 'vlan' | 'room' | 'outlet' | 'patchpanel' | 'device';
   id: number;
+  parentId?: number;
   title: string;
   subtitle: string;
 }
@@ -31,7 +32,7 @@ class SearchService {
       }),
       this.prisma.port.findMany({
         where: { switch: { tenantId }, OR: [{ name: like }, { description: like }, { macAddresses: { has: term } }] },
-        include: { switch: { select: { hostname: true } } },
+        include: { switch: { select: { id: true, hostname: true } } },
         take: 10,
       }),
       this.prisma.vlan.findMany({
@@ -57,7 +58,10 @@ class SearchService {
     ]);
 
     for (const s of switches) results.push({ type: 'switch', id: s.id, title: s.hostname, subtitle: `${s.vendor ?? ''} ${s.model ?? ''} ${s.managementIp ?? ''}`.trim() });
-    for (const p of ports) results.push({ type: 'port', id: p.id, title: `${p.switch.hostname} ${p.name}`, subtitle: p.description ?? 'Port' });
+    for (const p of ports) results.push({
+      type: 'port', id: p.id, parentId: p.switch.id,
+      title: `${p.switch.hostname} ${p.name}`, subtitle: p.description ?? 'Port',
+    });
     for (const v of vlans) results.push({ type: 'vlan', id: v.id, title: `VLAN ${v.vlanId} - ${v.name}`, subtitle: v.description ?? '' });
     for (const r of rooms) results.push({ type: 'room', id: r.id, title: r.name, subtitle: `${r.floor.building.site.name} / ${r.floor.building.name} / ${r.floor.name}` });
     for (const o of outlets) results.push({ type: 'outlet', id: o.id, title: o.label, subtitle: o.room?.name ?? o.description ?? 'Datendose' });

@@ -65,9 +65,19 @@ export function QrScan() {
       await video.play();
       setScanning(true);
     } catch (e) {
-      setError(e instanceof DOMException && e.name === 'NotAllowedError'
-        ? 'Kamerazugriff wurde abgelehnt. Bitte in den Browser-Einstellungen erlauben.'
-        : 'Kamera konnte nicht gestartet werden.');
+      if (e instanceof DOMException) {
+        if (e.name === 'NotAllowedError' || e.name === 'SecurityError') {
+          setError('Kamerazugriff wurde abgelehnt. Bitte in den Browser-Einstellungen erlauben.');
+        } else if (e.name === 'NotFoundError') {
+          setError('Es wurde keine Kamera gefunden.');
+        } else if (e.name === 'NotReadableError') {
+          setError('Die Kamera wird bereits von einer anderen Anwendung verwendet.');
+        } else {
+          setError('Kamera konnte nicht gestartet werden.');
+        }
+      } else {
+        setError('Kamera konnte nicht gestartet werden.');
+      }
     }
   }, []);
 

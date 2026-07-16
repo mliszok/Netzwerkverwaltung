@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -25,12 +25,14 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import HubIcon from '@mui/icons-material/Hub';
 import LogoutIcon from '@mui/icons-material/Logout';
 import MenuIcon from '@mui/icons-material/Menu';
+import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
 import { useTenant, useCurrentTenant } from '../store/tenant';
 import { api } from '../api/client';
 import { APP_VERSION } from '../version';
+import { searchResultPath } from '../lib/search';
 import type { SearchResult } from '../types';
 
 const drawerWidth = 240;
@@ -61,18 +63,6 @@ const nav = [
   { label: 'QR-Scan', path: '/scan', icon: <QrCodeScannerIcon /> },
 ];
 
-const resultPath = (r: SearchResult) => {
-  switch (r.type) {
-    case 'switch': return `/switches/${r.id}`;
-    case 'port': return `/switches?port=${r.id}`;
-    case 'vlan': return `/vlans`;
-    case 'device': return `/devices/${r.id}`;
-    case 'outlet': return `/outlets/${r.id}`;
-    case 'room': return `/rooms/${r.id}`;
-    default: return `/search?q=${encodeURIComponent(r.title)}`;
-  }
-};
-
 export function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -90,7 +80,9 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const [options, setOptions] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
-  // Temporärer Drawer für Mobil & Tablet-Hochformat (<md) – ab 900px ist der Drawer permanent sichtbar.
+  const searchTimer = useRef<number>();
+  const searchRequest = useRef<AbortController | null>(null);
+  // Bis 1200 px bleibt die Navigation im temporaeren Drawer, damit die AppBar genug Platz hat.
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const goTo = (path: string) => {
@@ -107,23 +99,106 @@ export function Layout({ children }: { children: ReactNode }) {
     qc.invalidateQueries({ refetchType: 'all' });
   };
 
-  const onSearch = async (q: string) => {
-    if (q.trim().length < 1) {
+  useEffect(() => () => {
+    if (searchTimer.current != null) window.clearTimeout(searchTimer.current);
+    searchRequest.current?.abort();
+    searchRequest.current = null;
+  }, []);
+
+  const onSearch = (q: string) => {
+    if (searchTimer.current != null) window.clearTimeout(searchTimer.current);
+    searchRequest.current?.abort();
+    searchRequest.current = null;
+
+    const term = q.trim();
+    if (term.length < 1) {
       setOptions([]);
+      setLoading(false);
       return;
     }
+
     setLoading(true);
-    try {
-      const { data } = await api.get<SearchResult[]>('/search', { params: { q } });
-      setOptions(data);
-    } finally {
-      setLoading(false);
-    }
+    searchTimer.current = window.setTimeout(async () => {
+      searchTimer.current = undefined;
+      const controller = new AbortController();
+      searchRequest.current = controller;
+      try {
+        const { data } = await api.get<SearchResult[]>('/search', {
+          params: { q: term },
+          signal: controller.signal,
+        });
+        setOptions(data);
+      } catch {
+        if (!controller.signal.aborted) setOptions([]);
+      } finally {
+        if (searchRequest.current === controller) {
+          searchRequest.current = null;
+          setLoading(false);
+        }
+      }
+    }, 250);
   };
 
-  const drawerContent = (
-    <>
-      <Toolbar />
+  const drawerContent = (mobile = false) => (
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      {mobile ? (
+        <Toolbar sx={{ justifyContent: 'space-between', gap: 1 }}>
+          <Typography sx={{ fontWeight: 700, color: 'primary.main' }}>
+            Netzwerkverwaltung
+          </Typography>
+          <IconButton aria-label="Menü schließen" onClick={() => setMobileOpen(false)}>
+            <CloseIcon />
+          </IconButton>
+        </Toolbar>
+      ) : <Toolbar />}
+
+      {mobile && (
+        <Box sx={{ px: 2, pb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
+            <Avatar sx={{ width: 36, height: 36 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="body2" noWrap>{user?.name}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {roleLabel[user?.role ?? ''] ?? user?.role}
+              </Typography>
+            </Box>
+          </Box>
+
+          {tenants.length > 0 && (
+            <FormControl size="small" fullWidth>
+              <InputLabel id="mobile-tenant-switch-label">Mandant</InputLabel>
+              <Select
+                labelId="mobile-tenant-switch-label"
+                label="Mandant"
+                value={currentId ?? ''}
+                onChange={(e) => switchTenant(Number(e.target.value))}
+              >
+                {tenants.map((t) => (
+                  <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
+
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
+            <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
+              <IconButton aria-label={mode === 'dark' ? 'Light Mode' : 'Dark Mode'} onClick={toggleMode}>
+                {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Einstellungen">
+              <IconButton aria-label="Einstellungen" onClick={() => goTo('/settings')}>
+                <SettingsIcon />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Abmelden">
+              <IconButton aria-label="Abmelden" onClick={logout}>
+                <LogoutIcon />
+              </IconButton>
+            </Tooltip>
+          </Box>
+        </Box>
+      )}
       <Box sx={{ overflow: 'auto', display: 'flex', flexDirection: 'column', height: '100%' }}>
         <List>
           {navItems.map((item) => (
@@ -147,7 +222,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </Typography>
         </Box>
       </Box>
-    </>
+    </Box>
   );
 
   return (
@@ -163,13 +238,17 @@ export function Layout({ children }: { children: ReactNode }) {
           body: { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' },
         },
       }} />
-      <AppBar position="fixed" color="default" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
-        <Toolbar sx={{ gap: { xs: 1, sm: 2 } }}>
+      <AppBar
+        position="fixed"
+        color="default"
+        sx={(t) => ({ zIndex: { xs: t.zIndex.appBar, lg: t.zIndex.drawer + 1 } })}
+      >
+        <Toolbar sx={{ gap: { xs: 1, sm: 2 }, minWidth: 0 }}>
           <IconButton
             aria-label="Menü öffnen"
             edge="start"
             onClick={() => setMobileOpen(true)}
-            sx={{ display: { md: 'none' } }}
+            sx={{ display: { lg: 'none' } }}
           >
             <MenuIcon />
           </IconButton>
@@ -177,20 +256,22 @@ export function Layout({ children }: { children: ReactNode }) {
             variant="h6"
             sx={{
               fontWeight: 700, color: 'primary.main', flexShrink: 0,
-              width: { md: drawerWidth - 32 }, display: { xs: 'none', md: 'block' },
+              width: { lg: drawerWidth - 32 }, display: { xs: 'none', lg: 'block' },
             }}
           >
             Netzwerkverwaltung
           </Typography>
           <Autocomplete
-            sx={{ flexGrow: 1, maxWidth: 560 }}
+            sx={{ flexGrow: 1, minWidth: 0, maxWidth: 560 }}
             size="small"
             options={options}
             filterOptions={(x) => x}
             loading={loading}
             getOptionLabel={(o) => (typeof o === 'string' ? o : o.title)}
-            onInputChange={(_, v) => onSearch(v)}
-            onChange={(_, v) => v && typeof v !== 'string' && navigate(resultPath(v))}
+            onInputChange={(_, v, reason) => {
+              if (reason === 'input' || reason === 'clear') onSearch(v);
+            }}
+            onChange={(_, v) => v && typeof v !== 'string' && navigate(searchResultPath(v))}
             renderOption={(props, o) => (
               <Box component="li" {...props} key={`${o.type}-${o.id}`}>
                 <Chip label={o.type} size="small" sx={{ mr: 1 }} />
@@ -217,8 +298,9 @@ export function Layout({ children }: { children: ReactNode }) {
               />
             )}
           />
-          <Box sx={{ flexGrow: 1 }} />
-          {tenants.length > 0 && (
+          <Box sx={{ flexGrow: 1, display: { xs: 'none', lg: 'block' } }} />
+          <Box sx={{ display: { xs: 'none', lg: 'flex' }, alignItems: 'center', gap: 1 }}>
+            {tenants.length > 0 && (
             <FormControl size="small" sx={{ minWidth: 170 }}>
               <InputLabel id="tenant-switch-label">Mandant</InputLabel>
               <Select
@@ -232,62 +314,65 @@ export function Layout({ children }: { children: ReactNode }) {
                 ))}
               </Select>
             </FormControl>
-          )}
-          <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
-            <IconButton onClick={toggleMode}>{mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}</IconButton>
-          </Tooltip>
-          <Tooltip title="Einstellungen">
-            <IconButton onClick={() => navigate('/settings')}><SettingsIcon /></IconButton>
-          </Tooltip>
-          <Tooltip
-            title={user?.role === 'READER'
-              ? 'Nur-Lese-Zugriff – Anlegen, Bearbeiten und Löschen sind Technikern und Administratoren vorbehalten'
-              : `Rolle: ${roleLabel[user?.role ?? ''] ?? user?.role ?? ''}`}
-          >
-            <Chip
-              label={roleLabel[user?.role ?? ''] ?? user?.role}
-              size="small"
-              color={user?.role === 'READER' ? 'default' : 'primary'}
-              variant="outlined"
-            />
-          </Tooltip>
-          <Tooltip title={user?.name ?? ''}>
-            <Avatar sx={{ width: 32, height: 32 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
-          </Tooltip>
-          <Tooltip title="Abmelden">
-            <IconButton onClick={logout}><LogoutIcon /></IconButton>
-          </Tooltip>
+            )}
+            <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
+              <IconButton aria-label={mode === 'dark' ? 'Light Mode' : 'Dark Mode'} onClick={toggleMode}>
+                {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Einstellungen">
+              <IconButton aria-label="Einstellungen" onClick={() => navigate('/settings')}><SettingsIcon /></IconButton>
+            </Tooltip>
+            <Tooltip
+              title={user?.role === 'READER'
+                ? 'Nur-Lese-Zugriff – Anlegen, Bearbeiten und Löschen sind Technikern und Administratoren vorbehalten'
+                : `Rolle: ${roleLabel[user?.role ?? ''] ?? user?.role ?? ''}`}
+            >
+              <Chip
+                label={roleLabel[user?.role ?? ''] ?? user?.role}
+                size="small"
+                color={user?.role === 'READER' ? 'default' : 'primary'}
+                variant="outlined"
+              />
+            </Tooltip>
+            <Tooltip title={user?.name ?? ''}>
+              <Avatar sx={{ width: 32, height: 32 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
+            </Tooltip>
+            <Tooltip title="Abmelden">
+              <IconButton aria-label="Abmelden" onClick={logout}><LogoutIcon /></IconButton>
+            </Tooltip>
+          </Box>
         </Toolbar>
       </AppBar>
 
-      <Box component="nav" sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 }, displayPrint: 'none' }}>
-        {/* Mobil & Tablet-Hochformat (<900px): temporärer Drawer, über das Hamburger-Menü gesteuert. */}
+      <Box component="nav" sx={{ width: { lg: drawerWidth }, flexShrink: { lg: 0 }, displayPrint: 'none' }}>
+        {/* Mobil und Tablet (<1200px): temporaerer Drawer ueber das Hamburger-Menue. */}
         <Drawer
           variant="temporary"
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
           ModalProps={{ keepMounted: true }}
           sx={{
-            display: { xs: 'block', md: 'none' },
+            display: { xs: 'block', lg: 'none' },
             [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box' },
           }}
         >
-          {drawerContent}
+          {drawerContent(true)}
         </Drawer>
         {/* Desktop: permanenter Drawer. */}
         <Drawer
           variant="permanent"
           sx={{
-            display: { xs: 'none', md: 'block' },
+            display: { xs: 'none', lg: 'block' },
             [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box' },
           }}
           open
         >
-          {drawerContent}
+          {drawerContent()}
         </Drawer>
       </Box>
 
-      <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, sm: 3 }, width: { md: `calc(100% - ${drawerWidth}px)` } }}>
+      <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, sm: 3 }, width: { lg: `calc(100% - ${drawerWidth}px)` } }}>
         <Toolbar />
         {children}
       </Box>

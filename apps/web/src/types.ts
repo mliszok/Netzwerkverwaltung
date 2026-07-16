@@ -358,6 +358,7 @@ export interface IpReservation {
 export interface SearchResult {
   type: 'switch' | 'port' | 'vlan' | 'room' | 'outlet' | 'patchpanel' | 'device';
   id: number;
+  parentId?: number;
   title: string;
   subtitle: string;
 }
