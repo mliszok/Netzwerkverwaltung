@@ -5,7 +5,7 @@ import {
   Box, Card, CardActionArea, CardContent, Chip, LinearProgress, Stack, TextField, Typography,
 } from '@mui/material';
 import { api } from '../api/client';
-import { searchResultPath } from '../lib/search';
+import { searchResultPath, searchResultTypeLabel } from '../lib/search';
 import type { SearchResult } from '../types';
 
 export function SearchPage() {
@@ -48,7 +48,7 @@ export function SearchPage() {
           <Card key={`${r.type}-${r.id}`}>
             <CardActionArea onClick={() => navigate(searchResultPath(r))}>
               <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1.5 }}>
-                <Chip label={r.type} size="small" color="primary" variant="outlined" />
+                <Chip label={searchResultTypeLabel[r.type]} size="small" color="primary" variant="outlined" />
                 <Box>
                   <Typography variant="subtitle1">{r.title}</Typography>
                   <Typography variant="body2" color="text.secondary">{r.subtitle}</Typography>

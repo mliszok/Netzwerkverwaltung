@@ -1,5 +1,15 @@
 import type { SearchResult } from '../types';
 
+export const searchResultTypeLabel: Record<SearchResult['type'], string> = {
+  switch: 'Netzwerkknoten',
+  port: 'Port',
+  vlan: 'VLAN',
+  room: 'Raum',
+  outlet: 'Datendose',
+  patchpanel: 'Patchfeld',
+  device: 'Gerät',
+};
+
 export function searchResultPath(result: SearchResult): string {
   switch (result.type) {
     case 'switch':

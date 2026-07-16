@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardActionArea, CardContent, Chip, Divider, Grid, IconButton, LinearProgress,
-  Tooltip, Typography,
+  Box, Button, Card, CardActionArea, CardContent, Chip, Drawer, IconButton, LinearProgress, Stack,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material';
 import RouterIcon from '@mui/icons-material/Router';
 import LanIcon from '@mui/icons-material/Lan';
@@ -12,10 +12,9 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import NetworkPingIcon from '@mui/icons-material/NetworkPing';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
-import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import CloseIcon from '@mui/icons-material/Close';
 import { api } from '../api/client';
 import { useRole } from '../lib/useRole';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -24,8 +23,7 @@ import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
 import { errorMessage } from '../lib/format';
-import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
-import { useCollapse } from '../lib/useCollapse';
+import { matchesSite } from '../lib/location';
 import { usePersistentState } from '../lib/usePersistentState';
 import type { ReachabilityResult, SwitchModel } from '../types';
 
@@ -35,6 +33,15 @@ const switchLabel = (sw: SwitchModel): QrLabel => ({
   sub: [[sw.vendor, sw.model].filter(Boolean).join(' '), sw.managementIp].filter(Boolean).join(' · '),
   path: `/switches/${sw.id}`,
 });
+
+function InfoRow({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
+      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2" sx={{ textAlign: 'right' }}>{value || '–'}</Typography>
+    </Box>
+  );
+}
 
 export function Switches() {
   const navigate = useNavigate();
@@ -52,10 +59,9 @@ export function Switches() {
   const [toDelete, setToDelete] = useState<SwitchModel | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
+  const [preview, setPreview] = useState<SwitchModel | null>(null);
   // Ergebnis des Erreichbarkeits-Checks (TCP), je Switch-ID.
   const [reach, setReach] = useState<Record<number, ReachabilityResult>>({});
-  // Klapp-Zustand der Standort-/Etagengruppen (standardmäßig alles offen).
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_switches');
   // Suchbegriff bleibt (wie der Standortfilter) über Besuche hinweg erhalten.
   const [search, setSearch] = usePersistentState<string>('nv_search_switches', '');
 
@@ -93,31 +99,31 @@ export function Switches() {
 
   if (isLoading) return <LinearProgress />;
 
-  const groups = groupBySiteThenFloor(
-    (data ?? [])
-      .filter((sw) => matchesSite(sw.rack?.room, siteId))
-      .filter((sw) => matchesSearch(search, [sw.hostname, sw.vendor, sw.model, sw.managementIp, sw.serialNumber])),
-    (sw) => sw.rack?.room,
-  );
-  const groupKeys = allGroupKeys(groups);
+  const filtered = (data ?? [])
+    .filter((sw) => matchesSite(sw.rack?.room, siteId))
+    .filter((sw) => matchesSearch(search, [
+      sw.hostname, sw.vendor, sw.model, sw.managementIp, sw.serialNumber,
+      sw.rack?.name, sw.rack?.room?.name,
+    ]));
+
+  const locationText = (sw: SwitchModel) => [
+    sw.rack?.room?.floor?.building?.site?.name,
+    sw.rack?.room?.floor?.building?.name,
+    sw.rack?.room?.name,
+  ].filter(Boolean).join(' / ');
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, alignItems: { xs: 'stretch', lg: 'flex-start' }, justifyContent: 'space-between', gap: 1, mb: 2 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 2, rowGap: 1, flexWrap: 'wrap', minWidth: 0, flex: { xs: '0 1 auto', lg: '1 1 580px' }, width: { xs: '100%', lg: 'auto' } }}>
-          <Typography variant="h5" sx={{ flexShrink: 0 }}>Netzwerkknoten</Typography>
-          <LocationFilter siteId={siteId} onChange={setSiteId} />
-          <TableSearch value={search} onChange={setSearch} placeholder="Host, IP, Modell, SN…" />
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', xl: 'row' }, alignItems: { xs: 'stretch', xl: 'flex-start' }, justifyContent: 'space-between', gap: 1.5, mb: 2 }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h5">Netzwerkknoten</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+            {filtered.length} von {data?.length ?? 0} Einträgen
+          </Typography>
         </Box>
-        <Box sx={{
-          display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', lg: 'flex-end' },
-          width: { xs: '100%', lg: 'auto' },
-          gap: 1, flexWrap: 'wrap', maxWidth: '100%', '& .MuiButton-root': { flexShrink: 0 },
-        }}>
-          <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
-            disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
-            {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-          </Button>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <TableSearch value={search} onChange={setSearch} placeholder="Hostname, IP, Modell …" />
+          <LocationFilter siteId={siteId} onChange={setSiteId} />
           <Button startIcon={<NetworkPingIcon />} disabled={!data?.length || checkReach.isPending}
             onClick={() => checkReach.mutate()}>
             {checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit prüfen'}
@@ -133,103 +139,151 @@ export function Switches() {
           )}
         </Box>
       </Box>
-      <Grid container spacing={2}>
-        {groups.length === 0 && (
-          <Grid item xs={12}><Typography color="text.secondary">Keine Netzwerkknoten.</Typography></Grid>
-        )}
-        {groups.map((site) => (
-          <Fragment key={site.key}>
-            <Grid item xs={12}>
-              <Typography
-                variant="subtitle1"
-                onClick={() => toggle(site.key)}
-                sx={{ mt: 1, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer', userSelect: 'none' }}
+
+      <TableContainer component={Card} sx={{ display: { xs: 'none', md: 'block' }, maxHeight: 'calc(100vh - 210px)' }}>
+        <Table stickyHeader size="small" aria-label="Netzwerkknoten">
+          <TableHead>
+            <TableRow>
+              <TableCell>Status</TableCell>
+              <TableCell>Hostname</TableCell>
+              <TableCell>Management-IP</TableCell>
+              <TableCell>Modell</TableCell>
+              <TableCell>Standort / Raum</TableCell>
+              <TableCell>Rack</TableCell>
+              <TableCell align="right">Ports</TableCell>
+              <TableCell align="right">Aktionen</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {filtered.map((sw) => (
+              <TableRow
+                key={sw.id}
+                hover
+                selected={preview?.id === sw.id}
+                onClick={() => setPreview(sw)}
+                sx={{ cursor: 'pointer' }}
               >
-                {isOpen(site.key) ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-                🏢 {site.siteName} ({site.count})
-              </Typography>
-              <Divider sx={{ mt: 0.5 }} />
-            </Grid>
-            {isOpen(site.key) && site.floors.map((f) => (
-              <Fragment key={f.key}>
-                <Grid item xs={12}>
-                  <Typography
-                    variant="subtitle2" color="text.secondary"
-                    onClick={() => toggle(f.key)}
-                    sx={{ pl: 2, display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer', userSelect: 'none' }}
-                  >
-                    {isOpen(f.key) ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-                    {f.label} ({f.items.length})
-                  </Typography>
-                </Grid>
-                {isOpen(f.key) && f.items.map((sw) => (
-          <Grid item xs={12} sm={6} md={4} key={sw.id}>
-            <Card>
-              <CardActionArea onClick={() => navigate(`/switches/${sw.id}`)}>
-                <CardContent>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    {sw.kind === 'SD_RED' ? <LanIcon color="secondary" /> : <RouterIcon color="primary" />}
-                    <Typography variant="h6" sx={{ flex: 1 }}>{sw.hostname}</Typography>
-                    {sw.kind === 'SD_RED' && <Chip size="small" color="secondary" label="SD-RED" />}
-                  </Box>
-                  <Typography variant="body2" color="text.secondary">
-                    {sw.vendor} {sw.model}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {sw.managementIp}
-                  </Typography>
-                  <Box sx={{ mt: 1, display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                    <Chip size="small" label={`${sw._count?.ports ?? sw.portCount} Ports`} />
-                    {sw.rack?.name && <Chip size="small" label={sw.rack.name} variant="outlined" />}
-                    {sw.rack?.room?.name && <Chip size="small" label={sw.rack.room.name} variant="outlined" />}
-                    {reach[sw.id] && (
-                      <Chip
-                        size="small"
-                        color={reach[sw.id].reachable ? 'success' : 'error'}
-                        label={reach[sw.id].reachable
-                          ? `erreichbar${reach[sw.id].latencyMs != null ? ` (${reach[sw.id].latencyMs} ms)` : ''}`
-                          : 'nicht erreichbar'}
-                      />
-                    )}
-                  </Box>
-                </CardContent>
-              </CardActionArea>
-              <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 1, pb: 1, gap: 0.25 }}>
-                <Tooltip title="QR-Etikett">
-                  <IconButton
+                <TableCell>
+                  <Chip
                     size="small"
-                    onClick={() => setQr({ title: `QR-Etikett – ${sw.hostname}`, labels: [switchLabel(sw)] })}
-                  >
-                    <QrCode2Icon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                {canWrite && (
-                  <Tooltip title="Bearbeiten">
-                    <IconButton size="small" onClick={() => openEdit(sw)}>
-                      <EditIcon fontSize="small" />
-                    </IconButton>
+                    color={reach[sw.id]?.reachable === false ? 'error' : reach[sw.id]?.reachable ? 'success' : 'default'}
+                    label={reach[sw.id]?.reachable === false ? 'Offline' : reach[sw.id]?.reachable ? 'Online' : 'Ungeprüft'}
+                    variant={reach[sw.id] ? 'filled' : 'outlined'}
+                  />
+                </TableCell>
+                <TableCell>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    {sw.kind === 'SD_RED' ? <LanIcon fontSize="small" color="secondary" /> : <RouterIcon fontSize="small" color="primary" />}
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{sw.hostname}</Typography>
+                  </Stack>
+                </TableCell>
+                <TableCell>{sw.managementIp ?? '–'}</TableCell>
+                <TableCell>{[sw.vendor, sw.model].filter(Boolean).join(' ') || '–'}</TableCell>
+                <TableCell>{locationText(sw) || '–'}</TableCell>
+                <TableCell>{sw.rack?.name ?? '–'}</TableCell>
+                <TableCell align="right">{sw._count?.ports ?? sw.portCount}</TableCell>
+                <TableCell align="right" onClick={(event) => event.stopPropagation()}>
+                  <Tooltip title="Schnellansicht">
+                    <IconButton size="small" onClick={() => setPreview(sw)}><VisibilityIcon fontSize="small" /></IconButton>
                   </Tooltip>
-                )}
-                {canDelete && (
-                  <Tooltip title="Löschen">
-                    <IconButton
-                      size="small"
-                      color="error"
-                      onClick={() => { setDeleteError(undefined); setToDelete(sw); }}
-                    >
-                      <DeleteIcon fontSize="small" />
-                    </IconButton>
+                  <Tooltip title="Details öffnen">
+                    <IconButton size="small" onClick={() => navigate(`/switches/${sw.id}`)}><OpenInNewIcon fontSize="small" /></IconButton>
                   </Tooltip>
-                )}
-              </Box>
-            </Card>
-          </Grid>
-                ))}
-              </Fragment>
+                  {canWrite && (
+                    <Tooltip title="Bearbeiten">
+                      <IconButton size="small" onClick={() => openEdit(sw)}><EditIcon fontSize="small" /></IconButton>
+                    </Tooltip>
+                  )}
+                  {canDelete && (
+                    <Tooltip title="Löschen">
+                      <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(sw); }}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </TableCell>
+              </TableRow>
             ))}
-          </Fragment>
+            {filtered.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={8} align="center" sx={{ py: 6, color: 'text.secondary' }}>
+                  Keine Netzwerkknoten für die aktuellen Filter.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      <Stack spacing={1.5} sx={{ display: { xs: 'flex', md: 'none' } }}>
+        {filtered.map((sw) => (
+          <Card key={sw.id}>
+            <CardActionArea onClick={() => navigate(`/switches/${sw.id}`)}>
+              <CardContent>
+                <Stack direction="row" alignItems="center" spacing={1}>
+                  {sw.kind === 'SD_RED' ? <LanIcon color="secondary" /> : <RouterIcon color="primary" />}
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography sx={{ fontWeight: 600 }} noWrap>{sw.hostname}</Typography>
+                    <Typography variant="body2" color="text.secondary" noWrap>
+                      {sw.managementIp ?? 'Keine Management-IP'} · {sw.rack?.name ?? 'Kein Rack'}
+                    </Typography>
+                  </Box>
+                  <Chip size="small" label={`${sw._count?.ports ?? sw.portCount} Ports`} />
+                </Stack>
+              </CardContent>
+            </CardActionArea>
+          </Card>
         ))}
-      </Grid>
+        {filtered.length === 0 && <Typography color="text.secondary">Keine Netzwerkknoten für die aktuellen Filter.</Typography>}
+      </Stack>
+
+      <Drawer
+        anchor="right"
+        open={preview !== null}
+        onClose={() => setPreview(null)}
+        sx={(theme) => ({ zIndex: theme.zIndex.drawer + 2 })}
+        PaperProps={{ sx: { bgcolor: 'background.paper' } }}
+      >
+        <Box sx={{ width: { xs: '100vw', sm: 380 }, maxWidth: '100vw', p: 2.5, boxSizing: 'border-box' }}>
+          {preview && (
+            <Stack spacing={2}>
+              <Stack direction="row" alignItems="center" spacing={1}>
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                  <Typography variant="h6" noWrap>{preview.hostname}</Typography>
+                  <Typography variant="caption" color="text.secondary">Schnellansicht</Typography>
+                </Box>
+                <IconButton aria-label="Schnellansicht schließen" onClick={() => setPreview(null)}><CloseIcon /></IconButton>
+              </Stack>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <Chip
+                  size="small"
+                  color={reach[preview.id]?.reachable === false ? 'error' : reach[preview.id]?.reachable ? 'success' : 'default'}
+                  label={reach[preview.id]?.reachable === false ? 'Offline' : reach[preview.id]?.reachable ? 'Online' : 'Ungeprüft'}
+                />
+                {preview.kind === 'SD_RED' && <Chip size="small" color="secondary" label="SD-RED" />}
+                <Chip size="small" variant="outlined" label={`${preview._count?.ports ?? preview.portCount} Ports`} />
+              </Stack>
+              <Box>
+                <Typography variant="subtitle2" gutterBottom>Allgemein</Typography>
+                <Stack spacing={0.75}>
+                  <InfoRow label="Management-IP" value={preview.managementIp} />
+                  <InfoRow label="Modell" value={[preview.vendor, preview.model].filter(Boolean).join(' ')} />
+                  <InfoRow label="Seriennummer" value={preview.serialNumber} />
+                  <InfoRow label="Rack" value={preview.rack?.name} />
+                  <InfoRow label="Standort" value={locationText(preview)} />
+                </Stack>
+              </Box>
+              <Button variant="contained" startIcon={<OpenInNewIcon />} onClick={() => navigate(`/switches/${preview.id}`)}>
+                Vollständige Details
+              </Button>
+              <Button startIcon={<QrCode2Icon />} onClick={() => setQr({ title: `QR-Etikett – ${preview.hostname}`, labels: [switchLabel(preview)] })}>
+                QR-Etikett
+              </Button>
+              {canWrite && <Button startIcon={<EditIcon />} onClick={() => openEdit(preview)}>Bearbeiten</Button>}
+            </Stack>
+          )}
+        </Box>
+      </Drawer>
 
       <SwitchFormDialog
         open={editing !== null}

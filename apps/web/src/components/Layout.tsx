@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   AppBar, Autocomplete, Avatar, Box, CircularProgress, Drawer, FormControl, GlobalStyles, IconButton,
-  InputLabel, List, ListItemButton, ListItemIcon, ListItemText, MenuItem, Select, TextField, Toolbar,
+  InputLabel, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, MenuItem, Select, TextField, Toolbar,
   Tooltip, Typography, Chip,
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
@@ -32,7 +32,7 @@ import { useAuth } from '../store/auth';
 import { useTenant, useCurrentTenant } from '../store/tenant';
 import { api } from '../api/client';
 import { APP_VERSION } from '../version';
-import { searchResultPath } from '../lib/search';
+import { searchResultPath, searchResultTypeLabel } from '../lib/search';
 import type { SearchResult } from '../types';
 
 const drawerWidth = 240;
@@ -44,23 +44,38 @@ const roleLabel: Record<string, string> = {
   READER: 'Nur-Lese',
 };
 
-// Marker `feature` schaltet einen Eintrag nur frei, wenn das Tool aktiv ist.
-const nav = [
-  { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
-  { label: 'Standorte', path: '/sites', icon: <PlaceIcon /> },
-  { label: 'Netzwerkknoten', path: '/switches', icon: <RouterIcon /> },
-  { label: 'Topologie', path: '/topology', icon: <HubIcon /> },
-  { label: 'Racks', path: '/racks', icon: <DnsIcon /> },
-  { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },
-  { label: 'Patchplanung', path: '/patchplans', icon: <AccountTreeIcon />, feature: 'patchPlanning' as const },
-  { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
-  { label: 'IP-Adressen', path: '/ipam', icon: <SettingsEthernetIcon /> },
-  { label: 'Datendosen', path: '/outlets', icon: <PowerIcon /> },
-  { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
-  { label: 'Konsistenzprüfung', path: '/consistency', icon: <FactCheckIcon /> },
-  { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
-  { label: 'Suche', path: '/search', icon: <SearchIcon /> },
-  { label: 'QR-Scan', path: '/scan', icon: <QrCodeScannerIcon /> },
+// Gruppen halten die lange Navigation auch bei täglicher Nutzung schnell erfassbar.
+const navGroups = [
+  {
+    label: 'Infrastruktur',
+    items: [
+      { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
+      { label: 'Standorte', path: '/sites', icon: <PlaceIcon /> },
+      { label: 'Netzwerkknoten', path: '/switches', icon: <RouterIcon /> },
+      { label: 'Racks', path: '/racks', icon: <DnsIcon /> },
+      { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },
+      { label: 'Patchplanung', path: '/patchplans', icon: <AccountTreeIcon />, feature: 'patchPlanning' as const },
+    ],
+  },
+  {
+    label: 'Netzwerk',
+    items: [
+      { label: 'Topologie', path: '/topology', icon: <HubIcon /> },
+      { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
+      { label: 'IP-Adressen', path: '/ipam', icon: <SettingsEthernetIcon /> },
+      { label: 'Datendosen', path: '/outlets', icon: <PowerIcon /> },
+      { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
+    ],
+  },
+  {
+    label: 'Betrieb',
+    items: [
+      { label: 'Konsistenzprüfung', path: '/consistency', icon: <FactCheckIcon /> },
+      { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
+      { label: 'Suche', path: '/search', icon: <SearchIcon /> },
+      { label: 'QR-Scan', path: '/scan', icon: <QrCodeScannerIcon /> },
+    ],
+  },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -71,8 +86,15 @@ export function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const { tenants, currentId, setCurrent } = useTenant();
   const currentTenant = useCurrentTenant();
-  const navItems = nav.filter((item) =>
-    item.feature === 'patchPlanning' ? !!currentTenant?.patchPlanningEnabled : true);
+  const visibleNavGroups = navGroups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) =>
+      item.feature === 'patchPlanning' ? !!currentTenant?.patchPlanningEnabled : true),
+  }));
+
+  const isSelected = (path: string) => path === '/'
+    ? location.pathname === '/'
+    : location.pathname === path || location.pathname.startsWith(`${path}/`);
 
   // Copyright-Jahre: ab 2026; sobald ein neues Jahr beginnt als Bereich, z.B. 2026-2027.
   const nowYear = new Date().getFullYear();
@@ -200,16 +222,27 @@ export function Layout({ children }: { children: ReactNode }) {
         </Box>
       )}
       <Box sx={{ overflow: 'auto', display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <List>
-          {navItems.map((item) => (
-            <ListItemButton
-              key={item.path}
-              selected={location.pathname === item.path}
-              onClick={() => goTo(item.path)}
-            >
-              <ListItemIcon>{item.icon}</ListItemIcon>
-              <ListItemText primary={item.label} />
-            </ListItemButton>
+        <List sx={{ py: 0.5 }}>
+          {visibleNavGroups.map((group) => (
+            <Box key={group.label} component="li" sx={{ listStyle: 'none' }}>
+              <ListSubheader
+                disableSticky
+                sx={{ bgcolor: 'transparent', color: 'text.disabled', fontSize: 11, lineHeight: '32px', textTransform: 'uppercase' }}
+              >
+                {group.label}
+              </ListSubheader>
+              {group.items.map((item) => (
+                <ListItemButton
+                  key={item.path}
+                  selected={isSelected(item.path)}
+                  onClick={() => goTo(item.path)}
+                  sx={{ minHeight: 44 }}
+                >
+                  <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
+                  <ListItemText primary={item.label} />
+                </ListItemButton>
+              ))}
+            </Box>
           ))}
         </List>
         <Box sx={{ flexGrow: 1 }} />
@@ -274,7 +307,7 @@ export function Layout({ children }: { children: ReactNode }) {
             onChange={(_, v) => v && typeof v !== 'string' && navigate(searchResultPath(v))}
             renderOption={(props, o) => (
               <Box component="li" {...props} key={`${o.type}-${o.id}`}>
-                <Chip label={o.type} size="small" sx={{ mr: 1 }} />
+                <Chip label={searchResultTypeLabel[o.type]} size="small" sx={{ mr: 1 }} />
                 <Box>
                   <Typography variant="body2">{o.title}</Typography>
                   <Typography variant="caption" color="text.secondary">{o.subtitle}</Typography>
@@ -372,7 +405,18 @@ export function Layout({ children }: { children: ReactNode }) {
         </Drawer>
       </Box>
 
-      <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, sm: 3 }, width: { lg: `calc(100% - ${drawerWidth}px)` } }}>
+      <Box
+        component="main"
+        sx={{
+          flexGrow: 1,
+          minWidth: 0,
+          maxWidth: '100%',
+          boxSizing: 'border-box',
+          overflowX: 'hidden',
+          p: { xs: 2, sm: 3 },
+          width: { lg: `calc(100% - ${drawerWidth}px)` },
+        }}
+      >
         <Toolbar />
         {children}
       </Box>

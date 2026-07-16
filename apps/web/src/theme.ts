@@ -6,12 +6,12 @@ export const buildTheme = (mode: PaletteMode) =>
     palette: {
       mode,
       primary: { main: '#1976d2' },
-      secondary: { main: '#7c4dff' },
+      secondary: { main: '#00897b' },
       ...(mode === 'dark'
         ? { background: { default: '#0e1116', paper: '#161b22' } }
         : { background: { default: '#f4f6f8', paper: '#ffffff' } }),
     },
-    shape: { borderRadius: 10 },
+    shape: { borderRadius: 8 },
     typography: {
       fontFamily: 'Inter, Roboto, "Segoe UI", Arial, sans-serif',
       h5: { fontWeight: 600 },

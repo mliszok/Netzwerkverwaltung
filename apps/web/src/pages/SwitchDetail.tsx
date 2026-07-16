@@ -212,28 +212,33 @@ export function SwitchDetail() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 0.5 }}>
+      <Stack
+        direction="row"
+        alignItems="center"
+        useFlexGap
+        sx={{ mb: 0.5, columnGap: 1, rowGap: 0.5, flexWrap: 'wrap' }}
+      >
         <Typography variant="h5">{sw.hostname}</Typography>
         {sw.kind === 'SD_RED' && <Chip size="small" color="secondary" label="SD-RED" sx={{ ml: 1 }} />}
-        <Box sx={{ flex: 1 }} />
+        <Box sx={{ flex: '1 1 24px' }} />
         {canEdit && sw.kind !== 'SD_RED' && (
-          <Button size="small" startIcon={<NetworkCheckIcon />} sx={{ mr: 1 }} disabled={testSnmp.isPending}
+          <Button size="small" startIcon={<NetworkCheckIcon />} disabled={testSnmp.isPending}
             onClick={() => testSnmp.mutate()}>
             {testSnmp.isPending ? 'Teste…' : 'SNMP testen'}
           </Button>
         )}
         {canEdit && sw.kind !== 'SD_RED' && (
-          <Button size="small" startIcon={<NetworkCheckIcon />} sx={{ mr: 1 }} disabled={pollStatus.isPending}
+          <Button size="small" startIcon={<NetworkCheckIcon />} disabled={pollStatus.isPending}
             onClick={() => pollStatus.mutate()}>
             {pollStatus.isPending ? 'Frage ab…' : 'Link-Status abrufen'}
           </Button>
         )}
         {canEdit && (
-          <Button size="small" startIcon={<EditIcon />} sx={{ mr: 1 }} onClick={() => setEditOpen(true)}>
+          <Button size="small" startIcon={<EditIcon />} onClick={() => setEditOpen(true)}>
             Bearbeiten
           </Button>
         )}
-        <Button size="small" startIcon={<PrintIcon />} sx={{ mr: 1, displayPrint: 'none' }}
+        <Button size="small" startIcon={<PrintIcon />} sx={{ displayPrint: 'none' }}
           onClick={() => window.print()}>
           Drucken
         </Button>
@@ -378,11 +383,19 @@ export function SwitchDetail() {
       </Card>
 
       {/* Detail-Panel als Drawer */}
-      <Drawer anchor="right" open={!!selected} onClose={() => setSelectedId(null)}>
-        <Box sx={{ width: 420, p: 3, height: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
+      <Drawer
+        anchor="right"
+        open={!!selected}
+        onClose={() => setSelectedId(null)}
+        sx={(theme) => ({ zIndex: theme.zIndex.drawer + 2 })}
+      >
+        <Box sx={{ width: { xs: '100vw', sm: 420 }, maxWidth: '100vw', p: { xs: 2, sm: 3 }, pb: 10, height: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
           {selected && (
             <>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Box sx={{
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2,
+                position: 'sticky', top: 0, zIndex: 2, bgcolor: 'background.paper', py: 1,
+              }}>
                 <Typography variant="h6">Port {selected.name}</Typography>
                 <IconButton onClick={() => setSelectedId(null)}><CloseIcon /></IconButton>
               </Box>
