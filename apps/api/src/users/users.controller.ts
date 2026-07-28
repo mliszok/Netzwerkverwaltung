@@ -1,8 +1,11 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import {
+  Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post,
+} from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { IsArray, IsEmail, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
+import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { IsStrongPassword } from '../common/validators/strong-password.validator';
 import { UsersService } from './users.service';
 
@@ -45,6 +48,12 @@ export class UsersController {
     return this.users.updateSelf(user.id, dto);
   }
 
+  // Selbstauskunft (DSGVO Art. 15): eigene gespeicherte Daten als JSON.
+  @Get('me/personal-data')
+  myPersonalData(@CurrentUser() user: JwtUser) {
+    return this.users.personalDataExport(user.id);
+  }
+
   @Roles(Role.ADMIN)
   @Get()
   findAll() {
@@ -73,5 +82,22 @@ export class UsersController {
   @Delete(':id')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.users.remove(id);
+  }
+
+  // Auskunft nach Art. 15 DSGVO über eine Person (Admin).
+  @Roles(Role.ADMIN)
+  @Get(':id/personal-data')
+  personalData(@Param('id', ParseIntPipe) id: number) {
+    return this.users.personalDataExport(id);
+  }
+
+  // Recht auf Löschung (Art. 17) via Anonymisierung. Ändert den Datensatz, daher
+  // als UPDATE auditieren (nicht CREATE aus dem POST).
+  @Roles(Role.ADMIN)
+  @AuditAction('UPDATE')
+  @HttpCode(HttpStatus.OK)
+  @Post(':id/anonymize')
+  anonymize(@Param('id', ParseIntPipe) id: number, @CurrentUser() actor: JwtUser) {
+    return this.users.anonymize(id, actor.id);
   }
 }

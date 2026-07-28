@@ -9,6 +9,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DownloadIcon from '@mui/icons-material/Download';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
+import PersonOffIcon from '@mui/icons-material/PersonOff';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { useRole } from '../lib/useRole';
@@ -26,6 +27,17 @@ const ROLES: { value: Role; label: string }[] = [
   { value: 'READER', label: 'Leser' },
 ];
 const roleLabel = (r: Role) => ROLES.find((x) => x.value === r)?.label ?? r;
+
+// Lädt beliebige Daten als formatierte JSON-Datei herunter (DSGVO-Auskunft/Backup).
+function downloadJson(filename: string, data: unknown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+const today = () => new Date().toISOString().slice(0, 10);
 
 // ---------------------------------------------------------------------------
 // Tab "Mein Konto" – eigene Zugangsdaten ändern
@@ -55,6 +67,13 @@ function AccountTab() {
       setPassword(''); setConfirm(''); setError(undefined); setSuccess(true);
       await loadMe();
     },
+    onError: (e) => { setSuccess(false); setError(errorMessage(e)); },
+  });
+
+  // Selbstauskunft nach Art. 15 DSGVO: eigene Daten als JSON herunterladen.
+  const exportMe = useMutation({
+    mutationFn: async () => (await api.get('/users/me/personal-data')).data,
+    onSuccess: (data) => { setError(undefined); downloadJson(`meine-daten-${today()}.json`, data); },
     onError: (e) => { setSuccess(false); setError(errorMessage(e)); },
   });
 
@@ -98,6 +117,17 @@ function AccountTab() {
           <Box>
             <Button variant="contained" onClick={submit} disabled={save.isPending}>Speichern</Button>
           </Box>
+          <Box sx={{ pt: 1, borderTop: 1, borderColor: 'divider' }}>
+            <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 1 }}>Meine Daten</Typography>
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+              Auskunft nach Art. 15 DSGVO: lädt die zu Ihrem Konto gespeicherten Daten und
+              Ihre protokollierten Aktionen als JSON-Datei.
+            </Typography>
+            <Button variant="outlined" startIcon={<DownloadIcon />}
+              onClick={() => exportMe.mutate()} disabled={exportMe.isPending}>
+              Meine Daten exportieren
+            </Button>
+          </Box>
         </Stack>
       </CardContent>
     </Card>
@@ -128,6 +158,9 @@ function UsersTab() {
   const [formError, setFormError] = useState<string>();
   const [toDelete, setToDelete] = useState<User | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
+  const [toAnon, setToAnon] = useState<User | null>(null);
+  const [anonError, setAnonError] = useState<string>();
+  const [rowError, setRowError] = useState<string>();
 
   const openCreate = () => { setForm(EMPTY_USER); setFormError(undefined); setEditing({}); };
   const openEdit = (u: User) => {
@@ -154,6 +187,24 @@ function UsersTab() {
     onError: (e) => setDeleteError(errorMessage(e)),
   });
 
+  // Auskunft nach Art. 15 DSGVO: Personendaten als JSON herunterladen.
+  const exportUser = async (u: User) => {
+    setRowError(undefined);
+    try {
+      const { data } = await api.get(`/users/${u.id}/personal-data`);
+      downloadJson(`personendaten-${u.id}-${today()}.json`, data);
+    } catch (e) {
+      setRowError(errorMessage(e));
+    }
+  };
+
+  // Recht auf Löschung (Art. 17): Personenbezug entfernen, Zugang sperren.
+  const anon = useMutation({
+    mutationFn: async (id: number) => { await api.post(`/users/${id}/anonymize`); },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['users'] }); setToAnon(null); },
+    onError: (e) => setAnonError(errorMessage(e)),
+  });
+
   const submit = () => {
     setFormError(undefined);
     if (!form.name.trim() || !form.email.trim()) { setFormError('Name und E-Mail sind erforderlich.'); return; }
@@ -171,6 +222,7 @@ function UsersTab() {
         <Box sx={{ flex: 1 }} />
         <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neuer Benutzer</Button>
       </Stack>
+      {rowError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setRowError(undefined)}>{rowError}</Alert>}
       <Card>
         <CardContent>
           <ScrollTable size="small">
@@ -199,6 +251,17 @@ function UsersTab() {
                   <TableCell align="right">
                     <Tooltip title="Bearbeiten">
                       <IconButton size="small" onClick={() => openEdit(u)}><EditIcon fontSize="small" /></IconButton>
+                    </Tooltip>
+                    <Tooltip title="Personendaten exportieren (Art. 15 DSGVO)">
+                      <IconButton size="small" onClick={() => exportUser(u)}><DownloadIcon fontSize="small" /></IconButton>
+                    </Tooltip>
+                    <Tooltip title={u.id === me?.id ? 'Eigenes Konto kann nicht anonymisiert werden' : 'Anonymisieren (Recht auf Löschung, Art. 17)'}>
+                      <span>
+                        <IconButton size="small" color="warning" disabled={u.id === me?.id}
+                          onClick={() => { setAnonError(undefined); setToAnon(u); }}>
+                          <PersonOffIcon fontSize="small" />
+                        </IconButton>
+                      </span>
                     </Tooltip>
                     <Tooltip title={u.id === me?.id ? 'Eigenes Konto kann hier nicht gelöscht werden' : 'Löschen'}>
                       <span>
@@ -274,6 +337,23 @@ function UsersTab() {
         error={deleteError}
         onConfirm={async () => { if (toDelete) await del.mutateAsync(toDelete.id); }}
         onCancel={() => setToDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={toAnon !== null}
+        title="Benutzer anonymisieren"
+        message={toAnon
+          ? `„${toAnon.name}" (${toAnon.email}) anonymisieren? Name und E-Mail werden entfernt, `
+            + 'der Zugang gesperrt und die Mandantenzugriffe entzogen. Personenbezogene Angaben in der '
+            + 'Historie zu diesem Konto werden redigiert; die Protokolleinträge selbst bleiben zur '
+            + 'Nachvollziehbarkeit erhalten. Das lässt sich nicht rückgängig machen.'
+          : ''}
+        destructive
+        confirmLabel="Anonymisieren"
+        loading={anon.isPending}
+        error={anonError}
+        onConfirm={async () => { if (toAnon) await anon.mutateAsync(toAnon.id); }}
+        onCancel={() => setToAnon(null)}
       />
     </Box>
   );

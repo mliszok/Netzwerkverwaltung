@@ -1,9 +1,13 @@
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
-import { Role } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import { Prisma, Role } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
+
+// Ersatzinhalt für redigierte Audit-Payloads bei der Anonymisierung (DSGVO Art. 17).
+const REDACTED: Prisma.InputJsonValue = { _redacted: 'anonymisiert (DSGVO Art. 17)' };
 
 const publicSelect = {
   id: true,
@@ -131,5 +135,88 @@ export class UsersService {
     await this.findOne(id);
     await this.prisma.user.delete({ where: { id } });
     return { success: true };
+  }
+
+  /**
+   * Auskunft nach Art. 15 DSGVO: bündelt alle zu einer Person gespeicherten
+   * Stammdaten sowie die von ihr ausgelösten Aktivitäten (Audit als Akteur,
+   * angelegte Patchpläne). Passwort-Hash und Session-Token bleiben bewusst außen
+   * vor. Wird sowohl vom Admin (beliebige id) als auch als Selbstauskunft genutzt.
+   */
+  async personalDataExport(id: number) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true, email: true, name: true, role: true,
+        createdAt: true, updatedAt: true, lastLoginAt: true, defaultTenantId: true,
+        tenants: { select: { tenant: { select: { id: true, name: true } } } },
+      },
+    });
+    if (!user) throw new NotFoundException('Benutzer nicht gefunden');
+    const [auditLogs, patchPlans] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where: { userId: id },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true, tenantId: true, objectType: true, objectId: true,
+          action: true, createdAt: true, oldValue: true, newValue: true,
+        },
+      }),
+      this.prisma.patchPlan.findMany({
+        where: { createdById: id },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, title: true, status: true, tenantId: true, createdAt: true, updatedAt: true },
+      }),
+    ]);
+    return {
+      generatedAt: new Date().toISOString(),
+      note:
+        'Auskunft nach Art. 15 DSGVO. Enthält die zu dieser Person gespeicherten ' +
+        'Stammdaten und die von ihr ausgelösten Änderungen. Passwort-Hash und ' +
+        'Session-Token sind bewusst nicht enthalten.',
+      account: shape(user),
+      activity: { auditLogCount: auditLogs.length, patchPlanCount: patchPlans.length, auditLogs, patchPlans },
+    };
+  }
+
+  /**
+   * Recht auf Löschung (Art. 17 DSGVO) durch Anonymisierung: entfernt den
+   * Personenbezug am Konto (Name/E-Mail), sperrt den Zugang (zufälliges Passwort,
+   * Token/Sitzung gelöscht), entzieht alle Mandantenzugriffe und redigiert die
+   * Payloads der Audit-Einträge ÜBER diese Person (Benutzerverwaltung enthält
+   * Name/E-Mail). Bewusst KEIN Hard-Delete: die Audit-Einträge (wer/wann) bleiben
+   * für die Nachvollziehbarkeit erhalten, zeigen aber nur noch das anonyme Konto.
+   */
+  async anonymize(id: number, actingUserId: number) {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+    if (!user) throw new NotFoundException('Benutzer nicht gefunden');
+    if (id === actingUserId) {
+      throw new BadRequestException('Das eigene Konto kann nicht anonymisiert werden.');
+    }
+    if (user.role === Role.ADMIN) {
+      const admins = await this.prisma.user.count({ where: { role: Role.ADMIN } });
+      if (admins <= 1) throw new BadRequestException('Der letzte Administrator kann nicht anonymisiert werden.');
+    }
+    const name = `Anonymisierter Benutzer #${id}`;
+    const email = `anonymisiert-${id}@geloescht.invalid`;
+    // Niemandem bekanntes Zufallspasswort -> Login dauerhaft unmöglich.
+    const passwordHash = await bcrypt.hash(randomUUID(), 10);
+    await this.prisma.$transaction([
+      this.prisma.userTenant.deleteMany({ where: { userId: id } }),
+      this.prisma.user.update({
+        where: { id },
+        data: {
+          name, email, passwordHash,
+          refreshToken: null, lastLoginAt: null, defaultTenantId: null, role: Role.READER,
+        },
+      }),
+      // objectType wird vom AuditInterceptor aus dem Controllernamen abgeleitet:
+      // Benutzeränderungen laufen über UsersController -> "Users".
+      this.prisma.auditLog.updateMany({
+        where: { objectType: 'Users', objectId: String(id) },
+        data: { oldValue: REDACTED, newValue: REDACTED },
+      }),
+    ]);
+    return { success: true, id, name, email };
   }
 }
