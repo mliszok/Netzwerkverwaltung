@@ -14,7 +14,7 @@ import { useRole } from '../lib/useRole';
 import { FormDialog } from '../components/FormDialog';
 import { TopologyGraphView } from '../components/TopologyGraphView';
 import { errorMessage } from '../lib/format';
-import type { NeighborLink, SwitchModel, TopologyGraph, TopologyScan } from '../types';
+import type { NeighborLink, SwitchModel, TopologyDrift, TopologyGraph, TopologyScan } from '../types';
 
 const normName = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
 
@@ -127,7 +127,7 @@ export function Topology() {
   const [scanId, setScanId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string>();
   const [confirmLink, setConfirmLink] = useState<NeighborLink | null>(null);
-  const [view, setView] = useState<'table' | 'graph'>('table');
+  const [view, setView] = useState<'table' | 'graph' | 'drift'>('table');
 
   // Letzte Scans – der jüngste wird angezeigt, sofern nicht manuell gewählt.
   const { data: scans } = useQuery({
@@ -147,6 +147,12 @@ export function Topology() {
     queryFn: async () => (await api.get<TopologyGraph>('/topology/links')).data,
   });
 
+  const { data: drift } = useQuery({
+    queryKey: ['topology-drift'],
+    queryFn: async () => (await api.get<TopologyDrift>('/topology/drift')).data,
+    enabled: view === 'drift',
+  });
+
   const scanMutation = useMutation({
     mutationFn: async () => (await api.post<TopologyScan>('/topology/scan')).data,
     onSuccess: async (s) => {
@@ -154,6 +160,7 @@ export function Topology() {
       setActionError(undefined);
       await qc.invalidateQueries({ queryKey: ['topology-scans'] });
       await qc.invalidateQueries({ queryKey: ['topology-links'] });
+      await qc.invalidateQueries({ queryKey: ['topology-drift'] });
     },
     onError: (e) => setActionError(errorMessage(e)),
   });
@@ -163,6 +170,7 @@ export function Topology() {
     setConfirmLink(null);
     await qc.invalidateQueries({ queryKey: ['topology-scan', activeScanId] });
     await qc.invalidateQueries({ queryKey: ['topology-links'] });
+    await qc.invalidateQueries({ queryKey: ['topology-drift'] });
   };
 
   const dismissMutation = useMutation({
@@ -220,6 +228,7 @@ export function Topology() {
       <Tabs value={view} onChange={(_, v) => setView(v)} sx={{ mb: 2 }}>
         <Tab value="table" label="Tabelle" />
         <Tab value="graph" label="Graph" />
+        <Tab value="drift" label="Soll/Ist" />
       </Tabs>
 
       {view === 'graph' && (
@@ -233,6 +242,160 @@ export function Topology() {
             {graph ? <TopologyGraphView graph={graph} /> : <LinearProgress />}
           </CardContent>
         </Card>
+      )}
+
+      {view === 'drift' && (
+        <Stack spacing={3}>
+          {!drift ? <LinearProgress /> : !drift.scan ? (
+            <Alert severity="info">
+              Noch kein Topologie-Scan vorhanden. Bitte zuerst einen Scan starten, um Soll und Ist
+              vergleichen zu können.
+            </Alert>
+          ) : (<>
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+              <Chip color="success" icon={<CheckIcon />} label={`${drift.inSync} bestätigt`} />
+              <Chip color={drift.undocumented.length ? 'warning' : 'default'}
+                label={`${drift.undocumented.length} nicht dokumentiert`} />
+              <Chip color={drift.missing.length ? 'error' : 'default'}
+                label={`${drift.missing.length} im Scan fehlend`} />
+              <Chip variant="outlined" label={`${drift.unknownNeighbors.length} fremde Nachbarn`} />
+              <Box sx={{ flex: 1 }} />
+              <Chip size="small" variant="outlined"
+                label={`Switche mit Daten: ${drift.coverage.switchesScanned}`} />
+              <Chip size="small" variant="outlined"
+                label={`dokumentierte Uplinks: ${drift.coverage.documentedUplinks}`} />
+            </Stack>
+            {drift.scan.startedAt && (
+              <Typography variant="caption" color="text.secondary">
+                Grundlage: Scan vom {new Date(drift.scan.startedAt).toLocaleString()} · Status {drift.scan.status}
+                {drift.coverage.uncoveredUplinks > 0
+                  ? ` · ${drift.coverage.uncoveredUplinks} Uplink(s) mangels Scandaten nicht bewertbar`
+                  : ''}
+              </Typography>
+            )}
+            {drift.coverage.errors.length > 0 && (
+              <Alert severity="warning">
+                {drift.coverage.errors.map((e) => `${e.hostname}: ${e.error}`).join(' · ')}
+              </Alert>
+            )}
+
+            {/* Erkannt, aber nicht (oder anders) dokumentiert */}
+            <Card>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>Erkannt, aber nicht dokumentiert</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Der Scan hat diese Switch-Verbindungen gefunden, sie sind aber (noch) nicht als
+                  Uplink gepflegt. Übernehmen im Tab „Tabelle".
+                </Typography>
+                <ScrollTable size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Switch</TableCell>
+                      <TableCell>Lokaler Port</TableCell>
+                      <TableCell>Nachbar (erkannt)</TableCell>
+                      <TableCell>Status</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {drift.undocumented.length === 0 && (
+                      <TableRow><TableCell colSpan={4}>Keine Abweichungen – alle erkannten Verbindungen sind dokumentiert.</TableCell></TableRow>
+                    )}
+                    {drift.undocumented.map((u) => (
+                      <TableRow key={u.neighborLinkId} hover>
+                        <TableCell>{u.localSwitch}</TableCell>
+                        <TableCell>{u.localPortName ?? '–'}</TableCell>
+                        <TableCell>{u.remoteSwitch}</TableCell>
+                        <TableCell>
+                          {u.kind === 'MISMATCH'
+                            ? <Tooltip title={`Dokumentiert ist stattdessen: ${u.documentedRemoteSwitch ?? '?'}`}>
+                                <Chip size="small" color="error" label="Abweichend" />
+                              </Tooltip>
+                            : <Chip size="small" color="warning" label="Nicht dokumentiert" />}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </ScrollTable>
+              </CardContent>
+            </Card>
+
+            {/* Dokumentiert, aber im Scan nicht bestätigt */}
+            <Card>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>Dokumentiert, aber im Scan nicht bestätigt</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Diese gepflegten Uplinks wurden vom letzten Scan nicht mehr gesehen, obwohl mindestens
+                  ein Ende erreichbar war – möglicher Kabelabbau oder Umzug.
+                </Typography>
+                <ScrollTable size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Switch A</TableCell>
+                      <TableCell>Port A</TableCell>
+                      <TableCell>Switch B</TableCell>
+                      <TableCell>Port B</TableCell>
+                      <TableCell>Gescannt</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {drift.missing.length === 0 && (
+                      <TableRow><TableCell colSpan={5}>Keine – alle dokumentierten Uplinks wurden bestätigt (oder mangels Scandaten nicht bewertet).</TableCell></TableRow>
+                    )}
+                    {drift.missing.map((m, i) => (
+                      <TableRow key={i} hover>
+                        <TableCell>{m.aSwitch}</TableCell>
+                        <TableCell>{m.aPortName}</TableCell>
+                        <TableCell>{m.bSwitch}</TableCell>
+                        <TableCell>{m.bPortName}</TableCell>
+                        <TableCell>
+                          <Stack direction="row" spacing={0.5}>
+                            {m.aScanned && <Chip size="small" variant="outlined" label="A" />}
+                            {m.bScanned && <Chip size="small" variant="outlined" label="B" />}
+                          </Stack>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </ScrollTable>
+              </CardContent>
+            </Card>
+
+            {/* Fremde Nachbarn ohne bekannten Switch */}
+            {drift.unknownNeighbors.length > 0 && (
+              <Card>
+                <CardContent>
+                  <Typography variant="h6" gutterBottom>Fremde Nachbarn</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    Per LLDP gemeldete Geräte, die keinem gepflegten Switch zugeordnet werden konnten
+                    (z. B. Access Points, Telefone oder noch nicht erfasste Switche).
+                  </Typography>
+                  <ScrollTable size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Switch</TableCell>
+                        <TableCell>Lokaler Port</TableCell>
+                        <TableCell>Gemeldeter Name</TableCell>
+                        <TableCell>IP</TableCell>
+                        <TableCell>Nachbar-Port</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {drift.unknownNeighbors.map((n) => (
+                        <TableRow key={n.neighborLinkId} hover>
+                          <TableCell>{n.localSwitch}</TableCell>
+                          <TableCell>{n.localPortName ?? '–'}</TableCell>
+                          <TableCell>{n.remoteSysName ?? '?'}</TableCell>
+                          <TableCell>{n.remoteMgmtIp ?? '–'}</TableCell>
+                          <TableCell>{n.remotePortId ?? '–'}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </ScrollTable>
+                </CardContent>
+              </Card>
+            )}
+          </>)}
+        </Stack>
       )}
 
       {view === 'table' && (<>

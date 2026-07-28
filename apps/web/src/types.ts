@@ -272,6 +272,35 @@ export interface TopologyGraph {
   nodes: { id: number; hostname: string; model: string | null; managementIp: string | null }[];
   edges: { aSwitchId: number; aPort: string; bSwitchId: number; bPort: string; source: string | null }[];
 }
+// Soll/Ist-Abweichungsreport (letzter Scan vs. dokumentierte Uplinks)
+export interface TopologyDrift {
+  scan: { id: number; startedAt: string; finishedAt: string | null; status: string } | null;
+  coverage: {
+    switchesScanned: number;
+    documentedUplinks: number;
+    uncoveredUplinks: number;
+    errors: { hostname: string; error: string }[];
+  };
+  inSync: number;
+  undocumented: {
+    kind: 'MISSING_IN_DOC' | 'MISMATCH';
+    neighborLinkId: number;
+    localSwitchId: number; localSwitch: string;
+    localPortId: number | null; localPortName: string | null;
+    remoteSwitchId: number; remoteSwitch: string;
+    documentedRemoteSwitch: string | null;
+  }[];
+  missing: {
+    aSwitchId: number; aSwitch: string; aPortName: string; aScanned: boolean;
+    bSwitchId: number; bSwitch: string; bPortName: string; bScanned: boolean;
+  }[];
+  unknownNeighbors: {
+    neighborLinkId: number;
+    localSwitchId: number; localSwitch: string;
+    localPortName: string | null;
+    remoteSysName: string | null; remoteMgmtIp: string | null; remotePortId: string | null;
+  }[];
+}
 
 export type PatchPanelMedium = 'COPPER' | 'FIBER';
 export interface PatchPanel {

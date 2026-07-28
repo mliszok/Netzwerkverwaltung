@@ -258,6 +258,184 @@ class TopologyService {
     return { nodes: switches, edges };
   }
 
+  /**
+   * Soll/Ist-Abweichungsreport: vergleicht die im letzten Scan erkannten
+   * Switch-zu-Switch-Nachbarschaften (Ist) mit den dokumentierten Uplinks
+   * (Soll = `Port.linkedPort`). Rein lesend.
+   *
+   * - `undocumented`: erkannt, aber nicht (oder anders) dokumentiert.
+   * - `missing`: dokumentiert, aber vom letzten Scan auf einem tatsaechlich
+   *   erreichten Switch nicht bestaetigt (moeglicher Kabelabbau / Umzug).
+   * - `unknownNeighbors`: Nachbarn ohne bekannten Switch (fremde Geraete/APs).
+   *
+   * Absichtlich konservativ: Uplinks, deren beide Enden im letzten Scan gar keine
+   * Daten geliefert haben, gelten als „nicht abgedeckt" und nicht als Abweichung.
+   */
+  async drift() {
+    const tenantId = this.tenant.requireTenantId();
+
+    // Jüngster Scan (unabhaengig vom Status) samt aufgeloester Nachbarschaften.
+    const scan = await this.prisma.topologyScan.findFirst({
+      where: { tenantId },
+      orderBy: { startedAt: 'desc' },
+      include: {
+        links: {
+          include: {
+            localSwitch: { select: { id: true, hostname: true } },
+            localPort: { select: { id: true, name: true } },
+            matchedSwitch: { select: { id: true, hostname: true } },
+          },
+        },
+      },
+    });
+
+    const switches = await this.prisma.switch.findMany({
+      where: { tenantId },
+      select: { id: true, hostname: true },
+    });
+    const nameOf = new Map(switches.map((s) => [s.id, s.hostname]));
+
+    // Soll: dokumentierte Uplinks (Ports mit linkedPort auf einen anderen Switch).
+    const linkedPorts = await this.prisma.port.findMany({
+      where: { switch: { tenantId }, NOT: { linkedPortId: null } },
+      select: {
+        id: true,
+        name: true,
+        switchId: true,
+        linkedPortId: true,
+        linkedPort: { select: { id: true, name: true, switchId: true } },
+      },
+    });
+    // Zuordnung lokaler Port -> erwarteter Nachbar-Switch (fuer den Ist-Abgleich).
+    const expectedRemoteByPort = new Map<number, number>();
+    // Kanten (je Kabel einmal) fuer den „missing"-Abgleich.
+    const sollEdges = new Map<string, {
+      aSwitchId: number; aPortId: number; aPortName: string;
+      bSwitchId: number; bPortId: number; bPortName: string;
+    }>();
+    for (const p of linkedPorts) {
+      if (!p.linkedPort) continue;
+      expectedRemoteByPort.set(p.id, p.linkedPort.switchId);
+      const key = [p.id, p.linkedPort.id].sort((x, y) => x - y).join('-');
+      if (sollEdges.has(key)) continue;
+      sollEdges.set(key, {
+        aSwitchId: p.switchId, aPortId: p.id, aPortName: p.name,
+        bSwitchId: p.linkedPort.switchId, bPortId: p.linkedPort.id, bPortName: p.linkedPort.name,
+      });
+    }
+
+    const links = scan?.links ?? [];
+    // Switche, die im letzten Scan tatsaechlich Daten geliefert haben.
+    const scannedSwitchIds = new Set(links.map((l) => l.localSwitchId));
+    // Ports, deren dokumentierter Uplink durch den Scan bestaetigt wurde.
+    const seenPorts = new Set<number>();
+
+    const undocumented: {
+      kind: 'MISSING_IN_DOC' | 'MISMATCH';
+      neighborLinkId: number;
+      localSwitchId: number; localSwitch: string;
+      localPortId: number | null; localPortName: string | null;
+      remoteSwitchId: number; remoteSwitch: string;
+      documentedRemoteSwitch: string | null;
+    }[] = [];
+    const unknownNeighbors: {
+      neighborLinkId: number;
+      localSwitchId: number; localSwitch: string;
+      localPortName: string | null;
+      remoteSysName: string | null; remoteMgmtIp: string | null; remotePortId: string | null;
+    }[] = [];
+
+    for (const l of links) {
+      if (l.matchedSwitchId == null) {
+        unknownNeighbors.push({
+          neighborLinkId: l.id,
+          localSwitchId: l.localSwitchId,
+          localSwitch: l.localSwitch?.hostname ?? nameOf.get(l.localSwitchId) ?? `#${l.localSwitchId}`,
+          localPortName: l.localPort?.name ?? l.localPortName ?? null,
+          remoteSysName: l.remoteSysName,
+          remoteMgmtIp: l.remoteMgmtIp,
+          remotePortId: l.remotePortId,
+        });
+        continue;
+      }
+
+      const localName = l.localSwitch?.hostname ?? nameOf.get(l.localSwitchId) ?? `#${l.localSwitchId}`;
+      const remoteName = l.matchedSwitch?.hostname ?? nameOf.get(l.matchedSwitchId) ?? `#${l.matchedSwitchId}`;
+
+      if (l.localPortId != null && expectedRemoteByPort.has(l.localPortId)) {
+        const expected = expectedRemoteByPort.get(l.localPortId)!;
+        if (expected === l.matchedSwitchId) {
+          seenPorts.add(l.localPortId); // dokumentierter Uplink bestaetigt
+        } else {
+          undocumented.push({
+            kind: 'MISMATCH', neighborLinkId: l.id,
+            localSwitchId: l.localSwitchId, localSwitch: localName,
+            localPortId: l.localPortId, localPortName: l.localPort?.name ?? l.localPortName ?? null,
+            remoteSwitchId: l.matchedSwitchId, remoteSwitch: remoteName,
+            documentedRemoteSwitch: nameOf.get(expected) ?? `#${expected}`,
+          });
+        }
+        continue;
+      }
+
+      // Kein (passender) dokumentierter Uplink am Port: ggf. per Switch-Paar
+      // gegen eine noch offene Soll-Kante gegenpruefen (Port nicht zugeordnet).
+      const pairMatch = [...sollEdges.values()].find(
+        (e) =>
+          !seenPorts.has(e.aPortId) && !seenPorts.has(e.bPortId) &&
+          ((e.aSwitchId === l.localSwitchId && e.bSwitchId === l.matchedSwitchId) ||
+            (e.bSwitchId === l.localSwitchId && e.aSwitchId === l.matchedSwitchId)),
+      );
+      if (pairMatch) {
+        seenPorts.add(pairMatch.aSwitchId === l.localSwitchId ? pairMatch.aPortId : pairMatch.bPortId);
+        continue;
+      }
+
+      undocumented.push({
+        kind: 'MISSING_IN_DOC', neighborLinkId: l.id,
+        localSwitchId: l.localSwitchId, localSwitch: localName,
+        localPortId: l.localPortId, localPortName: l.localPort?.name ?? l.localPortName ?? null,
+        remoteSwitchId: l.matchedSwitchId, remoteSwitch: remoteName,
+        documentedRemoteSwitch: null,
+      });
+    }
+
+    // Soll-Kanten gegen die bestaetigten Ports abgleichen.
+    let inSync = 0;
+    let uncoveredUplinks = 0;
+    const missing: {
+      aSwitchId: number; aSwitch: string; aPortName: string; aScanned: boolean;
+      bSwitchId: number; bSwitch: string; bPortName: string; bScanned: boolean;
+    }[] = [];
+    for (const e of sollEdges.values()) {
+      const confirmed = seenPorts.has(e.aPortId) || seenPorts.has(e.bPortId);
+      if (confirmed) { inSync++; continue; }
+      const aScanned = scannedSwitchIds.has(e.aSwitchId);
+      const bScanned = scannedSwitchIds.has(e.bSwitchId);
+      if (!aScanned && !bScanned) { uncoveredUplinks++; continue; }
+      missing.push({
+        aSwitchId: e.aSwitchId, aSwitch: nameOf.get(e.aSwitchId) ?? `#${e.aSwitchId}`, aPortName: e.aPortName, aScanned,
+        bSwitchId: e.bSwitchId, bSwitch: nameOf.get(e.bSwitchId) ?? `#${e.bSwitchId}`, bPortName: e.bPortName, bScanned,
+      });
+    }
+
+    return {
+      scan: scan
+        ? { id: scan.id, startedAt: scan.startedAt, finishedAt: scan.finishedAt, status: scan.status }
+        : null,
+      coverage: {
+        switchesScanned: scannedSwitchIds.size,
+        documentedUplinks: sollEdges.size,
+        uncoveredUplinks,
+        errors: (scan?.summary as { errors?: { hostname: string; error: string }[] } | null)?.errors ?? [],
+      },
+      inSync,
+      undocumented,
+      missing,
+      unknownNeighbors,
+    };
+  }
+
   /** Uebernimmt einen erkannten Nachbarschafts-Link als festen Uplink. */
   async confirm(dto: ConfirmLinkDto) {
     const tenantId = this.tenant.requireTenantId();
@@ -387,6 +565,7 @@ class TopologyController {
   constructor(private readonly svc: TopologyService) {}
 
   @Get('links') links() { return this.svc.links(); }
+  @Get('drift') drift() { return this.svc.drift(); }
   @Get('scans') scans() { return this.svc.listScans(); }
   @Get('scan/:id') scan(@Param('id', ParseIntPipe) id: number) { return this.svc.getScan(id); }
   @Get('snmp-default') getDefault() { return this.svc.getDefault(); }
