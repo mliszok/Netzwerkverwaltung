@@ -9,7 +9,12 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
-RUN npm ci
+RUN --mount=type=cache,id=netzwerkverwaltung-npm,target=/root/.npm,sharing=locked \
+    npm ci --prefer-offline \
+      --fetch-retries=5 \
+      --fetch-retry-mintimeout=5000 \
+      --fetch-retry-maxtimeout=30000 \
+      --fetch-timeout=60000
 
 COPY . .
 
