@@ -2,9 +2,17 @@ name: Release-Images
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Bestehender Release-Tag (z. B. v1.42.0)
+        required: true
+        type: string
   push:
     tags:
       - 'v*.*.*'
+
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
 
 permissions:
   contents: read
@@ -29,6 +37,8 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
 
       - uses: actions/setup-node@v4
         with:
@@ -39,7 +49,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "${GITHUB_REF_NAME#v}" = "$(node -p "require('./package.json').version")"
+          test "${RELEASE_TAG#v}" = "$(node -p "require('./package.json').version")"
 
       - name: Dependencies installieren
         run: npm ci
@@ -58,7 +68,7 @@ jobs:
 
       - name: Deployment-Dateien pruefen
         env:
-          APP_VERSION: ${{ github.ref_name }}
+          APP_VERSION: ${{ env.RELEASE_TAG }}
           POSTGRES_PASSWORD: 0123456789abcdef0123456789abcdef
           JWT_ACCESS_SECRET: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           JWT_REFRESH_SECRET: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
@@ -92,6 +102,8 @@ jobs:
             dockerfile: apps/web/Dockerfile
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
 
       - name: QEMU einrichten
         uses: docker/setup-qemu-action@v3
@@ -112,8 +124,8 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ env.RELEASE_TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.RELEASE_TAG }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.description=Netzwerkverwaltung ${{ matrix.name }}
@@ -140,12 +152,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
 
       - name: Plattformneutrales Paket erstellen
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           root="netzwerkverwaltung-${version}"
           mkdir -p "release/${root}/scripts/deploy"
           cp docker-compose.prod.yml "release/${root}/"
@@ -162,11 +176,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           zip="release/netzwerkverwaltung-${version}.zip"
           tarball="release/netzwerkverwaltung-${version}.tar.gz"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$zip" "$tarball" --clobber
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$zip" "$tarball" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$zip" "$tarball" --verify-tag --generate-notes
+            gh release create "$RELEASE_TAG" "$zip" "$tarball" --verify-tag --generate-notes
           fi
