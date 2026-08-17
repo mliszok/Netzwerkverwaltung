@@ -8,13 +8,24 @@ services:
   updater:
     image: ${IMAGE_REGISTRY:-ghcr.io}/${IMAGE_NAMESPACE:-mliszok}/netzwerkverwaltung-updater:${APP_VERSION:?APP_VERSION muss gesetzt sein}
     restart: unless-stopped
+    # Auf NAS-Systemen mit restriktiven ACLs muss der Prozess unter dem
+    # Besitzer der geschuetzten .env laufen. Die Socket-Gruppe wird separat
+    # ergaenzt, damit dafuer kein Root-Prozess erforderlich ist.
+    user: ${UPDATER_HOST_UID:-0}:${UPDATER_HOST_GID:-0}
+    group_add:
+      - "${UPDATER_DOCKER_SOCKET_GID:-0}"
     read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     environment:
+      HOME: /tmp
+      DOCKER_CONFIG: /docker-config
       UPDATER_VERSION: ${APP_VERSION}
+      UPDATER_HOST_UID: ${UPDATER_HOST_UID:-0}
+      UPDATER_HOST_GID: ${UPDATER_HOST_GID:-0}
+      UPDATER_DOCKER_SOCKET_GID: ${UPDATER_DOCKER_SOCKET_GID:-0}
       UPDATER_SHARED_SECRET: ${UPDATER_SHARED_SECRET:?UPDATER_SHARED_SECRET muss gesetzt sein}
       IMAGE_REGISTRY: ${IMAGE_REGISTRY:-ghcr.io}
       IMAGE_NAMESPACE: ${IMAGE_NAMESPACE:-mliszok}
@@ -29,7 +40,7 @@ services:
         target: /installation
       - type: bind
         source: ${UPDATER_DOCKER_CONFIG_PATH:-./.docker-auth}
-        target: /root/.docker
+        target: /docker-config
         read_only: true
       # Ausschliesslich dieser getrennte Dienst erhaelt Docker-Zugriff. Ein
       # read-only Mount wuerde Socket-Operationen nicht einschraenken.
@@ -38,9 +49,6 @@ services:
         target: /var/run/docker.sock
     tmpfs:
       - /tmp:size=128m,mode=1777
-      - /root/.cache:size=32m,mode=0700
-      - /root/.config:size=8m,mode=0700
-      - /root/.sigstore:size=16m,mode=0700
     networks:
       app:
         aliases:
@@ -55,4 +63,6 @@ services:
 networks:
   app:
     external: true
-    name: ${COMPOSE_PROJECT_NAME:-netzwerkverwaltung}_default
+    # Darf nicht direkt aus COMPOSE_PROJECT_NAME abgeleitet werden: `-p` setzt
+    # diese Variable auf den getrennten Updater-Projektnamen.
+    name: ${UPDATER_APP_NETWORK_NAME:-netzwerkverwaltung_default}

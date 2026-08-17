@@ -100,6 +100,9 @@ Die wichtigsten Werte in `.env`:
 | `WEB_BIND_ADDRESS` / `WEB_PORT` | Bind-Adresse und Port des Webdienstes |
 | `AUDIT_RETENTION_DAYS` | Aufbewahrungszeit des Auditlogs |
 | `UPDATER_ENABLED` | Aktiviert die Verbindung der API zum getrennten nv-updater |
+| `UPDATER_APP_NETWORK_NAME` | Externes Netzwerk der Hauptanwendung; wird automatisch ermittelt |
+| `UPDATER_HOST_UID` / `UPDATER_HOST_GID` | Besitzer der Installation; wird auf Linux/NAS automatisch ermittelt |
+| `UPDATER_DOCKER_SOCKET_GID` | Gruppe des Docker-Sockets; wird auf Linux/NAS automatisch ermittelt |
 | `GITHUB_RELEASE_TOKEN` | Fine-grained PAT fuer private Releases, nur `Contents: Read` |
 
 Fuer mehrere Instanzen auf einem Host muessen mindestens

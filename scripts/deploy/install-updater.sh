@@ -13,6 +13,18 @@ docker_socket_path=$(env_get DOCKER_SOCKET_PATH)
 [ -S "$docker_socket_path" ] || die "Docker-Socket $docker_socket_path wurde nicht gefunden. DOCKER_SOCKET_PATH ggf. anpassen."
 env_set DOCKER_SOCKET_PATH "$docker_socket_path"
 
+host_uid=$(env_get UPDATER_HOST_UID)
+[ -n "$host_uid" ] || host_uid=$(id -u)
+host_gid=$(env_get UPDATER_HOST_GID)
+[ -n "$host_gid" ] || host_gid=$(id -g)
+socket_gid=$(env_get UPDATER_DOCKER_SOCKET_GID)
+if [ -z "$socket_gid" ]; then
+  socket_gid=$(stat -c '%g' "$docker_socket_path" 2>/dev/null || stat -f '%g' "$docker_socket_path" 2>/dev/null || echo 0)
+fi
+env_set UPDATER_HOST_UID "$host_uid"
+env_set UPDATER_HOST_GID "$host_gid"
+env_set UPDATER_DOCKER_SOCKET_GID "$socket_gid"
+
 install_path=$(CDPATH= cd -- "$INSTALL_DIR" && pwd -P)
 docker_config_path=${DOCKER_CONFIG:-$install_path/.docker-auth}
 case "$docker_config_path" in
@@ -51,6 +63,9 @@ chmod 600 "$ENV_FILE" 2>/dev/null || true
 
 project_name=$(env_get COMPOSE_PROJECT_NAME)
 [ -n "$project_name" ] || project_name=netzwerkverwaltung
+app_network_name=$(env_get UPDATER_APP_NETWORK_NAME)
+[ -n "$app_network_name" ] || app_network_name="${project_name}_default"
+env_set UPDATER_APP_NETWORK_NAME "$app_network_name"
 
 echo "Pruefe Updater-Konfiguration..."
 docker --config "$docker_config_path" compose --env-file "$ENV_FILE" -p "${project_name}-updater" -f "$UPDATER_COMPOSE_FILE" config --quiet

@@ -40,14 +40,23 @@ class UpdaterSecurityTests(unittest.TestCase):
     def test_self_refresh_uses_current_container_and_fixed_target_image(self):
         mounts = json.dumps([
             {'Source': '/srv/netzwerkverwaltung', 'Destination': '/installation'},
-            {'Source': '/srv/docker-auth', 'Destination': '/root/.docker'},
+            {'Source': '/srv/docker-auth', 'Destination': '/docker-config'},
         ])
-        with patch.dict(os.environ, {'HOSTNAME': 'a' * 64}), patch.object(updater, 'run', side_effect=[mounts, 'helper-id']) as run:
+        environment = {
+            'HOSTNAME': 'a' * 64,
+            'UPDATER_HOST_UID': '1001',
+            'UPDATER_HOST_GID': '100',
+            'UPDATER_DOCKER_SOCKET_GID': '0',
+        }
+        with patch.dict(os.environ, environment), patch.object(updater, 'run', side_effect=[mounts, 'helper-id']) as run:
             updater.schedule_self_refresh('1.43.0', '12345678-1234-1234-1234-123456789abc')
         command = run.call_args_list[1].args[0]
         self.assertIn('a' * 64, command)
         self.assertIn('ghcr.io/mliszok/netzwerkverwaltung-updater:1.43.0', command)
         self.assertIn('NV_INSTALL_SOURCE=/srv/netzwerkverwaltung', command)
+        self.assertIn('--user', command)
+        self.assertIn('1001:100', command)
+        self.assertIn('--group-add', command)
         self.assertNotIn('12345678-1234-1234-1234-123456789abc', command)
 
 

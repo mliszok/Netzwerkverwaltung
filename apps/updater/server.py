@@ -314,9 +314,17 @@ def schedule_self_refresh(version: str, job_id: str) -> None:
     if not isinstance(mounts, list) or not all(isinstance(item, dict) for item in mounts):
         raise RuntimeError("Updater-Mounts haben ein ungueltiges Format.")
     install_source = next((item.get("Source") for item in mounts if item.get("Destination") == "/installation"), "")
-    docker_config_source = next((item.get("Source") for item in mounts if item.get("Destination") == "/root/.docker"), "")
+    docker_config_source = next((
+        item.get("Source") for item in mounts
+        if item.get("Destination") in {"/docker-config", "/root/.docker"}
+    ), "")
     if not install_source or install_source == "/" or not docker_config_source:
         raise RuntimeError("Updater-Mounts konnten nicht sicher bestimmt werden.")
+    host_uid = os.environ.get("UPDATER_HOST_UID", "0")
+    host_gid = os.environ.get("UPDATER_HOST_GID", "0")
+    socket_gid = os.environ.get("UPDATER_DOCKER_SOCKET_GID", "0")
+    if not all(re.fullmatch(r"\d+", value) for value in (host_uid, host_gid, socket_gid)):
+        raise RuntimeError("Updater-Benutzer- oder Gruppen-ID ist ungueltig.")
     helper_name = f"nv-updater-refresh-{job_id[:8]}"
     helper_script = (
         "sleep 8; "
@@ -324,13 +332,16 @@ def schedule_self_refresh(version: str, job_id: str) -> None:
         "[ -n \"$project\" ] || project=netzwerkverwaltung; "
         "exec env INSTALLATION_PATH=\"$NV_INSTALL_SOURCE\" "
         "UPDATER_DOCKER_CONFIG_PATH=\"$NV_DOCKER_CONFIG_SOURCE\" "
+        "DOCKER_CONFIG=/docker-config HOME=/tmp "
         "docker compose --env-file /installation/.env -p \"${project}-updater\" "
         "-f /installation/docker-compose.updater.yml up -d --no-deps --force-recreate updater"
     )
     run([
         "docker", "run", "-d", "--rm", "--name", helper_name,
+        "--user", f"{host_uid}:{host_gid}", "--group-add", socket_gid,
         "--network", "none", "--read-only", "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges:true", "--pids-limit", "100",
+        "--tmpfs", "/tmp:size=128m,mode=1777",
         "-e", f"NV_INSTALL_SOURCE={install_source}",
         "-e", f"NV_DOCKER_CONFIG_SOURCE={docker_config_source}",
         "--volumes-from", current_container,

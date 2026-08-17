@@ -45,7 +45,14 @@ env_set() {
 
 random_hex() {
   bytes=${1:-32}
-  od -An -N "$bytes" -tx1 /dev/urandom | tr -d ' \n'
+  if command -v od >/dev/null 2>&1; then
+    od -An -N "$bytes" -tx1 /dev/urandom | tr -d ' \n'
+  else
+    # Einige NAS-Systeme (unter anderem QNAP) liefern kein `od` mit. Die
+    # gefilterten Zeichen aus /dev/urandom ergeben weiterhin exakt dieselbe
+    # hexadezimale Laenge und benoetigen nur POSIX-Basiswerkzeuge.
+    LC_ALL=C tr -dc '0123456789abcdef' </dev/urandom | head -c "$((bytes * 2))"
+  fi
 }
 
 normalize_version() {

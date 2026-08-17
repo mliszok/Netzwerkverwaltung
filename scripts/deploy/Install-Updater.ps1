@@ -25,6 +25,9 @@ Set-EnvValue UPDATER_URL 'http://nv-updater:8080'
 Set-EnvValue INSTALLATION_PATH $installPath
 Set-EnvValue UPDATER_DOCKER_CONFIG_PATH $dockerConfigPath
 if (-not (Get-EnvValue DOCKER_SOCKET_PATH)) { Set-EnvValue DOCKER_SOCKET_PATH '/var/run/docker.sock' }
+if (-not (Get-EnvValue UPDATER_HOST_UID)) { Set-EnvValue UPDATER_HOST_UID '0' }
+if (-not (Get-EnvValue UPDATER_HOST_GID)) { Set-EnvValue UPDATER_HOST_GID '0' }
+if (-not (Get-EnvValue UPDATER_DOCKER_SOCKET_GID)) { Set-EnvValue UPDATER_DOCKER_SOCKET_GID '0' }
 if (-not (Get-EnvValue VERIFY_ATTESTATIONS)) { Set-EnvValue VERIFY_ATTESTATIONS 'false' }
 if (-not (Get-EnvValue UPDATE_CHECK_INTERVAL_SECONDS)) { Set-EnvValue UPDATE_CHECK_INTERVAL_SECONDS '21600' }
 
@@ -39,6 +42,9 @@ if (-not (Get-EnvValue GITHUB_RELEASE_TOKEN)) {
 
 $projectName = Get-EnvValue COMPOSE_PROJECT_NAME
 if (-not $projectName) { $projectName = 'netzwerkverwaltung' }
+$appNetworkName = Get-EnvValue UPDATER_APP_NETWORK_NAME
+if (-not $appNetworkName) { $appNetworkName = "${projectName}_default" }
+Set-EnvValue UPDATER_APP_NETWORK_NAME $appNetworkName
 
 Write-Host 'Pruefe Updater-Konfiguration...'
 & docker --config $dockerConfigPath compose --env-file $script:EnvFile -p "$projectName-updater" -f $updaterCompose config --quiet

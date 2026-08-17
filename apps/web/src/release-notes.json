@@ -2,6 +2,23 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.43.1",
+      "date": "2026-08-17",
+      "title": "QNAP-Kompatibilitaet des Web-Updaters",
+      "changed": [
+        "Der Installationsassistent erzeugt Secrets auch auf NAS-Systemen ohne das Unix-Werkzeug od.",
+        "nv-updater bleibt als eigenes Compose-Projekt erhalten und verbindet sich gezielt mit dem Netzwerk der Hauptanwendung.",
+        "Auf Linux- und NAS-Hosts laeuft nv-updater unter dem Besitzer der geschuetzten Installation und erhaelt nur die zusaetzlich erforderliche Docker-Socket-Gruppe."
+      ],
+      "fixed": [
+        "QNAP-ACLs verhindern nicht mehr den Zugriff des Updaters auf die mit Modus 600 geschuetzte .env.",
+        "Die Statusabfrage in Einstellungen > Updates bricht auf QNAP nicht mehr wegen fehlender Dateirechte ab."
+      ],
+      "security": [
+        "Die .env muss fuer QNAP nicht global lesbar gemacht werden; Zugangsdaten bleiben auf den Installationsbesitzer begrenzt."
+      ]
+    },
+    {
       "version": "1.43.0",
       "date": "2026-08-17",
       "title": "Versionshistorie und sichere Web-Updates",
