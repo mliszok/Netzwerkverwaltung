@@ -23,8 +23,3 @@ export class RegisterDto {
   @IsStrongPassword()
   password: string;
 }
-
-export class RefreshDto {
-  @IsString()
-  refreshToken: string;
-}

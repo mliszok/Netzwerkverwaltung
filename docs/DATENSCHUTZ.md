@@ -52,14 +52,14 @@ Drei Rollen (RBAC, serverseitig erzwungen über Guards):
 
 Prozesse für Auskunft, Berichtigung, Löschung, Einschränkung:
 
-- **Auskunft (Art. 15):** Admin kann zu einer Person Benutzerkonto und – über das
-  Auditlog (`objectType=Users`) – die sie betreffenden Einträge zusammenstellen.
-  `<Zuständigkeit/Frist intern festlegen>`
+- **Auskunft (Art. 15):** Benutzer können ihre personenbezogenen Kontodaten und
+  Audit-Bezüge selbst als JSON exportieren; Admins können den Export zusätzlich
+  in der Benutzerverwaltung auslösen. `<Zuständigkeit/Frist intern festlegen>`
 - **Berichtigung (Art. 16):** Benutzerdaten über die Benutzerverwaltung änderbar.
-- **Löschung (Art. 17):** Konto löschen (Benutzerverwaltung). Audit-Einträge
-  werden über `AUDIT_RETENTION_DAYS` automatisch nach Frist entfernt; eine
-  gezielte Sofortlöschung erfolgt manuell auf DB-Ebene. *(Hinweis: ein
-  Self-Service-Export/-Erase pro Person ist noch nicht implementiert – Backlog B8.)*
+- **Löschung (Art. 17):** Admins können ein Benutzerkonto datenschutzgerecht
+  anonymisieren. Personenbezug und Zugangsdaten werden entfernt, während
+  Audit-Nachweise unter einer neutralen Kennung erhalten bleiben. Audit-Einträge
+  werden zusätzlich über `AUDIT_RETENTION_DAYS` nach Frist entfernt.
 - **Einschränkung/Widerspruch (Art. 18/21):** organisatorisch über Konto-
   Deaktivierung (Rolle/Zugang entziehen). `<Prozess festlegen>`
 
@@ -69,7 +69,10 @@ Prozesse für Auskunft, Berichtigung, Löschung, Einschränkung:
 
 - **Passwörter:** bcrypt-Hash; Policy für neue Passwörter (min. 12 Zeichen +
   Blockliste). Login rate-limitiert (10/min).
-- **Sessions:** JWT (Access 15 min, Refresh gehasht in DB); sicherheitskritische
+- **Sessions:** Kurzlebiges JWT-Access-Token ausschließlich im Arbeitsspeicher;
+  rotierendes Refresh-Token als `HttpOnly`, `SameSite=Strict` und über HTTPS
+  `Secure` markiertes Cookie, zusätzlich als vollständiger SHA-256-Fingerabdruck
+  in der DB. Sicherheitskritische
   Änderungen (Passwort/Rolle/E-Mail) invalidieren bestehende Refresh-Token.
 - **SNMP-Zugangsdaten** ruhend AES-256-GCM-verschlüsselt (`NV_SECRET_KEY`); in
   Auditlog/Backup maskiert bzw. ausgeschlossen.
@@ -107,9 +110,10 @@ in Room/Outlet/Switch · Backups (JSON ohne Benutzer/Audit; `pg_dump` inkl.
 
 ## 8. Offene Punkte / Backlog
 
-- **B8:** Self-Service „Personendaten exportieren/löschen" pro Person.
-- **B7:** Tokens optional in HttpOnly-Cookies statt `localStorage`.
 - HTTPS in der konkreten Umgebung aktivieren (Zertifikate verteilen).
+- Interne Zuständigkeiten, Reaktionsfristen und Freigabeprozesse verbindlich
+  festlegen.
+- Optional MFA/SSO und eine Verwaltung mehrerer paralleler Sitzungen ergänzen.
 
 Verweise: [BACKUP.md](../BACKUP.md), [DEPENDENCY-AUDIT.md](DEPENDENCY-AUDIT.md),
 [BACKLOG.md](../BACKLOG.md).

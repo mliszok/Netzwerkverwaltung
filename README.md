@@ -200,7 +200,8 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 
 ## Bereits umgesetzt
 
-- ✅ Auth mit JWT + Refresh-Token, RBAC (3 Rollen)
+- ✅ Auth mit kurzlebigem JWT-Access-Token im Arbeitsspeicher, rotierendem
+  HttpOnly-Refresh-Cookie und RBAC (3 Rollen)
 - ✅ Vollständiges Datenmodell (Standort-Hierarchie, Hardware, Verbindungskette)
 - ✅ Grafische Switchansicht mit farbcodierten Ports + Hover-Details
 - ✅ Verbindungskette in „3 Klicks" (anklickbar, bidirektional navigierbar)
@@ -224,6 +225,8 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - ✅ CSV-Import (Endgeräte) und Mandanten-Backup als JSON (+ Voll-Backup via `pg_dump`, siehe [BACKUP.md](BACKUP.md))
 - ✅ SNMP-Konfiguration je Switch und als Mandanten-Standard (Secrets verschlüsselt)
 - ✅ Automatische Topologieerkennung über LLDP via SNMP (Uplink-Vorschläge mit Review)
+- ✅ Grafische React-Flow-Topologie und Soll/Ist-Abweichungsreport
+- ✅ DSGVO-Selbstauskunft und Benutzer-Anonymisierung
 
 ## Dokumentation
 
@@ -237,9 +240,8 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 Ausführlicher Arbeits-Backlog: [BACKLOG.md](BACKLOG.md).
 
 - Konfigurationsimport per SSH für Cisco/Aruba/UniFi u. a.
-- Grafische Topologieansicht (React-Flow) auf Basis der erkannten Uplinks
 - CDP-Unterstützung (zusätzlich zu LLDP) bei der Topologieerkennung
-- HTTPS-Auslieferung (internes LAN, selbstsigniert) – im Backlog
+- HTTPS-Zertifikat und -Aktivierung in der konkreten Zielumgebung
 - Monitoring-Integration (PRTG/Zabbix/Checkmk/LibreNMS)
 
 ---

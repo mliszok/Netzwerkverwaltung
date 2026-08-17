@@ -23,7 +23,8 @@ const tenantCountSelect = {
     select: {
       sites: true, buildings: true, floors: true, rooms: true, racks: true,
       vlans: true, switches: true, patchPanels: true, outlets: true, devices: true,
-      users: true,
+      users: true, patchPlans: true, subnets: true, rackDevices: true,
+      topologyScans: true, neighborLinks: true, ipReservations: true,
     },
   },
 };
@@ -69,7 +70,9 @@ class TenantsService {
     const t = await this.get(id);
     const c = t._count;
     const data = c.sites + c.buildings + c.floors + c.rooms + c.racks + c.vlans +
-      c.switches + c.patchPanels + c.outlets + c.devices;
+      c.switches + c.patchPanels + c.outlets + c.devices + c.patchPlans +
+      c.subnets + c.rackDevices + c.topologyScans + c.neighborLinks +
+      c.ipReservations;
     if (data > 0) {
       throw new ConflictException('Mandant enthält noch Daten und kann nicht gelöscht werden.');
     }
@@ -77,7 +80,13 @@ class TenantsService {
     if (total <= 1) {
       throw new ConflictException('Der letzte Mandant kann nicht gelöscht werden.');
     }
-    await this.prisma.tenant.delete({ where: { id } });
+    // Jeder neue Mandant erhält automatisch eingebaute Rack-Kategorien. Diese
+    // Systemvorgaben sind keine Nutzdaten und dürfen das Löschen eines ansonsten
+    // leeren Mandanten nicht verhindern.
+    await this.prisma.$transaction([
+      this.prisma.rackDeviceCategory.deleteMany({ where: { tenantId: id } }),
+      this.prisma.tenant.delete({ where: { id } }),
+    ]);
     return { success: true };
   }
 }

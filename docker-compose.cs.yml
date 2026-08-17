@@ -44,7 +44,9 @@ services:
       JWT_ACCESS_TTL: 15m
       JWT_REFRESH_TTL: 7d
       NV_SECRET_KEY: CHANGE_ME_LANGER_ZUFALLSWERT_3        # <-- AENDERN (Schluessel fuer SNMP-Secrets)
-      WEB_ORIGIN: "*"
+      # Same-Origin via nginx; leer lassen. Bei getrenntem Frontend eine konkrete
+      # Origin eintragen, niemals "*" im Produktivbetrieb.
+      WEB_ORIGIN: ""
       # Oeffentliche Selbstregistrierung (POST /auth/register). Standard: deaktiviert.
       # Auf "true" setzen, falls sich Benutzer selbst (als READER) anlegen duerfen sollen.
       ALLOW_SELF_REGISTRATION: "false"

@@ -3,25 +3,25 @@ import { toast } from '../lib/toast';
 
 const baseURL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000') + '/api';
 
-export const api = axios.create({ baseURL });
+export const api = axios.create({ baseURL, withCredentials: true });
 
-const ACCESS_KEY = 'nv_access';
-const REFRESH_KEY = 'nv_refresh';
+let accessToken: string | null = null;
+
+// Alte Versionen persistierten beide Tokens im Web Storage. Beim Upgrade
+// entfernen wir diese Werte einmalig; das Refresh-Token ist ab v1.41 nur noch
+// als HttpOnly-Cookie vorhanden und fuer JavaScript nicht lesbar.
+localStorage.removeItem('nv_access');
+localStorage.removeItem('nv_refresh');
 
 export const tokenStore = {
   get access() {
-    return localStorage.getItem(ACCESS_KEY);
+    return accessToken;
   },
-  get refresh() {
-    return localStorage.getItem(REFRESH_KEY);
-  },
-  set(access: string, refresh: string) {
-    localStorage.setItem(ACCESS_KEY, access);
-    localStorage.setItem(REFRESH_KEY, refresh);
+  set(access: string) {
+    accessToken = access;
   },
   clear() {
-    localStorage.removeItem(ACCESS_KEY);
-    localStorage.removeItem(REFRESH_KEY);
+    accessToken = null;
   },
 };
 
@@ -42,6 +42,25 @@ api.interceptors.request.use((config) => {
 // Bei 401 einmalig versuchen, den Access-Token per Refresh-Token zu erneuern.
 let refreshing: Promise<string | null> | null = null;
 
+export function refreshAccessToken(): Promise<string | null> {
+  refreshing =
+    refreshing ??
+    axios
+      .post(`${baseURL}/auth/refresh`, {}, { withCredentials: true })
+      .then((r) => {
+        tokenStore.set(r.data.accessToken);
+        return r.data.accessToken as string;
+      })
+      .catch(() => {
+        tokenStore.clear();
+        return null;
+      })
+      .finally(() => {
+        refreshing = null;
+      });
+  return refreshing;
+}
+
 function redirectToLogin() {
   if (!window.location.pathname.endsWith('/login')) {
     window.location.assign('/login');
@@ -58,26 +77,12 @@ api.interceptors.response.use(
     // keine globalen Toasts/Redirects auslösen.
     const isAuthCall = url.includes('/auth/');
 
-    if (status === 401 && !original._retry && tokenStore.refresh) {
+    if (status === 401 && !original._retry && !isAuthCall) {
       original._retry = true;
       try {
-        refreshing =
-          refreshing ??
-          axios
-            .post(`${baseURL}/auth/refresh`, { refreshToken: tokenStore.refresh })
-            .then((r) => {
-              tokenStore.set(r.data.accessToken, r.data.refreshToken);
-              return r.data.accessToken as string;
-            })
-            .catch(() => {
-              tokenStore.clear();
-              return null;
-            })
-            .finally(() => {
-              refreshing = null;
-            });
-        const newToken = await refreshing;
+        const newToken = await refreshAccessToken();
         if (newToken) {
+          original.headers = original.headers ?? {};
           original.headers.Authorization = `Bearer ${newToken}`;
           return api(original);
         }

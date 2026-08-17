@@ -4,6 +4,8 @@ import request from 'supertest';
 import * as bcrypt from 'bcryptjs';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { TenantContext } from '../src/common/tenant/tenant-context.service';
+import { TenantContextMiddleware } from '../src/common/tenant/tenant-context.middleware';
 
 /**
  * e2e-Tests fuer die sicherheitskritischen Kernmechanismen:
@@ -42,8 +44,11 @@ describe('Netzwerkverwaltung API (e2e)', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
     app.setGlobalPrefix('api');
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    const tenantMiddleware = new TenantContextMiddleware(moduleRef.get(TenantContext));
+    app.use(tenantMiddleware.use.bind(tenantMiddleware));
     await app.init();
     prisma = app.get(PrismaService);
 
@@ -468,8 +473,49 @@ describe('Netzwerkverwaltung API (e2e)', () => {
   describe('Session-/Token-Sicherheit', () => {
     const rawLogin = (email: string, password: string) =>
       request(app.getHttpServer()).post('/api/auth/login').send({ email, password });
-    const rawRefresh = (refreshToken: string) =>
-      request(app.getHttpServer()).post('/api/auth/refresh').send({ refreshToken });
+    const refreshCookie = (res: { headers: Record<string, string | string[] | undefined> }) => {
+      const raw = res.headers['set-cookie'];
+      const cookies = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      const cookie = cookies.find((value) => value.startsWith('nv_refresh='));
+      expect(cookie).toBeDefined();
+      return cookie!.split(';')[0];
+    };
+    const rawRefresh = (cookie: string) =>
+      request(app.getHttpServer()).post('/api/auth/refresh').set('Cookie', cookie).send({});
+
+    it('Login gibt den Refresh-Token nur als geschütztes Cookie aus', async () => {
+      const login = await request(app.getHttpServer()).post('/api/auth/login')
+        .set('X-Forwarded-Proto', 'https')
+        .send({ email: 'admin@test.de', password: 'admin123' })
+        .expect(200);
+      expect(login.body.accessToken).toBeTruthy();
+      expect(login.body.refreshToken).toBeUndefined();
+      const setCookie = (login.headers['set-cookie'] as unknown as string[]).join('; ');
+      expect(setCookie).toContain('nv_refresh=');
+      expect(setCookie).toContain('HttpOnly');
+      expect(setCookie).toContain('Secure');
+      expect(setCookie).toContain('SameSite=Strict');
+      expect(setCookie).toContain('Path=/api/auth');
+    });
+
+    it('Refresh rotiert das Cookie und macht das vorherige Token ungültig', async () => {
+      const login = await rawLogin('admin@test.de', 'admin123').expect(200);
+      const firstCookie = refreshCookie(login);
+      const refreshed = await rawRefresh(firstCookie).expect(200);
+      const secondCookie = refreshCookie(refreshed);
+      expect(secondCookie).not.toBe(firstCookie);
+      expect(refreshed.body.refreshToken).toBeUndefined();
+
+      await rawRefresh(firstCookie).expect(401);
+      await rawRefresh(secondCookie).expect(200);
+    });
+
+    it('bei paralleler Wiederverwendung kann nur ein Refresh erfolgreich sein', async () => {
+      const login = await rawLogin('admin@test.de', 'admin123').expect(200);
+      const cookie = refreshCookie(login);
+      const results = await Promise.all([rawRefresh(cookie), rawRefresh(cookie)]);
+      expect(results.map((res) => res.status).sort()).toEqual([200, 401]);
+    });
 
     it('Passwortänderung durch Admin macht bestehende Refresh-Token ungültig (401)', async () => {
       const u = await post('/api/users', adminToken,
@@ -477,7 +523,7 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       const login = await rawLogin('sess@test.de', 'Str0ngPass!2026').expect(200);
       // Sicherheitskritische Änderung -> gespeicherter Refresh-Token wird geleert.
       await patch(`/api/users/${u.body.id}`, adminToken, { password: 'Str0ngPass!2030' }, t1).expect(200);
-      await rawRefresh(login.body.refreshToken).expect(401);
+      await rawRefresh(refreshCookie(login)).expect(401);
     });
 
     it('Rollenänderung macht bestehende Refresh-Token ungültig (401)', async () => {
@@ -485,7 +531,7 @@ describe('Netzwerkverwaltung API (e2e)', () => {
         { name: 'SessR', email: 'sessr@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] }, t1).expect(201);
       const login = await rawLogin('sessr@test.de', 'Str0ngPass!2026').expect(200);
       await patch(`/api/users/${u.body.id}`, adminToken, { role: 'TECHNICIAN' }, t1).expect(200);
-      await rawRefresh(login.body.refreshToken).expect(401);
+      await rawRefresh(refreshCookie(login)).expect(401);
     });
 
     it('reine Namensänderung lässt den Refresh-Token gültig (200)', async () => {
@@ -493,7 +539,7 @@ describe('Netzwerkverwaltung API (e2e)', () => {
         { name: 'SessN', email: 'sessn@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] }, t1).expect(201);
       const login = await rawLogin('sessn@test.de', 'Str0ngPass!2026').expect(200);
       await patch(`/api/users/${u.body.id}`, adminToken, { name: 'SessN-neu' }, t1).expect(200);
-      await rawRefresh(login.body.refreshToken).expect(200);
+      await rawRefresh(refreshCookie(login)).expect(200);
     });
   });
 

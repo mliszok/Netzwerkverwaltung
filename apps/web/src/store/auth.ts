@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { api, tokenStore } from '../api/client';
+import { api, refreshAccessToken, tokenStore } from '../api/client';
 import { clearSessionFilters } from '../lib/usePersistentState';
 import type { User } from '../types';
 
@@ -16,7 +16,7 @@ export const useAuth = create<AuthState>((set) => ({
   loading: true,
   async login(email, password) {
     const { data } = await api.post('/auth/login', { email, password });
-    tokenStore.set(data.accessToken, data.refreshToken);
+    tokenStore.set(data.accessToken);
     // Jeder neue Login startet mit Standard-Ansichten (alle Standorte, alles
     // eingeklappt, leere Suche); innerhalb der Session bleiben Filter erhalten.
     clearSessionFilters();
@@ -33,8 +33,11 @@ export const useAuth = create<AuthState>((set) => ({
   },
   async loadMe() {
     if (!tokenStore.access) {
-      set({ user: null, loading: false });
-      return;
+      const restored = await refreshAccessToken();
+      if (!restored) {
+        set({ user: null, loading: false });
+        return;
+      }
     }
     try {
       const { data } = await api.get('/users/me');

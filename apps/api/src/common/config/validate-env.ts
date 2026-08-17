@@ -69,6 +69,9 @@ export function assertSecureEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (isProd && env.JWT_ACCESS_SECRET && env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
     problems.push('JWT_ACCESS_SECRET und JWT_REFRESH_SECRET muessen unterschiedlich sein.');
   }
+  if (isProd && env.WEB_ORIGIN?.trim() === '*') {
+    problems.push('WEB_ORIGIN darf in Produktion nicht "*" sein.');
+  }
 
   if (problems.length > 0) {
     throw new Error(

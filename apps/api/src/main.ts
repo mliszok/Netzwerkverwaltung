@@ -55,15 +55,14 @@ async function bootstrap() {
     }),
   );
 
-  // CORS: WEB_ORIGIN kann "*" oder eine kommagetrennte Liste konkreter Origins
-  // sein. Im Produktiv-Setup laeuft die SPA same-origin ueber den nginx-Proxy
-  // (/api), daher ist CORS dort gar nicht relevant. credentials=false, weil die
-  // Authentifizierung ueber Bearer-Token im Header laeuft (keine Cookies) – so
-  // ist auch die ungueltige Kombination "*" + credentials ausgeschlossen.
+  // Das Refresh-Token liegt in einem HttpOnly-Cookie. Fuer den getrennten
+  // Vite-Dev-Server muessen Browser-Credentials daher per CORS erlaubt sein.
+  // "*" reflektiert nur lokal die anfragende Origin; produktiv wird dieser Wert
+  // von assertSecureEnv abgelehnt.
   const webOrigin = config.get<string>('WEB_ORIGIN', 'http://localhost:5173').trim();
   app.enableCors({
-    origin: webOrigin === '*' ? '*' : webOrigin.split(',').map((o) => o.trim()),
-    credentials: false,
+    origin: webOrigin === '*' ? true : webOrigin.split(',').map((o) => o.trim()).filter(Boolean),
+    credentials: true,
   });
 
   const port = config.get<number>('API_PORT', 3000);

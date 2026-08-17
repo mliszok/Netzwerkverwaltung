@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { Role, User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { createHash, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MetricsService } from '../common/metrics/metrics.service';
 import { LoginDto, RegisterDto } from './dto/auth.dto';
@@ -69,11 +70,11 @@ export class AuthService {
     if (!user || !user.refreshToken) {
       throw new UnauthorizedException('Refresh-Token ungültig');
     }
-    const matches = await bcrypt.compare(refreshToken, user.refreshToken);
+    const matches = this.matchesRefreshToken(refreshToken, user.refreshToken);
     if (!matches) {
       throw new UnauthorizedException('Refresh-Token ungültig');
     }
-    return this.issueTokens(user);
+    return this.issueTokens(user, false, user.refreshToken);
   }
 
   async logout(userId: number) {
@@ -81,7 +82,24 @@ export class AuthService {
     return { success: true };
   }
 
-  private async issueTokens(user: User, markLogin = false) {
+  private refreshTokenHash(refreshToken: string): string {
+    // Refresh-Tokens besitzen bereits hohe Entropie. SHA-256 bildet den
+    // vollständigen Token ab; bcrypt wäre hier ungeeignet, weil Eingaben nach
+    // 72 Bytes abgeschnitten werden und JWTs lange gemeinsame Präfixe haben.
+    return createHash('sha256').update(refreshToken).digest('hex');
+  }
+
+  private matchesRefreshToken(refreshToken: string, storedHash: string): boolean {
+    const candidate = Buffer.from(this.refreshTokenHash(refreshToken), 'hex');
+    const stored = Buffer.from(storedHash, 'hex');
+    return candidate.length === stored.length && timingSafeEqual(candidate, stored);
+  }
+
+  private async issueTokens(
+    user: User,
+    markLogin = false,
+    expectedRefreshHash?: string,
+  ) {
     const payload = { sub: user.id, email: user.email, role: user.role };
     // jsonwebtoken (ueber @nestjs/jwt v11) typt expiresIn streng als
     // number | ms.StringValue; unsere Werte kommen als string aus der Config –
@@ -95,12 +113,26 @@ export class AuthService {
     const refreshToken = await this.jwt.signAsync(payload, {
       secret: this.config.getOrThrow<string>('JWT_REFRESH_SECRET'),
       expiresIn: refreshTtl,
+      jwtid: randomUUID(),
     });
-    await this.prisma.user.update({
-      where: { id: user.id },
+    const data = {
+      refreshToken: this.refreshTokenHash(refreshToken),
       // lastLoginAt nur bei echtem Login setzen (nicht bei Refresh/Registrierung).
-      data: { refreshToken: await bcrypt.hash(refreshToken, 10), ...(markLogin ? { lastLoginAt: new Date() } : {}) },
-    });
+      ...(markLogin ? { lastLoginAt: new Date() } : {}),
+    };
+    if (expectedRefreshHash) {
+      // Compare-and-Set: Bei zwei parallelen Refresh-Versuchen darf nur der
+      // erste den zuvor geprüften Fingerabdruck ersetzen.
+      const rotated = await this.prisma.user.updateMany({
+        where: { id: user.id, refreshToken: expectedRefreshHash },
+        data,
+      });
+      if (rotated.count !== 1) {
+        throw new UnauthorizedException('Refresh-Token ungültig');
+      }
+    } else {
+      await this.prisma.user.update({ where: { id: user.id }, data });
+    }
     return {
       accessToken,
       refreshToken,
