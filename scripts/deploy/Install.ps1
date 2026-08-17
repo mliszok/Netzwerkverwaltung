@@ -1,4 +1,4 @@
-param([switch]$SkipAdmin)
+param([switch]$SkipAdmin, [switch]$SkipUpdater)
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
 
@@ -37,4 +37,10 @@ if (-not $SkipAdmin) {
     & (Join-Path $PSScriptRoot 'Bootstrap-Admin.ps1')
 } else {
     Write-Host 'Initialen Administrator spaeter mit .\scripts\deploy\Bootstrap-Admin.ps1 anlegen.'
+}
+
+if (-not $SkipUpdater) {
+    & (Join-Path $PSScriptRoot 'Install-Updater.ps1')
+} else {
+    Write-Host 'Web-Updates spaeter mit .\scripts\deploy\Install-Updater.ps1 einrichten.'
 }

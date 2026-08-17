@@ -37,13 +37,18 @@ export function QrScan() {
   const handleResult = useCallback((text: string) => {
     stopStream();
     const origin = window.location.origin;
-    if (text.startsWith(`${origin}/`)) {
-      navigate(text.slice(origin.length));
-      return;
-    }
-    if (text.startsWith('/')) {
-      navigate(text);
-      return;
+    const isOwnAbsoluteUrl = text.startsWith(`${origin}/`);
+    const isSafeRelativePath = /^\/(?!\/)/.test(text) && !text.includes('\\');
+    if (isOwnAbsoluteUrl || isSafeRelativePath) {
+      try {
+        const target = new URL(text, origin);
+        if (target.origin === origin) {
+          navigate(`${target.pathname}${target.search}${target.hash}`);
+          return;
+        }
+      } catch {
+        // Ungueltige oder fremde QR-Inhalte nur anzeigen, nie navigieren.
+      }
     }
     setResult(text);
   }, [navigate, stopStream]);

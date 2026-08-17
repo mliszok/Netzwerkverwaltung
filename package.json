@@ -1,6 +1,6 @@
 {
   "name": "netzwerkverwaltung",
-  "version": "1.42.0",
+  "version": "1.43.0",
   "private": true,
   "description": "Netzwerkdokumentations- und Patchmanagement-System",
   "workspaces": [
@@ -16,7 +16,8 @@
     "db:deploy": "npm run prisma:deploy --workspace apps/api",
     "db:seed": "npm run prisma:seed --workspace apps/api",
     "db:studio": "npm run prisma:studio --workspace apps/api",
-    "test": "npm run test:e2e --workspace apps/api"
+    "test": "npm run test:e2e --workspace apps/api",
+    "release:validate": "node scripts/validate-release-notes.mjs"
   },
   "devDependencies": {
     "npm-run-all": "^4.1.5"

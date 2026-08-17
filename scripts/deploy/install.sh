@@ -47,3 +47,15 @@ if [ -t 0 ]; then
 else
   echo "Initialen Administrator anlegen: sh scripts/deploy/bootstrap-admin.sh"
 fi
+
+echo
+if [ -t 0 ]; then
+  printf 'Sichere Web-Updates ueber den separaten nv-updater einrichten? [J/n] '
+  IFS= read -r answer
+  case "$answer" in
+    n|N|nein|NEIN) echo "Spaeter ausfuehren: sh scripts/deploy/install-updater.sh" ;;
+    *) sh "$SCRIPT_DIR/install-updater.sh" ;;
+  esac
+else
+  echo "Web-Updates einrichten: sh scripts/deploy/install-updater.sh"
+fi

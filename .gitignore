@@ -26,6 +26,9 @@ npm-debug.log*
 
 # Lokale Produktiv-Backups
 backups/
+.docker-auth/
+.update-state.json
+.update-rollback/
 
 # Editor / OS
 .DS_Store

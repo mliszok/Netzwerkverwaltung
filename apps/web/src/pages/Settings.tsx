@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, MenuItem, Stack,
+  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
+  IconButton, LinearProgress, MenuItem, Stack,
   Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -10,6 +12,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import DownloadIcon from '@mui/icons-material/Download';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import PersonOffIcon from '@mui/icons-material/PersonOff';
+import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import { api } from '../api/client';
 import { useAuth } from '../store/auth';
 import { useRole } from '../lib/useRole';
@@ -19,6 +22,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SnmpCredentialFields, EMPTY_CRED, credFromStatus, snmpBody, type SnmpCredForm } from '../components/SnmpCredentialFields';
 import { ScrollTable } from '../components/ScrollTable';
 import { errorMessage } from '../lib/format';
+import { systemUpdateQueryKey, useSystemUpdateStatus } from '../lib/systemUpdate';
 import type { Role, SnmpStatus, Tenant, User } from '../types';
 
 const ROLES: { value: Role; label: string }[] = [
@@ -759,6 +763,7 @@ function AuditRetentionTab() {
 interface HealthResult {
   status: 'ok' | 'degraded';
   db: 'up' | 'down';
+  version: string;
   uptimeSeconds: number;
   timestamp: string;
 }
@@ -843,6 +848,7 @@ function OperationsTab() {
               <Chip size="small" color={health.data.db === 'up' ? 'success' : 'error'}
                 label={`Datenbank: ${health.data.db === 'up' ? 'erreichbar' : 'nicht erreichbar'}`} />
               <Chip size="small" variant="outlined" label={`Laufzeit: ${formatUptime(health.data.uptimeSeconds)}`} />
+              <Chip size="small" variant="outlined" label={`Version: ${health.data.version}`} />
             </Stack>
           )}
         </CardContent>
@@ -885,14 +891,165 @@ function OperationsTab() {
   );
 }
 
+function SystemUpdateTab() {
+  const qc = useQueryClient();
+  const status = useSystemUpdateStatus(true);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string>();
+
+  const check = useMutation({
+    mutationFn: async () => (await api.post('/system/update/check', {})).data,
+    onSuccess: (data) => {
+      setError(undefined);
+      qc.setQueryData(systemUpdateQueryKey, data);
+    },
+    onError: (e) => setError(errorMessage(e)),
+  });
+
+  const apply = useMutation({
+    mutationFn: async () => {
+      const version = status.data?.latest?.version;
+      if (!version) throw new Error('Keine Zielversion vorhanden.');
+      return (await api.post('/system/update/apply', { version, currentPassword: password })).data;
+    },
+    onSuccess: () => {
+      setError(undefined);
+      setPassword('');
+      setConfirmOpen(false);
+      qc.invalidateQueries({ queryKey: systemUpdateQueryKey });
+    },
+    onError: (e) => setError(errorMessage(e)),
+  });
+
+  const data = status.data;
+  const running = data?.job?.state === 'queued' || data?.job?.state === 'running';
+  const failed = data?.job?.state === 'failed';
+  const success = data?.job?.state === 'success';
+  const lastChecked = data?.lastCheckedAt
+    ? new Date(data.lastCheckedAt).toLocaleString('de-DE')
+    : 'noch nicht geprüft';
+
+  return (
+    <Stack spacing={2} sx={{ maxWidth: 720 }}>
+      <Card>
+        <CardContent>
+          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2}>
+            <Box>
+              <Typography variant="h6">Anwendungsupdates</Typography>
+              <Typography variant="body2" color="text.secondary">
+                Prüfung und Installation erfolgen über den getrennten, internen Dienst nv-updater.
+              </Typography>
+            </Box>
+            <Button
+              variant="outlined"
+              startIcon={<SystemUpdateAltIcon />}
+              disabled={!data?.configured || check.isPending || running}
+              onClick={() => check.mutate()}
+            >
+              Jetzt prüfen
+            </Button>
+          </Stack>
+
+          {status.isLoading && <LinearProgress sx={{ mt: 2 }} />}
+          {status.isError && <Alert severity="error" sx={{ mt: 2 }}>{errorMessage(status.error)}</Alert>}
+          {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+          {data && !data.configured && (
+            <Alert severity="info" sx={{ mt: 2 }}>
+              {data.message ?? 'nv-updater ist noch nicht eingerichtet.'} Die Aktivierung erfolgt einmalig auf dem Docker-Host.
+            </Alert>
+          )}
+          {data?.configured && (
+            <Stack spacing={2} sx={{ mt: 2 }}>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <Chip label={`Installiert: ${data.currentVersion}`} />
+                <Chip label={`Updater: ${data.updaterVersion ?? 'unbekannt'}`} variant="outlined" />
+                {data.latest && (
+                  <Chip
+                    label={`Neuester Release: ${data.latest.version}`}
+                    color={data.updateAvailable ? 'warning' : 'success'}
+                  />
+                )}
+              </Stack>
+              <Typography variant="caption" color="text.secondary">Letzte Prüfung: {lastChecked}</Typography>
+              {data.updateAvailable && data.latest && !running && (
+                <Alert
+                  severity="warning"
+                  action={<Button color="inherit" onClick={() => { apply.reset(); setError(undefined); setConfirmOpen(true); }}>Update installieren</Button>}
+                >
+                  Version {data.latest.version} ist verfügbar. Vor der Installation wird automatisch ein Datenbank-Backup erstellt.
+                </Alert>
+              )}
+              {!data.updateAvailable && data.latest && !running && (
+                <Alert severity="success">Die Installation ist auf dem neuesten Stand.</Alert>
+              )}
+              {running && (
+                <Box>
+                  <Alert severity="info">{data.job?.message ?? 'Update wird ausgeführt …'}</Alert>
+                  <LinearProgress sx={{ mt: 1 }} />
+                  <Typography variant="caption" color="text.secondary">Phase: {data.job?.stage ?? 'Vorbereitung'}</Typography>
+                </Box>
+              )}
+              {failed && <Alert severity="error">{data.job?.message ?? 'Das Update ist fehlgeschlagen.'}</Alert>}
+              {success && (
+                <Alert severity="success" action={<Button color="inherit" onClick={() => window.location.reload()}>Neu laden</Button>}>
+                  {data.job?.message ?? 'Update erfolgreich.'}
+                </Alert>
+              )}
+            </Stack>
+          )}
+        </CardContent>
+      </Card>
+
+      <Alert severity="warning">
+        nv-updater besitzt bewusst weitreichende Docker-Rechte. Sein Netzwerkzugriff ist intern, Update-Ziele sind fest begrenzt und Images werden vor der Installation geprüft.
+      </Alert>
+
+      <Dialog open={confirmOpen} onClose={() => !apply.isPending && setConfirmOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Update auf {data?.latest?.version} installieren?</DialogTitle>
+        <DialogContent>
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Die Anwendung ist während des Updates kurzzeitig nicht erreichbar. Bei einem Fehler wird ein Rollback versucht.
+          </Alert>
+          {apply.isError && <Alert severity="error" sx={{ mb: 2 }}>{errorMessage(apply.error)}</Alert>}
+          <TextField
+            autoFocus
+            fullWidth
+            type="password"
+            label="Aktuelles Passwort zur Bestätigung"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={apply.isPending} onClick={() => setConfirmOpen(false)}>Abbrechen</Button>
+          <Button
+            variant="contained"
+            color="warning"
+            disabled={!password || apply.isPending}
+            onClick={() => apply.mutate()}
+          >
+            {apply.isPending ? 'Wird gestartet …' : 'Update starten'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Stack>
+  );
+}
+
 export function Settings() {
   const { isAdmin } = useRole();
-  const [tab, setTab] = useState(0);
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState(() => isAdmin && searchParams.get('tab') === 'updates' ? 7 : 0);
+  useEffect(() => {
+    if (isAdmin && searchParams.get('tab') === 'updates') setTab(7);
+  }, [isAdmin, searchParams]);
 
   return (
     <Box>
       <Typography variant="h5" sx={{ mb: 2 }}>Einstellungen</Typography>
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ mb: 3 }}>
         <Tab label="Mein Konto" />
         {isAdmin && <Tab label="Benutzer" />}
         {isAdmin && <Tab label="Mandanten" />}
@@ -900,6 +1057,7 @@ export function Settings() {
         {isAdmin && <Tab label="Sicherung" />}
         {isAdmin && <Tab label="Audit" />}
         {isAdmin && <Tab label="Betrieb" />}
+        {isAdmin && <Tab label="Updates" />}
       </Tabs>
       {tab === 0 && <AccountTab />}
       {isAdmin && tab === 1 && <UsersTab />}
@@ -908,6 +1066,7 @@ export function Settings() {
       {isAdmin && tab === 4 && <BackupTab />}
       {isAdmin && tab === 5 && <AuditRetentionTab />}
       {isAdmin && tab === 6 && <OperationsTab />}
+      {isAdmin && tab === 7 && <SystemUpdateTab />}
     </Box>
   );
 }

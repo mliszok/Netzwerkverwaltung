@@ -27,11 +27,13 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import MenuIcon from '@mui/icons-material/Menu';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
+import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
 import { useTenant, useCurrentTenant } from '../store/tenant';
 import { api } from '../api/client';
-import { APP_VERSION } from '../version';
+import { APP_VERSION_LABEL } from '../version';
+import { useSystemUpdateStatus } from '../lib/systemUpdate';
 import { searchResultPath, searchResultTypeLabel } from '../lib/search';
 import type { SearchResult } from '../types';
 
@@ -86,6 +88,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const { tenants, currentId, setCurrent } = useTenant();
   const currentTenant = useCurrentTenant();
+  const updateStatus = useSystemUpdateStatus(user?.role === 'ADMIN');
+  const updateAvailable = updateStatus.data?.configured && updateStatus.data.updateAvailable;
   const visibleNavGroups = navGroups.map((group) => ({
     ...group,
     items: group.items.filter((item) =>
@@ -219,6 +223,16 @@ export function Layout({ children }: { children: ReactNode }) {
               </IconButton>
             </Tooltip>
           </Box>
+          {updateAvailable && (
+            <Chip
+              icon={<SystemUpdateAltIcon />}
+              label={`Update ${updateStatus.data?.latest?.version ?? ''}`}
+              color="warning"
+              size="small"
+              onClick={() => goTo('/settings?tab=updates')}
+              sx={{ mt: 1, width: '100%' }}
+            />
+          )}
         </Box>
       )}
       <Box sx={{ overflow: 'auto', display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -247,8 +261,15 @@ export function Layout({ children }: { children: ReactNode }) {
         </List>
         <Box sx={{ flexGrow: 1 }} />
         <Box sx={{ p: 2 }}>
-          <Typography variant="caption" color="text.secondary" display="block">
-            Version {APP_VERSION}
+          <Typography
+            component="button"
+            type="button"
+            variant="caption"
+            color="text.secondary"
+            onClick={() => goTo('/release-notes')}
+            sx={{ p: 0, mb: 0.25, border: 0, bgcolor: 'transparent', cursor: 'pointer', '&:hover': { color: 'primary.main', textDecoration: 'underline' } }}
+          >
+            Version {APP_VERSION_LABEL}
           </Typography>
           <Typography variant="caption" color="text.secondary" display="block">
             © {copyrightYears} Max Liszok. Alle Rechte vorbehalten.
@@ -333,6 +354,18 @@ export function Layout({ children }: { children: ReactNode }) {
           />
           <Box sx={{ flexGrow: 1, display: { xs: 'none', lg: 'block' } }} />
           <Box sx={{ display: { xs: 'none', lg: 'flex' }, alignItems: 'center', gap: 1 }}>
+            {updateAvailable && (
+              <Tooltip title="Ein neues Update ist verfügbar">
+                <Chip
+                  icon={<SystemUpdateAltIcon />}
+                  label={`Update ${updateStatus.data?.latest?.version ?? ''}`}
+                  color="warning"
+                  size="small"
+                  onClick={() => navigate('/settings?tab=updates')}
+                  clickable
+                />
+              </Tooltip>
+            )}
             {tenants.length > 0 && (
             <FormControl size="small" sx={{ minWidth: 170 }}>
               <InputLabel id="tenant-switch-label">Mandant</InputLabel>

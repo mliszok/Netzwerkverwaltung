@@ -1,0 +1,58 @@
+# Separater, privilegierter Update-Dienst. Absichtlich eigenes Compose-Projekt:
+# API und Web koennen neu gestartet werden, ohne den laufenden Update-Job zu
+# beenden. Der Dienst veroeffentlicht keinen Host-Port.
+
+name: ${COMPOSE_PROJECT_NAME:-netzwerkverwaltung}-updater
+
+services:
+  updater:
+    image: ${IMAGE_REGISTRY:-ghcr.io}/${IMAGE_NAMESPACE:-mliszok}/netzwerkverwaltung-updater:${APP_VERSION:?APP_VERSION muss gesetzt sein}
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      UPDATER_VERSION: ${APP_VERSION}
+      UPDATER_SHARED_SECRET: ${UPDATER_SHARED_SECRET:?UPDATER_SHARED_SECRET muss gesetzt sein}
+      IMAGE_REGISTRY: ${IMAGE_REGISTRY:-ghcr.io}
+      IMAGE_NAMESPACE: ${IMAGE_NAMESPACE:-mliszok}
+      GITHUB_REPOSITORY: ${GITHUB_REPOSITORY:-mliszok/Netzwerkverwaltung}
+      GITHUB_RELEASE_TOKEN: ${GITHUB_RELEASE_TOKEN:-}
+      VERIFY_ATTESTATIONS: ${VERIFY_ATTESTATIONS:-false}
+      UPDATE_CHECK_INTERVAL_SECONDS: ${UPDATE_CHECK_INTERVAL_SECONDS:-21600}
+      INSTALL_DIR: /installation
+    volumes:
+      - type: bind
+        source: ${INSTALLATION_PATH:-.}
+        target: /installation
+      - type: bind
+        source: ${UPDATER_DOCKER_CONFIG_PATH:-./.docker-auth}
+        target: /root/.docker
+        read_only: true
+      # Ausschliesslich dieser getrennte Dienst erhaelt Docker-Zugriff. Ein
+      # read-only Mount wuerde Socket-Operationen nicht einschraenken.
+      - type: bind
+        source: ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+      - /root/.cache:size=32m,mode=0700
+      - /root/.config:size=8m,mode=0700
+      - /root/.sigstore:size=16m,mode=0700
+    networks:
+      app:
+        aliases:
+          - nv-updater
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  app:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME:-netzwerkverwaltung}_default

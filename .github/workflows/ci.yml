@@ -51,14 +51,27 @@ jobs:
           npx tsc --noEmit -p apps/api/tsconfig.json
           npx tsc --noEmit -p apps/web/tsconfig.json
 
+      - name: Release-Metadaten pruefen
+        run: npm run release:validate
+
       - name: Deployment-Dateien pruefen
         env:
           POSTGRES_PASSWORD: 0123456789abcdef0123456789abcdef
           JWT_ACCESS_SECRET: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           JWT_REFRESH_SECRET: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
           NV_SECRET_KEY: cccccccccccccccccccccccccccccccc
+          UPDATER_SHARED_SECRET: dddddddddddddddddddddddddddddddd
+          INSTALLATION_PATH: ${{ github.workspace }}
+          UPDATER_DOCKER_CONFIG_PATH: ${{ github.workspace }}/.docker-auth
         run: |
           export APP_VERSION="$(node -p "require('./package.json').version")"
+          mkdir -p .docker-auth
           for script in scripts/deploy/*.sh; do sh -n "$script"; done
           docker compose -f docker-compose.prod.yml config --quiet
           docker compose -f docker-compose.cs.yml config --quiet
+          docker compose -f docker-compose.updater.yml config --quiet
+          python3 -m py_compile apps/updater/server.py
+          python3 -m unittest apps/updater/test_server.py
+
+      - name: Updater-Image bauen
+        run: docker build -f apps/updater/Dockerfile -t nv-updater:test .

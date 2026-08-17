@@ -599,6 +599,23 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
   });
 
+  describe('Systemupdates', () => {
+    it('meldet einem Admin den nicht konfigurierten separaten Updater', async () => {
+      const res = await get('/api/system/update', adminToken).expect(200);
+      expect(res.body.configured).toBe(false);
+      expect(res.body.updateAvailable).toBe(false);
+    });
+
+    it('ist für Nicht-Administratoren gesperrt', async () => {
+      await get('/api/system/update', readerToken, t1).expect(403);
+      await get('/api/system/update', techToken, t1).expect(403);
+    });
+
+    it('startet ohne eingerichteten nv-updater keine Prüfung', async () => {
+      await post('/api/system/update/check', adminToken, {}).expect(503);
+    });
+  });
+
   describe('Datenqualität / Validierung', () => {
     it('ungültige IP/MAC bei Geräten werden abgelehnt (400)', async () => {
       await post('/api/devices', adminToken, { name: 'bad-ip', type: 'PC', ipAddress: '999.1.1.1' }, t1).expect(400);

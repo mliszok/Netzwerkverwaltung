@@ -1,0 +1,55 @@
+import importlib.util
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+with tempfile.TemporaryDirectory() as installation:
+    Path(installation, '.env').write_text('APP_VERSION=1.42.0\n', encoding='utf-8')
+    os.environ['INSTALL_DIR'] = installation
+    spec = importlib.util.spec_from_file_location('nv_updater', Path(__file__).with_name('server.py'))
+    updater = importlib.util.module_from_spec(spec)
+    assert spec.loader
+    spec.loader.exec_module(updater)
+
+
+class UpdaterSecurityTests(unittest.TestCase):
+    def test_only_strict_semver_is_accepted(self):
+        self.assertEqual(updater.semver_tuple('1.43.0'), (1, 43, 0))
+        for value in ('v1.43.0', '1.43', 'latest', '1.43.0;id'):
+            with self.assertRaises(ValueError):
+                updater.semver_tuple(value)
+
+    def test_image_reference_is_built_only_from_safe_components(self):
+        self.assertEqual(
+            updater.image('netzwerkverwaltung-api', '1.43.0'),
+            'ghcr.io/mliszok/netzwerkverwaltung-api:1.43.0',
+        )
+
+    def test_pulled_digest_must_match_release_manifest(self):
+        digest = 'sha256:' + ('a' * 64)
+        with patch.object(updater, 'run', return_value=json.dumps([f'ghcr.io/mliszok/app@{digest}'])):
+            updater.verify_image_digest('ghcr.io/mliszok/app:1.43.0', digest)
+        with patch.object(updater, 'run', return_value=json.dumps(['ghcr.io/mliszok/app@sha256:' + ('b' * 64)])):
+            with self.assertRaises(RuntimeError):
+                updater.verify_image_digest('ghcr.io/mliszok/app:1.43.0', digest)
+
+    def test_self_refresh_uses_current_container_and_fixed_target_image(self):
+        mounts = json.dumps([
+            {'Source': '/srv/netzwerkverwaltung', 'Destination': '/installation'},
+            {'Source': '/srv/docker-auth', 'Destination': '/root/.docker'},
+        ])
+        with patch.dict(os.environ, {'HOSTNAME': 'a' * 64}), patch.object(updater, 'run', side_effect=[mounts, 'helper-id']) as run:
+            updater.schedule_self_refresh('1.43.0', '12345678-1234-1234-1234-123456789abc')
+        command = run.call_args_list[1].args[0]
+        self.assertIn('a' * 64, command)
+        self.assertIn('ghcr.io/mliszok/netzwerkverwaltung-updater:1.43.0', command)
+        self.assertIn('NV_INSTALL_SOURCE=/srv/netzwerkverwaltung', command)
+        self.assertNotIn('12345678-1234-1234-1234-123456789abc', command)
+
+
+if __name__ == '__main__':
+    unittest.main()

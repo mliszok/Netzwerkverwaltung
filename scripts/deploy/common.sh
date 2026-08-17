@@ -51,6 +51,6 @@ random_hex() {
 normalize_version() {
   version=${1#v}
   echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || \
-    die "Version muss SemVer entsprechen, z.B. 1.42.0."
+    die "Version muss SemVer entsprechen, z.B. 1.43.0."
   printf '%s\n' "$version"
 }

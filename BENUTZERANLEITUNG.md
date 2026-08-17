@@ -244,6 +244,13 @@ bereit:
   (Administratoren haben Zugriff auf alle Mandanten.)
 - **Mandanten** *(nur ADMIN)* – Mandanten verwalten und u. a. die
   **Patchplanung pro Mandant** aktivieren/deaktivieren.
+- **Updates** *(nur ADMIN, falls nv-updater eingerichtet ist)* – neue Releases
+  prüfen und nach erneuter Passwortbestätigung installieren. Ein verfügbares
+  Update wird zusätzlich in der Kopfzeile angezeigt.
+
+Die Versionsnummer unten links ist anklickbar. Sie öffnet im Hauptfenster die
+Änderungshistorie mit Neuerungen, Korrekturen und Sicherheitshinweisen aller
+dokumentierten Versionen.
 
 > Neue Passwörter müssen mindestens 6 Zeichen lang sein.
 

@@ -53,6 +53,11 @@ Updates benötigen anschließend nur noch die Zielversion, beispielsweise:
 sh scripts/deploy/update.sh 1.43.0
 ```
 
+Optional richtet `sh scripts/deploy/install-updater.sh` den getrennten,
+internen `nv-updater` ein. Administratoren können neue Releases dann unter
+**Einstellungen > Updates** prüfen und installieren; die API selbst erhält
+keinen Zugriff auf den Docker-Daemon.
+
 Details, Registry-Anmeldung, Backups, Rollback und Migration bestehender
 Installationen: [Allgemeine Produktionsinstallation](docs/INSTALLATION.md).
 
@@ -166,6 +171,7 @@ Netzwerkverwaltung/
 ├─ package.json              # npm-Workspaces + Sammel-Skripte
 ├─ docker-compose.yml        # PostgreSQL fuer die Entwicklung
 ├─ docker-compose.prod.yml   # allgemeine Installation aus Release-Images
+├─ docker-compose.updater.yml # separater Dienst für geschützte Web-Updates
 ├─ scripts/deploy/           # Install, Backup, Update und Rollback
 ├─ .env.example              # Vorlage fuer Umgebungsvariablen
 ├─ apps/

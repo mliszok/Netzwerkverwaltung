@@ -1,0 +1,77 @@
+#!/bin/sh
+set -eu
+
+. "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/common.sh"
+
+require_docker
+require_installation
+
+UPDATER_COMPOSE_FILE=${NV_UPDATER_COMPOSE_FILE:-$INSTALL_DIR/docker-compose.updater.yml}
+[ -f "$UPDATER_COMPOSE_FILE" ] || die "Updater-Compose-Datei fehlt: $UPDATER_COMPOSE_FILE"
+docker_socket_path=$(env_get DOCKER_SOCKET_PATH)
+[ -n "$docker_socket_path" ] || docker_socket_path=/var/run/docker.sock
+[ -S "$docker_socket_path" ] || die "Docker-Socket $docker_socket_path wurde nicht gefunden. DOCKER_SOCKET_PATH ggf. anpassen."
+env_set DOCKER_SOCKET_PATH "$docker_socket_path"
+
+install_path=$(CDPATH= cd -- "$INSTALL_DIR" && pwd -P)
+docker_config_path=${DOCKER_CONFIG:-$install_path/.docker-auth}
+case "$docker_config_path" in
+  /*) ;;
+  *) docker_config_path="$install_path/$docker_config_path" ;;
+esac
+mkdir -p "$docker_config_path"
+docker_config_path=$(CDPATH= cd -- "$docker_config_path" && pwd -P)
+chmod 700 "$docker_config_path" 2>/dev/null || true
+if [ ! -f "$docker_config_path/config.json" ]; then
+  printf '{}\n' > "$docker_config_path/config.json"
+  chmod 600 "$docker_config_path/config.json" 2>/dev/null || true
+  echo "Hinweis: Keine Docker-Anmeldung in $docker_config_path/config.json gefunden."
+fi
+
+updater_secret=$(env_get UPDATER_SHARED_SECRET)
+[ ${#updater_secret} -ge 32 ] || env_set UPDATER_SHARED_SECRET "$(random_hex 48)"
+env_set UPDATER_ENABLED true
+env_set UPDATER_URL http://nv-updater:8080
+env_set INSTALLATION_PATH "$install_path"
+env_set UPDATER_DOCKER_CONFIG_PATH "$docker_config_path"
+[ -n "$(env_get VERIFY_ATTESTATIONS)" ] || env_set VERIFY_ATTESTATIONS false
+[ -n "$(env_get UPDATE_CHECK_INTERVAL_SECONDS)" ] || env_set UPDATE_CHECK_INTERVAL_SECONDS 21600
+
+release_token=$(env_get GITHUB_RELEASE_TOKEN)
+if [ -z "$release_token" ] && [ -t 0 ]; then
+  echo "Fuer private GitHub-Releases wird ein Fine-grained Token mit 'Contents: Read' benoetigt."
+  printf 'GitHub-Release-Token eingeben (leer = spaeter konfigurieren): '
+  stty -echo 2>/dev/null || true
+  IFS= read -r release_token
+  stty echo 2>/dev/null || true
+  echo
+  [ -z "$release_token" ] || env_set GITHUB_RELEASE_TOKEN "$release_token"
+fi
+chmod 600 "$ENV_FILE" 2>/dev/null || true
+
+project_name=$(env_get COMPOSE_PROJECT_NAME)
+[ -n "$project_name" ] || project_name=netzwerkverwaltung
+
+echo "Pruefe Updater-Konfiguration..."
+docker --config "$docker_config_path" compose --env-file "$ENV_FILE" -p "${project_name}-updater" -f "$UPDATER_COMPOSE_FILE" config --quiet
+
+registry=$(env_get IMAGE_REGISTRY); [ -n "$registry" ] || registry=ghcr.io
+namespace=$(env_get IMAGE_NAMESPACE); [ -n "$namespace" ] || namespace=mliszok
+version=$(env_get APP_VERSION)
+updater_image="$registry/$namespace/netzwerkverwaltung-updater:$version"
+if ! docker --config "$docker_config_path" pull "$updater_image"; then
+  die "Updater-Image ist mit der gemounteten Docker-Anmeldung nicht lesbar. Ausfuehren: DOCKER_CONFIG='$docker_config_path' docker login '$registry'"
+fi
+
+echo "Starte separaten nv-updater..."
+docker --config "$docker_config_path" compose --env-file "$ENV_FILE" -p "${project_name}-updater" -f "$UPDATER_COMPOSE_FILE" up -d --pull always --wait --wait-timeout 120
+
+echo "Aktiviere die Verbindung in der API..."
+compose up -d --no-deps --force-recreate api
+compose up -d --wait --wait-timeout 240
+
+if [ -z "$(env_get GITHUB_RELEASE_TOKEN)" ]; then
+  echo "nv-updater laeuft. Vor der Update-Pruefung GITHUB_RELEASE_TOKEN in .env setzen und dieses Skript erneut starten."
+else
+  echo "nv-updater ist eingerichtet. Updates koennen unter Einstellungen > Updates verwaltet werden."
+fi

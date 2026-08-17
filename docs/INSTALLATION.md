@@ -20,13 +20,18 @@ einem benannten Volume und bleiben von API-/Web-Updates getrennt.
 
 1. Das Installationspaket `netzwerkverwaltung-VERSION.zip` oder `.tar.gz` aus
    dem gewuenschten GitHub Release laden und entpacken.
-2. Falls die GHCR-Pakete privat sind, einmalig mit einem Token anmelden, das nur
-   `read:packages` besitzt:
+2. Falls die GHCR-Pakete privat sind, einmalig mit einem klassischen Token
+   anmelden, das nur `read:packages` besitzt. Ein eigener Konfigurationsordner
+   stellt sicher, dass auch der isolierte Updater dieselbe Anmeldung lesen kann:
 
    ```sh
-   echo "TOKEN" | docker login ghcr.io -u GITHUB-BENUTZER --password-stdin
+   mkdir -p .docker-auth
+   echo "TOKEN" | docker --config .docker-auth login ghcr.io -u GITHUB-BENUTZER --password-stdin
+   export DOCKER_CONFIG="$PWD/.docker-auth"
    ```
 
+   PowerShell entsprechend mit
+   `$env:DOCKER_CONFIG="$PWD\.docker-auth"; docker login ghcr.io`.
    Oeffentliche Pakete koennen ohne Anmeldung geladen werden.
 3. Installation starten:
 
@@ -50,6 +55,9 @@ Das Installationsskript:
 - laedt die zur `APP_VERSION` passenden Images,
 - startet Datenbank, API und Web,
 - wartet auf die Healthchecks.
+
+Bei einer interaktiven Installation wird anschliessend angeboten, den getrennten
+Update-Dienst einzurichten. Dieser Schritt kann jederzeit nachgeholt werden.
 
 Die erzeugte `.env` und der Ordner `backups/` gehoeren nicht in eine
 Versionsverwaltung. Die Datei muss nur fuer Administratoren lesbar sein.
@@ -81,7 +89,7 @@ Die wichtigsten Werte in `.env`:
 
 | Variable | Bedeutung |
 | --- | --- |
-| `APP_VERSION` | Exakte Release-Version, z. B. `1.42.0` |
+| `APP_VERSION` | Exakte Release-Version, z. B. `1.43.0` |
 | `IMAGE_REGISTRY` | Registry, standardmaessig `ghcr.io` |
 | `IMAGE_NAMESPACE` | Registry-Namespace, standardmaessig `mliszok` |
 | `COMPOSE_PROJECT_NAME` | Eindeutiger Name dieser Installation |
@@ -91,6 +99,8 @@ Die wichtigsten Werte in `.env`:
 | `NV_SECRET_KEY` | Schluessel fuer gespeicherte SNMP-Zugangsdaten |
 | `WEB_BIND_ADDRESS` / `WEB_PORT` | Bind-Adresse und Port des Webdienstes |
 | `AUDIT_RETENTION_DAYS` | Aufbewahrungszeit des Auditlogs |
+| `UPDATER_ENABLED` | Aktiviert die Verbindung der API zum getrennten nv-updater |
+| `GITHUB_RELEASE_TOKEN` | Fine-grained PAT fuer private Releases, nur `Contents: Read` |
 
 Fuer mehrere Instanzen auf einem Host muessen mindestens
 `COMPOSE_PROJECT_NAME`, `POSTGRES_VOLUME_NAME` und `WEB_PORT` eindeutig sein.
@@ -122,14 +132,59 @@ Restore-Tests geprueft werden.
 
 ## Update
 
-Fuer ein Update wird nur die Zielversion angegeben:
+### Update ueber die Weboberflaeche
+
+Einmalig auf dem Docker-Host einrichten:
 
 ```sh
-sh scripts/deploy/update.sh 1.43.0
+sh scripts/deploy/install-updater.sh
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Update.ps1 1.43.0
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Install-Updater.ps1
+```
+
+Bei einem privaten Repository fragt das Skript nach einem separaten Fine-grained
+Personal Access Token. Es wird auf genau dieses Repository beschraenkt und
+benoetigt ausschliesslich `Contents: Read`. Das ist nicht dasselbe Token wie die
+GHCR-Anmeldung: Private Container-Images werden von Docker weiterhin ueber
+`docker login ghcr.io` und einen klassischen Token mit `read:packages` geladen.
+
+Danach koennen Administratoren unter **Einstellungen > Updates** nach einem
+Release suchen und ihn installieren. Ein verfuegbares Update erscheint auch in
+der oberen Leiste. Vor dem Start wird das aktuelle Administratorpasswort erneut
+abgefragt. Der Ablauf prueft das geschuetzte Image-Digest-Manifest, laedt nur die
+freigegebenen Images, erstellt ein Datenbankbackup und versucht bei einem Fehler
+ein Rollback.
+Nach einem erfolgreichen Anwendungsupdate ersetzt ein unabhaengiger Einmal-
+Container zuletzt auch `nv-updater` selbst; der laufende Agent beendet sich
+nicht mitten im eigentlichen Update.
+
+`nv-updater` laeuft als separates Compose-Projekt ohne Host-Port. Nur dieser
+Dienst erhaelt Zugriff auf `/var/run/docker.sock`; API und Web erhalten ihn nie.
+Docker-Socket-Zugriff entspricht weitreichenden Host-Rechten. Daher duerfen
+Updater-Secret, `.env`, Docker-Anmeldedaten und Release-Token nur fuer Host-
+Administratoren lesbar sein. Wo dieser Zugriff nicht akzeptiert oder technisch
+nicht moeglich ist, bleibt der manuelle Ablauf die unterstuetzte Alternative.
+Bei Rootless-Docker kann der abweichende Unix-Socket ueber
+`DOCKER_SOCKET_PATH` gesetzt werden.
+
+Fuer private Repositories ohne GitHub Enterprise Cloud bleibt
+`VERIFY_ATTESTATIONS=false`; die Digest-Pruefung ist immer aktiv. Sobald das
+Repository oeffentlich ist, `VERIFY_ATTESTATIONS=true` setzen und das Updater-
+Installationsskript erneut ausfuehren. Oeffentliche Releases werden zusaetzlich
+mit GitHub Build Provenance attestiert.
+
+### Manuelles Update
+
+Fuer ein Update wird nur die Zielversion angegeben:
+
+```sh
+sh scripts/deploy/update.sh 1.44.0
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Update.ps1 1.44.0
 ```
 
 Der Ablauf erstellt ein Backup, setzt `APP_VERSION`, laedt nur API und Web und
@@ -199,6 +254,11 @@ Interpolation. Sie verwendet dieselben Release-Images und benoetigt keinen
 hochgeladenen Quellordner mehr. Bei einem Update werden nur die beiden Image-Tags
 geaendert und die Anwendung aktualisiert; das PostgreSQL-Volume bleibt erhalten.
 
+Das Web-Update benoetigt die Shell-/Compose-Installation mit
+`docker-compose.prod.yml` und `docker-compose.updater.yml`. Eine ausschliesslich
+in der Container-Station-GUI verwaltete `docker-compose.cs.yml`-Installation
+wird weiterhin manuell aktualisiert.
+
 Vor der ersten Umstellung muss auch dort der reale Volume-Name kontrolliert
 werden. Private GHCR-Pakete erfordern eine einmalige Registry-Anmeldung in der
 jeweiligen Containerverwaltung. Portainer und andere Compose-GUIs koennen direkt
@@ -207,8 +267,8 @@ sofern ihre Compose-Interpolation dies unterstuetzt.
 
 ## Releaseprozess
 
-Ein Git-Tag wie `v1.42.0` startet den Release-Workflow. Er vergleicht Tag und
+Ein Git-Tag wie `v1.43.0` startet den Release-Workflow. Er vergleicht Tag und
 Paketversion, fuehrt Migrationen, E2E-Tests und Produktions-Build aus und
-veroeffentlicht anschliessend API- und Web-Images fuer `linux/amd64` und
-`linux/arm64`. Erst danach wird das plattformneutrale Installationspaket am
-GitHub Release hinterlegt.
+veroeffentlicht anschliessend API-, Web- und Updater-Images fuer `linux/amd64`
+und `linux/arm64`. Release-Notiz und Image-Digests sind verpflichtend. Erst
+danach wird das plattformneutrale Installationspaket am GitHub Release hinterlegt.

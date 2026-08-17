@@ -72,6 +72,20 @@ export function assertSecureEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (isProd && env.WEB_ORIGIN?.trim() === '*') {
     problems.push('WEB_ORIGIN darf in Produktion nicht "*" sein.');
   }
+  if (isProd && env.UPDATER_ENABLED?.toLowerCase() === 'true') {
+    const updaterSecret = env.UPDATER_SHARED_SECRET ?? '';
+    if (updaterSecret.length < 32 || isPlaceholder(updaterSecret)) {
+      problems.push('UPDATER_SHARED_SECRET muss mindestens 32 Zeichen lang und zufällig sein.');
+    }
+    try {
+      const updaterUrl = new URL(env.UPDATER_URL ?? '');
+      if (!['http:', 'https:'].includes(updaterUrl.protocol) || updaterUrl.username || updaterUrl.password) {
+        problems.push('UPDATER_URL ist ungültig.');
+      }
+    } catch {
+      problems.push('UPDATER_URL ist ungültig oder fehlt.');
+    }
+  }
 
   if (problems.length > 0) {
     throw new Error(

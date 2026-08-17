@@ -63,7 +63,7 @@ function ConvertTo-NormalizedVersion {
     param([Parameter(Mandatory)][string]$Version)
     $normalized = $Version.TrimStart('v')
     if ($normalized -notmatch '^\d+\.\d+\.\d+$') {
-        throw 'Version muss SemVer entsprechen, z.B. 1.42.0.'
+        throw 'Version muss SemVer entsprechen, z.B. 1.43.0.'
     }
     return $normalized
 }
