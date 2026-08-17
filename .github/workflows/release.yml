@@ -1,0 +1,171 @@
+name: Release-Images
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Release pruefen
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: netadmin
+          POSTGRES_PASSWORD: netadmin
+          POSTGRES_DB: netzwerkverwaltung_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U netadmin"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Tag und Paketversion vergleichen
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF_NAME#v}" = "$(node -p "require('./package.json').version")"
+
+      - name: Dependencies installieren
+        run: npm ci
+
+      - name: Prisma-Client generieren
+        run: npx prisma generate --schema apps/api/prisma/schema.prisma
+
+      - name: Migrationen auf Testdatenbank anwenden
+        run: npm run test:e2e:deploy --workspace apps/api
+
+      - name: E2E-Tests
+        run: npm run test:e2e --workspace apps/api
+
+      - name: Produktions-Build
+        run: npm run build
+
+      - name: Deployment-Dateien pruefen
+        env:
+          APP_VERSION: ${{ github.ref_name }}
+          POSTGRES_PASSWORD: 0123456789abcdef0123456789abcdef
+          JWT_ACCESS_SECRET: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          JWT_REFRESH_SECRET: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          NV_SECRET_KEY: cccccccccccccccccccccccccccccccc
+        shell: bash
+        run: |
+          set -euo pipefail
+          export APP_VERSION="${APP_VERSION#v}"
+          for script in scripts/deploy/*.sh; do sh -n "$script"; done
+          docker compose -f docker-compose.prod.yml config --quiet
+          docker compose -f docker-compose.cs.yml config --quiet
+
+  images:
+    name: ${{ matrix.name }} Image
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: API
+            image: netzwerkverwaltung-api
+            dockerfile: apps/api/Dockerfile
+          - name: Web
+            image: netzwerkverwaltung-web
+            dockerfile: apps/web/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: QEMU einrichten
+        uses: docker/setup-qemu-action@v3
+
+      - name: Docker Buildx einrichten
+        uses: docker/setup-buildx-action@v3
+
+      - name: Bei GHCR anmelden
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image-Metadaten erzeugen
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.description=Netzwerkverwaltung ${{ matrix.name }}
+
+      - name: Multi-Plattform-Image bauen und veroeffentlichen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          provenance: true
+          sbom: true
+
+  bundle:
+    name: Installationspaket
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Plattformneutrales Paket erstellen
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          root="netzwerkverwaltung-${version}"
+          mkdir -p "release/${root}/scripts/deploy"
+          cp docker-compose.prod.yml "release/${root}/"
+          cp docker-compose.cs.yml "release/${root}/"
+          cp .env.production.example "release/${root}/"
+          cp docs/INSTALLATION.md "release/${root}/"
+          cp scripts/deploy/* "release/${root}/scripts/deploy/"
+          (cd release && zip -r "${root}.zip" "${root}")
+          tar -C release -czf "release/${root}.tar.gz" "${root}"
+
+      - name: GitHub Release erstellen oder aktualisieren
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          zip="release/netzwerkverwaltung-${version}.zip"
+          tarball="release/netzwerkverwaltung-${version}.tar.gz"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$zip" "$tarball" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$zip" "$tarball" --verify-tag --generate-notes
+          fi

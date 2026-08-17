@@ -1,0 +1,214 @@
+# Allgemeine Produktionsinstallation
+
+Diese Anleitung gilt fuer Linux-Server, Windows/macOS mit Docker Desktop,
+Compose-faehige NAS-Systeme, Portainer und vergleichbare Container-Hosts. Die
+Zielsysteme laden getestete Release-Images; Quellcode, Node.js und lokale Builds
+sind fuer den Produktivbetrieb nicht erforderlich.
+
+## Voraussetzungen
+
+- Docker Engine oder Docker Desktop mit Linux-Containern
+- Docker Compose v2 mit Unterstuetzung fuer `docker compose up --wait`
+- mindestens 2 GB freier Arbeitsspeicher als Richtwert
+- `linux/amd64`- oder `linux/arm64`-Host
+- freier TCP-Port, standardmaessig `8080`
+
+Die Release-Images unterstuetzen beide Architekturen. PostgreSQL-Daten liegen in
+einem benannten Volume und bleiben von API-/Web-Updates getrennt.
+
+## Neuinstallation
+
+1. Das Installationspaket `netzwerkverwaltung-VERSION.zip` oder `.tar.gz` aus
+   dem gewuenschten GitHub Release laden und entpacken.
+2. Falls die GHCR-Pakete privat sind, einmalig mit einem Token anmelden, das nur
+   `read:packages` besitzt:
+
+   ```sh
+   echo "TOKEN" | docker login ghcr.io -u GITHUB-BENUTZER --password-stdin
+   ```
+
+   Oeffentliche Pakete koennen ohne Anmeldung geladen werden.
+3. Installation starten:
+
+   Linux, macOS und NAS-Shell:
+
+   ```sh
+   sh scripts/deploy/install.sh
+   ```
+
+   Windows PowerShell:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Install.ps1
+   ```
+
+Das Installationsskript:
+
+- erstellt `.env` aus der Vorlage,
+- erzeugt URL-sichere Datenbank- und Anwendungsschluessel,
+- validiert die Compose-Konfiguration,
+- laedt die zur `APP_VERSION` passenden Images,
+- startet Datenbank, API und Web,
+- wartet auf die Healthchecks.
+
+Die erzeugte `.env` und der Ordner `backups/` gehoeren nicht in eine
+Versionsverwaltung. Die Datei muss nur fuer Administratoren lesbar sein.
+
+## Ersten Administrator anlegen
+
+Produktiv wird kein bekannter Demo-Zugang mehr erzeugt. Nach dem ersten Start
+wird der Administrator interaktiv angelegt:
+
+```sh
+sh scripts/deploy/bootstrap-admin.sh
+```
+
+oder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Bootstrap-Admin.ps1
+```
+
+Das Passwort wird nicht in `.env` gespeichert. Der Bootstrap funktioniert nur,
+solange noch kein Benutzer existiert, und legt gleichzeitig den ersten
+Mandanten an. Dadurch kann er spaeter nicht zur Rechteausweitung missbraucht
+werden. Der bisherige Demo-Seed bleibt ausschliesslich fuer Entwicklung und
+Demodaten verfuegbar.
+
+## Konfiguration
+
+Die wichtigsten Werte in `.env`:
+
+| Variable | Bedeutung |
+| --- | --- |
+| `APP_VERSION` | Exakte Release-Version, z. B. `1.42.0` |
+| `IMAGE_REGISTRY` | Registry, standardmaessig `ghcr.io` |
+| `IMAGE_NAMESPACE` | Registry-Namespace, standardmaessig `mliszok` |
+| `COMPOSE_PROJECT_NAME` | Eindeutiger Name dieser Installation |
+| `POSTGRES_VOLUME_NAME` | Physischer Name des dauerhaften DB-Volumes |
+| `POSTGRES_PASSWORD` | URL-sicheres Datenbankpasswort |
+| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | Signaturschluessel der Sitzungen |
+| `NV_SECRET_KEY` | Schluessel fuer gespeicherte SNMP-Zugangsdaten |
+| `WEB_BIND_ADDRESS` / `WEB_PORT` | Bind-Adresse und Port des Webdienstes |
+| `AUDIT_RETENTION_DAYS` | Aufbewahrungszeit des Auditlogs |
+
+Fuer mehrere Instanzen auf einem Host muessen mindestens
+`COMPOSE_PROJECT_NAME`, `POSTGRES_VOLUME_NAME` und `WEB_PORT` eindeutig sein.
+Feste Containernamen werden absichtlich nicht verwendet.
+
+Die vollstaendig aufgeloeste Konfiguration kann ohne Start geprueft werden:
+
+```sh
+docker compose --env-file .env -f docker-compose.prod.yml config
+```
+
+## Backup
+
+Vor jedem Update wird automatisch ein PostgreSQL-Custom-Format-Dump erstellt.
+Ein manuelles Backup ist jederzeit moeglich:
+
+```sh
+sh scripts/deploy/backup.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Backup.ps1
+```
+
+Die Dumps landen standardmaessig unter `backups/`. Sie enthalten alle Mandanten,
+Benutzer und Auditdaten und muessen entsprechend geschuetzt werden. Backups
+sollten regelmaessig auf einen getrennten Datentraeger kopiert und durch
+Restore-Tests geprueft werden.
+
+## Update
+
+Fuer ein Update wird nur die Zielversion angegeben:
+
+```sh
+sh scripts/deploy/update.sh 1.43.0
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Update.ps1 1.43.0
+```
+
+Der Ablauf erstellt ein Backup, setzt `APP_VERSION`, laedt nur API und Web und
+wartet nach dem Austausch auf alle Healthchecks. PostgreSQL und sein Volume
+werden nicht geloescht. Alte Images bleiben zunaechst als Rueckfalloption
+erhalten; eine Bereinigung sollte erst nach erfolgreicher Betriebsphase erfolgen.
+
+## Rollback
+
+Ein kontrollierter Container-Rollback auf eine vorhandene Version:
+
+```sh
+sh scripts/deploy/rollback.sh 1.42.0
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Rollback.ps1 1.42.0
+```
+
+Ein Image-Rollback macht bereits ausgefuehrte Datenbankmigrationen nicht
+automatisch rueckgaengig. Bei inkompatiblen Schemaaenderungen muss der vor dem
+Update erzeugte Dump nach dem dokumentierten Restore-Verfahren eingespielt
+werden. Deshalb werden Releases mit Migrationen gesondert gekennzeichnet.
+
+## HTTPS und Reverse Proxy
+
+Der Web-Container spricht intern HTTP und liefert API und SPA unter derselben
+Origin aus. Fuer allgemeine Installationen sollte TLS am vorhandenen Reverse
+Proxy oder Load Balancer terminiert werden, beispielsweise nginx, Caddy,
+Traefik, QNAP Reverse Proxy oder einem Cloud-Ingress. Der Proxy leitet auf
+`WEB_PORT` weiter und muss `X-Forwarded-Proto` korrekt setzen.
+
+Die Anwendung darf nicht direkt aus dem Internet erreichbar sein, bevor TLS,
+Zugriffsschutz, Backup und Patchprozess eingerichtet wurden.
+
+## Bestehende Installation migrieren
+
+Vor der Umstellung von einem lokalen Quellcode-Build auf Release-Images:
+
+1. Vollstaendiges Datenbankbackup erzeugen.
+2. Den realen Namen des derzeit eingehangenen Datenvolumes ermitteln:
+
+   ```sh
+   docker inspect nv-db --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}'
+   ```
+
+3. Genau diesen Namen als `POSTGRES_VOLUME_NAME` in die neue `.env` uebernehmen.
+   Der vorgeschlagene Standard `netzwerkverwaltung_nv-pgdata` entspricht einer
+   bisherigen Compose-Anwendung mit dem Namen `netzwerkverwaltung`; abweichende
+   Anwendungsnamen erzeugen andere Volumenamen.
+4. Bestehende Datenbank-, JWT- und `NV_SECRET_KEY`-Werte unveraendert uebernehmen.
+5. Alte Anwendung stoppen, aber niemals mit `down -v` oder einer GUI-Option zum
+   Loeschen der Volumes entfernen.
+6. Neue Konfiguration mit `docker compose config` kontrollieren.
+7. Release-Images laden und Stack starten.
+8. Login, Versionsanzeige, Healthcheck und eine Datenstichprobe pruefen.
+
+Bei einer bestehenden Installation darf der Bootstrap-Admin nicht ausgefuehrt
+werden. Beim PowerShell-Installer deshalb `-SkipAdmin` angeben; beim Shell-
+Installer die Rueckfrage verneinen. Vor dem ersten produktiven Migrationsversuch
+wird ein Test mit einer Kopie des Datenbank-Dumps empfohlen.
+
+## QNAP Container Station und andere GUIs
+
+`docker-compose.cs.yml` bleibt eine GUI-kompatible Variante ohne `.env`-
+Interpolation. Sie verwendet dieselben Release-Images und benoetigt keinen
+hochgeladenen Quellordner mehr. Bei einem Update werden nur die beiden Image-Tags
+geaendert und die Anwendung aktualisiert; das PostgreSQL-Volume bleibt erhalten.
+
+Vor der ersten Umstellung muss auch dort der reale Volume-Name kontrolliert
+werden. Private GHCR-Pakete erfordern eine einmalige Registry-Anmeldung in der
+jeweiligen Containerverwaltung. Portainer und andere Compose-GUIs koennen direkt
+die allgemeine `docker-compose.prod.yml` mit den Werten aus `.env` verwenden,
+sofern ihre Compose-Interpolation dies unterstuetzt.
+
+## Releaseprozess
+
+Ein Git-Tag wie `v1.42.0` startet den Release-Workflow. Er vergleicht Tag und
+Paketversion, fuehrt Migrationen, E2E-Tests und Produktions-Build aus und
+veroeffentlicht anschliessend API- und Web-Images fuer `linux/amd64` und
+`linux/arm64`. Erst danach wird das plattformneutrale Installationspaket am
+GitHub Release hinterlegt.

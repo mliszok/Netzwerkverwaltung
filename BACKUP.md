@@ -9,17 +9,23 @@ Zwei sich ergänzende Ebenen:
 
 ## 1. Voll-Backup der Datenbank (empfohlen, automatisiert)
 
-Schützt vor dem Totalverlust, falls das Volume `nv-pgdata` zerstört wird. `pg_dump`
+Schützt vor dem Totalverlust, falls das PostgreSQL-Volume zerstört wird. `pg_dump`
 steckt **bereits im Postgres-Container** – das API-Image muss dafür nicht geändert werden.
 
 ### Manuelles Backup (jederzeit)
 
 ```sh
-docker exec nv-db pg_dump -U netadmin netzwerkverwaltung | gzip > /share/backups/nv_$(date +%F_%H%M).sql.gz
+sh scripts/deploy/backup.sh
 ```
 
-> `netadmin` / `netzwerkverwaltung` ggf. an `POSTGRES_USER` / `POSTGRES_DB` aus der
-> Compose-Datei anpassen. Zielordner `/share/backups` vorher anlegen.
+Unter Windows entsprechend:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Backup.ps1
+```
+
+Die Helfer lesen Benutzer und Datenbank aus dem laufenden Container und erzeugen
+einen komprimierten PostgreSQL-Custom-Format-Dump unter `backups/`.
 
 ### Automatisiert (QNAP-Aufgabenplaner, nächtlich)
 
@@ -29,30 +35,31 @@ Control Panel → **Aufgabenplaner** → *Benutzerdefiniertes Script* anlegen, z
 #!/bin/sh
 DIR=/share/backups
 mkdir -p "$DIR"
-# Backup
-docker exec nv-db pg_dump -U netadmin netzwerkverwaltung | gzip > "$DIR/nv_$(date +%F).sql.gz"
+cd /share/Container/netzwerkverwaltung
+sh scripts/deploy/backup.sh "$DIR"
 # Rotation: nur die letzten 14 Tage behalten
-find "$DIR" -name 'nv_*.sql.gz' -mtime +14 -delete
+find "$DIR" -name 'netzwerkverwaltung-*.dump' -mtime +14 -delete
 ```
 
-Alternativ als Cron-Zeile auf dem NAS:
-
-```
-30 2 * * * docker exec nv-db pg_dump -U netadmin netzwerkverwaltung | gzip > /share/backups/nv_$(date +\%F).sql.gz
-```
+Den Installationspfad an das Zielsystem anpassen.
 
 ### Wiederherstellung (Restore)
 
 > ⚠️ Überschreibt die aktuellen Daten. Vorher die App stoppen.
 
 ```sh
-# Dump entpacken und in die (leere) Datenbank einspielen
-gunzip -c /share/backups/nv_2026-06-17.sql.gz | docker exec -i nv-db psql -U netadmin -d netzwerkverwaltung
+# Anwendung anhalten, Datenbank aber laufen lassen
+docker compose --env-file .env -f docker-compose.prod.yml stop api web
+docker compose --env-file .env -f docker-compose.prod.yml cp backups/DATEI.dump db:/tmp/restore.dump
+docker compose --env-file .env -f docker-compose.prod.yml exec -T db sh -c \
+  'pg_restore --clean --if-exists -U "$POSTGRES_USER" -d "$POSTGRES_DB" /tmp/restore.dump'
+docker compose --env-file .env -f docker-compose.prod.yml start api web
 ```
 
-Soll in eine **frische** DB zurückgespielt werden (z. B. nach Volume-Verlust): zuerst den
-Stack neu erstellen (siehe Container-Station-Hinweise), dann den Dump einspielen. Die
-Prisma-Migrationen sind im Dump enthalten; ein erneutes `migrate deploy` ist unschädlich.
+Soll in eine **frische** DB zurückgespielt werden (z. B. nach Volume-Verlust):
+zuerst den Datenbankdienst aus `docker-compose.prod.yml` starten, dann den Dump
+einspielen. Die Prisma-Migrationen sind im Dump enthalten; ein erneutes
+`migrate deploy` ist unschädlich.
 
 ---
 
@@ -90,10 +97,9 @@ Backups enthalten **personenbezogene Daten** und sind entsprechend zu behandeln:
 
 1. **Zugriffsschutz:** Backup-Ordner (`/share/backups`) auf einen administrativen Benutzer
    beschränken (QNAP-Freigabeberechtigungen), nicht in öffentlich erreichbare Freigaben legen.
-2. **Verschlüsselte Ablage:** Dumps verschlüsselt speichern, z. B. beim Erstellen mit GPG:
+2. **Verschlüsselte Ablage:** Dumps verschlüsselt speichern, z. B. nach dem Erstellen mit GPG:
    ```sh
-   docker exec nv-db pg_dump -U netadmin netzwerkverwaltung \
-     | gzip | gpg --symmetric --cipher-algo AES256 -o "/share/backups/nv_$(date +%F).sql.gz.gpg"
+   gpg --symmetric --cipher-algo AES256 backups/netzwerkverwaltung-DATUM.dump
    ```
    bzw. ein verschlüsseltes QNAP-Volume nutzen. Den `NV_SECRET_KEY` **getrennt** von den Backups
    aufbewahren.

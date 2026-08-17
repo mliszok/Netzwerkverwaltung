@@ -91,8 +91,8 @@ Prozesse für Auskunft, Berichtigung, Löschung, Einschränkung:
   aufbewahren (siehe [BACKUP.md](../BACKUP.md) Abschnitt 3).
 - Patchmanagement: Abhängigkeiten regelmäßig prüfen
   (siehe [DEPENDENCY-AUDIT.md](DEPENDENCY-AUDIT.md)).
-- Seed-Admin (`admin@example.com` / Default-Passwort) nach Erststart **sofort**
-  ändern bzw. Konto entfernen; `RUN_SEED=false` setzen.
+- Produktiv den einmaligen Bootstrap-Admin aus `scripts/deploy/` verwenden. Der
+  bekannte Demo-Seed (`admin@example.com`) bleibt auf Entwicklung beschränkt.
 - Berechtigungen/Konten regelmäßig prüfen (Need-to-know).
 
 ## 6. Datenminimierung

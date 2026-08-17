@@ -1,76 +1,81 @@
-# Produktiv-Setup: PostgreSQL + API (NestJS) + Web (nginx).
-# Gedacht fuer QNAP Container Station bzw. jeden Docker-Host.
+# Herstellerneutrales Produktiv-Setup fuer Docker Compose v2.
 #
-#   docker compose -f docker-compose.prod.yml up -d --build
+# Installation:
+#   1. .env.production.example nach .env kopieren und Werte setzen
+#   2. docker compose -f docker-compose.prod.yml config
+#   3. docker compose -f docker-compose.prod.yml pull
+#   4. docker compose -f docker-compose.prod.yml up -d --wait
 #
-# Werte werden aus einer .env neben dieser Datei gelesen (siehe
-# .env.production.example). Mindestens Passwort und JWT-Geheimnisse aendern!
+# API und Web werden als getestete Release-Images bezogen. Auf dem Zielsystem
+# werden weder der Quellcode noch Node.js oder ein lokaler Image-Build benoetigt.
+
+name: ${COMPOSE_PROJECT_NAME:-netzwerkverwaltung}
 
 services:
   db:
-    image: postgres:16-alpine
-    container_name: nv-db
+    image: postgres:${POSTGRES_VERSION:-16-alpine}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-netadmin}
-      # Kein Fallback: fehlt das Passwort, bricht compose mit klarer Meldung ab,
-      # statt mit einem bekannten Default-Wert hochzukommen.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD muss in der .env gesetzt sein}
       POSTGRES_DB: ${POSTGRES_DB:-netzwerkverwaltung}
     volumes:
-      - nv-pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-netadmin} -d ${POSTGRES_DB:-netzwerkverwaltung}"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 10s
 
   api:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    container_name: nv-api
+    image: ${IMAGE_REGISTRY:-ghcr.io}/${IMAGE_NAMESPACE:-mliszok}/netzwerkverwaltung-api:${APP_VERSION:?APP_VERSION muss gesetzt sein, z.B. 1.42.0}
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     environment:
       NODE_ENV: production
+      APP_VERSION: ${APP_VERSION}
       API_PORT: 3000
-      # Secrets bewusst OHNE Fallback (:?...). Fehlt ein Wert, bricht der Start
-      # mit klarer Meldung ab – es darf nie ein bekannter Default-Wert greifen.
       DATABASE_URL: postgresql://${POSTGRES_USER:-netadmin}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD muss gesetzt sein}@db:5432/${POSTGRES_DB:-netzwerkverwaltung}?schema=public
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET muss gesetzt sein (langer Zufallswert)}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET muss gesetzt sein (anderer langer Zufallswert)}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET muss gesetzt sein}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET muss gesetzt sein}
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
       JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-7d}
-      NV_SECRET_KEY: ${NV_SECRET_KEY:?NV_SECRET_KEY muss gesetzt sein (Schluessel fuer SNMP-Secrets)}
-      # Konkrete Origin(s) der SPA, kommagetrennt – NICHT "*". Produktiv laeuft die
-      # SPA same-origin ueber den nginx-Proxy, daher ist CORS dort i.d.R. irrelevant;
-      # bleibt der Wert leer, gilt der lokale Dev-Default (harmlos, da same-origin).
+      NV_SECRET_KEY: ${NV_SECRET_KEY:?NV_SECRET_KEY muss gesetzt sein}
       WEB_ORIGIN: ${WEB_ORIGIN:-}
-      # Beim allerersten Start einmalig auf true setzen, danach wieder false.
-      RUN_SEED: ${RUN_SEED:-false}
+      ALLOW_SELF_REGISTRATION: ${ALLOW_SELF_REGISTRATION:-false}
+      AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-365}
+      RUN_SEED: "false"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>r.json()).then(v=>process.exit(v.status==='ok'?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   web:
-    build:
-      context: .
-      dockerfile: apps/web/Dockerfile
-    container_name: nv-web
+    image: ${IMAGE_REGISTRY:-ghcr.io}/${IMAGE_NAMESPACE:-mliszok}/netzwerkverwaltung-web:${APP_VERSION:?APP_VERSION muss gesetzt sein, z.B. 1.42.0}
     restart: unless-stopped
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
-      - "${WEB_PORT:-8080}:80"
-    # --- HTTPS (opt-in, internes LAN, selbstsigniert) -----------------------
-    # Standard = HTTP auf :80. Fuer HTTPS die folgenden Zeilen einkommentieren
-    # (Anleitung: apps/web/nginx.https.conf + certs/README.md):
-    #   ports:
-    #     - "${WEB_PORT:-8080}:80"      # liefert dann nur den 301-Redirect
-    #     - "${WEB_HTTPS_PORT:-8443}:443"
-    #   volumes:
-    #     - ./apps/web/nginx.https.conf:/etc/nginx/conf.d/default.conf:ro
-    #     - ./certs:/etc/nginx/certs:ro
+      - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
-  nv-pgdata:
+  pgdata:
+    # Expliziter Name: Daten bleiben auch bei Umbenennung/Verschieben des
+    # Installationsordners erhalten. Fuer parallele Instanzen eindeutig setzen.
+    name: ${POSTGRES_VOLUME_NAME:-netzwerkverwaltung_nv-pgdata}

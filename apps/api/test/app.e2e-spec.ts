@@ -594,6 +594,7 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       const res = await request(app.getHttpServer()).get('/api/health').expect(200);
       expect(res.body.status).toBe('ok');
       expect(res.body.db).toBe('up');
+      expect(typeof res.body.version).toBe('string');
       expect(typeof res.body.uptimeSeconds).toBe('number');
     });
   });

@@ -34,15 +34,15 @@ erscheint die Hauptoberfläche:
 - **Kopfzeile** – globale Suche, Mandanten-Umschalter, Dark/Light-Mode,
   angemeldeter Benutzer und Abmelden.
 
-Der **Demo-Zugang** aus dem Seed:
+Nur in einer lokalen Entwicklungs-/Demoinstallation existiert der Seed-Zugang:
 
 ```
 E-Mail:   admin@example.com
 Passwort: admin123
 ```
 
-> Das Passwort des Demo-Kontos sollte im Produktivbetrieb umgehend geändert
-> werden (siehe [Einstellungen](#13-einstellungen)).
+> Produktiv legt die Administration bei der Installation einen individuellen
+> Erstbenutzer an; dort existiert dieses Demo-Konto nicht.
 
 ---
 

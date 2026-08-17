@@ -8,6 +8,7 @@ import { MetricsService, type MetricsSnapshot } from '../common/metrics/metrics.
 interface HealthResult {
   status: 'ok' | 'degraded';
   db: 'up' | 'down';
+  version: string;
   uptimeSeconds: number;
   timestamp: string;
 }
@@ -28,6 +29,7 @@ class HealthService {
     return {
       status: db === 'up' ? 'ok' : 'degraded',
       db,
+      version: process.env.APP_VERSION || 'development',
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     };

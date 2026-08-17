@@ -12,7 +12,8 @@ inklusive grafischer Switch- und Rack-Ansicht, IPAM, globaler Suche, Dashboard
 mit Konsistenzprüfung, automatischer Topologieerkennung (LLDP via SNMP),
 Erreichbarkeitsprüfung, Backup und rollenbasierter Authentifizierung (JWT + RBAC).
 
-> 📘 **Installation:** [INSTALL.md](INSTALL.md) ·
+> 📘 **Entwicklung:** [INSTALL.md](INSTALL.md) ·
+> 🚀 **Produktivinstallation:** [docs/INSTALLATION.md](docs/INSTALLATION.md) ·
 > 📗 **Benutzeranleitung:** [BENUTZERANLEITUNG.md](BENUTZERANLEITUNG.md) ·
 > 💾 **Backup/Restore:** [BACKUP.md](BACKUP.md) ·
 > 🔌 **Topologie-Konzept:** [KONZEPT-TOPOLOGIE.md](KONZEPT-TOPOLOGIE.md)
@@ -24,18 +25,43 @@ Erreichbarkeitsprüfung, Backup und rollenbasierter Authentifizierung (JWT + RBA
 | Bereich      | Stack                                                        |
 | ------------ | ----------------------------------------------------------- |
 | Frontend     | React 18, TypeScript, Vite, Material UI, Zustand, React Query |
-| Backend      | NestJS 10, TypeScript, Prisma ORM                            |
+| Backend      | NestJS 11, TypeScript, Prisma ORM                            |
 | Datenbank    | PostgreSQL 16                                                |
 | Auth         | JWT (Access + Refresh), rollenbasiert (ADMIN/TECHNICIAN/READER) |
 | Netzwerk     | SNMP/LLDP (net-snmp) für Topologie, TCP-Erreichbarkeitsprüfung |
-| Deployment   | Docker / docker compose (Dev), QNAP Container Station (Prod)  |
+| Deployment   | Versionierte Docker-Images für Compose, NAS und Container-GUIs |
 
 ---
 
-## Schnellstart
+## Produktivinstallation
 
-> 📘 Eine **ausführliche, plattformübergreifende Installationsanleitung**
-> (Windows / macOS / Linux, Produktiv-Build, Fehlerbehebung) findest du in
+Produktiv werden getestete API-/Web-Images verwendet; der Zielhost benötigt
+weder Quellcode noch Node.js. Installationspaket aus dem gewünschten GitHub
+Release entpacken und ausführen:
+
+```sh
+sh scripts/deploy/install.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Install.ps1
+```
+
+Updates benötigen anschließend nur noch die Zielversion, beispielsweise:
+
+```sh
+sh scripts/deploy/update.sh 1.43.0
+```
+
+Details, Registry-Anmeldung, Backups, Rollback und Migration bestehender
+Installationen: [Allgemeine Produktionsinstallation](docs/INSTALLATION.md).
+
+---
+
+## Entwicklungs-Schnellstart
+
+> 📘 Eine **ausführliche Entwicklungsanleitung**
+> (Windows / macOS / Linux, lokaler Build, Fehlerbehebung) findest du in
 > **[INSTALL.md](INSTALL.md)**.
 
 ### Voraussetzungen
@@ -139,6 +165,8 @@ falls `DATABASE_URL` nicht auf `netzwerkverwaltung_test` zeigt.
 Netzwerkverwaltung/
 ├─ package.json              # npm-Workspaces + Sammel-Skripte
 ├─ docker-compose.yml        # PostgreSQL fuer die Entwicklung
+├─ docker-compose.prod.yml   # allgemeine Installation aus Release-Images
+├─ scripts/deploy/           # Install, Backup, Update und Rollback
 ├─ .env.example              # Vorlage fuer Umgebungsvariablen
 ├─ apps/
 │  ├─ api/                   # NestJS-Backend

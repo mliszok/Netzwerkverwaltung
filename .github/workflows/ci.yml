@@ -49,3 +49,15 @@ jobs:
         run: |
           npx tsc --noEmit -p apps/api/tsconfig.json
           npx tsc --noEmit -p apps/web/tsconfig.json
+
+      - name: Deployment-Dateien pruefen
+        env:
+          POSTGRES_PASSWORD: 0123456789abcdef0123456789abcdef
+          JWT_ACCESS_SECRET: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          JWT_REFRESH_SECRET: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          NV_SECRET_KEY: cccccccccccccccccccccccccccccccc
+        run: |
+          export APP_VERSION="$(node -p "require('./package.json').version")"
+          for script in scripts/deploy/*.sh; do sh -n "$script"; done
+          docker compose -f docker-compose.prod.yml config --quiet
+          docker compose -f docker-compose.cs.yml config --quiet

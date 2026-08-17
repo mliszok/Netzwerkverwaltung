@@ -24,6 +24,9 @@ certs/*.pem
 *.log
 npm-debug.log*
 
+# Lokale Produktiv-Backups
+backups/
+
 # Editor / OS
 .DS_Store
 Thumbs.db

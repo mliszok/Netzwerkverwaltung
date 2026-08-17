@@ -262,78 +262,22 @@ API-URL setzen.
 
 ---
 
-## 11. Deployment auf QNAP Container Station
+## 11. Allgemeiner Produktivbetrieb
 
-Komplett über die **Container-Station-GUI**, ohne SSH und ohne öffentliches
-Repository. Container Station baut die Images direkt auf dem NAS aus dem
-hochgeladenen Projektordner. PostgreSQL, API (NestJS) und Web (nginx) laufen in
-einem Stack; die API wendet beim Start automatisch die Migrationen an, nginx
-liefert die Oberfläche aus und leitet `/api` intern an die API weiter (gleiche
-Origin → kein CORS).
+Der Produktivweg ist ab v1.42 nicht mehr auf QNAP beschränkt und baut auf dem
+Zielsystem keine Images mehr. GitHub Releases liefern getestete API- und
+Web-Images für AMD64 und ARM64 sowie ein kleines Installationspaket mit Compose,
+Konfigurationsvorlage und Update-Helfern.
 
-Maßgebliche Datei: [`docker-compose.cs.yml`](docker-compose.cs.yml) (Werte sind
-direkt eingetragen, da die GUI keine `.env`-Variablen ersetzt).
+Die vollständige Anleitung für Linux, Windows, macOS, NAS-Systeme, Portainer und
+Container Station steht unter
+[`docs/INSTALLATION.md`](docs/INSTALLATION.md).
 
-### 11.1 Voraussetzungen
-
-- QNAP NAS mit **Container Station 3** (App Center → installieren → einmal öffnen).
-- Freier RAM (Richtwert ≥ 2 GB) und Speicher. Intel- **und** ARM-NAS möglich.
-
-### 11.2 Projektordner auf das NAS laden (privates Repo, GUI)
-
-1. Auf GitHub (angemeldet) das Repository öffnen → grüner Button **Code → Download ZIP**.
-2. ZIP auf dem PC entpacken → es entsteht der Ordner `Netzwerkverwaltung`.
-3. **File Station** öffnen → Freigabe `Container` wählen → den Ordner
-   `Netzwerkverwaltung` per Drag & Drop hochladen.
-   Ergebnis-Pfad z. B. `/share/Container/Netzwerkverwaltung`
-   (genauen Pfad via Rechtsklick → **Eigenschaften** prüfen).
-
-### 11.3 Compose-Datei anpassen
-
-In File Station `docker-compose.cs.yml` im hochgeladenen Ordner per Doppelklick
-im **Texteditor** öffnen und die mit `<-- AENDERN` markierten Stellen setzen:
-
-- **Build-Pfad** (`context:`, zweimal) auf den tatsächlichen Ordnerpfad aus 11.2.
-- **DB-Passwort** an beiden Stellen (`POSTGRES_PASSWORD` **und** in `DATABASE_URL`) – identisch!
-- **JWT-Geheimnisse** (zwei lange Zufallswerte). Erzeugen z. B. auf
-  https://www.random.org/strings/ oder einen langen zufälligen Text eingeben.
-- `RUN_SEED: "true"` für den **ersten** Start belassen.
-
-Speichern.
-
-### 11.4 Anwendung in Container Station erstellen
-
-1. Container Station → links **Anwendungen** → **Erstellen**.
-2. Einen Namen vergeben (z. B. `netzwerkverwaltung`).
-3. Den **kompletten Inhalt** der angepassten `docker-compose.cs.yml` in das
-   YAML-Feld einfügen.
-4. **Erstellen / Validieren** klicken. Container Station baut nun die Images
-   (dauert beim ersten Mal einige Minuten) und startet die drei Container.
-
-Den Fortschritt zeigt die Anwendung unter **Container → `nv-api` → Protokoll**;
-warte auf die Zeile **„Nest application successfully started"**.
-
-### 11.5 Aufrufen & absichern
-
-- Oberfläche im Browser: `http://<NAS-IP>:8080`
-- Erst-Login (aus dem Seed): `admin@example.com` / `admin123`
-- **Sofort:** Passwort ändern (Einstellungen → eigenes Konto). Dann in
-  `docker-compose.cs.yml` `RUN_SEED: "false"` setzen und die Anwendung in
-  Container Station **neu erstellen/aktualisieren**.
-
-### 11.6 Updates einspielen
-
-1. Neues **ZIP** von GitHub laden, entpacken.
-2. In File Station den Ordnerinhalt überschreiben (deine angepasste
-   `docker-compose.cs.yml` ggf. vorher sichern bzw. erneut anpassen).
-3. Container Station → Anwendung → **Neu erstellen / Aktualisieren** (rebuild).
-
-Neue DB-Migrationen laufen beim API-Neustart automatisch; das Postgres-Volume
-`nv-pgdata` bleibt erhalten.
-
-> **Datensicherung:** Es genügt, das Volume `nv-pgdata` zu sichern. In Container
-> Station unter **Container → `nv-db` → Terminal** lässt sich z. B.
-> `pg_dump -U netadmin netzwerkverwaltung > /tmp/backup.sql` ausführen.
+Für QNAP ohne `.env`-Interpolation bleibt `docker-compose.cs.yml` verfügbar.
+Auch diese Variante lädt Release-Images; Quellcode-Download, Dateiübernahme und
+lokaler NAS-Build entfallen. Vor der Migration einer bestehenden Installation
+muss der tatsächliche Name des PostgreSQL-Volumes ermittelt und unverändert
+übernommen werden.
 
 ---
 
