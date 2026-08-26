@@ -2,7 +2,8 @@
 
 Diese Anleitung erklärt die tägliche Arbeit mit der **Netzwerkverwaltung** aus
 Anwendersicht. Sie setzt voraus, dass die Anwendung bereits läuft (siehe
-[INSTALL.md](INSTALL.md)).
+[INSTALL.md](INSTALL.md); für eine Produktivinstallation siehe
+[Docker & Portainer](docs/INSTALLATION-DOCKER-PORTAINER.md)).
 
 ## Inhalt
 
@@ -252,7 +253,8 @@ Die Versionsnummer unten links ist anklickbar. Sie öffnet im Hauptfenster die
 Änderungshistorie mit Neuerungen, Korrekturen und Sicherheitshinweisen aller
 dokumentierten Versionen.
 
-> Neue Passwörter müssen mindestens 6 Zeichen lang sein.
+> Neue Passwörter müssen mindestens 12 Zeichen lang sein und dürfen kein
+> gängiges oder triviales Passwort enthalten.
 
 ---
 

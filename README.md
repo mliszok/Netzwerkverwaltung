@@ -14,6 +14,7 @@ Erreichbarkeitsprüfung, Backup und rollenbasierter Authentifizierung (JWT + RBA
 
 > 📘 **Entwicklung:** [INSTALL.md](INSTALL.md) ·
 > 🚀 **Produktivinstallation:** [docs/INSTALLATION.md](docs/INSTALLATION.md) ·
+> 🐳 **Docker & Portainer:** [docs/INSTALLATION-DOCKER-PORTAINER.md](docs/INSTALLATION-DOCKER-PORTAINER.md) ·
 > 📗 **Benutzeranleitung:** [BENUTZERANLEITUNG.md](BENUTZERANLEITUNG.md) ·
 > 💾 **Backup/Restore:** [BACKUP.md](BACKUP.md) ·
 > 🔌 **Topologie-Konzept:** [KONZEPT-TOPOLOGIE.md](KONZEPT-TOPOLOGIE.md)
@@ -60,6 +61,9 @@ keinen Zugriff auf den Docker-Daemon.
 
 Details, Registry-Anmeldung, Backups, Rollback und Migration bestehender
 Installationen: [Allgemeine Produktionsinstallation](docs/INSTALLATION.md).
+Eine bebilderungsfreie Schritt-für-Schritt-Fassung speziell für Docker Compose
+und Portainer steht unter
+[Installation mit Docker oder Portainer](docs/INSTALLATION-DOCKER-PORTAINER.md).
 
 ---
 

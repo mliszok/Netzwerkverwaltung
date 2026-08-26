@@ -5,6 +5,10 @@ Compose-faehige NAS-Systeme, Portainer und vergleichbare Container-Hosts. Die
 Zielsysteme laden getestete Release-Images; Quellcode, Node.js und lokale Builds
 sind fuer den Produktivbetrieb nicht erforderlich.
 
+Eine getrennte Schritt-fuer-Schritt-Anleitung fuer Docker Compose und Portainer
+steht unter
+[`INSTALLATION-DOCKER-PORTAINER.md`](INSTALLATION-DOCKER-PORTAINER.md).
+
 ## Voraussetzungen
 
 - Docker Engine oder Docker Desktop mit Linux-Containern

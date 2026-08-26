@@ -273,6 +273,10 @@ Die vollständige Anleitung für Linux, Windows, macOS, NAS-Systeme, Portainer u
 Container Station steht unter
 [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
 
+Für eine kompakte Schritt-für-Schritt-Installation mit Docker Compose oder als
+Portainer-Stack siehe
+[`docs/INSTALLATION-DOCKER-PORTAINER.md`](docs/INSTALLATION-DOCKER-PORTAINER.md).
+
 Für QNAP ohne `.env`-Interpolation bleibt `docker-compose.cs.yml` verfügbar.
 Auch diese Variante lädt Release-Images; Quellcode-Download, Dateiübernahme und
 lokaler NAS-Build entfallen. Vor der Migration einer bestehenden Installation
