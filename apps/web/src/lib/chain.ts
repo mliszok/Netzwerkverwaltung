@@ -1,0 +1,188 @@
+import { createElement, type ReactNode } from 'react';
+import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
+import LinkIcon from '@mui/icons-material/Link';
+import DevicesIcon from '@mui/icons-material/Devices';
+import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
+import SettingsInputHdmiIcon from '@mui/icons-material/SettingsInputHdmi';
+import CableIcon from '@mui/icons-material/Cable';
+import { portStatusColor, portStatusLabel } from '../theme';
+import { vlanText } from './format';
+import { labelDeviceType } from './labels';
+import type { Device, Outlet, PatchPanelPort, Port } from '../types';
+
+/**
+ * Einheitliche Verbindungskette für Switch-Port, Patchfeld-Port, Datendose und
+ * Endgerät. Alle Ketten
+ * - listen ALLE Geräte einer Dose,
+ * - zeigen getaggte VLANs (über `vlanText`),
+ * - enthalten eine Patchfeld-Strecke (`linkedPanelPort`, z. B. LWL) und
+ * - verlinken jeden Schritt (`to`), auch den Patchfeld-Schritt (`/patchpanels/:id`).
+ *
+ * Icons sind MUI-Icons (themebar, für Screenreader neutral) statt Emoji.
+ */
+export interface ChainStep {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  sub?: string;
+  /** Farbmarkierung (z. B. Port-Status). */
+  color?: string;
+  /** Ziel-Route – rendert den Schritt als Link (Tastatur/neuer Tab). */
+  to?: string;
+  /** Alternativ zu `to` (ältere Aufrufer). */
+  onClick?: () => void;
+  /** True für den Schritt, von dem aus die Kette betrachtet wird. */
+  current?: boolean;
+}
+
+export const chainIcons = {
+  port: createElement(SettingsEthernetIcon, { fontSize: 'small' }),
+  uplink: createElement(LinkIcon, { fontSize: 'small' }),
+  device: createElement(DevicesIcon, { fontSize: 'small' }),
+  panel: createElement(SettingsInputComponentIcon, { fontSize: 'small' }),
+  link: createElement(CableIcon, { fontSize: 'small' }),
+  outlet: createElement(SettingsInputHdmiIcon, { fontSize: 'small' }),
+};
+
+type SwitchRef = { id: number; hostname: string } | null | undefined;
+type PanelRef = { id: number; name: string; medium?: string | null } | null | undefined;
+
+/** Route eines Switch-Ports (öffnet den Port-Drawer über `?port=`). */
+export const portPath = (switchId: number, portId: number) => `/switches/${switchId}?port=${portId}`;
+
+function portStep(port: Pick<Port, 'id' | 'name' | 'status' | 'vlan' | 'taggedVlans' | 'switchId'>, sw: SwitchRef, opts?: { direct?: boolean; current?: boolean }): ChainStep {
+  const vlanTxt = vlanText(port);
+  const switchId = sw?.id ?? port.switchId;
+  return {
+    icon: chainIcons.port,
+    label: opts?.direct ? 'Switch-Port (direkt)' : 'Switch-Port',
+    value: `${sw?.hostname ?? 'Switch'} ${port.name}`,
+    sub: `${portStatusLabel[port.status] ?? port.status}${vlanTxt ? ` · VLAN ${vlanTxt}` : ''}`,
+    color: portStatusColor[port.status],
+    to: switchId != null ? portPath(switchId, port.id) : undefined,
+    current: opts?.current,
+  };
+}
+
+function panelStep(pp: Pick<PatchPanelPort, 'number' | 'patchPanelId'> & { patchPanel?: PanelRef }, fallback?: PanelRef, current?: boolean): ChainStep {
+  const panel = pp.patchPanel ?? fallback;
+  const panelId = panel?.id ?? pp.patchPanelId;
+  return {
+    icon: chainIcons.panel,
+    label: 'Patchfeld',
+    value: `${panel?.name ?? 'Patchfeld'} · Port ${pp.number}`,
+    sub: panel?.medium === 'FIBER' ? 'Glasfaser' : undefined,
+    to: panelId != null ? `/patchpanels/${panelId}` : undefined,
+    current,
+  };
+}
+
+function linkStep(lp: NonNullable<PatchPanelPort['linkedPanelPort']>): ChainStep {
+  return {
+    icon: chainIcons.link,
+    label: 'Strecke (Patchfeld)',
+    value: `${lp.patchPanel?.name ?? 'Patchfeld'} · Port ${lp.number}`,
+    sub: lp.patchPanel?.medium === 'FIBER' ? 'Glasfaser' : undefined,
+    to: (lp.patchPanel?.id ?? lp.patchPanelId) != null ? `/patchpanels/${lp.patchPanel?.id ?? lp.patchPanelId}` : undefined,
+  };
+}
+
+function outletStep(outlet: Pick<Outlet, 'id' | 'label' | 'room' | 'defective'>, current?: boolean): ChainStep {
+  return {
+    icon: chainIcons.outlet,
+    label: 'Datendose',
+    value: outlet.label,
+    sub: [outlet.room?.name, outlet.defective ? 'defekt' : null].filter(Boolean).join(' · ') || undefined,
+    to: `/outlets/${outlet.id}`,
+    current,
+  };
+}
+
+function deviceStep(device: Pick<Device, 'id' | 'name' | 'type' | 'ipAddress'>, opts?: { direct?: boolean; current?: boolean }): ChainStep {
+  const type = labelDeviceType(device.type);
+  return {
+    icon: chainIcons.device,
+    label: opts?.direct ? 'Endgerät (direkt)' : 'Endgerät',
+    value: device.name,
+    sub: [type, device.ipAddress].filter(Boolean).join(' · ') || undefined,
+    to: `/devices/${device.id}`,
+    current: opts?.current,
+  };
+}
+
+/** Panel-Port → (Strecke) → Dose → Geräte (Richtung „zum Raum"). */
+function downstreamFromPanelPort(pp: PatchPanelPort, panel?: PanelRef, current?: boolean): ChainStep[] {
+  const steps: ChainStep[] = [panelStep(pp, panel, current)];
+  const lp = pp.linkedPanelPort;
+  if (lp) steps.push(linkStep(lp));
+  // Die Dose hängt entweder direkt am Port oder am fernen Ende der Strecke.
+  const outlet = pp.outlet ?? lp?.outlet;
+  if (outlet) {
+    steps.push(outletStep(outlet));
+    for (const d of outlet.devices ?? []) steps.push(deviceStep(d));
+  }
+  return steps;
+}
+
+/** Panel-Port → (Strecke) → Switch-Port (Richtung „zum Switch"). */
+function upstreamFromPanelPort(pp: PatchPanelPort, panel?: PanelRef, current?: boolean): ChainStep[] {
+  const steps: ChainStep[] = [panelStep(pp, panel, current)];
+  const lp = pp.linkedPanelPort;
+  if (lp) steps.push(linkStep(lp));
+  const sp = pp.switchPort ?? lp?.switchPort;
+  if (sp) steps.push(portStep(sp, sp.switch));
+  return steps;
+}
+
+/** Kette ab Switch-Port: Port → Uplink? → direktes Gerät? → Patchfeld → Strecke? → Dose → Geräte. */
+export function chainFromPort(port: Port, sw: SwitchRef): ChainStep[] {
+  const steps: ChainStep[] = [portStep(port, sw ?? port.switch, { current: true })];
+
+  if (port.linkedPort) {
+    const peer = port.linkedPort;
+    steps.push({
+      icon: chainIcons.uplink,
+      label: port.linkDiscoverySource === 'LLDP' ? 'Uplink (LLDP)' : 'Uplink',
+      value: `${peer.switch?.hostname ?? 'Switch'} · ${peer.name}`,
+      sub: 'Trunk/Uplink zum Nachbar-Switch',
+      to: portPath(peer.switch?.id ?? peer.switchId, peer.id),
+    });
+  }
+
+  if (port.device) steps.push(deviceStep(port.device, { direct: true }));
+
+  if (port.patchPanelPort) steps.push(...downstreamFromPanelPort(port.patchPanelPort));
+  return steps;
+}
+
+/** Kette ab Datendose: Geräte → Dose → Patchfeld → Strecke? → Switch-Port. */
+export function chainFromOutlet(outlet: Outlet): ChainStep[] {
+  const steps: ChainStep[] = [];
+  for (const d of outlet.devices ?? []) steps.push(deviceStep(d));
+  steps.push(outletStep(outlet, true));
+  if (outlet.patchPanelPort) steps.push(...upstreamFromPanelPort(outlet.patchPanelPort));
+  return steps;
+}
+
+/** Kette ab Endgerät: Gerät → direkter Switch-Port? → Dose → Patchfeld → Strecke? → Switch-Port. */
+export function chainFromDevice(device: Device): ChainStep[] {
+  const steps: ChainStep[] = [deviceStep(device, { current: true })];
+  if (device.port) steps.push(portStep(device.port, device.port.switch, { direct: true }));
+  if (device.outlet) {
+    steps.push(outletStep(device.outlet));
+    if (device.outlet.patchPanelPort) steps.push(...upstreamFromPanelPort(device.outlet.patchPanelPort));
+  }
+  return steps;
+}
+
+/** Kette ab Patchfeld-Port: Switch-Port → Patchfeld-Port → Strecke? → Dose → Geräte. */
+export function chainFromPanelPort(pp: PatchPanelPort, panel?: PanelRef): ChainStep[] {
+  const steps: ChainStep[] = [];
+  const sp = pp.switchPort;
+  if (sp) steps.push(portStep(sp, sp.switch));
+  steps.push(...downstreamFromPanelPort(pp, panel, true));
+  // Strecke ohne Dose am nahen Ende, aber Switch am fernen Ende: dort weitergehen.
+  const lp = pp.linkedPanelPort;
+  if (!sp && lp?.switchPort) steps.unshift(portStep(lp.switchPort, lp.switchPort.switch));
+  return steps;
+}

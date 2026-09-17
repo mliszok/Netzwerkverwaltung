@@ -36,6 +36,8 @@ model User {
   // Bevorzugter Mandant, der beim Anmelden geladen wird (optional)
   defaultTenant   Tenant?      @relation(fields: [defaultTenantId], references: [id], onDelete: SetNull)
   defaultTenantId Int?
+
+  @@index([defaultTenantId])
 }
 
 // ---------------------------------------------------------------------------
@@ -96,6 +98,8 @@ model Site {
   buildings Building[]
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
+
+  @@index([tenantId])
 }
 
 model Building {
@@ -108,6 +112,9 @@ model Building {
   floors    Floor[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([siteId])
 }
 
 model Floor {
@@ -121,6 +128,9 @@ model Floor {
   rooms      Room[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([buildingId])
 }
 
 model Room {
@@ -136,6 +146,9 @@ model Room {
   devices     Device[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([floorId])
 }
 
 // ---------------------------------------------------------------------------
@@ -157,6 +170,9 @@ model Rack {
   photo       RackPhoto?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+
+  @@index([tenantId])
+  @@index([roomId])
 }
 
 // Optionales Foto eines Racks (in der DB als Bytea abgelegt, 1:1 zum Rack).
@@ -186,6 +202,8 @@ model RackDeviceCategory {
   devices   RackDevice[]
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
+
+  @@index([tenantId])
 }
 
 model RackDevice {
@@ -204,6 +222,10 @@ model RackDevice {
   tenantId     Int
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
+
+  @@index([tenantId])
+  @@index([rackId])
+  @@index([categoryId])
 }
 
 // ---------------------------------------------------------------------------
@@ -244,6 +266,9 @@ model Subnet {
   tenantId    Int
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, cidr]) // dasselbe Netz nur einmal je Mandant (deckt auch den tenantId-Zugriff ab)
+  @@index([vlanId])
 }
 
 // ---------------------------------------------------------------------------
@@ -267,13 +292,13 @@ model Switch {
   managementIp String?
   serialNumber String?
   firmware     String?
-  rack         Rack?   @relation(fields: [rackId], references: [id], onDelete: SetNull)
+  rack         Rack?    @relation(fields: [rackId], references: [id], onDelete: SetNull)
   rackId       Int?
   rackPosition Int? // unterste Hoeheneinheit im Rack
-  rackUnits    Int     @default(1) // Bauhoehe in Hoeheneinheiten (HE)
-  portCount    Int     @default(48)
+  rackUnits    Int      @default(1) // Bauhoehe in Hoeheneinheiten (HE)
+  portCount    Int      @default(48)
   description  String?
-  tenant       Tenant  @relation(fields: [tenantId], references: [id])
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
   tenantId     Int
   ports        Port[]
 
@@ -297,6 +322,9 @@ model Switch {
   localNeighborLinks   NeighborLink[] @relation("LocalSwitch")
   // Topologie: erkannte Nachbarschaften, die auf diesen Switch aufgeloest wurden
   matchedNeighborLinks NeighborLink[] @relation("MatchedSwitch")
+
+  @@unique([tenantId, hostname]) // Hostname je Mandant eindeutig (deckt auch den tenantId-Zugriff ab)
+  @@index([rackId])
 }
 
 enum PortMode {
@@ -367,6 +395,7 @@ model Port {
   updatedAt DateTime @updatedAt
 
   @@unique([switchId, name])
+  @@index([vlanId])
 }
 
 // n:m – getaggte VLANs eines Switch-Ports (zusaetzlich zum untagged Port.vlan).
@@ -403,6 +432,9 @@ model PatchPanel {
   ports        PatchPanelPort[]
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
+
+  @@index([tenantId])
+  @@index([rackId])
 }
 
 model PatchPanelPort {
@@ -413,8 +445,8 @@ model PatchPanelPort {
 
   // Freie Notiz je Port (z.B. "geht in Fremdstruktur Gebaeude B") und optionale
   // Markierungsfarbe (Hex), um Sonder-/Fremdports optisch hervorzuheben.
-  note  String?
-  color String?
+  note       String?
+  color      String?
   // Fremdnutzung: Port gehoert zu einer fremden Struktur. Wenn true, zaehlt in der
   // Ansicht nur die Fremdfarbe (Belegungsstatus tritt zurueck) und die Port-Kachel
   // wird mit grauer Schraffur hinterlegt.
@@ -461,6 +493,9 @@ model Outlet {
   devices   Device[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([roomId, label]) // Dosen-Bezeichnung je Raum eindeutig (ohne Raum: NULL, keine Einschraenkung)
+  @@index([tenantId])
 }
 
 // ---------------------------------------------------------------------------
@@ -520,6 +555,11 @@ model Device {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([roomId])
+  @@index([outletId])
+  @@index([replacedById])
 }
 
 // ---------------------------------------------------------------------------
@@ -563,6 +603,8 @@ model AuditLog {
 
   @@index([objectType, objectId])
   @@index([tenantId])
+  @@index([createdAt])
+  @@index([userId])
 }
 
 // ---------------------------------------------------------------------------
@@ -594,6 +636,9 @@ model PatchPlan {
   items         PatchPlanItem[]
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
+
+  @@index([tenantId])
+  @@index([createdById])
 }
 
 model PatchPlanItem {
@@ -613,6 +658,10 @@ model PatchPlanItem {
   note      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([planId])
+  @@index([switchPortId])
+  @@index([patchPanelPortId])
 }
 
 // ---------------------------------------------------------------------------
@@ -650,6 +699,8 @@ model TopologyScan {
   source     String         @default("LLDP_SNMP")
   summary    Json? // { switchesScanned, linksFound, errors: [...] }
   links      NeighborLink[]
+
+  @@index([tenantId])
 }
 
 model NeighborLink {
@@ -684,4 +735,8 @@ model NeighborLink {
   createdAt DateTime @default(now())
 
   @@index([scanId])
+  @@index([tenantId])
+  @@index([localSwitchId])
+  @@index([matchedSwitchId])
+  @@index([localPortId])
 }

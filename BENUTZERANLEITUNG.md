@@ -1,8 +1,8 @@
 # Benutzeranleitung
 
 Diese Anleitung erklärt die tägliche Arbeit mit der **Netzwerkverwaltung** aus
-Anwendersicht. Sie setzt voraus, dass die Anwendung bereits läuft (siehe
-[INSTALL.md](INSTALL.md); für eine Produktivinstallation siehe
+Anwendersicht (Stand v1.45). Sie setzt voraus, dass die Anwendung bereits läuft
+(siehe [INSTALL.md](INSTALL.md); für eine Produktivinstallation siehe
 [Docker & Portainer](docs/INSTALLATION-DOCKER-PORTAINER.md)).
 
 ## Inhalt
@@ -13,7 +13,7 @@ Anwendersicht. Sie setzt voraus, dass die Anwendung bereits läuft (siehe
 - [4. Dashboard & Konsistenzprüfung](#4-dashboard--konsistenzprüfung)
 - [5. Stammdaten pflegen](#5-stammdaten-pflegen)
 - [6. Die Verbindungskette](#6-die-verbindungskette)
-- [7. Switch- & Portverwaltung](#7-switch--portverwaltung)
+- [7. Netzwerkknoten & Ports](#7-netzwerkknoten--ports)
 - [8. Rack-Editor](#8-rack-editor)
 - [9. Globale Suche](#9-globale-suche)
 - [10. QR-Etiketten](#10-qr-etiketten)
@@ -21,6 +21,8 @@ Anwendersicht. Sie setzt voraus, dass die Anwendung bereits läuft (siehe
 - [12. Export & Dokumentation](#12-export--dokumentation)
 - [13. Einstellungen](#13-einstellungen)
 - [14. Tipps & häufige Fragen](#14-tipps--häufige-fragen)
+- [15. Tastaturbedienung](#15-tastaturbedienung)
+- [16. Begriffe (Glossar)](#16-begriffe-glossar)
 
 ---
 
@@ -30,10 +32,18 @@ Die Anwendung wird im Browser unter `http://localhost:5173` (bzw. der von der
 IT bereitgestellten Adresse) geöffnet. Nach dem Login mit E-Mail und Passwort
 erscheint die Hauptoberfläche:
 
-- **Linke Navigationsleiste** – Zugriff auf alle Bereiche (Dashboard,
-  Standorte, Switches, Racks, Patchfelder, VLANs, Datendosen, Geräte, Suche).
+- **Linke Navigation** in drei Gruppen:
+  - **Standorte & Verkabelung** – Standorte, Racks, Patchfelder, Datendosen,
+    Patchplanung (falls für den Mandanten aktiviert).
+  - **Netzwerk** – Netzwerkknoten, Topologie, VLANs, IP-Adressen, Geräte.
+  - **Betrieb** – Konsistenzprüfung, Änderungen (Audit-Log), QR-Scan.
 - **Kopfzeile** – globale Suche, Mandanten-Umschalter, Dark/Light-Mode,
-  angemeldeter Benutzer und Abmelden.
+  Update-Hinweis (falls eingerichtet), Einstellungen und Abmelden.
+- **Fußzeile der Navigation** – die Versionsnummer ist anklickbar und öffnet
+  die **Versionshistorie** (Neuerungen und Korrekturen je Release).
+
+Auf schmalen Bildschirmen klappt die Navigation über das Menü-Symbol auf;
+Tabellen werden dort zu Karten.
 
 Nur in einer lokalen Entwicklungs-/Demoinstallation existiert der Seed-Zugang:
 
@@ -51,14 +61,17 @@ Passwort: admin123
 
 Jeder Benutzer hat genau eine Rolle. Sie steuert, was er tun darf:
 
-| Rolle          | Lesen | Anlegen/Bearbeiten | Löschen | Benutzer-/Mandantenverwaltung |
-| -------------- | :---: | :----------------: | :-----: | :---------------------------: |
-| **READER**     |  ✅   |        –           |    –    |              –                |
-| **TECHNICIAN** |  ✅   |        ✅          |    –    |              –                |
-| **ADMIN**      |  ✅   |        ✅          |   ✅    |             ✅                |
+| Rolle             | Lesen | Anlegen/Bearbeiten | Löschen | Benutzer-/Mandantenverwaltung |
+| ----------------- | :---: | :----------------: | :-----: | :---------------------------: |
+| **Leser**         |  ✅   |        –           |    –    |              –                |
+| **Techniker**     |  ✅   |        ✅          |    –    |              –                |
+| **Administrator** |  ✅   |        ✅          |   ✅    |             ✅                |
 
 Fehlt eine Schaltfläche (z. B. „Neu" oder „Löschen"), reicht die eigene Rolle
-dafür nicht aus.
+dafür nicht aus. Leser sehen an Detailseiten und Port-Drawern einen
+entsprechenden Hinweis. Der **letzte Administrator** eines Systems kann weder
+gelöscht noch herabgestuft werden; die eigene Administrator-Rolle lässt sich
+nicht selbst abgeben.
 
 ---
 
@@ -67,7 +80,8 @@ dafür nicht aus.
 Die Anwendung ist **mandantenfähig**: Daten verschiedener Organisationen oder
 Standorte bleiben strikt getrennt. Über den **Mandanten-Umschalter** in der
 Kopfzeile wechselt man den aktiven Mandanten – alle Listen und Auswertungen
-beziehen sich danach auf diesen Mandanten.
+beziehen sich danach auf diesen Mandanten. Steht man gerade auf einer
+Detailseite, springt die Anwendung beim Wechsel auf das Dashboard.
 
 Ein **Standard-Mandant** kann pro Benutzer in den Einstellungen hinterlegt
 werden; er ist nach dem Login automatisch aktiv.
@@ -76,17 +90,31 @@ werden; er ist nach dem Login automatisch aktiv.
 
 ## 4. Dashboard & Konsistenzprüfung
 
-Das **Dashboard** (Startseite) zeigt Kennzahlen auf einen Blick: Anzahl
-Switches, Ports, belegte/freie Ports, Geräte, VLANs usw.
+Das **Dashboard** (Startseite) zeigt:
 
-Darunter steht die **Konsistenzprüfung**: Sie deckt typische
-Dokumentationsfehler automatisch auf, z. B.
+- **Erste Schritte** – eine Checkliste für einen neuen Mandanten (Standort,
+  Raum, Rack, Netzwerkknoten, Patchfeld, VLAN). Jeder offene Punkt ist ein
+  Link direkt zur passenden Seite; die Karte verschwindet, sobald alles
+  angelegt ist.
+- **Kennzahlen** – Standorte, Racks, Netzwerkknoten, Ports, belegte/freie
+  Ports und offene Hinweise; jede Kachel führt zur zugehörigen Liste.
+- **Portauslastung** und **Verkabelung & Link-Status** (Link-Status nur, wenn
+  per SNMP abgerufen).
+- **Zuletzt geöffnet** – die letzten fünf Detailseiten (pro Mandant).
+- **Verbindungsliste exportieren** – Export der dokumentierten
+  Verbindungsketten, optional eingegrenzt auf Standort/Etage (die Eingrenzung
+  wirkt nur auf den Export, nicht auf die Kennzahlen).
+- **Letzte Änderungen** – die jüngsten Einträge des Audit-Logs.
 
-- Ports, die als „belegt" markiert sind, aber kein Kabel/Gerät führen,
-- Datendosen ohne Patchverbindung,
-- Geräte ohne Anschluss.
+Die **Konsistenzprüfung** (Navigation → Betrieb) deckt typische
+Dokumentationsfehler auf, z. B.
 
-So lässt sich die Datenqualität laufend kontrollieren.
+- Port ohne Patchfeld, Port ohne VLAN, Port mit Gerät ohne Link,
+- Datendose defekt, Datendose ohne Patchfeld,
+- Gerät ohne Datendose, MAC-Adresse doppelt, IP-Adresse doppelt.
+
+Jeder Hinweis ist ein Link zum betroffenen Objekt; „Erneut prüfen" lädt die
+Prüfung neu.
 
 ---
 
@@ -95,29 +123,128 @@ So lässt sich die Datenqualität laufend kontrollieren.
 Stammdaten werden in den jeweiligen Bereichen über die linke Navigation
 verwaltet. Das Bedienmuster ist überall gleich:
 
-1. Bereich öffnen (z. B. **Switches**).
-2. **„Neu …"** anlegen oder bei einem Eintrag auf das **Stift-Symbol**
-   (Bearbeiten) bzw. **Papierkorb-Symbol** (Löschen) klicken.
-3. Im Dialog die Felder ausfüllen und speichern.
+1. Bereich öffnen (z. B. **Netzwerkknoten**).
+2. **„Neu …"** anlegen oder in der Liste auf das **Stift-Symbol**
+   (Bearbeiten) bzw. **Papierkorb-Symbol** (Löschen) klicken. Ein Klick auf
+   die Zeile öffnet die Detailseite.
+3. Im Dialog die Felder ausfüllen und mit **Speichern** oder **Enter**
+   bestätigen. Fehler (z. B. „Hostname bereits vergeben") erscheinen direkt am
+   betroffenen Feld.
+
+Alle Listen haben ein **Suchfeld** und – wo sinnvoll – einen
+**Standortfilter**, der in der Adresse (`?site=`) und als Voreinstellung
+gespeichert wird. Listen mit Standortbezug sind nach Standort › Etage
+gruppiert; die Gruppen lassen sich auf- und zuklappen.
 
 Empfohlene Reihenfolge beim Erstaufbau, weil die Objekte aufeinander aufbauen:
 
 ```
 Standort → Gebäude → Etage → Raum
-        → Rack → Switch (mit Ports)
-        → Patchfeld → Datendose
+        → Rack → Netzwerkknoten (mit Ports)
+        → Patchfeld (+ Datendosen)
         → VLAN → Gerät
 ```
 
-| Bereich        | Inhalt                                                       |
-| -------------- | ------------------------------------------------------------ |
-| **Standorte**  | Standort-Hierarchie (Site → Gebäude → Etage → Raum)          |
-| **Switches**   | Netzwerk-Switches inkl. Ports                                |
-| **Racks**      | Server-/Netzwerkschränke mit Höheneinheiten                  |
-| **Patchfelder**| Patchpanels mit ihren Ports                                  |
-| **VLANs**      | VLAN-Definitionen (ID, Name, Zweck)                          |
-| **Datendosen** | Anschlussdosen in Räumen                                     |
-| **Geräte**     | Endgeräte (PC, Telefon, AP, Drucker …)                       |
+| Bereich            | Inhalt                                                          |
+| ------------------ | --------------------------------------------------------------- |
+| **Standorte**      | Standort › Gebäude › Etage › Raum als Baum                      |
+| **Racks**          | Verteilerschränke mit Höheneinheiten (HE)                       |
+| **Patchfelder**    | Patchfelder mit ihren Ports, Kupfer oder Glasfaser              |
+| **Datendosen**     | Anschlussdosen in den Räumen                                    |
+| **Netzwerkknoten** | Switches und SD-RED-Geräte inkl. Ports                          |
+| **VLANs**          | VLAN-Definitionen (ID, Name, Farbe, Beschreibung)               |
+| **IP-Adressen**    | Subnetze mit Belegung und IP-Reservierungen                     |
+| **Geräte**         | Endgeräte (PC, Telefon, AP, Drucker …)                          |
+
+### 5.1 Standorte
+
+Der Bereich **Standorte** zeigt den Baum Standort › Gebäude › Etage › Raum.
+Über das Plus-Symbol am jeweiligen Eintrag wird das nächste Element angelegt;
+Standorte lassen sich mit den Pfeilen sortieren.
+
+- **Mehrere Etagen oder Räume auf einmal**: das Listen-Symbol neben dem Plus
+  öffnet einen Dialog, in dem je Zeile ein Name steht (z. B. `EG`, `1. OG`,
+  `2. OG`). Bei Etagen kann optional die **Ebene (Zahl)** der ersten Zeile
+  angegeben werden; jede weitere Zeile erhält die nächsthöhere Ebene.
+- **Raum direkt aus der Auswahl anlegen**: überall, wo ein Raum gewählt wird
+  (Rack, Datendose, Gerät, Patchfeld), gibt es im Raumfeld **„Raum anlegen"** –
+  der neue Raum wird sofort übernommen.
+- Die **Raum-Detailseite** listet Racks, Netzwerkknoten, Patchfelder,
+  Datendosen und Endgeräte des Raums und bietet Schnellaktionen
+  („Datendose/Gerät/Rack anlegen" mit vorbelegtem Raum).
+
+### 5.2 Netzwerkknoten
+
+Ein Netzwerkknoten ist ein **Switch** oder eine **SD-RED** (Außenstelle ohne
+Switch, mit LAN-/WAN-Ports, ohne SNMP). Beim Anlegen:
+
+- **Port-Namensschema** wählen (Vorlagen wie `GigabitEthernet1/0/{n}`,
+  `Port {n}` oder frei) – eine Vorschau zeigt die ersten Namen. Standard sind
+  48 Ports.
+- **Rack und Position (HE)**: das Positionsfeld bietet die **freien
+  Startpositionen** des Racks passend zur Höhe (HE) an; eine freie Eingabe wird
+  vom Server auf Überschneidungen geprüft.
+- **Daten übernehmen**: Hersteller/Modell/Portanzahl eines bestehenden
+  Netzwerkknotens als Vorlage verwenden.
+
+Auf der Detailseite: **Bearbeiten**, **Ports umbenennen** (neues Schema für
+alle Datenports mit Vorschau), **Drucken**, **Portliste exportieren** sowie die
+**SNMP-Karte** (Zugangsdaten eigener oder Mandanten-Standard, „SNMP testen",
+„Link-Status abrufen"). Details zu Ports in [Abschnitt 7](#7-netzwerkknoten--ports).
+
+### 5.3 Patchfelder
+
+- **Neues Patchfeld** legt Name, Medium (Kupfer/Glasfaser), Portanzahl, Rack
+  und Position (HE) fest. Optional werden **Datendosen gleich mitangelegt**
+  (Bezeichnung aus Muster, Raum für alle / je Raumgruppe / je Port) oder
+  bestehende Datendosen verknüpft.
+- Detailseite: Port-Raster mit Farben je Zustand, dazu die Aktionen
+  **Patchen** (Massen-Patchung 1:1 auf Switch-Ports ab einer Startnummer, mit
+  Probelauf), **Datendosen zuordnen** (Tabelle je Port: bestehende Datendose
+  wählen oder neue anlegen, mit Ausfüllhilfen), **Aus Rack entfernen**,
+  **Bearbeiten**, **Drucken**.
+- Ein Klick auf einen Patchfeld-Port öffnet den **Port-Drawer**: Switch-Port
+  **verbinden/trennen**, Datendose verbinden/trennen, Glasfaser-Strecke zu
+  einem anderen Patchfeld, Markierung/Notiz für Fremdports. Datendose und
+  Strecke schließen sich gegenseitig aus.
+
+### 5.4 Datendosen
+
+- Anlegen einzeln oder **„Mehrere"** (Präfix/Start/Anzahl/Stellen erzeugen die
+  Bezeichnungen, die Liste bleibt frei editierbar).
+- **CSV-Import** (Spalten `label;raum;beschreibung`) mit Vorlage, Probelauf und
+  Fehlerliste je Zeile.
+- Detailseite: **Bearbeiten** (Bezeichnung, Raum, Beschreibung, defekt),
+  Verbindung zum Patchfeld-Port verbinden/trennen, Liste der angeschlossenen
+  Endgeräte, Verbindungskette und Verlauf. In der Liste lässt sich eine
+  Datendose per Symbol als **defekt** markieren.
+
+### 5.5 Geräte
+
+- **Neues Gerät**: Name, Typ, Status (Lebenszyklus), IP/MAC, Raum, Seriennummer
+  und der **Anschluss** – entweder an einer **Datendose** oder **direkt an
+  einem Switch-Port** (gegenseitig exklusiv). Belegte Ports sind gesperrt und
+  zeigen die Belegung; eine Datendose kann mit **„Datendose mehrfach belegen"**
+  (Durchschleifung, z. B. Telefon + PC) geteilt werden. Fehlt die Datendose,
+  legt **„+ Neu anlegen"** sie direkt aus dem Feld an.
+- **IP-Prüfung**: beim Tippen zeigt das IP-Feld das erkannte Subnetz und
+  Konflikte an; **„Nächste freie"** schlägt die nächste freie Adresse des
+  Subnetzes vor.
+- Liste: Spalte **Anschluss** (Datendose oder Switch-Port als Link),
+  **Sammelbearbeitung** (Häkchen setzen → Status/Typ/Raum für alle ändern),
+  Menü **Import** mit „Geräte importieren" (CSV) und **„Verbindungen
+  importieren"** (Switch-Port ↔ Patchfeld-Port ↔ Datendose, mit Probelauf).
+- Detailseite: **Bearbeiten**, Stammdaten, Lebenszyklus-Daten, Verbindungskette
+  bis zum Switch-Port, Verlauf.
+
+### 5.6 IP-Adressen (IPAM)
+
+- **Subnetze** mit CIDR, VLAN und Beschreibung; das Aufklappen zeigt die
+  **Belegung** (Geräte, Netzwerkknoten, Reservierungen) mit Links.
+- **IP-Reservierungen** für feste Adressen. Aus einer Reservierung lässt sich
+  mit einem Klick ein **Gerät anlegen** (IP und Name vorbelegt); danach fragt
+  die Anwendung, ob die Reservierung entfernt werden soll.
+- Der **Lookup** aus dem Geräteformular (siehe 5.5) nutzt dieselben Daten.
 
 ---
 
@@ -127,34 +254,55 @@ Kernidee der Anwendung ist die durchgängige Dokumentation der physischen
 Verkabelung:
 
 ```
-Switch-Port → Patchfeld → Datendose → Endgerät
+Switch-Port → Patchfeld-Port → (Strecke) → Datendose → Endgerät
 ```
 
-Diese Kette ist **in beide Richtungen anklickbar**: Vom Switch-Port aus
-gelangt man bis zum Endgerät – und vom Gerät aus zurück bis zum Switch-Port.
-So ist in wenigen Klicks nachvollziehbar, woran ein Gerät hängt und welcher
-Port es versorgt.
+Diese Kette wird auf jeder Detailseite (Port, Patchfeld-Port, Datendose,
+Gerät) angezeigt und ist **in beide Richtungen anklickbar**: Vom Switch-Port
+aus gelangt man bis zum Endgerät – und vom Gerät aus zurück bis zum
+Switch-Port. Das aktuelle Objekt ist hervorgehoben; Glasfaser-Strecken
+zwischen Patchfeldern erscheinen als eigener Schritt.
 
-Geräte können entweder **über die Patchkette** (Dose → Patchfeld → Port) oder
-**direkt** an einem Switch-Port angeschlossen werden. Der **Port-Status**
-(frei/belegt) wird daraus automatisch abgeleitet.
+Endgeräte werden entweder **über die Patchkette** (Datendose → Patchfeld →
+Port) oder **direkt** an einem Switch-Port angeschlossen. Der **Port-Status**
+(Frei/Aktiv/Trunk-Uplink) wird daraus automatisch abgeleitet. Ein Port kann
+nur eine Art Gegenstelle haben: Patchfeld **oder** direktes Endgerät **oder**
+Uplink zu einem anderen Netzwerkknoten – die Oberfläche erklärt, was zuerst
+getrennt werden muss.
 
 ---
 
-## 7. Switch- & Portverwaltung
+## 7. Netzwerkknoten & Ports
 
-Im Bereich **Switches** eine Karte anklicken, um die **grafische
-Switchansicht** zu öffnen:
+Im Bereich **Netzwerkknoten** eine Zeile anklicken (oder das Auge-Symbol für
+die Schnellansicht), um die **grafische Portansicht** zu öffnen:
 
-- Ports sind **farbcodiert** (z. B. belegt/frei) und zeigen beim Überfahren
-  Details (VLAN, angeschlossenes Gerät, Verbindungskette).
-- Ein Klick auf einen Port öffnet dessen Details und die zugehörige
-  Verbindungskette.
-- TECHNICIAN/ADMIN können **VLAN-Zuordnung und Status** eines Ports ändern;
-  jede Änderung wird im **Auditlog** protokolliert.
+- Ports sind nach Status **farbcodiert** (die Legende zeigt nur Status, die
+  im Raster vorkommen); beim Überfahren erscheinen Details (VLAN, Datendose,
+  Endgerät). SFP-Ports sind gestrichelt markiert; nach einem SNMP-Abruf zeigt
+  ein Punkt den Link-Status.
+- Ein Klick auf einen Port öffnet den **Port-Drawer** rechts. Er enthält:
+  - **Bearbeiten** – Name, Beschreibung, Geschwindigkeit, Duplex (Enter
+    speichert; doppelte Namen werden am Feld gemeldet),
+  - **VLAN** – Trunk/Uplink, SFP-Kennzeichnung, Access-VLAN, getaggte VLANs,
+  - **Verkabelung** – Patchfeld-Port **verbinden/trennen**, Endgerät
+    **anschließen/trennen**, Uplink zu einem anderen Netzwerkknoten
+    verbinden/trennen, **„In Patchplan aufnehmen"**,
+  - die Verbindungskette und den Verlauf des Ports.
 
-> Beispiel zum Ausprobieren (Seed-Daten): **Switches → SW-OG2-01** öffnen,
-> **Port 24** anklicken und die Kette bis zum „Telefon Empfang" verfolgen.
+  Der gewählte Port steht in der Adresse (`?port=`), Links darauf sind teilbar.
+- **Mehrfachauswahl**: Shift-Klick wählt einen Bereich, Strg/Cmd-Klick einzelne
+  Ports; alternativ Bereich als Text (`1-24, 30`), „Alle", „Alle SFP",
+  „Auswahl umkehren". Die **Sammelaktion** setzt VLAN, getaggte VLANs, Modus,
+  Beschreibung oder Medium für alle gewählten Ports.
+- **Ports umbenennen** wendet ein neues Namensschema auf alle Datenports an
+  (Vorschau der ersten Namen, Startnummer wählbar).
+- Techniker/Administratoren dürfen ändern; jede Änderung wird im
+  **Audit-Log** protokolliert und im Verlauf angezeigt.
+
+> Beispiel zum Ausprobieren (Seed-Daten): **Netzwerkknoten → SW-OG2-01**
+> öffnen, **Port 24** anklicken und die Kette bis zum „Telefon Empfang"
+> verfolgen.
 
 ---
 
@@ -163,40 +311,55 @@ Switchansicht** zu öffnen:
 Im Bereich **Racks** ein Rack öffnen, um den **grafischen Rack-Editor** zu
 nutzen:
 
-- Geräte/Switches werden **per Drag & Drop** auf Höheneinheiten platziert.
-- Die Belegung der Höheneinheiten (HE) wird maßstäblich dargestellt.
+- Netzwerkknoten, Patchfelder und **Rack-Geräte** (Firewall, USV, Server …
+  mit farbigen Kategorien) werden **per Drag & Drop** oder per Tastatur auf
+  Höheneinheiten platziert. Noch nicht montierte Einbauten liegen in der
+  Ablage „Nicht montiert".
+- Die Belegung der Höheneinheiten (HE) wird maßstäblich dargestellt; ein Klick
+  auf einen Einbau öffnet dessen Detailseite.
+- **Rack-Gerät hinzufügen** legt sonstige Geräte an; Kategorien lassen sich im
+  selben Dialog verwalten.
+- Ein **Foto** des Racks kann hochgeladen und vergrößert werden (nicht Teil
+  des Mandanten-Backups).
+- Beim Anlegen von Netzwerkknoten und Patchfeldern schlägt das Positionsfeld
+  die **freien HE** des Racks vor.
 
-So entsteht eine realitätsnahe Schrankdokumentation.
+Racks werden im Bereich **Racks** angelegt (Name, Höheneinheiten, Raum – der
+Raum lässt sich dort direkt anlegen). „Aus Rack entfernen" auf der Patchfeld-
+bzw. Netzwerkknoten-Seite löst den Einbau, ohne ihn zu löschen.
 
 ---
 
 ## 9. Globale Suche
 
-Das Suchfeld in der Kopfzeile (oder der Bereich **Suche**) findet
-objektübergreifend:
+Das Suchfeld in der Kopfzeile (oder die Seite **Suche**, erreichbar über
+`/search?q=…` und den QR-Scan) findet objektübergreifend:
 
-- Switch-Hostnamen, Ports
-- VLAN-IDs/-Namen
-- Räume, Datendosen
-- IP-Adressen, MAC-Adressen, Seriennummern
+- Netzwerkknoten (Hostname, IP, Seriennummer), Ports (Name, Beschreibung)
+- VLAN-IDs/-Namen, Subnetze
+- Standorte: Gebäude, Etagen, Räume
+- Racks und Rack-Geräte, Patchfelder, Datendosen
+- Geräte (Name, IP, MAC, Seriennummer) und IP-Reservierungen
 
-Beispiele: `D-214-02`, `10.10.120.42`, `VLAN 120`. Ein Treffer führt direkt
-zur Detailseite des Objekts.
+Beispiele: `D-214-02`, `10.10.120.42`, `VLAN 120`, `USV`. Jeder Treffer zeigt
+seinen Typ und Pfad (Standort › Raum) und führt direkt zur Detailseite;
+Datendosen-Treffer nennen den verbundenen Switch-Port.
 
 ---
 
 ## 10. QR-Etiketten
 
-Für **Switches, Datendosen, Geräte und Racks** lassen sich **QR-Etiketten**
-erzeugen:
+Für **Netzwerkknoten, Datendosen, Geräte und Racks** lassen sich
+**QR-Etiketten** erzeugen:
 
 - In der jeweiligen Liste auf **„Etiketten drucken"** klicken (erzeugt
-  Etiketten für alle angezeigten Objekte) oder beim einzelnen Objekt auf das
-  **QR-Symbol** (einzelnes Etikett).
+  Etiketten für alle angezeigten Objekte, einzelne lassen sich abwählen) oder
+  beim einzelnen Objekt auf das **QR-Symbol** (einzelnes Etikett).
 - Im Druckdialog erscheint die Etikettenvorschau zum Drucken.
 - Jeder QR-Code enthält einen **Deep-Link**: Wird er mit dem Smartphone
   gescannt, öffnet sich direkt die Detailseite des Objekts – ideal für die
-  Arbeit am Schrank oder an der Dose.
+  Arbeit am Schrank oder an der Datendose. Der Bereich **QR-Scan** liest
+  Etiketten mit der Gerätekamera; fremde Inhalte landen in der Suche.
 
 ---
 
@@ -209,14 +372,26 @@ Die **Patchplanung** dient dazu, Verkabelungsänderungen geordnet vorzubereiten,
 statt sie sofort am Live-Bestand vorzunehmen. Ein Patchplan durchläuft drei
 Status:
 
-1. **Entwurf** – geplante Patchschritte werden gesammelt und bearbeitet
-   (TECHNICIAN/ADMIN).
-2. **Genehmigt** – ein ADMIN gibt den Plan frei (kann auch wieder geöffnet
+1. **Entwurf** – Positionen (**Verbinden**/**Trennen** zwischen Switch-Port und
+   Patchfeld-Port) werden gesammelt (Techniker/Administrator).
+2. **Genehmigt** – ein Administrator gibt den Plan frei (kann wieder geöffnet
    werden).
-3. **Umgesetzt** – nach Ausführung wird der Plan als umgesetzt markiert; die
-   Änderungen werden in den Bestand übernommen.
+3. **Umgesetzt** – **„Umsetzen"** schreibt alle Positionen in einem Schritt in
+   den Bestand; bei Konflikten wird nichts geändert und die betroffenen
+   Positionen werden markiert.
 
-So bleibt jede geplante Änderung nachvollziehbar, bevor sie wirksam wird.
+Positionen entstehen auf zwei Wegen:
+
+- Auf der Plan-Detailseite über das Formular (Dropdowns zeigen die aktuelle
+  Belegung; für „Verbinden" sind nur freie Ports wählbar, bereits geplante
+  Trennungen geben Ports frei).
+- Direkt aus dem **Port-Drawer** eines Netzwerkknotens mit **„In Patchplan
+  aufnehmen"** (Plan im Status Entwurf wählen, Aktion Verbinden/Trennen).
+
+**„Plan prüfen"** meldet Konflikte je Position vorab. **„Arbeitsliste
+drucken"** erzeugt eine Druckansicht mit Kopf, Positionen (inkl. Datendose und
+Raum) und Unterschriftszeile; die Häkchen „erledigt" werden nur lokal im
+Browser gespeichert.
 
 ---
 
@@ -225,8 +400,13 @@ So bleibt jede geplante Änderung nachvollziehbar, bevor sie wirksam wird.
 Listen lassen sich als Dokument exportieren – in den Formaten **CSV, Excel und
 PDF**:
 
-- **Portliste** – Übersicht aller Ports (auch je Switch).
-- **Patchplan / Verbindungsliste** – die dokumentierten Verbindungsketten.
+- **Portliste** – alle Ports eines Netzwerkknotens (Detailseite → „Portliste
+  exportieren").
+- **Verbindungsliste** – die dokumentierten Verbindungsketten, vom Dashboard
+  aus optional nach Standort/Etage eingegrenzt.
+- **Druckansichten** – Port-Raster, Patchfeld, Rack-Belegung und die
+  Arbeitsliste eines Patchplans lassen sich direkt über „Drucken" ausgeben
+  (Bedienelemente werden ausgeblendet).
 
 Damit entstehen weitergebbare Dokumentationen für Audits, Übergaben oder die
 Ablage.
@@ -235,23 +415,30 @@ Ablage.
 
 ## 13. Einstellungen
 
-Über **Einstellungen** (Benutzermenü) stehen je nach Rolle drei Bereiche
-bereit:
+Über **Einstellungen** (Zahnrad in der Kopfzeile) stehen je nach Rolle
+folgende Reiter bereit. Der aktive Reiter steht in der Adresse (`?tab=…`) und
+lässt sich so direkt verlinken:
 
-- **Mein Konto** – Name, E-Mail und **Passwort ändern** sowie den eigenen
-  **Standard-Mandanten** festlegen (für alle Rollen).
-- **Benutzer** *(nur ADMIN)* – Benutzer anlegen/bearbeiten/löschen, Rolle
-  vergeben und steuern, auf welche Mandanten ein Benutzer zugreifen darf.
-  (Administratoren haben Zugriff auf alle Mandanten.)
-- **Mandanten** *(nur ADMIN)* – Mandanten verwalten und u. a. die
+- **Mein Konto** – Name, E-Mail und **Passwort ändern**, eigenen
+  **Standard-Mandanten** festlegen, DSGVO-Selbstauskunft („Meine Daten"); für
+  alle Rollen.
+- **Benutzer** *(nur Administrator)* – Benutzer anlegen/bearbeiten/löschen/
+  anonymisieren, Rolle vergeben und steuern, auf welche Mandanten ein Benutzer
+  zugreifen darf. Administratoren haben Zugriff auf alle Mandanten; der
+  **letzte Administrator** ist geschützt.
+- **Mandanten** *(nur Administrator)* – Mandanten verwalten und u. a. die
   **Patchplanung pro Mandant** aktivieren/deaktivieren.
-- **Updates** *(nur ADMIN, falls nv-updater eingerichtet ist)* – neue Releases
-  prüfen und nach erneuter Passwortbestätigung installieren. Ein verfügbares
-  Update wird zusätzlich in der Kopfzeile angezeigt.
-
-Die Versionsnummer unten links ist anklickbar. Sie öffnet im Hauptfenster die
-Änderungshistorie mit Neuerungen, Korrekturen und Sicherheitshinweisen aller
-dokumentierten Versionen.
+- **SNMP** *(nur Administrator)* – SNMP-Standardzugangsdaten des Mandanten
+  (v2c/v3), die Netzwerkknoten erben können.
+- **Sicherung** *(nur Administrator)* – Mandanten-Export als JSON und
+  geführter Import: erst **Vorschau mit Strukturprüfung** (Zähler je
+  Objekttyp, Befundliste), dann Import als **neuer Mandant**. Nicht enthalten:
+  Benutzer, Audit-Log, Rack-Fotos (siehe [BACKUP.md](BACKUP.md)).
+- **Audit** *(nur Administrator)* – Aufbewahrungsdauer des Audit-Logs.
+- **Betrieb** *(nur Administrator)* – Systemzustand und Betriebsmetriken.
+- **Updates** *(nur Administrator, falls nv-updater eingerichtet ist)* – neue
+  Releases prüfen und nach erneuter Passwortbestätigung installieren. Ein
+  verfügbares Update wird zusätzlich in der Kopfzeile angezeigt.
 
 > Neue Passwörter müssen mindestens 12 Zeichen lang sein und dürfen kein
 > gängiges oder triviales Passwort enthalten.
@@ -262,19 +449,75 @@ dokumentierten Versionen.
 
 **Ich sehe keine „Neu"-/„Löschen"-Schaltflächen.**
 Deine Rolle reicht dafür nicht aus (siehe [Rollen](#2-rollen--berechtigungen)).
-Ein ADMIN kann die Rolle anpassen.
+Ein Administrator kann die Rolle anpassen.
 
 **Eine Liste ist leer, obwohl Daten existieren.**
-Vermutlich ist der falsche **Mandant** aktiv. Über den Umschalter in der
-Kopfzeile wechseln.
+Vermutlich ist der falsche **Mandant** aktiv oder ein **Standortfilter**
+gesetzt. Mandant über den Umschalter in der Kopfzeile wechseln bzw. Filter
+zurücksetzen („Filter aufheben" in der leeren Liste).
 
 **Der Menüpunkt „Patchplanung" fehlt.**
-Er ist für den aktuellen Mandanten nicht aktiviert. Ein ADMIN kann das in den
-Einstellungen unter „Mandanten" ändern.
+Er ist für den aktuellen Mandanten nicht aktiviert. Ein Administrator kann das
+in den Einstellungen unter „Mandanten" ändern.
 
-**Ein Port wird als „belegt" angezeigt, obwohl nichts angeschlossen ist.**
-Die Konsistenzprüfung auf dem Dashboard listet solche Fälle auf – dort
-nachsehen und die Verkabelung/den Status korrigieren.
+**Ein Port wird als „Aktiv" angezeigt, obwohl nichts angeschlossen ist.**
+Die Konsistenzprüfung listet solche Fälle auf – dort nachsehen und die
+Verkabelung im Port-Drawer korrigieren.
+
+**Ich kann kein Patchfeld/Endgerät am Port verbinden.**
+Ein Port hat nur eine Gegenstelle: erst das vorhandene Endgerät, das Patchfeld
+oder den Uplink trennen (der Hinweis im Drawer nennt den Grund).
+
+**Ein Objekt wurde nicht gefunden (404).**
+Die Seite bietet „Zurück zur Liste"; das Objekt wurde gelöscht oder gehört zu
+einem anderen Mandanten.
 
 **Dark Mode aktivieren.**
-Über das Theme-Symbol in der Kopfzeile umschalten; die Wahl bleibt erhalten.
+Über das Theme-Symbol in der Kopfzeile umschalten; ohne eigene Wahl folgt die
+Anwendung der Systemeinstellung. Die Wahl bleibt erhalten.
+
+**Wo finde ich die zuletzt bearbeiteten Objekte?**
+Auf dem Dashboard unter „Zuletzt geöffnet" (pro Mandant, die letzten fünf).
+
+---
+
+## 15. Tastaturbedienung
+
+- **Enter** sendet jeden Dialog (in mehrzeiligen Feldern erzeugt Enter eine
+  neue Zeile).
+- **Esc** schließt Dialoge und den Port-Drawer.
+- **Port-Drawer**: Pfeiltasten **←/→** wechseln zum vorherigen/nächsten Port;
+  die Pfeil-Schaltflächen im Kopf tun dasselbe.
+- **Port-Raster**: Ports sind fokussierbar (Tab), **Enter/Leertaste** öffnet
+  den Port; **Shift+Klick** wählt einen Bereich, **Strg/Cmd+Klick** einzelne
+  Ports zur Mehrfachauswahl.
+- **Rack-Editor**: Einbau fokussieren, **Leertaste** hebt an, **↑/↓**
+  verschiebt um eine HE, **Leertaste** legt ab, **Esc** bricht ab.
+- **Gruppierte Listen**: Gruppenzeilen sind Schaltflächen (Enter klappt auf/zu).
+- Geöffnete Dialoge starten mit dem Fokus im ersten Feld;
+  Bestätigungsdialoge starten auf „Abbrechen".
+
+---
+
+## 16. Begriffe (Glossar)
+
+| Begriff                   | Bedeutung                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| **Netzwerkknoten**        | Sammelbegriff in Navigation und Listen für Switch und SD-RED.                              |
+| **Switch / SD-RED**       | Die beiden Arten von Netzwerkknoten; in Detailansichten und Ketten heißt es „Switch-Port". |
+| **Port / Switch-Port**    | Anschluss eines Netzwerkknotens; Status Frei, Aktiv oder Trunk/Uplink.                     |
+| **Patchfeld**             | Rangierfeld im Rack; seine **Patchfeld-Ports** verbinden Switch-Ports mit Datendosen.       |
+| **Strecke**               | Glasfaser-Verbindung zwischen zwei Patchfeld-Ports (statt einer Datendose).                |
+| **Datendose**             | Anschluss im Raum mit einer **Bezeichnung** (z. B. `D-214-02`); Kurzform „Dosen" nur in Zählern. |
+| **Endgerät / Gerät**      | PC, Telefon, Drucker, AP … – in Navigation und Listen „Geräte", in Ketten „Endgerät".      |
+| **Rack-Gerät**            | Sonstiger Einbau im Rack (Firewall, USV, Server) mit Kategorie und Farbe; kein Endgerät.   |
+| **Uplink**                | Direkte Verbindung zweier Netzwerkknoten (Port ↔ Port), auch per SNMP/LLDP erkannt.        |
+| **Verbinden / Trennen**   | Verben für Patchfeld, Datendose, Strecke und Uplink.                                        |
+| **Anschließen / Trennen** | Verben für Endgeräte am Port bzw. an der Datendose.                                        |
+| **Etage**                 | Ebene eines Gebäudes; das Zahlenfeld **Ebene (Zahl)** dient nur der Sortierung.            |
+| **Position (HE)**         | Unterste Höheneinheit eines Einbaus im Rack; **Höhe (HE)** ist seine Bauhöhe, **Höheneinheiten** die Gesamthöhe des Racks. |
+| **Beschreibung**          | Freitextfeld an fast allen Objekten (früher teils „Bemerkung").                            |
+| **Verbindungsliste**      | Export aller dokumentierten Verbindungsketten (Dashboard).                                  |
+| **Patchplan**             | Geplante Verbinden-/Trennen-Positionen mit den Status Entwurf → Genehmigt → Umgesetzt.      |
+| **Konsistenzprüfung**     | Automatische Hinweise auf Dokumentationslücken (Betrieb).                                   |
+| **Rollen**                | Leser (lesen), Techniker (anlegen/bearbeiten), Administrator (alles inkl. Löschen/Verwaltung). |

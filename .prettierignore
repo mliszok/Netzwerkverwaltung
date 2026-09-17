@@ -1,0 +1,12 @@
+# Nur Quellcode formatieren – Build-Ausgaben, Abhängigkeiten, generierte Dateien und Lockfiles nicht.
+node_modules/
+dist/
+coverage/
+package-lock.json
+apps/api/generated/
+apps/api/prisma/migrations/
+apps/updater/
+certs/
+*.md
+*.yml
+*.yaml

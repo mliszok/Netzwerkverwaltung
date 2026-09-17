@@ -2,6 +2,117 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.46.0",
+      "date": "2026-09-18",
+      "title": "Einheitliche Begriffe, Codequalität und Dokumentation",
+      "added": [
+        "Unit-Tests für die Kernhelfer (IP-Rechnung, CSV, Verschlüsselung, Port-Namen, Rack-Belegung, Validierung, Audit-Kürzung) laufen in der CI.",
+        "Statische Codeprüfung (ESLint und Prettier) für Backend und Oberfläche, ebenfalls in der CI.",
+        "Benutzeranleitung um Tastaturbedienung und ein Glossar der verwendeten Begriffe erweitert."
+      ],
+      "changed": [
+        "Durchgängig einheitliche Begriffe: Netzwerkknoten, Switch-Port, Datendose mit Bezeichnung, Beschreibung, Etage, Endgerät und Rack-Gerät.",
+        "Die Port-Legende zeigt nur noch Zustände, die tatsächlich vorkommen.",
+        "Benutzeranleitung, Installationsanleitungen, README und Backlog auf den aktuellen Stand gebracht.",
+        "Docker-Image der Programmierschnittstelle um rund 180 MB kleiner, ohne Entwicklungswerkzeuge."
+      ],
+      "fixed": [
+        "Doppelte Anzeigebausteine und der letzte fest verdrahtete Abfrageschlüssel in der Oberfläche vereinheitlicht.",
+        "Mehrere Stellen, die den Anzeigezustand unnötig doppelt berechneten, leiten ihn jetzt direkt ab."
+      ],
+      "security": [
+        "Das Backend kompiliert mit strengen TypeScript-Prüfungen; verbleibende Abhängigkeitsbefunde sind in der Abhängigkeitsprüfung dokumentiert und bewertet."
+      ]
+    },
+    {
+      "version": "1.45.0",
+      "date": "2026-09-18",
+      "title": "Schnellere Erfassung und Verknüpfung",
+      "added": [
+        "Port-Editor im Switch-Drawer: Name, Beschreibung, Geschwindigkeit und Duplex sind editierbar; Vor/Zurück-Navigation, Pfeiltasten, Enter speichert; ausgewählter Port steht in der URL.",
+        "Mehrfachauswahl von Ports per Shift-/Strg-Klick, Bereichseingabe („1-24\") und nach Status; Sammelbearbeitung in einem Schritt.",
+        "Port-Namensschema beim Anlegen (Cisco, Aruba/HPE, UniFi, frei) mit Vorschau sowie „Ports umbenennen\" auf der Detailseite.",
+        "Patchen direkt vom Patchfeld aus, Bulk-Patch (Panel-Ports 1:1 auf Switch-Ports) mit Probelauf und Dialog „Datendosen zuordnen\" mit Raum je Zeile bzw. Raumgruppen.",
+        "„In Patchplan aufnehmen\" aus dem Port-Drawer; Patchplan-Positionen zeigen Datendose, Raum und aktuelle Gegenstelle; „Plan prüfen\" vor der Umsetzung; druckbare Arbeitsliste.",
+        "Geräteformular mit wahlweisem Anschluss an Datendose oder Switch-Port, Durchschleifung (Dose mehrfach belegen), IP-Feld mit Live-Prüfung auf Subnetz und Konflikte und „nächste freie IP\".",
+        "Bearbeiten-Schaltflächen auf Geräte-, Datendosen- und Patchfeld-Detailseiten; Datendosen und Räume direkt aus Auswahlfeldern anlegen.",
+        "CSV-Import für Datendosen und Verbindungen in der Oberfläche; IPAM-Belegungen verlinkt, „Gerät aus Reservierung anlegen\".",
+        "Freie Höheneinheiten werden beim Platzieren von Switches und Patchfeldern vorgeschlagen; Patchfelder lassen sich aus dem Rack entfernen."
+      ],
+      "changed": [
+        "Netzwerkknoten-Liste mit Standort/Etagen-Gruppierung; Zeilenklick öffnet überall die Detailseite, Schnellansicht über eigenes Symbol.",
+        "SNMP-Zugangsdaten, „SNMP testen\" und „Link-Status\" an einem Ort.",
+        "Einstellungen in eigene, nachgeladene Tabs aufgeteilt; aktiver Tab steht in der URL.",
+        "Einheitliche Begriffe: Netzwerkknoten (Listen), Switch-Port, Datendose, Bezeichnung, Beschreibung, Etage; Verben „Verbinden/Trennen\" und „Anschließen/Trennen\".",
+        "Suche zeigt die neuen Treffertypen mit Beschriftung; Änderungsprotokoll kennt die Aktion „Export\"."
+      ],
+      "fixed": [
+        "Direktgerät und Patchkette bzw. Datendose und LWL-Strecke schließen sich in der Oberfläche sichtbar aus.",
+        "Sammelbearbeitung von Geräten und Ports läuft als ein Aufruf statt vieler Einzelaufrufe.",
+        "Vorlagen für CSV-Importe werden korrekt geladen.",
+        "Backup-Import zeigt Validierungsbefunde mit Pfadangabe; Benutzerverwaltung zeigt Letzter-Admin- und Selbstschutz-Meldungen inline."
+      ]
+    },
+    {
+      "version": "1.44.0",
+      "date": "2026-09-17",
+      "title": "Technische Härtung und neues UI-Fundament",
+      "added": [
+        "Neue Endpunkte für Massenbearbeitung: Ports, Geräte und VLANs sammelbearbeiten, Patchfeld-Ports 1:1 auf Switch-Ports patchen, Datendosen nachträglich zuordnen, Etagen und Räume mehrfach anlegen.",
+        "Port-Namensschema beim Anlegen eines Netzwerkknotens wählbar (z. B. Gi1/0/{n}, 1/1/{n}, Port {n}) und nachträgliches Umbenennen aller Ports.",
+        "Patchpläne lassen sich vor der Umsetzung prüfen; die Umsetzung ist atomar und zeigt Dose und Raum je Position.",
+        "CSV-Import für Datendosen und komplette Verbindungen (Switch, Port, Patchfeld, Panel-Port, Dose, Raum) mit Probelauf.",
+        "IPAM: Adress-Lookup mit Subnetz- und Konflikterkennung sowie „nächste freie IP\" je Subnetz.",
+        "Globale Suche findet jetzt auch Racks, Subnetze, IP-Reservierungen, Rack-Geräte, Gebäude und Etagen; Dosen-Treffer zeigen den Switch-Port.",
+        "Dashboard mit „Erste Schritte\"-Checkliste für leere Mandanten und „Zuletzt geöffnet\".",
+        "Breadcrumbs, Fehler- und Leerzustände auf allen überarbeiteten Seiten; Rack-Ansicht öffnet Switches und Patchfelder per Klick; Raum-Detail bietet Anlage von Dose, Gerät und Rack; Raum direkt aus dem Raum-Auswahlfeld anlegen."
+      ],
+      "changed": [
+        "Navigation neu gruppiert (Standorte & Verkabelung / Netzwerk / Betrieb); Export heißt jetzt „Verbindungsliste exportieren\".",
+        "Formulare senden mit Enter, Dialoge sind auf Smartphones vollflächig, Tabellenzeilen und Rack-Elemente sind per Tastatur erreichbar.",
+        "Light-Mode vollständig unterstützt, Startmodus folgt der Systemeinstellung, Schrift Inter wird mitgeliefert.",
+        "Rack-Positionen werden beim Anlegen und Ändern auf Überschneidungen geprüft; freie Höheneinheiten sind abfragbar.",
+        "Duplikate (Hostname je Mandant, Dosen-Bezeichnung je Raum, Subnetz, VLAN-ID) werden einheitlich mit Status 409 abgelehnt.",
+        "Standortfilter und Ansichten stehen in der URL und sind damit teilbar."
+      ],
+      "fixed": [
+        "Switch-Anlage und -Änderung laufen in einer Transaktion; kein verwaister Switch ohne Ports mehr.",
+        "Port-Status wird nach dem Löschen von Datendosen oder Patchfeldern neu berechnet.",
+        "Widersprüchliche Zustände werden verhindert: kein Direktgerät und Patchkette am selben Port, keine Dose und LWL-Strecke am selben Patchfeld-Port.",
+        "Ungültige Filterwerte in Listen liefern 400 statt Serverfehler 500.",
+        "Detailseiten zeigen bei gelöschten Objekten oder nach Mandantenwechsel eine „Nicht gefunden\"-Ansicht statt eines endlosen Ladebalkens.",
+        "Backup exportiert und importiert jetzt IP-Reservierungen, Geräte-Lebenszyklusfelder und LWL-Strecken; Importdateien werden vor dem Einspielen validiert."
+      ],
+      "security": [
+        "Datenbankindizes auf Mandanten- und Fremdschlüsselspalten; Unique-Constraints für Hostname, Dosen-Bezeichnung und Subnetz.",
+        "Der letzte Administrator kann nicht gelöscht oder herabgestuft werden; eigene Admin-Rechte lassen sich nicht selbst entziehen.",
+        "Gelöschte oder herabgestufte Benutzer verlieren ihre Rechte innerhalb von 30 Sekunden statt erst nach Ablauf des Tokens.",
+        "Erreichbarkeitsprüfung akzeptiert nur zulässige IPv4-Adressen (kein Loopback/Link-Local) und ist ratenbegrenzt.",
+        "SNMP v2c ohne hinterlegte Community fällt nicht mehr still auf „public\" zurück.",
+        "Seed-Daten werden in Produktion nur mit ausdrücklicher Freigabe und eigenem Passwort angelegt.",
+        "Audit-Protokoll erfasst jetzt auch Importe, Sammelaktionen, Topologie-Bestätigungen, SNMP-Standard und Backup-Exporte; große Nutzlasten werden gekürzt.",
+        "Docker-Image der API ohne Entwicklungsabhängigkeiten; CI prüft Abhängigkeiten, Schema-Drift und baut beide Images."
+      ]
+    },
+    {
+      "version": "1.43.2",
+      "date": "2026-09-17",
+      "title": "Mandantentrennung, Kontrast und Formularkorrekturen",
+      "changed": [
+        "Statusfarben mit hellem Hintergrund (Reserviert, In Wartung, halb verbundene Patchfeld-Ports) verwenden automatisch dunklen Text; Grau der freien Ports leicht abgedunkelt (WCAG-AA-Kontrast).",
+        "Die Löschbestätigung für Standorte, Gebäude, Etagen und Räume nennt jetzt die tatsächlichen Auswirkungen (mitgelöschte Ebenen, Objekte ohne Raumbezug)."
+      ],
+      "fixed": [
+        "Beschreibung, Adresse, Gateway und Etagen-Ebene lassen sich in den Dialogen für Datendosen, Racks, VLANs, Standorte und Subnetze wieder leeren.",
+        "Die Konsistenzprüfung meldet direkt an einem Switch-Port angeschlossene Geräte nicht mehr als „ohne Datendose\"."
+      ],
+      "security": [
+        "Die letzten Änderungen auf dem Dashboard zeigen nur noch Einträge des aktiven Mandanten.",
+        "Der Objekt-Verlauf auf Detailseiten setzt einen aktiven Mandanten voraus und filtert immer danach.",
+        "Verschlüsselte SNMP-Zugangsdaten werden aus allen Switch-Antworten (Rack-/Raum-Details, Löschantworten) entfernt."
+      ]
+    },
+    {
       "version": "1.43.1",
       "date": "2026-08-17",
       "title": "QNAP-Kompatibilitaet des Web-Updaters",
@@ -58,244 +169,330 @@
       "version": "1.41.0",
       "date": "2026-08-17",
       "title": "Sichere Sitzungen und Token-Rotation",
-      "changed": ["Refresh-Tokens werden als geschützte HttpOnly-Cookies rotiert und nicht mehr im Web Storage abgelegt."],
-      "security": ["Wiederverwendete oder durch Kontoänderungen ungültige Refresh-Tokens werden abgewiesen."]
+      "changed": [
+        "Refresh-Tokens werden als geschützte HttpOnly-Cookies rotiert und nicht mehr im Web Storage abgelegt."
+      ],
+      "security": [
+        "Wiederverwendete oder durch Kontoänderungen ungültige Refresh-Tokens werden abgewiesen."
+      ]
     },
     {
       "version": "1.40.0",
       "date": "2026-07-28",
       "title": "DSGVO-Betroffenenrechte",
-      "added": ["Administrativer und persönlicher Datenexport sowie kontrollierte Benutzeranonymisierung."],
-      "security": ["Passwort-Hashes, Sitzungstokens und gespeicherte SNMP-Secrets werden nicht exportiert."]
+      "added": [
+        "Administrativer und persönlicher Datenexport sowie kontrollierte Benutzeranonymisierung."
+      ],
+      "security": [
+        "Passwort-Hashes, Sitzungstokens und gespeicherte SNMP-Secrets werden nicht exportiert."
+      ]
     },
     {
       "version": "1.39.0",
       "date": "2026-07-28",
       "title": "Soll-/Ist-Abweichungsreport",
-      "added": ["Vergleich dokumentierter Uplinks mit dem letzten SNMP-/LLDP-Scan einschließlich Abweichungskategorien."]
+      "added": [
+        "Vergleich dokumentierter Uplinks mit dem letzten SNMP-/LLDP-Scan einschließlich Abweichungskategorien."
+      ]
     },
     {
       "version": "1.38.2",
       "date": "2026-07-09",
       "title": "Responsive Rack-Werkzeuge",
-      "fixed": ["Werkzeugleisten und Abstände der Rack-Ansichten auf kleinen Bildschirmen korrigiert."]
+      "fixed": [
+        "Werkzeugleisten und Abstände der Rack-Ansichten auf kleinen Bildschirmen korrigiert."
+      ]
     },
     {
       "version": "1.38.1",
       "date": "2026-07-08",
       "title": "Standortbezogene Dosenauswahl",
-      "changed": ["Auswahl und Darstellung von Datendosen berücksichtigen den Standortkontext konsistenter."]
+      "changed": [
+        "Auswahl und Darstellung von Datendosen berücksichtigen den Standortkontext konsistenter."
+      ]
     },
     {
       "version": "1.38.0",
       "date": "2026-07-02",
       "title": "Sitzungsgebundene Ansichten",
-      "changed": ["Filter und Klappzustände bleiben innerhalb einer Sitzung erhalten und werden beim nächsten Login zurückgesetzt."]
+      "changed": [
+        "Filter und Klappzustände bleiben innerhalb einer Sitzung erhalten und werden beim nächsten Login zurückgesetzt."
+      ]
     },
     {
       "version": "1.37.0",
       "date": "2026-07-02",
       "title": "UI-Komfort und Sammelbearbeitung",
-      "added": ["Detail-Drawer für Ports, Sammelbearbeitung für Geräte und Ports sowie optimierte Druckansichten."]
+      "added": [
+        "Detail-Drawer für Ports, Sammelbearbeitung für Geräte und Ports sowie optimierte Druckansichten."
+      ]
     },
     {
       "version": "1.36.0",
       "date": "2026-07-02",
       "title": "Tablet-Optimierung",
-      "changed": ["Navigation, Touch-Drag-and-Drop und Port-Kacheln für Tablets und Touch-Geräte optimiert."]
+      "changed": [
+        "Navigation, Touch-Drag-and-Drop und Port-Kacheln für Tablets und Touch-Geräte optimiert."
+      ]
     },
     {
       "version": "1.35.0",
       "date": "2026-07-02",
       "title": "Geräte-Lifecycle und IP-Reservierungen",
-      "added": ["Lebenszyklusverwaltung für Geräte und Reservierungen im IP-Adressmanagement."]
+      "added": [
+        "Lebenszyklusverwaltung für Geräte und Reservierungen im IP-Adressmanagement."
+      ]
     },
     {
       "version": "1.34.0",
       "date": "2026-07-01",
       "title": "VLAN-Detailseiten",
-      "added": ["VLAN-Details mit betroffenen Ports, Subnetzen und Endgeräten."]
+      "added": [
+        "VLAN-Details mit betroffenen Ports, Subnetzen und Endgeräten."
+      ]
     },
     {
       "version": "1.33.0",
       "date": "2026-07-01",
       "title": "Einheitliche Rollenoberfläche",
-      "changed": ["Schreib- und Löschrechte werden im Frontend konsistent aus dem zentralen Rollenmodell abgeleitet."]
+      "changed": [
+        "Schreib- und Löschrechte werden im Frontend konsistent aus dem zentralen Rollenmodell abgeleitet."
+      ]
     },
     {
       "version": "1.32.0",
       "date": "2026-07-01",
       "title": "Responsive Tabellen",
-      "changed": ["Breite Tabellen und Werkzeugleisten funktionieren auf kleinen Displays ohne abgeschnittene Inhalte."]
+      "changed": [
+        "Breite Tabellen und Werkzeugleisten funktionieren auf kleinen Displays ohne abgeschnittene Inhalte."
+      ]
     },
     {
       "version": "1.31.0",
       "date": "2026-07-01",
       "title": "Observability",
-      "added": ["Strukturierte Logs, Request-IDs und administrative Betriebsmetriken."]
+      "added": [
+        "Strukturierte Logs, Request-IDs und administrative Betriebsmetriken."
+      ]
     },
     {
       "version": "1.30.0",
       "date": "2026-06-30",
       "title": "CSV-Import-Probelauf",
-      "added": ["Importvorschau zur Prüfung von CSV-Daten vor der tatsächlichen Übernahme."]
+      "added": [
+        "Importvorschau zur Prüfung von CSV-Daten vor der tatsächlichen Übernahme."
+      ]
     },
     {
       "version": "1.29.0",
       "date": "2026-06-30",
       "title": "Geführte Arbeitsabläufe",
-      "added": ["SNMP-Verbindungstest und Vorschau für Backup-Importe."]
+      "added": [
+        "SNMP-Verbindungstest und Vorschau für Backup-Importe."
+      ]
     },
     {
       "version": "1.28.0",
       "date": "2026-06-30",
       "title": "Responsive Navigation",
-      "changed": ["Temporärer Navigations-Drawer für Mobilgeräte und Tablets."]
+      "changed": [
+        "Temporärer Navigations-Drawer für Mobilgeräte und Tablets."
+      ]
     },
     {
       "version": "1.27.0",
       "date": "2026-06-30",
       "title": "Globale Fehleranzeige",
-      "added": ["Zentrale Behandlung von Sitzungs-, Netzwerk- und Serverfehlern sowie eine eigene 404-Seite."]
+      "added": [
+        "Zentrale Behandlung von Sitzungs-, Netzwerk- und Serverfehlern sowie eine eigene 404-Seite."
+      ]
     },
     {
       "version": "1.26.0",
       "date": "2026-06-30",
       "title": "Healthcheck und Datenqualität",
-      "added": ["System-Health-Endpunkt sowie strengere IP-, MAC- und Konfliktvalidierung."]
+      "added": [
+        "System-Health-Endpunkt sowie strengere IP-, MAC- und Konfliktvalidierung."
+      ]
     },
     {
       "version": "1.25.0",
       "date": "2026-06-30",
       "title": "Vollständiger Backup-/Restore-Umfang",
-      "changed": ["Fehlende Objekttypen und Beziehungen in Sicherung und Wiederherstellung ergänzt."]
+      "changed": [
+        "Fehlende Objekttypen und Beziehungen in Sicherung und Wiederherstellung ergänzt."
+      ]
     },
     {
       "version": "1.24.0",
       "date": "2026-06-30",
       "title": "Audit-Aufbewahrung",
-      "added": ["Status, automatische Aufbewahrungsfrist und administrativer Sofort-Purge für das Auditlog."]
+      "added": [
+        "Status, automatische Aufbewahrungsfrist und administrativer Sofort-Purge für das Auditlog."
+      ]
     },
     {
       "version": "1.23.0",
       "date": "2026-06-30",
       "title": "Gehärtete Uploads und Importe",
-      "security": ["Bildsignaturen sowie Größenlimits für CSV-, Backup- und Foto-Uploads werden geprüft."]
+      "security": [
+        "Bildsignaturen sowie Größenlimits für CSV-, Backup- und Foto-Uploads werden geprüft."
+      ]
     },
     {
       "version": "1.22.0",
       "date": "2026-06-30",
       "title": "Passwort-Richtlinie",
-      "security": ["Mindestlänge und Blockliste verhindern triviale Passwörter."]
+      "security": [
+        "Mindestlänge und Blockliste verhindern triviale Passwörter."
+      ]
     },
     {
       "version": "1.21.1",
       "date": "2026-06-30",
       "title": "NestJS 11 und Express 5",
-      "changed": ["Serverframework und Laufzeitabhängigkeiten wurden aktualisiert."]
+      "changed": [
+        "Serverframework und Laufzeitabhängigkeiten wurden aktualisiert."
+      ]
     },
     {
       "version": "1.21.0",
       "date": "2026-06-29",
       "title": "Sitzungsinvalidierung",
-      "security": ["Passwort-, Rollen- und E-Mail-Änderungen widerrufen bestehende Refresh-Sitzungen."]
+      "security": [
+        "Passwort-, Rollen- und E-Mail-Änderungen widerrufen bestehende Refresh-Sitzungen."
+      ]
     },
     {
       "version": "1.20.1",
       "date": "2026-06-29",
       "title": "Abhängigkeitskorrekturen",
-      "fixed": ["Nicht-breaking Sicherheitsaktualisierung betroffener Abhängigkeiten."]
+      "fixed": [
+        "Nicht-breaking Sicherheitsaktualisierung betroffener Abhängigkeiten."
+      ]
     },
     {
       "version": "1.20.0",
       "date": "2026-06-29",
       "title": "HTTPS und Web-Sicherheitsheader",
-      "added": ["Optionale HTTPS-Konfiguration für den Webcontainer."],
-      "security": ["CSP, Frame-, MIME- und Referrer-Schutzheader für die Oberfläche."]
+      "added": [
+        "Optionale HTTPS-Konfiguration für den Webcontainer."
+      ],
+      "security": [
+        "CSP, Frame-, MIME- und Referrer-Schutzheader für die Oberfläche."
+      ]
     },
     {
       "version": "1.19.0",
       "date": "2026-06-29",
       "title": "Mandanten- und Secret-Härtung",
-      "security": ["Fremdschlüssel werden mandantenbezogen geprüft und produktive Secrets sind verpflichtend."]
+      "security": [
+        "Fremdschlüssel werden mandantenbezogen geprüft und produktive Secrets sind verpflichtend."
+      ]
     },
     {
       "version": "1.18.2",
       "date": "2026-06-29",
       "title": "Korrekte Audit-Aktionen",
-      "fixed": ["Aktionsendpunkte erzeugen den fachlich richtigen Audit-Aktionstyp."]
+      "fixed": [
+        "Aktionsendpunkte erzeugen den fachlich richtigen Audit-Aktionstyp."
+      ]
     },
     {
       "version": "1.18.1",
       "date": "2026-06-29",
       "title": "Bereinigtes SNMP-Audit",
-      "fixed": ["Reine Statusabfragen werden nicht mehr als fachliche Änderungen protokolliert."]
+      "fixed": [
+        "Reine Statusabfragen werden nicht mehr als fachliche Änderungen protokolliert."
+      ]
     },
     {
       "version": "1.18.0",
       "date": "2026-06-29",
       "title": "Frontend-Fundament",
-      "added": ["Code-Splitting, Toasts, Error Boundary, Objektverlauf und zusätzliche Dashboard-Widgets."]
+      "added": [
+        "Code-Splitting, Toasts, Error Boundary, Objektverlauf und zusätzliche Dashboard-Widgets."
+      ]
     },
     {
       "version": "1.17.0",
       "date": "2026-06-29",
       "title": "Netzwerk-Workflows und Fehlerkorrekturen",
-      "changed": ["Filter, Standortbezug, Switch-Bearbeitung und SNMP-Linkstatus wurden verbessert."]
+      "changed": [
+        "Filter, Standortbezug, Switch-Bearbeitung und SNMP-Linkstatus wurden verbessert."
+      ]
     },
     {
       "version": "1.16.0",
       "date": "2026-06-29",
       "title": "Komfortfunktionen",
-      "added": ["Durchsuchbare Auswahllisten, Fremdnutzung, Patchfeld-zu-Dosen-Zuordnung und Rack-Fotos."]
+      "added": [
+        "Durchsuchbare Auswahllisten, Fremdnutzung, Patchfeld-zu-Dosen-Zuordnung und Rack-Fotos."
+      ]
     },
     {
       "version": "1.14.0",
       "date": "2026-06-24",
       "title": "Nachträgliche SFP-Konfiguration",
-      "added": ["SFP-Ports können im Bearbeitungsdialog nachträglich gesetzt werden."]
+      "added": [
+        "SFP-Ports können im Bearbeitungsdialog nachträglich gesetzt werden."
+      ]
     },
     {
       "version": "1.13.0",
       "date": "2026-06-24",
       "title": "SFP-Portdarstellung",
-      "changed": ["SFP-Ports werden gekennzeichnet und optisch abgesetzt."]
+      "changed": [
+        "SFP-Ports werden gekennzeichnet und optisch abgesetzt."
+      ]
     },
     {
       "version": "1.11.0",
       "date": "2026-06-23",
       "title": "Glasfaser und Topologiegraph",
-      "added": ["Glasfaser-Patchfelder und eine grafische Topologieansicht."]
+      "added": [
+        "Glasfaser-Patchfelder und eine grafische Topologieansicht."
+      ]
     },
     {
       "version": "1.10.1",
       "date": "2026-06-23",
       "title": "Flexible Patchfeldgröße",
-      "added": ["Die Portanzahl vorhandener Patchfelder kann nachträglich geändert werden."]
+      "added": [
+        "Die Portanzahl vorhandener Patchfelder kann nachträglich geändert werden."
+      ]
     },
     {
       "version": "1.10.0",
       "date": "2026-06-23",
       "title": "Raumauswahl und Netzwerkknoten",
-      "changed": ["Kaskadierende Raumauswahl für Racks und einheitliche Bezeichnung als Netzwerkknoten."]
+      "changed": [
+        "Kaskadierende Raumauswahl für Racks und einheitliche Bezeichnung als Netzwerkknoten."
+      ]
     },
     {
       "version": "1.9.0",
       "date": "2026-06-23",
       "title": "Typabhängige Netzwerkknoten",
-      "added": ["Spezifische Felder und Abläufe für SD-RED-Netzwerkknoten."]
+      "added": [
+        "Spezifische Felder und Abläufe für SD-RED-Netzwerkknoten."
+      ]
     },
     {
       "version": "1.8.1",
       "date": "2026-06-23",
       "title": "Dashboard-Korrektur",
-      "fixed": ["Dashboard-Zählung funktioniert auch bei Switches ohne SD-RED-Zuordnung."]
+      "fixed": [
+        "Dashboard-Zählung funktioniert auch bei Switches ohne SD-RED-Zuordnung."
+      ]
     },
     {
       "version": "1.8.0",
       "date": "2026-06-23",
       "title": "SD-RED-Außenstellen",
-      "added": ["Außenstellenverwaltung und Markierung zugehöriger Patchfeld-Ports."]
+      "added": [
+        "Außenstellenverwaltung und Markierung zugehöriger Patchfeld-Ports."
+      ]
     },
     {
       "version": "historisch-1.1-1.7",
@@ -307,7 +504,9 @@
         "IPAM, CSV-/Dokumentexport, QR-Etiketten, Patchplanung, Rack-Editor und automatische LLDP-/SNMP-Topologie.",
         "Erste Backup-, Audit-, Container-Station- und Konsistenzfunktionen."
       ],
-      "changed": ["Einige frühe Versionsnummern wurden mehrfach verwendet; sie werden deshalb als gemeinsame Entwicklungsphase dargestellt."]
+      "changed": [
+        "Einige frühe Versionsnummern wurden mehrfach verwendet; sie werden deshalb als gemeinsame Entwicklungsphase dargestellt."
+      ]
     }
   ]
 }

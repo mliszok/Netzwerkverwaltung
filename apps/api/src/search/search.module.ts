@@ -1,74 +1,350 @@
 import { Controller, Get, Injectable, Module, Query } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { roomChainInclude } from '../locations/location-chain.include';
+
+export type SearchResultType =
+  | 'switch'
+  | 'port'
+  | 'vlan'
+  | 'room'
+  | 'outlet'
+  | 'patchpanel'
+  | 'device'
+  | 'rack'
+  | 'subnet'
+  | 'reservation'
+  | 'rackdevice'
+  | 'building'
+  | 'floor';
 
 export interface SearchResult {
-  type: 'switch' | 'port' | 'vlan' | 'room' | 'outlet' | 'patchpanel' | 'device';
+  type: SearchResultType;
   id: number;
   parentId?: number;
   title: string;
   subtitle: string;
+  /** Ziel in der Oberfläche (z.B. `/racks/12`), damit neue Typen ohne Frontend-Mapping verlinkbar sind. */
+  path: string;
+}
+
+/** Treffer je Typ. */
+const TAKE = 10;
+/** Suchbegriff: mindestens 2, höchstens 100 Zeichen (Rest wird abgeschnitten). */
+const MIN_Q = 2;
+const MAX_Q = 100;
+
+/** MAC-Adresse auf reine Hex-Ziffern in Kleinschreibung reduzieren („00:1A-2b.3c" -> „001a2b3c"). */
+function normalizeMac(value: string): string {
+  return value.replace(/[^0-9a-fA-F]/g, '').toLowerCase();
+}
+
+/** Sieht der Suchbegriff wie (ein Teil) einer MAC-Adresse aus? Nur Hex-Zeichen und übliche Trenner. */
+function looksLikeMac(term: string): boolean {
+  return /^[0-9a-fA-F:.\-\s]+$/.test(term) && normalizeMac(term).length >= 4;
 }
 
 @Injectable()
-class SearchService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+export class SearchService {
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+  ) {}
 
   /**
-   * Globale Suche über Switchname, Port, VLAN, Raum, Datendose, Patchfeld,
-   * IP-Adresse, MAC-Adresse und Seriennummer – beschränkt auf den Mandanten.
+   * Globale Suche über Switch, Port, VLAN, Standort-Hierarchie, Datendose,
+   * Patchfeld, Rack, Rack-Gerät, Gerät, Subnetz und IP-Reservierung – jeweils
+   * beschränkt auf den Mandanten. IP-, MAC- und Seriennummern-Suche inklusive.
    */
   async search(q: string): Promise<SearchResult[]> {
-    const term = q.trim();
-    if (!term) return [];
+    const term = q.trim().slice(0, MAX_Q);
+    if (term.length < MIN_Q) return [];
     const tenantId = this.tenant.requireTenantId();
     const like = { contains: term, mode: 'insensitive' as const };
-    const results: SearchResult[] = [];
+    const macTerm = looksLikeMac(term) ? normalizeMac(term) : null;
+    const numeric = Number.isInteger(Number(term)) ? Number(term) : null;
 
-    const [switches, ports, vlans, rooms, outlets, panels, devices] = await Promise.all([
+    const [
+      switches,
+      ports,
+      vlans,
+      rooms,
+      outlets,
+      panels,
+      devices,
+      racks,
+      subnets,
+      reservations,
+      rackDevices,
+      buildings,
+      floors,
+      macPorts,
+      macDevices,
+    ] = await Promise.all([
       this.prisma.switch.findMany({
         where: { tenantId, OR: [{ hostname: like }, { managementIp: like }, { serialNumber: like }, { model: like }] },
-        take: 10,
+        select: { id: true, hostname: true, vendor: true, model: true, managementIp: true },
+        take: TAKE,
       }),
       this.prisma.port.findMany({
         where: { switch: { tenantId }, OR: [{ name: like }, { description: like }, { macAddresses: { has: term } }] },
-        include: { switch: { select: { id: true, hostname: true } } },
-        take: 10,
+        select: { id: true, name: true, description: true, switch: { select: { id: true, hostname: true } } },
+        take: TAKE,
       }),
       this.prisma.vlan.findMany({
-        where: { tenantId, OR: [{ name: like }, { description: like }, ...(Number.isInteger(Number(term)) ? [{ vlanId: Number(term) }] : [])] },
-        take: 10,
+        where: {
+          tenantId,
+          OR: [{ name: like }, { description: like }, ...(numeric != null ? [{ vlanId: numeric }] : [])],
+        },
+        take: TAKE,
       }),
       this.prisma.room.findMany({
         where: { tenantId, OR: [{ name: like }, { description: like }] },
-        include: { floor: { include: { building: { include: { site: true } } } } },
-        take: 10,
+        include: roomChainInclude,
+        take: TAKE,
       }),
       this.prisma.outlet.findMany({
         where: { tenantId, OR: [{ label: like }, { description: like }] },
-        include: { room: true },
-        take: 10,
+        include: {
+          room: { select: { name: true } },
+          // Kettenende für den Untertitel: Dose -> Patchfeld-Port -> Switch-Port.
+          patchPanelPort: {
+            select: { switchPort: { select: { name: true, switch: { select: { hostname: true } } } } },
+          },
+        },
+        take: TAKE,
       }),
-      this.prisma.patchPanel.findMany({ where: { tenantId, name: like }, take: 10 }),
+      this.prisma.patchPanel.findMany({
+        where: { tenantId, name: like },
+        select: { id: true, name: true, rack: { select: { name: true } } },
+        take: TAKE,
+      }),
       this.prisma.device.findMany({
-        where: { tenantId, OR: [{ name: like }, { ipAddress: like }, { macAddress: like }] },
-        include: { room: true },
-        take: 10,
+        where: { tenantId, OR: [{ name: like }, { ipAddress: like }, { macAddress: like }, { serialNumber: like }] },
+        select: { id: true, name: true, ipAddress: true, room: { select: { name: true } } },
+        take: TAKE,
       }),
+      this.prisma.rack.findMany({
+        where: { tenantId, OR: [{ name: like }, { description: like }] },
+        include: { room: { include: roomChainInclude } },
+        take: TAKE,
+      }),
+      this.prisma.subnet.findMany({
+        where: { tenantId, OR: [{ name: like }, { cidr: like }, { description: like }] },
+        select: { id: true, name: true, cidr: true, vlan: { select: { vlanId: true, name: true } } },
+        take: TAKE,
+      }),
+      this.prisma.ipReservation.findMany({
+        where: { tenantId, OR: [{ ipAddress: like }, { hostname: like }, { description: like }] },
+        select: { id: true, ipAddress: true, hostname: true, description: true },
+        take: TAKE,
+      }),
+      this.prisma.rackDevice.findMany({
+        where: { tenantId, OR: [{ name: like }, { managementIp: like }, { serialNumber: like }] },
+        select: {
+          id: true,
+          name: true,
+          managementIp: true,
+          serialNumber: true,
+          rackId: true,
+          category: { select: { name: true } },
+          rack: { select: { name: true } },
+        },
+        take: TAKE,
+      }),
+      this.prisma.building.findMany({
+        where: { tenantId, name: like },
+        select: { id: true, name: true, site: { select: { name: true } } },
+        take: TAKE,
+      }),
+      this.prisma.floor.findMany({
+        where: { tenantId, name: like },
+        select: { id: true, name: true, building: { select: { name: true, site: { select: { name: true } } } } },
+        take: TAKE,
+      }),
+      // MAC-Suche: Port-MACs sind ein String[] in beliebiger Schreibweise; der
+      // Vergleich erfolgt normalisiert in JS über schlanke Kandidatenzeilen.
+      macTerm
+        ? this.prisma.port.findMany({
+            where: { switch: { tenantId }, NOT: { macAddresses: { isEmpty: true } } },
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              macAddresses: true,
+              switch: { select: { id: true, hostname: true } },
+            },
+          })
+        : Promise.resolve([]),
+      macTerm
+        ? this.prisma.device.findMany({
+            where: { tenantId, NOT: { macAddress: null } },
+            select: { id: true, name: true, ipAddress: true, macAddress: true, room: { select: { name: true } } },
+          })
+        : Promise.resolve([]),
     ]);
 
-    for (const s of switches) results.push({ type: 'switch', id: s.id, title: s.hostname, subtitle: `${s.vendor ?? ''} ${s.model ?? ''} ${s.managementIp ?? ''}`.trim() });
-    for (const p of ports) results.push({
-      type: 'port', id: p.id, parentId: p.switch.id,
-      title: `${p.switch.hostname} ${p.name}`, subtitle: p.description ?? 'Port',
-    });
-    for (const v of vlans) results.push({ type: 'vlan', id: v.id, title: `VLAN ${v.vlanId} - ${v.name}`, subtitle: v.description ?? '' });
-    for (const r of rooms) results.push({ type: 'room', id: r.id, title: r.name, subtitle: `${r.floor.building.site.name} / ${r.floor.building.name} / ${r.floor.name}` });
-    for (const o of outlets) results.push({ type: 'outlet', id: o.id, title: o.label, subtitle: o.room?.name ?? o.description ?? 'Datendose' });
-    for (const pp of panels) results.push({ type: 'patchpanel', id: pp.id, title: pp.name, subtitle: 'Patchfeld' });
-    for (const d of devices) results.push({ type: 'device', id: d.id, title: d.name, subtitle: `${d.ipAddress ?? ''} ${d.room?.name ?? ''}`.trim() });
+    // Ergebnisse je Typ/ID nur einmal (z.B. Gerät per Name UND MAC getroffen).
+    const results = new Map<string, SearchResult>();
+    const add = (r: SearchResult) => {
+      const key = `${r.type}-${r.id}`;
+      if (!results.has(key)) results.set(key, r);
+    };
 
-    return results;
+    for (const s of switches) {
+      add({
+        type: 'switch',
+        id: s.id,
+        title: s.hostname,
+        subtitle: `${s.vendor ?? ''} ${s.model ?? ''} ${s.managementIp ?? ''}`.trim(),
+        path: `/switches/${s.id}`,
+      });
+    }
+    for (const p of ports) {
+      add({
+        type: 'port',
+        id: p.id,
+        parentId: p.switch.id,
+        title: `${p.switch.hostname} ${p.name}`,
+        subtitle: p.description ?? 'Port',
+        path: `/switches/${p.switch.id}?port=${p.id}`,
+      });
+    }
+    if (macTerm) {
+      let hits = 0;
+      for (const p of macPorts) {
+        if (hits >= TAKE) break;
+        const mac = p.macAddresses.find((m) => normalizeMac(m).includes(macTerm));
+        if (!mac) continue;
+        hits++;
+        add({
+          type: 'port',
+          id: p.id,
+          parentId: p.switch.id,
+          title: `${p.switch.hostname} ${p.name}`,
+          subtitle: p.description ?? `MAC ${mac}`,
+          path: `/switches/${p.switch.id}?port=${p.id}`,
+        });
+      }
+    }
+    for (const v of vlans) {
+      add({
+        type: 'vlan',
+        id: v.id,
+        title: `VLAN ${v.vlanId} - ${v.name}`,
+        subtitle: v.description ?? '',
+        path: `/vlans/${v.id}`,
+      });
+    }
+    for (const r of rooms) {
+      add({
+        type: 'room',
+        id: r.id,
+        title: r.name,
+        subtitle: `${r.floor.building.site.name} / ${r.floor.building.name} / ${r.floor.name}`,
+        path: `/rooms/${r.id}`,
+      });
+    }
+    for (const o of outlets) {
+      const sp = o.patchPanelPort?.switchPort;
+      const chainEnd = sp ? `${sp.switch.hostname} ${sp.name}` : null;
+      add({
+        type: 'outlet',
+        id: o.id,
+        title: o.label,
+        subtitle: [o.room?.name, chainEnd].filter(Boolean).join(' · ') || o.description || 'Datendose',
+        path: `/outlets/${o.id}`,
+      });
+    }
+    for (const pp of panels) {
+      add({
+        type: 'patchpanel',
+        id: pp.id,
+        title: pp.name,
+        subtitle: pp.rack ? `Patchfeld · ${pp.rack.name}` : 'Patchfeld',
+        path: `/patchpanels/${pp.id}`,
+      });
+    }
+    for (const d of devices) {
+      add({
+        type: 'device',
+        id: d.id,
+        title: d.name,
+        subtitle: `${d.ipAddress ?? ''} ${d.room?.name ?? ''}`.trim(),
+        path: `/devices/${d.id}`,
+      });
+    }
+    if (macTerm) {
+      let hits = 0;
+      for (const d of macDevices) {
+        if (hits >= TAKE) break;
+        if (!d.macAddress || !normalizeMac(d.macAddress).includes(macTerm)) continue;
+        hits++;
+        add({
+          type: 'device',
+          id: d.id,
+          title: d.name,
+          subtitle: [d.macAddress, d.ipAddress, d.room?.name].filter(Boolean).join(' · '),
+          path: `/devices/${d.id}`,
+        });
+      }
+    }
+    for (const r of racks) {
+      const room = r.room;
+      add({
+        type: 'rack',
+        id: r.id,
+        title: r.name,
+        subtitle: room
+          ? `${room.floor.building.site.name} / ${room.floor.building.name} / ${room.floor.name} / ${room.name}`
+          : 'Rack',
+        path: `/racks/${r.id}`,
+      });
+    }
+    for (const s of subnets) {
+      add({
+        type: 'subnet',
+        id: s.id,
+        title: s.name,
+        subtitle: [s.cidr, s.vlan ? `VLAN ${s.vlan.vlanId} ${s.vlan.name}` : null].filter(Boolean).join(' · '),
+        path: '/ipam',
+      });
+    }
+    for (const r of reservations) {
+      add({
+        type: 'reservation',
+        id: r.id,
+        title: r.ipAddress,
+        subtitle: [r.hostname, r.description].filter(Boolean).join(' · ') || 'IP-Reservierung',
+        path: '/ipam',
+      });
+    }
+    for (const rd of rackDevices) {
+      add({
+        type: 'rackdevice',
+        id: rd.id,
+        parentId: rd.rackId ?? undefined,
+        title: rd.name,
+        subtitle: [rd.category.name, rd.managementIp, rd.serialNumber ? `SN ${rd.serialNumber}` : null, rd.rack?.name]
+          .filter(Boolean)
+          .join(' · '),
+        path: rd.rackId != null ? `/racks/${rd.rackId}` : '/racks',
+      });
+    }
+    for (const b of buildings) {
+      add({ type: 'building', id: b.id, title: b.name, subtitle: b.site.name, path: '/sites' });
+    }
+    for (const f of floors) {
+      add({
+        type: 'floor',
+        id: f.id,
+        title: f.name,
+        subtitle: `${f.building.site.name} / ${f.building.name}`,
+        path: '/sites',
+      });
+    }
+
+    return [...results.values()];
   }
 }
 
@@ -77,7 +353,7 @@ class SearchController {
   constructor(private readonly svc: SearchService) {}
 
   @Get()
-  search(@Query('q') q: string) {
+  search(@Query('q') q?: string) {
     return this.svc.search(q ?? '');
   }
 }
@@ -85,5 +361,6 @@ class SearchController {
 @Module({
   controllers: [SearchController],
   providers: [SearchService],
+  exports: [SearchService],
 })
 export class SearchModule {}

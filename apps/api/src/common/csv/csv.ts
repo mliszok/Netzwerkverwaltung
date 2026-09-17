@@ -5,7 +5,7 @@
 /** Parst CSV-Text in ein Array von Zeilen (jede Zeile ein Array von Feldern). */
 export function parseCsv(text: string): string[][] {
   // BOM entfernen, Zeilenenden normalisieren.
-  const input = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const input = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const delimiter = detectDelimiter(input);
 
   const rows: string[][] = [];
@@ -17,7 +17,10 @@ export function parseCsv(text: string): string[][] {
     const c = input[i];
     if (inQuotes) {
       if (c === '"') {
-        if (input[i + 1] === '"') { field += '"'; i++; } // escaptes Anführungszeichen
+        if (input[i + 1] === '"') {
+          field += '"';
+          i++;
+        } // escaptes Anführungszeichen
         else inQuotes = false;
       } else {
         field += c;
@@ -25,16 +28,22 @@ export function parseCsv(text: string): string[][] {
     } else if (c === '"') {
       inQuotes = true;
     } else if (c === delimiter) {
-      row.push(field); field = '';
+      row.push(field);
+      field = '';
     } else if (c === '\n') {
-      row.push(field); field = '';
-      rows.push(row); row = [];
+      row.push(field);
+      field = '';
+      rows.push(row);
+      row = [];
     } else {
       field += c;
     }
   }
   // letztes Feld/Zeile (sofern nicht leer abgeschlossen)
-  if (field !== '' || row.length > 0) { row.push(field); rows.push(row); }
+  if (field !== '' || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
 
   // komplett leere Zeilen verwerfen
   return rows.filter((r) => r.some((v) => v.trim() !== ''));
@@ -55,7 +64,9 @@ export function csvToRecords(text: string): Record<string, string>[] {
   const headers = rows[0].map((h) => h.trim().toLowerCase());
   return rows.slice(1).map((cells) => {
     const rec: Record<string, string> = {};
-    headers.forEach((h, i) => { rec[h] = (cells[i] ?? '').trim(); });
+    headers.forEach((h, i) => {
+      rec[h] = (cells[i] ?? '').trim();
+    });
     return rec;
   });
 }

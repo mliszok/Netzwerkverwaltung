@@ -8,6 +8,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { MetricsService } from '../common/metrics/metrics.service';
 import { LoginDto, RegisterDto } from './dto/auth.dto';
 
+// Dummy-Hash fuer einen zeitkonstanten Login: Wird verglichen, wenn zur E-Mail
+// kein Konto existiert, damit die Antwortzeit (bcrypt ~100 ms vs. sofort) nicht
+// verraet, welche Adressen registriert sind. Einmal beim Start berechnet.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomUUID(), 10);
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -43,7 +48,9 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
-    if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
+    // Immer einen bcrypt-Vergleich ausfuehren (auch ohne Treffer) – s. DUMMY_PASSWORD_HASH.
+    const passwordOk = await bcrypt.compare(dto.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+    if (!user || !passwordOk) {
       this.metrics.inc('login_failure');
       throw new UnauthorizedException('Ungültige Anmeldedaten');
     }
@@ -95,11 +102,7 @@ export class AuthService {
     return candidate.length === stored.length && timingSafeEqual(candidate, stored);
   }
 
-  private async issueTokens(
-    user: User,
-    markLogin = false,
-    expectedRefreshHash?: string,
-  ) {
+  private async issueTokens(user: User, markLogin = false, expectedRefreshHash?: string) {
     const payload = { sub: user.id, email: user.email, role: user.role };
     // jsonwebtoken (ueber @nestjs/jwt v11) typt expiresIn streng als
     // number | ms.StringValue; unsere Werte kommen als string aus der Config –

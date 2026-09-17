@@ -14,6 +14,11 @@ const REQUIRED = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'NV_SECRET_KEY'];
 /** Mindestlaenge fuer Secrets in Produktion (Zeichen). */
 const MIN_SECRET_LENGTH = 16;
 
+// Dauer-Format der JWT-TTLs: Zahl + Einheit (ms|s|m|h|d|w), z.B. "15m", "7d".
+// Bewusst mit Pflicht-Einheit: jsonwebtoken interpretiert "900" als 900 ms und
+// der Refresh-Cookie (auth.controller durationMs) versteht nur diese Einheiten.
+const TTL_FORMAT = /^\d+\s*(ms|s|m|h|d|w)$/i;
+
 // Bekannte Platzhalter aus den Beispieldateien (docker-compose.*.yml, .env*.example)
 // – duerfen produktiv nicht stehen bleiben. Vergleich case-insensitive (Teilstring),
 // daher decken die Wortbestandteile auch zusammengesetzte Werte ab
@@ -87,10 +92,30 @@ export function assertSecureEnv(env: NodeJS.ProcessEnv = process.env): void {
     }
   }
 
+  // Typ-/Bereichspruefungen (in allen Umgebungen): Tippfehler hier fuehren sonst
+  // zu schwer erklaerbaren Laufzeitfehlern (z.B. NaN-Port, 900-ms-Tokens).
+  const apiPort = env.API_PORT?.trim();
+  if (apiPort) {
+    const port = Number(apiPort);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      problems.push('API_PORT muss eine ganze Zahl zwischen 1 und 65535 sein.');
+    }
+  }
+  for (const name of ['JWT_ACCESS_TTL', 'JWT_REFRESH_TTL']) {
+    const value = env[name]?.trim();
+    if (value && !TTL_FORMAT.test(value)) {
+      problems.push(`${name} hat ein ungueltiges Format (erwartet Zahl + Einheit, z.B. "15m" oder "7d").`);
+    }
+  }
+  const retention = env.AUDIT_RETENTION_DAYS?.trim();
+  if (retention) {
+    const days = Number(retention);
+    if (!Number.isInteger(days) || days < 0) {
+      problems.push('AUDIT_RETENTION_DAYS muss eine ganze Zahl >= 0 sein (0 = unbegrenzt).');
+    }
+  }
+
   if (problems.length > 0) {
-    throw new Error(
-      'Start abgebrochen – unsichere/fehlende Konfiguration:\n  - ' +
-        problems.join('\n  - '),
-    );
+    throw new Error('Start abgebrochen – unsichere/fehlende Konfiguration:\n  - ' + problems.join('\n  - '));
   }
 }

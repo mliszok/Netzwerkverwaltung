@@ -18,6 +18,36 @@ export function errorMessage(e: unknown): string {
   return 'Unbekannter Fehler';
 }
 
+/** HTTP-Status eines Axios-/API-Fehlers (undefined bei Netzwerkfehlern). */
+export function errorStatus(e: unknown): number | undefined {
+  return (e as { response?: { status?: number } } | undefined)?.response?.status;
+}
+
+/** True, wenn der Fehler ein „Nicht gefunden" (HTTP 404) ist. */
+export function isNotFoundError(e: unknown): boolean {
+  return errorStatus(e) === 404;
+}
+
+type DateInput = string | number | Date | null | undefined;
+
+function toDate(v: DateInput): Date | null {
+  if (v == null || v === '') return null;
+  const d = v instanceof Date ? v : new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Datum + Uhrzeit im deutschen Format („17.09.2026, 14:05"); leer → „–". */
+export function formatDateTime(v: DateInput, empty = '–'): string {
+  const d = toDate(v);
+  return d ? d.toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : empty;
+}
+
+/** Nur das Datum im deutschen Format („17.09.2026"); leer → „–". */
+export function formatDate(v: DateInput, empty = '–'): string {
+  const d = toDate(v);
+  return d ? d.toLocaleDateString('de-DE') : empty;
+}
+
 /** Zählangabe mit korrektem Singular/Plural, z. B. „1 Raum" / „3 Räume". */
 export function countLabel(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;

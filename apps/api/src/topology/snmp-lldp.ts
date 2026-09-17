@@ -37,22 +37,32 @@ export interface SnmpV3Cred {
 // Protokollnamen aus der App auf net-snmp-Enums abbilden.
 function authProtocol(name?: string): snmp.AuthProtocols {
   switch ((name ?? 'SHA').toUpperCase()) {
-    case 'MD5': return snmp.AuthProtocols.md5;
-    case 'SHA224': return snmp.AuthProtocols.sha224;
-    case 'SHA256': return snmp.AuthProtocols.sha256;
-    case 'SHA384': return snmp.AuthProtocols.sha384;
-    case 'SHA512': return snmp.AuthProtocols.sha512;
-    default: return snmp.AuthProtocols.sha; // SHA(1)
+    case 'MD5':
+      return snmp.AuthProtocols.md5;
+    case 'SHA224':
+      return snmp.AuthProtocols.sha224;
+    case 'SHA256':
+      return snmp.AuthProtocols.sha256;
+    case 'SHA384':
+      return snmp.AuthProtocols.sha384;
+    case 'SHA512':
+      return snmp.AuthProtocols.sha512;
+    default:
+      return snmp.AuthProtocols.sha; // SHA(1)
   }
 }
 function privProtocol(name?: string): snmp.PrivProtocols {
   switch ((name ?? 'AES').toUpperCase()) {
-    case 'DES': return snmp.PrivProtocols.des;
+    case 'DES':
+      return snmp.PrivProtocols.des;
     // AES-256 gibt es in zwei Varianten (Reeder/Blumenthal) – Default Reeder.
     case 'AES256':
-    case 'AES256R': return snmp.PrivProtocols.aes256r;
-    case 'AES256B': return snmp.PrivProtocols.aes256b;
-    default: return snmp.PrivProtocols.aes; // AES(128)
+    case 'AES256R':
+      return snmp.PrivProtocols.aes256r;
+    case 'AES256B':
+      return snmp.PrivProtocols.aes256b;
+    default:
+      return snmp.PrivProtocols.aes; // AES(128)
   }
 }
 
@@ -184,7 +194,11 @@ export async function fetchLldpNeighbors(target: SnmpTarget): Promise<LldpNeighb
       let n = byRowKey.get(key);
       if (!n) {
         const portNum = remLocalPortNum(oid, base);
-        n = { localPortNum: portNum, localPortName: localPortName.get(String(portNum)), remoteMgmtIp: mgmtByPort.get(portNum) };
+        n = {
+          localPortNum: portNum,
+          localPortName: localPortName.get(String(portNum)),
+          remoteMgmtIp: mgmtByPort.get(portNum),
+        };
         byRowKey.set(key, n);
       }
       return n;
@@ -232,8 +246,14 @@ export async function fetchIfStatus(target: SnmpTarget): Promise<IfStatus[]> {
     ]);
     // ifIndex -> Name; ifName ueberschreibt ifDescr (kuerzere, an Switch-Namen angelehnte Form).
     const nameByIdx = new Map<string, string>();
-    for (const vb of descrs) { const n = bufToStr(vb.value); if (n) nameByIdx.set(lastIndex(vb.oid), n); }
-    for (const vb of names) { const n = bufToStr(vb.value); if (n) nameByIdx.set(lastIndex(vb.oid), n); }
+    for (const vb of descrs) {
+      const n = bufToStr(vb.value);
+      if (n) nameByIdx.set(lastIndex(vb.oid), n);
+    }
+    for (const vb of names) {
+      const n = bufToStr(vb.value);
+      if (n) nameByIdx.set(lastIndex(vb.oid), n);
+    }
 
     const out: IfStatus[] = [];
     for (const vb of opers) {

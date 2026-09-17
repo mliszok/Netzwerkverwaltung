@@ -1,0 +1,32 @@
+// Vollständige Verbindungskette eines Switch-Ports für Detailansichten
+// (Port -> Patchfeld-Port -> Dose -> Raum/Standort -> Geräte). Wird von den
+// Ports- und Switches-Endpunkten gemeinsam genutzt (eine Definition, damit
+// beide Antworten dieselbe Struktur haben).
+export const portChainInclude = {
+  switch: { select: { id: true, hostname: true } },
+  vlan: true,
+  taggedVlans: { include: { vlan: true } },
+  device: true,
+  // Switch<->Switch-Uplink (Topologie): Gegen-Port inkl. dessen Switch.
+  linkedPort: { include: { switch: { select: { id: true, hostname: true } } } },
+  patchPanelPort: {
+    include: {
+      patchPanel: true,
+      outlet: {
+        include: {
+          room: { include: { floor: { include: { building: { include: { site: true } } } } } },
+          devices: true,
+        },
+      },
+      // Physische Strecke (z.B. LWL) zum Gegen-Patchfeld, damit gebäudeübergreifende
+      // Ketten auch vom Switch aus sichtbar sind.
+      linkedPanelPort: {
+        include: {
+          patchPanel: { select: { id: true, name: true, medium: true } },
+          switchPort: { select: { id: true, name: true, switch: { select: { id: true, hostname: true } } } },
+          outlet: { select: { id: true, label: true, roomId: true } },
+        },
+      },
+    },
+  },
+} as const;

@@ -1,7 +1,9 @@
-import { useState } from 'react';
-import { Button, Menu, MenuItem, Snackbar } from '@mui/material';
+import { useId, useState } from 'react';
+import { Button, Menu, MenuItem } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import { downloadExport } from '../lib/download';
+import { errorMessage } from '../lib/format';
+import { toast } from '../lib/toast';
 
 const FORMATS: { ext: string; label: string }[] = [
   { ext: 'csv', label: 'CSV' },
@@ -12,17 +14,20 @@ const FORMATS: { ext: string; label: string }[] = [
 /**
  * Export-Button mit Format-Auswahl. `basePath` ist der Export-Endpunkt ohne
  * Format (z. B. /export/connections), `baseName` der Dateiname ohne Endung.
+ * Rückmeldungen laufen über den globalen Toast (ein Feedback-Kanal).
  */
-export function ExportMenu({ basePath, baseName, label = 'Export', guard }: {
+export function ExportMenu({ basePath, baseName, label = 'Export', guard, size = 'small', variant = 'outlined' }: {
   basePath: string;
   baseName: string;
   label?: string;
   /** Vor dem Öffnen geprüft: Gibt es eine Meldung zurück, wird der Export blockiert und die Meldung angezeigt. */
   guard?: () => string | null;
+  size?: 'small' | 'medium';
+  variant?: 'outlined' | 'contained' | 'text';
 }) {
   const [anchor, setAnchor] = useState<null | HTMLElement>(null);
   const [busy, setBusy] = useState(false);
-  const [warning, setWarning] = useState<string | null>(null);
+  const menuId = useId();
 
   const handle = async (ext: string) => {
     setAnchor(null);
@@ -30,6 +35,8 @@ export function ExportMenu({ basePath, baseName, label = 'Export', guard }: {
     try {
       const sep = basePath.includes('?') ? '&' : '?';
       await downloadExport(`${basePath}${sep}format=${ext}`, `${baseName}.${ext}`);
+    } catch (e) {
+      toast.error(`Export fehlgeschlagen: ${errorMessage(e)}`);
     } finally {
       setBusy(false);
     }
@@ -38,29 +45,26 @@ export function ExportMenu({ basePath, baseName, label = 'Export', guard }: {
   return (
     <>
       <Button
-        size="small"
-        variant="outlined"
+        size={size}
+        variant={variant}
         startIcon={<DownloadIcon />}
         disabled={busy}
+        aria-haspopup="menu"
+        aria-controls={anchor ? menuId : undefined}
+        aria-expanded={anchor ? 'true' : undefined}
         onClick={(e) => {
           const msg = guard?.();
-          if (msg) { setWarning(msg); return; }
+          if (msg) { toast.warning(msg); return; }
           setAnchor(e.currentTarget);
         }}
       >
-        {label}
+        {busy ? 'Wird erstellt…' : label}
       </Button>
-      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+      <Menu id={menuId} anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
         {FORMATS.map((f) => (
           <MenuItem key={f.ext} onClick={() => handle(f.ext)}>{f.label}</MenuItem>
         ))}
       </Menu>
-      <Snackbar
-        open={!!warning}
-        autoHideDuration={4000}
-        onClose={() => setWarning(null)}
-        message={warning}
-      />
     </>
   );
 }

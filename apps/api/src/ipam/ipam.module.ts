@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -11,27 +12,32 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { IsInt, IsOptional, IsString } from 'class-validator';
+import { IsInt, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
-import { ipInCidr, ipToInt, parseCidr } from '../common/ip/ipv4';
+import { intToIp, ipInCidr, ipToInt, parseCidr } from '../common/ip/ipv4';
 import { IsIpv4OrEmpty } from '../common/validators/network.validator';
 
+const NAME_MAX = 100;
+const TEXT_MAX = 200;
+const DESC_MAX = 1000;
+
 class CreateSubnetDto {
-  @IsString() name: string;
-  @IsString() cidr: string;
-  @IsOptional() @IsString() @IsIpv4OrEmpty() gateway?: string;
-  @IsOptional() @IsString() description?: string;
+  @IsString() @MaxLength(NAME_MAX) name!: string;
+  @IsString() @MaxLength(TEXT_MAX) cidr!: string;
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX) @IsIpv4OrEmpty() gateway?: string;
+  @IsOptional() @IsString() @MaxLength(DESC_MAX) description?: string | null;
   @IsOptional() @IsInt() vlanId?: number | null;
 }
 class UpdateSubnetDto {
-  @IsOptional() @IsString() name?: string;
-  @IsOptional() @IsString() cidr?: string;
-  @IsOptional() @IsString() @IsIpv4OrEmpty() gateway?: string;
-  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() @MaxLength(NAME_MAX) name?: string;
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX) cidr?: string;
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX) @IsIpv4OrEmpty() gateway?: string;
+  @IsOptional() @IsString() @MaxLength(DESC_MAX) description?: string | null;
   @IsOptional() @IsInt() vlanId?: number | null;
 }
 
@@ -44,8 +50,11 @@ interface UsedAddress {
 }
 
 @Injectable()
-class IpamService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+export class IpamService {
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+  ) {}
 
   private get tid() {
     return this.tenant.requireTenantId();
@@ -90,10 +99,33 @@ class IpamService {
     return entries;
   }
 
-  private validateCidr(cidr: string) {
-    if (!parseCidr(cidr)) {
+  /**
+   * Prüft ein CIDR und normalisiert es auf die Netzadresse
+   * („192.168.10.5/24" -> „192.168.10.0/24"), damit dasselbe Netz nicht in
+   * unterschiedlichen Schreibweisen doppelt angelegt werden kann.
+   */
+  private canonicalCidr(cidr: string): string {
+    const parsed = parseCidr(cidr);
+    if (!parsed) {
       throw new BadRequestException(`Ungültiges IPv4-CIDR: „${cidr}" (erwartet z.B. 192.168.10.0/24).`);
     }
+    return `${intToIp(parsed.network)}/${parsed.prefix}`;
+  }
+
+  /**
+   * Dublettenprüfung je Mandant (Analyse 1.2). Vergleicht über die normalisierte
+   * Form, damit auch Altbestand in abweichender Schreibweise erkannt wird.
+   */
+  private async assertUniqueCidr(cidr: string, tenantId: number, exceptId?: number) {
+    const others = await this.prisma.subnet.findMany({
+      where: { tenantId, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      select: { id: true, name: true, cidr: true },
+    });
+    const dupe = others.find((s) => {
+      const p = parseCidr(s.cidr);
+      return p ? `${intToIp(p.network)}/${p.prefix}` === cidr : s.cidr.trim() === cidr;
+    });
+    if (dupe) throw new ConflictException(`Das Subnetz ${cidr} existiert bereits („${dupe.name}").`);
   }
 
   private async assertVlan(vlanId: number | null | undefined) {
@@ -110,9 +142,7 @@ class IpamService {
     ]);
     return subnets.map((s) => {
       const parsed = parseCidr(s.cidr);
-      const usedCount = parsed
-        ? new Set(entries.filter((e) => ipInCidr(e.ip, parsed)).map((e) => e.ip)).size
-        : 0;
+      const usedCount = parsed ? new Set(entries.filter((e) => ipInCidr(e.ip, parsed)).map((e) => e.ip)).size : 0;
       return {
         ...s,
         valid: parsed != null,
@@ -131,7 +161,7 @@ class IpamService {
     const parsed = parseCidr(subnet.cidr);
     const entries = await this.addresses(tenantId);
     const inSubnet = parsed ? entries.filter((e) => ipInCidr(e.ip, parsed)) : [];
-    inSubnet.sort((a, b) => (ipToInt(a.ip)! - ipToInt(b.ip)!) || a.label.localeCompare(b.label));
+    inSubnet.sort((a, b) => ipToInt(a.ip)! - ipToInt(b.ip)! || a.label.localeCompare(b.label));
 
     // Adressen nach IP gruppieren, um Doppelvergaben (Konflikte) zu erkennen.
     const byIp = new Map<string, UsedAddress[]>();
@@ -155,18 +185,98 @@ class IpamService {
     };
   }
 
+  /**
+   * Ordnet eine IP dem passenden Subnetz zu (bei verschachtelten Netzen das
+   * spezifischste) und liefert alle bestehenden Belegungen dieser Adresse.
+   * `exclude` blendet das gerade bearbeitete Objekt aus (Formular-Livecheck).
+   */
+  async lookup(ip: string, exclude?: { deviceId?: number; switchId?: number }) {
+    const tenantId = this.tid;
+    const value = ipToInt(ip);
+    if (value == null) throw new BadRequestException(`Ungültige IPv4-Adresse: „${ip}".`);
+    const [subnets, entries] = await Promise.all([
+      this.prisma.subnet.findMany({
+        where: { tenantId },
+        select: { id: true, name: true, cidr: true, vlanId: true },
+      }),
+      this.addresses(tenantId),
+    ]);
+    let best: { subnet: (typeof subnets)[number]; prefix: number } | null = null;
+    for (const s of subnets) {
+      const p = parseCidr(s.cidr);
+      if (p && value >= p.network && value <= p.broadcast && (!best || p.prefix > best.prefix)) {
+        best = { subnet: s, prefix: p.prefix };
+      }
+    }
+    const conflicts = entries
+      .filter((e) => ipToInt(e.ip) === value)
+      .filter((e) => !(e.kind === 'device' && e.id === exclude?.deviceId))
+      .filter((e) => !(e.kind === 'switch' && e.id === exclude?.switchId))
+      .map((e) => ({ kind: e.kind, id: e.id, name: e.label }));
+    return { subnet: best?.subnet ?? null, conflicts };
+  }
+
+  /**
+   * Nächste freie Adresse eines Subnetzes: Netz-, Broadcast- und Gateway-Adresse
+   * sowie alle Belegungen (Geräte, Switches, Reservierungen) werden übersprungen.
+   * `after` startet die Suche hinter der angegebenen Adresse (muss im Netz liegen).
+   */
+  async nextFree(id: number, after?: string) {
+    const tenantId = this.tid;
+    const subnet = await this.prisma.subnet.findFirst({
+      where: { id, tenantId },
+      select: { id: true, cidr: true, gateway: true },
+    });
+    if (!subnet) throw new NotFoundException('Subnetz nicht gefunden');
+    const parsed = parseCidr(subnet.cidr);
+    if (!parsed) throw new BadRequestException(`Das Subnetz hat ein ungültiges CIDR („${subnet.cidr}").`);
+
+    // /31 und /32: alle Adressen nutzbar (kein Netz/Broadcast).
+    let start = parsed.prefix >= 31 ? parsed.network : parsed.network + 1;
+    const end = parsed.prefix >= 31 ? parsed.broadcast : parsed.broadcast - 1;
+    if (after != null && after.trim() !== '') {
+      const a = ipToInt(after);
+      if (a == null) throw new BadRequestException(`Ungültige IPv4-Adresse: „${after}".`);
+      if (a < parsed.network || a > parsed.broadcast) {
+        throw new BadRequestException(`${after.trim()} liegt nicht im Subnetz ${subnet.cidr}.`);
+      }
+      start = Math.max(start, a + 1);
+    }
+
+    const used = new Set<number>();
+    for (const e of await this.addresses(tenantId)) {
+      const v = ipToInt(e.ip);
+      if (v != null) used.add(v);
+    }
+    if (subnet.gateway) {
+      const g = ipToInt(subnet.gateway);
+      if (g != null) used.add(g);
+    }
+    for (let v = start; v <= end; v++) {
+      if (!used.has(v)) return { ip: intToIp(v) };
+    }
+    return { ip: null as string | null };
+  }
+
   async create(dto: CreateSubnetDto) {
-    this.validateCidr(dto.cidr);
+    const tenantId = this.tid;
+    const cidr = this.canonicalCidr(dto.cidr);
+    await this.assertUniqueCidr(cidr, tenantId);
     await this.assertVlan(dto.vlanId);
-    return this.prisma.subnet.create({ data: { ...dto, tenantId: this.tid } });
+    return this.prisma.subnet.create({ data: { ...dto, cidr, tenantId } });
   }
 
   async update(id: number, dto: UpdateSubnetDto) {
-    const existing = await this.prisma.subnet.findFirst({ where: { id, tenantId: this.tid } });
+    const tenantId = this.tid;
+    const existing = await this.prisma.subnet.findFirst({ where: { id, tenantId } });
     if (!existing) throw new NotFoundException('Subnetz nicht gefunden');
-    if (dto.cidr !== undefined) this.validateCidr(dto.cidr);
+    let cidr: string | undefined;
+    if (dto.cidr !== undefined) {
+      cidr = this.canonicalCidr(dto.cidr);
+      await this.assertUniqueCidr(cidr, tenantId, id);
+    }
     if (dto.vlanId !== undefined) await this.assertVlan(dto.vlanId);
-    return this.prisma.subnet.update({ where: { id }, data: dto });
+    return this.prisma.subnet.update({ where: { id }, data: { ...dto, cidr } });
   }
 
   async remove(id: number) {
@@ -180,11 +290,42 @@ class IpamService {
 class IpamController {
   constructor(private readonly svc: IpamService) {}
 
-  @Get() findAll() { return this.svc.findAll(); }
-  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.findOne(id); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateSubnetDto) { return this.svc.create(dto); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSubnetDto) { return this.svc.update(id, dto); }
-  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
+  @Get() findAll() {
+    return this.svc.findAll();
+  }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.findOne(id);
+  }
+  @Get(':id/next-free') nextFree(@Param('id', ParseIntPipe) id: number, @Query('after') after?: string) {
+    return this.svc.nextFree(id, after);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateSubnetDto) {
+    return this.svc.create(dto);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateSubnetDto,
+  ) {
+    return this.svc.update(id, dto);
+  }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.remove(id);
+  }
+}
+
+/** Adressbezogene Abfragen (Subnetz-Zuordnung + Konflikte einer einzelnen IP). */
+@Controller('ipam')
+class IpamLookupController {
+  constructor(private readonly svc: IpamService) {}
+
+  @Get('lookup') lookup(
+    @Query('ip') ip?: string,
+    @Query('excludeDeviceId', new ParseIntPipe({ optional: true })) excludeDeviceId?: number,
+    @Query('excludeSwitchId', new ParseIntPipe({ optional: true })) excludeSwitchId?: number,
+  ) {
+    if (!ip || !ip.trim()) throw new BadRequestException('Parameter „ip" fehlt.');
+    return this.svc.lookup(ip.trim(), { deviceId: excludeDeviceId, switchId: excludeSwitchId });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -192,19 +333,22 @@ class IpamController {
 // ---------------------------------------------------------------------------
 
 class CreateReservationDto {
-  @IsString() ipAddress: string;
-  @IsOptional() @IsString() hostname?: string;
-  @IsOptional() @IsString() description?: string;
+  @IsString() @MaxLength(TEXT_MAX) ipAddress!: string;
+  @IsOptional() @IsString() @MaxLength(NAME_MAX) hostname?: string | null;
+  @IsOptional() @IsString() @MaxLength(DESC_MAX) description?: string | null;
 }
 class UpdateReservationDto {
-  @IsOptional() @IsString() ipAddress?: string;
-  @IsOptional() @IsString() hostname?: string;
-  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX) ipAddress?: string;
+  @IsOptional() @IsString() @MaxLength(NAME_MAX) hostname?: string | null;
+  @IsOptional() @IsString() @MaxLength(DESC_MAX) description?: string | null;
 }
 
 @Injectable()
-class IpReservationsService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+export class IpReservationsService {
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+  ) {}
 
   private get tid() {
     return this.tenant.requireTenantId();
@@ -217,12 +361,12 @@ class IpReservationsService {
   }
 
   // Doppelte Reservierung derselben Adresse pro Mandant abfangen (unique-Index),
-  // um eine sprechende Fehlermeldung statt eines 500ers zu liefern.
+  // um eine sprechende Fehlermeldung (409) statt eines generischen Fehlers zu liefern.
   private async assertUniqueIp(ip: string, tenantId: number, exceptId?: number) {
     const existing = await this.prisma.ipReservation.findFirst({
       where: { tenantId, ipAddress: ip, NOT: exceptId ? { id: exceptId } : undefined },
     });
-    if (existing) throw new BadRequestException(`Für ${ip} existiert bereits eine Reservierung.`);
+    if (existing) throw new ConflictException(`Für ${ip} existiert bereits eine Reservierung.`);
   }
 
   /** Reservierungen des Mandanten inkl. Hinweis, ob die IP bereits belegt ist (Konflikt). */
@@ -285,14 +429,26 @@ class IpReservationsService {
 class IpReservationsController {
   constructor(private readonly svc: IpReservationsService) {}
 
-  @Get() findAll() { return this.svc.findAll(); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateReservationDto) { return this.svc.create(dto); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateReservationDto) { return this.svc.update(id, dto); }
-  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
+  @Get() findAll() {
+    return this.svc.findAll();
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateReservationDto) {
+    return this.svc.create(dto);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateReservationDto,
+  ) {
+    return this.svc.update(id, dto);
+  }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.remove(id);
+  }
 }
 
 @Module({
-  controllers: [IpamController, IpReservationsController],
+  controllers: [IpamController, IpamLookupController, IpReservationsController],
   providers: [IpamService, IpReservationsService],
+  exports: [IpamService, IpReservationsService],
 })
 export class IpamModule {}

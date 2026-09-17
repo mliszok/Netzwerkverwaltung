@@ -51,7 +51,10 @@ export function toPdf(report: ExportReport): Promise<Buffer> {
     doc.on('error', reject);
 
     doc.fontSize(15).font('Helvetica-Bold').text(report.title);
-    doc.fontSize(8).font('Helvetica').fillColor('#666')
+    doc
+      .fontSize(8)
+      .font('Helvetica')
+      .fillColor('#666')
       .text(`Erstellt: ${new Date().toLocaleString('de-DE')} · ${report.rows.length} Eintraege`);
     doc.fillColor('#000').moveDown(0.5);
 
@@ -71,16 +74,31 @@ export function toPdf(report: ExportReport): Promise<Buffer> {
       let x = startX;
       report.columns.forEach((c, i) => {
         doc.text(String(cells[i] ?? ''), x + 2, y + 4, {
-          width: widths[i] - 4, height: rowH - 2, ellipsis: true, lineBreak: false,
+          width: widths[i] - 4,
+          height: rowH - 2,
+          ellipsis: true,
+          lineBreak: false,
         });
         x += widths[i];
       });
-      doc.moveTo(startX, y + rowH).lineTo(startX + usableW, y + rowH).strokeColor('#dddddd').stroke();
+      doc
+        .moveTo(startX, y + rowH)
+        .lineTo(startX + usableW, y + rowH)
+        .strokeColor('#dddddd')
+        .stroke();
       y += rowH;
     };
 
-    drawRow(report.columns.map((c) => c.header), true);
-    report.rows.forEach((r) => drawRow(report.columns.map((c) => r[c.key]), false));
+    drawRow(
+      report.columns.map((c) => c.header),
+      true,
+    );
+    report.rows.forEach((r) =>
+      drawRow(
+        report.columns.map((c) => r[c.key]),
+        false,
+      ),
+    );
     doc.end();
   });
 }

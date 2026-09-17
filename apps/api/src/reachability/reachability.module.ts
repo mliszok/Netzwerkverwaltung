@@ -1,10 +1,13 @@
-import { Body, Controller, Get, Injectable, Module, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Injectable, Module, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Socket } from 'net';
 import { Role } from '@prisma/client';
 import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { ipToInt, isProbeableIpv4 } from '../common/ip/ipv4';
+import { IsProbeableIpv4 } from '../common/validators/network.validator';
 
 // Hinweis: Es handelt sich um einen TCP-Connect-Test, kein ICMP-Ping. ICMP
 // erfordert im Container Sonderrechte (CAP_NET_RAW) und ist oft nicht verfügbar.
@@ -12,8 +15,11 @@ import { TenantContext } from '../common/tenant/tenant-context.service';
 const DEFAULT_PORTS = [443, 80, 22];
 const TIMEOUT_MS = 1500;
 
+// Ziel muss eine IPv4-Adresse sein (kein Hostname) und darf nicht auf den
+// API-Container selbst bzw. das Docker-Netz zeigen (Loopback, Link-Local,
+// Multicast, 0.0.0.0/8) – sonst waere der Endpunkt ein interner Portscanner.
 class CheckHostDto {
-  @IsString() host: string;
+  @IsString() @IsProbeableIpv4() host!: string;
   @IsOptional() @IsInt() @Min(1) @Max(65535) port?: number;
 }
 
@@ -27,7 +33,10 @@ interface ProbeResult {
 
 @Injectable()
 class ReachabilityService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+  ) {}
 
   /** Einzelner TCP-Connect-Versuch auf host:port. */
   private tcpProbe(host: string, port: number): Promise<{ ok: boolean; latencyMs: number }> {
@@ -59,7 +68,12 @@ class ReachabilityService {
   }
 
   async checkHost(host: string, port?: number): Promise<ProbeResult> {
-    return this.probeHost(host, port ? [port] : DEFAULT_PORTS);
+    const target = host.trim();
+    // Zweite Verteidigungslinie zusaetzlich zur DTO-Validierung.
+    if (!isProbeableIpv4(target)) {
+      throw new BadRequestException('Ungültiges Ziel: erwartet eine erreichbare IPv4-Adresse.');
+    }
+    return this.probeHost(target, port ? [port] : DEFAULT_PORTS);
   }
 
   /** Erreichbarkeit aller Switches des Mandanten mit hinterlegter Management-IP. */
@@ -69,12 +83,18 @@ class ReachabilityService {
       select: { id: true, hostname: true, managementIp: true },
     });
     return Promise.all(
-      switches.map(async (s) => ({
-        id: s.id,
-        hostname: s.hostname,
-        host: s.managementIp!,
-        ...(await this.probeHost(s.managementIp!, DEFAULT_PORTS)),
-      })),
+      switches.map(async (s) => {
+        const host = s.managementIp!.trim();
+        // Gespeicherte IPv4-Adressen in gesperrten Bereichen (Loopback, Link-Local,
+        // Multicast) werden nicht angefasst; Hostnamen aus Altbestaenden weiterhin.
+        const blocked = ipToInt(host) != null && !isProbeableIpv4(host);
+        return {
+          id: s.id,
+          hostname: s.hostname,
+          host,
+          ...(blocked ? { reachable: false } : await this.probeHost(host, DEFAULT_PORTS)),
+        };
+      }),
     );
   }
 }
@@ -83,9 +103,17 @@ class ReachabilityService {
 class ReachabilityController {
   constructor(private readonly svc: ReachabilityService) {}
 
-  @Get('switches') switches() { return this.svc.checkSwitches(); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post('check')
-  check(@Body() dto: CheckHostDto) { return this.svc.checkHost(dto.host, dto.port); }
+  @Get('switches') switches() {
+    return this.svc.checkSwitches();
+  }
+  // Eigenes, strengeres Limit (30/min je IP) – jeder Aufruf oeffnet bis zu drei
+  // TCP-Verbindungen nach aussen.
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Post('check')
+  check(@Body() dto: CheckHostDto) {
+    return this.svc.checkHost(dto.host, dto.port);
+  }
 }
 
 @Module({

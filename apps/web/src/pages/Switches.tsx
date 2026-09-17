@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardActionArea, CardContent, Chip, Drawer, IconButton, LinearProgress, Stack,
-  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
+  Box, Button, Card, CardContent, Chip, Drawer, IconButton, Stack, TableBody, TableCell, TableHead, TableRow,
+  Tooltip, Typography,
 } from '@mui/material';
 import RouterIcon from '@mui/icons-material/Router';
 import LanIcon from '@mui/icons-material/Lan';
@@ -15,15 +15,26 @@ import NetworkPingIcon from '@mui/icons-material/NetworkPing';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import CloseIcon from '@mui/icons-material/Close';
+import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
+import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
+import { queryKeys, useSwitches } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SwitchFormDialog } from '../components/SwitchFormDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
-import { errorMessage } from '../lib/format';
-import { matchesSite } from '../lib/location';
+import { GroupRow } from '../components/GroupRow';
+import { PageHeader } from '../components/PageHeader';
+import { QueryState } from '../components/QueryState';
+import { EmptyState } from '../components/EmptyState';
+import { EntityLink } from '../components/EntityLink';
+import { ScrollTable } from '../components/ScrollTable';
+import { KeyValueRow } from '../components/KeyValueRow';
+import { errorMessage, roomLabel } from '../lib/format';
+import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
+import { useCollapse } from '../lib/useCollapse';
 import { usePersistentState } from '../lib/usePersistentState';
 import type { ReachabilityResult, SwitchModel } from '../types';
 
@@ -34,243 +45,266 @@ const switchLabel = (sw: SwitchModel): QrLabel => ({
   path: `/switches/${sw.id}`,
 });
 
-function InfoRow({ label, value }: { label: string; value?: string | null }) {
+function ReachChip({ r }: { r?: ReachabilityResult }) {
+  const state = r == null ? 'unknown' : r.reachable ? 'online' : 'offline';
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
-      <Typography variant="body2" sx={{ textAlign: 'right' }}>{value || '–'}</Typography>
-    </Box>
+    <Chip
+      size="small"
+      color={state === 'offline' ? 'error' : state === 'online' ? 'success' : 'default'}
+      label={state === 'offline' ? 'Offline' : state === 'online' ? 'Online' : 'Ungeprüft'}
+      variant={r ? 'filled' : 'outlined'}
+      title={r?.latencyMs != null ? `${r.latencyMs} ms (TCP ${r.port ?? ''})` : undefined}
+    />
   );
 }
 
+/** Liste der Netzwerkknoten (Switches und SD-REDs), gruppiert nach Standort/Etage. */
 export function Switches() {
   const navigate = useNavigate();
   const { canWrite, canDelete } = useRole();
   const qc = useQueryClient();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['switches'],
-    queryFn: async () => (await api.get<SwitchModel[]>('/switches')).data,
-  });
-
+  const q = useSwitches();
   const { siteId, setSiteId } = useSiteFilter('nv_filter_switches');
+  // Suchbegriff bleibt (wie der Standortfilter) über Besuche hinweg erhalten.
+  const [search, setSearch] = usePersistentState<string>('nv_search_switches', '');
+  const deferredSearch = useDeferredValue(search);
 
   const [editing, setEditing] = useState<{ id?: number } | null>(null);
   const [toDelete, setToDelete] = useState<SwitchModel | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
-  const [preview, setPreview] = useState<SwitchModel | null>(null);
+  const [previewId, setPreviewId] = useState<number | null>(null);
   // Ergebnis des Erreichbarkeits-Checks (TCP), je Switch-ID.
   const [reach, setReach] = useState<Record<number, ReachabilityResult>>({});
-  // Suchbegriff bleibt (wie der Standortfilter) über Besuche hinweg erhalten.
-  const [search, setSearch] = usePersistentState<string>('nv_search_switches', '');
 
   const checkReach = useMutation({
     mutationFn: async () => (await api.get<ReachabilityResult[]>('/reachability/switches')).data,
-    onSuccess: (results) => {
-      setReach(Object.fromEntries(results.map((r) => [r.id, r])));
-    },
+    onSuccess: (results) => setReach(Object.fromEntries(results.map((r) => [r.id, r]))),
   });
 
-  // Erreichbarkeit beim ersten Laden der Switch-Liste automatisch prüfen.
+  // Erreichbarkeit beim ersten Laden der Liste automatisch prüfen.
   const autoChecked = useRef(false);
   useEffect(() => {
-    if (!autoChecked.current && (data?.length ?? 0) > 0) {
+    if (!autoChecked.current && (q.data?.length ?? 0) > 0) {
       autoChecked.current = true;
       checkReach.mutate();
     }
-  }, [data, checkReach]);
-
-  // Der aktuell bearbeitete Switch (null = Anlegen); Formular liegt im Dialog.
-  const editingSwitch = editing?.id != null ? (data ?? []).find((s) => s.id === editing.id) ?? null : null;
-  const openCreate = () => setEditing({});
-  const openEdit = (sw: SwitchModel) => setEditing({ id: sw.id });
+  }, [q.data, checkReach]);
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: number) => {
-      await api.delete(`/switches/${id}`);
-    },
+    mutationFn: async (id: number) => { await api.delete(`/switches/${id}`); },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['switches'] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.switches.all }),
+        qc.invalidateQueries({ queryKey: queryKeys.racks.details }),
+        qc.invalidateQueries({ queryKey: queryKeys.dashboard.stats }),
+      ]);
       setToDelete(null);
+      if (previewId === toDelete?.id) setPreviewId(null);
     },
     onError: (e) => setDeleteError(errorMessage(e)),
   });
 
-  if (isLoading) return <LinearProgress />;
+  const filtered = useMemo(
+    () => (q.data ?? [])
+      .filter((sw) => matchesSite(sw.rack?.room, siteId))
+      .filter((sw) => matchesSearch(deferredSearch, [
+        sw.hostname, sw.vendor, sw.model, sw.managementIp, sw.serialNumber, sw.description,
+        sw.rack?.name, sw.rack?.room?.name,
+      ])),
+    [q.data, siteId, deferredSearch],
+  );
+  const groups = useMemo(() => groupBySiteThenFloor(filtered, (sw) => sw.rack?.room), [filtered]);
+  const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_switches');
 
-  const filtered = (data ?? [])
-    .filter((sw) => matchesSite(sw.rack?.room, siteId))
-    .filter((sw) => matchesSearch(search, [
-      sw.hostname, sw.vendor, sw.model, sw.managementIp, sw.serialNumber,
-      sw.rack?.name, sw.rack?.room?.name,
-    ]));
+  const editingSwitch = editing?.id != null ? (q.data ?? []).find((s) => s.id === editing.id) ?? null : null;
+  const preview = previewId != null ? (q.data ?? []).find((s) => s.id === previewId) ?? null : null;
+  const openCreate = () => setEditing({});
+  const openEdit = (sw: SwitchModel) => setEditing({ id: sw.id });
 
-  const locationText = (sw: SwitchModel) => [
-    sw.rack?.room?.floor?.building?.site?.name,
-    sw.rack?.room?.floor?.building?.name,
-    sw.rack?.room?.name,
-  ].filter(Boolean).join(' / ');
+  const colSpan = 8;
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', xl: 'row' }, alignItems: { xs: 'stretch', xl: 'flex-start' }, justifyContent: 'space-between', gap: 1.5, mb: 2 }}>
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h5">Netzwerkknoten</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-            {filtered.length} von {data?.length ?? 0} Einträgen
-          </Typography>
-        </Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <TableSearch value={search} onChange={setSearch} placeholder="Hostname, IP, Modell …" />
-          <LocationFilter siteId={siteId} onChange={setSiteId} />
-          <Button startIcon={<NetworkPingIcon />} disabled={!data?.length || checkReach.isPending}
-            onClick={() => checkReach.mutate()}>
-            {checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit prüfen'}
-          </Button>
-          <Button startIcon={<QrCode2Icon />} disabled={!data?.length}
-            onClick={() => setQr({ title: 'QR-Etiketten – Netzwerkknoten', labels: (data ?? []).map(switchLabel) })}>
-            Etiketten drucken
-          </Button>
-          {canWrite && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-              Neuer Netzwerkknoten
-            </Button>
-          )}
-        </Box>
-      </Box>
-
-      <TableContainer component={Card} sx={{ display: { xs: 'none', md: 'block' }, maxHeight: 'calc(100vh - 210px)' }}>
-        <Table stickyHeader size="small" aria-label="Netzwerkknoten">
-          <TableHead>
-            <TableRow>
-              <TableCell>Status</TableCell>
-              <TableCell>Hostname</TableCell>
-              <TableCell>Management-IP</TableCell>
-              <TableCell>Modell</TableCell>
-              <TableCell>Standort / Raum</TableCell>
-              <TableCell>Rack</TableCell>
-              <TableCell align="right">Ports</TableCell>
-              <TableCell align="right">Aktionen</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {filtered.map((sw) => (
-              <TableRow
-                key={sw.id}
-                hover
-                selected={preview?.id === sw.id}
-                onClick={() => setPreview(sw)}
-                sx={{ cursor: 'pointer' }}
-              >
-                <TableCell>
-                  <Chip
-                    size="small"
-                    color={reach[sw.id]?.reachable === false ? 'error' : reach[sw.id]?.reachable ? 'success' : 'default'}
-                    label={reach[sw.id]?.reachable === false ? 'Offline' : reach[sw.id]?.reachable ? 'Online' : 'Ungeprüft'}
-                    variant={reach[sw.id] ? 'filled' : 'outlined'}
-                  />
-                </TableCell>
-                <TableCell>
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    {sw.kind === 'SD_RED' ? <LanIcon fontSize="small" color="secondary" /> : <RouterIcon fontSize="small" color="primary" />}
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{sw.hostname}</Typography>
-                  </Stack>
-                </TableCell>
-                <TableCell>{sw.managementIp ?? '–'}</TableCell>
-                <TableCell>{[sw.vendor, sw.model].filter(Boolean).join(' ') || '–'}</TableCell>
-                <TableCell>{locationText(sw) || '–'}</TableCell>
-                <TableCell>{sw.rack?.name ?? '–'}</TableCell>
-                <TableCell align="right">{sw._count?.ports ?? sw.portCount}</TableCell>
-                <TableCell align="right" onClick={(event) => event.stopPropagation()}>
-                  <Tooltip title="Schnellansicht">
-                    <IconButton size="small" onClick={() => setPreview(sw)}><VisibilityIcon fontSize="small" /></IconButton>
-                  </Tooltip>
-                  <Tooltip title="Details öffnen">
-                    <IconButton size="small" onClick={() => navigate(`/switches/${sw.id}`)}><OpenInNewIcon fontSize="small" /></IconButton>
-                  </Tooltip>
-                  {canWrite && (
-                    <Tooltip title="Bearbeiten">
-                      <IconButton size="small" onClick={() => openEdit(sw)}><EditIcon fontSize="small" /></IconButton>
-                    </Tooltip>
-                  )}
-                  {canDelete && (
-                    <Tooltip title="Löschen">
-                      <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(sw); }}>
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-            {filtered.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={8} align="center" sx={{ py: 6, color: 'text.secondary' }}>
-                  Keine Netzwerkknoten für die aktuellen Filter.
-                </TableCell>
-              </TableRow>
+      <PageHeader
+        title="Netzwerkknoten"
+        filters={(
+          <>
+            <TableSearch value={search} onChange={setSearch} placeholder="Hostname, IP, Modell, Rack …" label="Netzwerkknoten durchsuchen" />
+            <LocationFilter siteId={siteId} onChange={setSiteId} />
+            {q.data && (
+              <Typography variant="body2" color="text.secondary">{filtered.length} von {q.data.length} Netzwerkknoten</Typography>
             )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+          </>
+        )}
+        actions={(
+          <>
+            <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
+              disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
+              {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
+            </Button>
+            <Button startIcon={<NetworkPingIcon />} disabled={!q.data?.length || checkReach.isPending}
+              onClick={() => checkReach.mutate()}>
+              {checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit prüfen'}
+            </Button>
+            <Button startIcon={<QrCode2Icon />} disabled={!filtered.length}
+              onClick={() => setQr({ title: 'QR-Etiketten – Netzwerkknoten', labels: filtered.map(switchLabel) })}>
+              Etiketten drucken
+            </Button>
+            {canWrite && (
+              <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+                Neuer Netzwerkknoten
+              </Button>
+            )}
+          </>
+        )}
+      />
 
-      <Stack spacing={1.5} sx={{ display: { xs: 'flex', md: 'none' } }}>
-        {filtered.map((sw) => (
-          <Card key={sw.id}>
-            <CardActionArea onClick={() => navigate(`/switches/${sw.id}`)}>
-              <CardContent>
-                <Stack direction="row" alignItems="center" spacing={1}>
-                  {sw.kind === 'SD_RED' ? <LanIcon color="secondary" /> : <RouterIcon color="primary" />}
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography sx={{ fontWeight: 600 }} noWrap>{sw.hostname}</Typography>
-                    <Typography variant="body2" color="text.secondary" noWrap>
-                      {sw.managementIp ?? 'Keine Management-IP'} · {sw.rack?.name ?? 'Kein Rack'}
-                    </Typography>
-                  </Box>
-                  <Chip size="small" label={`${sw._count?.ports ?? sw.portCount} Ports`} />
-                </Stack>
-              </CardContent>
-            </CardActionArea>
-          </Card>
-        ))}
-        {filtered.length === 0 && <Typography color="text.secondary">Keine Netzwerkknoten für die aktuellen Filter.</Typography>}
-      </Stack>
+      <Card>
+        <CardContent>
+          <QueryState query={q}>
+            {(switches) => switches.length === 0 ? (
+              <EmptyState
+                icon={<RouterIcon fontSize="inherit" />}
+                title="Noch keine Netzwerkknoten"
+                description="Ein Netzwerkknoten ist ein Switch oder eine SD-RED mit seinen Ports. Nach dem Anlegen lassen sich Ports mit Patchfeldern, Datendosen und Endgeräten verbinden."
+                action={canWrite && <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neuer Netzwerkknoten</Button>}
+              />
+            ) : groups.length === 0 ? (
+              <EmptyState variant="filtered" onResetFilter={() => { setSiteId(null); setSearch(''); }} />
+            ) : (
+              <ScrollTable size="small" aria-label="Netzwerkknoten">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Status</TableCell>
+                    <TableCell>Hostname</TableCell>
+                    <TableCell>Management-IP</TableCell>
+                    <TableCell>Modell</TableCell>
+                    <TableCell>Raum</TableCell>
+                    <TableCell>Rack</TableCell>
+                    <TableCell align="right">Ports</TableCell>
+                    <TableCell align="right">Aktionen</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {groups.map((site) => (
+                    <Fragment key={site.key}>
+                      <GroupRow colSpan={colSpan} label={site.siteName} count={site.count}
+                        open={isOpen(site.key)} level={0} onToggle={() => toggle(site.key)} />
+                      {isOpen(site.key) && site.floors.map((fl) => (
+                        <Fragment key={fl.key}>
+                          <GroupRow colSpan={colSpan} label={fl.label} count={fl.items.length}
+                            open={isOpen(fl.key)} level={1} onToggle={() => toggle(fl.key)} />
+                          {isOpen(fl.key) && fl.items.map((sw) => (
+                            <TableRow
+                              key={sw.id}
+                              hover
+                              selected={previewId === sw.id}
+                              sx={{ cursor: 'pointer' }}
+                              onClick={() => navigate(`/switches/${sw.id}`)}
+                            >
+                              <TableCell><ReachChip r={reach[sw.id]} /></TableCell>
+                              <TableCell>
+                                <Stack direction="row" spacing={1} alignItems="center">
+                                  {sw.kind === 'SD_RED'
+                                    ? <LanIcon fontSize="small" color="secondary" titleAccess="SD-RED" />
+                                    : <RouterIcon fontSize="small" color="primary" titleAccess="Switch" />}
+                                  <EntityLink to={`/switches/${sw.id}`} fontWeight={600}>{sw.hostname}</EntityLink>
+                                </Stack>
+                              </TableCell>
+                              <TableCell>{sw.managementIp ?? '–'}</TableCell>
+                              <TableCell>{[sw.vendor, sw.model].filter(Boolean).join(' ') || '–'}</TableCell>
+                              <TableCell>
+                                {sw.rack?.room ? <EntityLink to={`/rooms/${sw.rack.room.id}`}>{sw.rack.room.name}</EntityLink> : '–'}
+                              </TableCell>
+                              <TableCell>
+                                {sw.rack ? <EntityLink to={`/racks/${sw.rack.id}`}>{sw.rack.name}</EntityLink> : '–'}
+                                {sw.rack && sw.rackPosition != null && (
+                                  <Typography component="span" variant="caption" color="text.secondary"> · HE {sw.rackPosition}</Typography>
+                                )}
+                              </TableCell>
+                              <TableCell align="right">{sw._count?.ports ?? sw.portCount}</TableCell>
+                              <TableCell align="right" onClick={(event) => event.stopPropagation()}>
+                                <Tooltip title="Schnellansicht">
+                                  <IconButton size="small" aria-label={`Schnellansicht ${sw.hostname}`} onClick={() => setPreviewId(sw.id)}>
+                                    <VisibilityIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                                <Tooltip title="QR-Etikett">
+                                  <IconButton size="small" aria-label={`QR-Etikett für ${sw.hostname}`}
+                                    onClick={() => setQr({ title: `QR-Etikett – ${sw.hostname}`, labels: [switchLabel(sw)] })}>
+                                    <QrCode2Icon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                                {canWrite && (
+                                  <Tooltip title="Bearbeiten">
+                                    <IconButton size="small" aria-label={`${sw.hostname} bearbeiten`} onClick={() => openEdit(sw)}>
+                                      <EditIcon fontSize="small" />
+                                    </IconButton>
+                                  </Tooltip>
+                                )}
+                                {canDelete && (
+                                  <Tooltip title="Löschen">
+                                    <IconButton size="small" color="error" aria-label={`${sw.hostname} löschen`}
+                                      onClick={() => { setDeleteError(undefined); setToDelete(sw); }}>
+                                      <DeleteIcon fontSize="small" />
+                                    </IconButton>
+                                  </Tooltip>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </Fragment>
+                      ))}
+                    </Fragment>
+                  ))}
+                </TableBody>
+              </ScrollTable>
+            )}
+          </QueryState>
+        </CardContent>
+      </Card>
 
+      {/* Schnellansicht (über das Augen-Symbol erreichbar; Zeilenklick öffnet die Detailseite) */}
       <Drawer
         anchor="right"
         open={preview !== null}
-        onClose={() => setPreview(null)}
+        onClose={() => setPreviewId(null)}
         sx={(theme) => ({ zIndex: theme.zIndex.drawer + 2 })}
-        PaperProps={{ sx: { bgcolor: 'background.paper' } }}
+        PaperProps={{ sx: { bgcolor: 'background.paper' }, 'aria-label': 'Schnellansicht' }}
       >
         <Box sx={{ width: { xs: '100vw', sm: 380 }, maxWidth: '100vw', p: 2.5, boxSizing: 'border-box' }}>
           {preview && (
             <Stack spacing={2}>
               <Stack direction="row" alignItems="center" spacing={1}>
                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <Typography variant="h6" noWrap>{preview.hostname}</Typography>
+                  <Typography variant="h6" component="h2" noWrap>{preview.hostname}</Typography>
                   <Typography variant="caption" color="text.secondary">Schnellansicht</Typography>
                 </Box>
-                <IconButton aria-label="Schnellansicht schließen" onClick={() => setPreview(null)}><CloseIcon /></IconButton>
+                <IconButton aria-label="Schnellansicht schließen" onClick={() => setPreviewId(null)}><CloseIcon /></IconButton>
               </Stack>
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                <Chip
-                  size="small"
-                  color={reach[preview.id]?.reachable === false ? 'error' : reach[preview.id]?.reachable ? 'success' : 'default'}
-                  label={reach[preview.id]?.reachable === false ? 'Offline' : reach[preview.id]?.reachable ? 'Online' : 'Ungeprüft'}
-                />
+                <ReachChip r={reach[preview.id]} />
                 {preview.kind === 'SD_RED' && <Chip size="small" color="secondary" label="SD-RED" />}
                 <Chip size="small" variant="outlined" label={`${preview._count?.ports ?? preview.portCount} Ports`} />
+                {(preview.sfpPortCount ?? 0) > 0 && <Chip size="small" variant="outlined" label={`${preview.sfpPortCount} SFP`} />}
               </Stack>
               <Box>
                 <Typography variant="subtitle2" gutterBottom>Allgemein</Typography>
                 <Stack spacing={0.75}>
-                  <InfoRow label="Management-IP" value={preview.managementIp} />
-                  <InfoRow label="Modell" value={[preview.vendor, preview.model].filter(Boolean).join(' ')} />
-                  <InfoRow label="Seriennummer" value={preview.serialNumber} />
-                  <InfoRow label="Rack" value={preview.rack?.name} />
-                  <InfoRow label="Standort" value={locationText(preview)} />
+                  <KeyValueRow label="Management-IP" value={preview.managementIp} />
+                  <KeyValueRow label="Modell" value={[preview.vendor, preview.model].filter(Boolean).join(' ')} />
+                  <KeyValueRow label="Seriennummer" value={preview.serialNumber} />
+                  <KeyValueRow label="Firmware" value={preview.firmware} />
+                  <KeyValueRow label="Rack" value={preview.rack
+                    ? <EntityLink to={`/racks/${preview.rack.id}`}>{preview.rack.name}{preview.rackPosition != null ? ` · HE ${preview.rackPosition}` : ''}</EntityLink>
+                    : null} />
+                  <KeyValueRow label="Raum" value={preview.rack?.room
+                    ? <EntityLink to={`/rooms/${preview.rack.room.id}`}>{roomLabel(preview.rack.room)}</EntityLink>
+                    : null} />
+                  <KeyValueRow label="Beschreibung" value={preview.description} />
                 </Stack>
               </Box>
               <Button variant="contained" startIcon={<OpenInNewIcon />} onClick={() => navigate(`/switches/${preview.id}`)}>

@@ -1,6 +1,6 @@
 {
   "name": "netzwerkverwaltung",
-  "version": "1.43.1",
+  "version": "1.46.0",
   "private": true,
   "description": "Netzwerkdokumentations- und Patchmanagement-System",
   "workspaces": [
@@ -11,16 +11,32 @@
     "dev:api": "npm run start:dev --workspace apps/api",
     "dev:web": "npm run dev --workspace apps/web",
     "build": "npm run build --workspace apps/api && npm run build --workspace apps/web",
+    "lint": "eslint apps/api/src apps/web/src",
+    "lint:api": "eslint apps/api/src apps/api/prisma apps/api/test",
+    "lint:web": "eslint apps/web/src",
+    "format": "prettier --write apps/api",
+    "format:check": "prettier --check apps/api",
     "db:generate": "npm run prisma:generate --workspace apps/api",
     "db:migrate": "npm run prisma:migrate --workspace apps/api",
     "db:deploy": "npm run prisma:deploy --workspace apps/api",
     "db:seed": "npm run prisma:seed --workspace apps/api",
     "db:studio": "npm run prisma:studio --workspace apps/api",
-    "test": "npm run test:e2e --workspace apps/api",
+    "test": "npm run test:unit --workspace apps/api",
+    "test:unit": "npm run test:unit --workspace apps/api",
+    "test:e2e": "npm run test:e2e --workspace apps/api",
     "release:validate": "node scripts/validate-release-notes.mjs"
   },
   "devDependencies": {
-    "npm-run-all": "^4.1.5"
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.7",
+    "globals": "^17.12.0",
+    "npm-run-all": "^4.1.5",
+    "prettier": "^3.9.7",
+    "typescript-eslint": "^8.70.0"
   },
   "engines": {
     "node": ">=20.0.0"

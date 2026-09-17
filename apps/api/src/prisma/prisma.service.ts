@@ -10,6 +10,12 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     // das Standardverhalten von `pg` ab (sonst: unendlicher Connect-Timeout
     // und kein Fehler-Handler -> haengende Requests bzw. Prozess-Crash).
     super({
+      // Verschluesselte SNMP-Secrets (AES-GCM-Ciphertext) nie ungefragt ausliefern:
+      // Sie werden global aus allen Switch-Ergebnissen entfernt und nur dort per
+      // explizitem `select` geladen, wo sie entschluesselt werden (SNMP-Abfragen).
+      omit: {
+        switch: { snmpCommunityEnc: true, snmpV3AuthKeyEnc: true, snmpV3PrivKeyEnc: true },
+      },
       adapter: new PrismaPg(
         {
           connectionString: process.env.DATABASE_URL,

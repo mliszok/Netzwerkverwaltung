@@ -1,11 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Box, Button, MenuItem, Stack, TextField } from '@mui/material';
+import { Alert, Autocomplete, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import { api } from '../api/client';
+import { queryKeys, useRacks, useSites, useSwitches } from '../api/queries';
 import { FormDialog } from './FormDialog';
-import { errorMessage } from '../lib/format';
-import type { NodeKind, Rack, Site, SwitchModel } from '../types';
+import { errorMessage, errorStatus, roomLabel } from '../lib/format';
+import { toast } from '../lib/toast';
+import {
+  DEFAULT_PORT_PATTERN, PORT_PATTERN_MAX_LENGTH, PORT_PATTERN_PRESETS, isValidPortPattern, previewPortNames,
+} from './switch/portUtils';
+import type { NodeKind, SwitchModel } from '../types';
+
+/** Freier HE-Block aus GET /racks/:id/free-slots. */
+interface FreeSlot {
+  position: number;
+  units: number;
+}
+
+const CUSTOM_PATTERN = 'custom';
 
 interface SwitchForm {
   kind: NodeKind;
@@ -22,12 +35,20 @@ interface SwitchForm {
   portCount: string;
   wanPortCount: string;
   sfpPortCount: string;
+  /** Namensschema der Ports (nur beim Anlegen), Platzhalter {n}. */
+  portNamePattern: string;
+  /** Gewählte Vorlage (Schlüssel aus PORT_PATTERN_PRESETS) oder 'custom'. */
+  patternPreset: string;
   description: string;
 }
 
+const DEFAULT_PORT_COUNT: Record<NodeKind, number> = { SWITCH: 48, SD_RED: 4 };
+
 const EMPTY: SwitchForm = {
   kind: 'SWITCH', hostname: '', vendor: '', model: '', managementIp: '', serialNumber: '', firmware: '',
-  siteId: '', rackId: '', rackPosition: '', rackUnits: '1', portCount: '', wanPortCount: '1', sfpPortCount: '0',
+  siteId: '', rackId: '', rackPosition: '', rackUnits: '1',
+  portCount: String(DEFAULT_PORT_COUNT.SWITCH), wanPortCount: '1', sfpPortCount: '0',
+  portNamePattern: DEFAULT_PORT_PATTERN.SWITCH, patternPreset: presetKeyFor(DEFAULT_PORT_PATTERN.SWITCH),
   description: '',
 };
 
@@ -38,9 +59,14 @@ const RED_MODELS: Record<string, { lan: number; wan: number }> = {
 };
 const DEFAULT_RED_MODEL = 'SD-RED 20';
 
+function presetKeyFor(pattern: string): string {
+  return PORT_PATTERN_PRESETS.find((p) => p.pattern === pattern)?.key ?? CUSTOM_PATTERN;
+}
+
 function toForm(sw: SwitchModel): SwitchForm {
+  const kind = sw.kind ?? 'SWITCH';
   return {
-    kind: sw.kind ?? 'SWITCH',
+    kind,
     hostname: sw.hostname,
     vendor: sw.vendor ?? '',
     model: sw.model ?? '',
@@ -56,6 +82,8 @@ function toForm(sw: SwitchModel): SwitchForm {
     portCount: String(sw.portCount),
     wanPortCount: '1',
     sfpPortCount: String(sw.sfpPortCount ?? 0),
+    portNamePattern: DEFAULT_PORT_PATTERN[kind],
+    patternPreset: presetKeyFor(DEFAULT_PORT_PATTERN[kind]),
     description: sw.description ?? '',
   };
 }
@@ -64,6 +92,10 @@ function toForm(sw: SwitchModel): SwitchForm {
  * Anlegen/Bearbeiten eines Netzwerkknotens (Switch oder Sophos SD-RED).
  * Wiederverwendbar in der Liste und in der Switch-Detailansicht.
  * `value === null` => Anlegen, sonst Bearbeiten.
+ *
+ * Beim Anlegen: Port-Namensschema (Vorlagen + frei) mit Vorschau, sichtbarer
+ * Portanzahl-Default. Rack-Position: freie HE-Blöcke des Racks als Auswahl
+ * (GET /racks/:id/free-slots), Überschneidungen (409) erscheinen am Feld.
  */
 export function SwitchFormDialog({ open, value, onClose }: {
   open: boolean;
@@ -74,27 +106,30 @@ export function SwitchFormDialog({ open, value, onClose }: {
   const isEdit = value != null;
   const [form, setForm] = useState<SwitchForm>(EMPTY);
   const [formError, setFormError] = useState<string>();
+  const [fieldErrors, setFieldErrors] = useState<{ hostname?: string; rackPosition?: string }>({});
   const [copyFromId, setCopyFromId] = useState('');
 
-  const { data: switchList } = useQuery({
-    queryKey: ['switches'],
-    queryFn: async () => (await api.get<SwitchModel[]>('/switches')).data,
-    enabled: open,
-  });
-  const { data: racks } = useQuery({
-    queryKey: ['racks'],
-    queryFn: async () => (await api.get<Rack[]>('/racks')).data,
-    enabled: open,
-  });
-  const { data: sites } = useQuery({
-    queryKey: ['sites'],
-    queryFn: async () => (await api.get<Site[]>('/sites')).data,
-    enabled: open,
+  const { data: switchList } = useSwitches({ enabled: open });
+  const { data: racks } = useRacks({ enabled: open });
+  const { data: sites } = useSites({ enabled: open });
+
+  // Freie HE-Blöcke des gewählten Racks, passend zur Höhe des Geräts.
+  const units = Math.max(1, Math.trunc(Number(form.rackUnits)) || 1);
+  const freeSlotsQ = useQuery<FreeSlot[]>({
+    queryKey: [...queryKeys.racks.detail(form.rackId), 'free-slots', units],
+    queryFn: async () => (await api.get<FreeSlot[]>(`/racks/${form.rackId}/free-slots`, { params: { units } })).data,
+    enabled: open && form.rackId !== '',
   });
 
   // Formular bei jedem Öffnen (oder Wechsel des bearbeiteten Switches) befüllen.
   useEffect(() => {
-    if (open) { setForm(value ? toForm(value) : EMPTY); setCopyFromId(''); setFormError(undefined); }
+    if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Formular beim Öffnen zurücksetzen; der Dialog bleibt gemountet
+      setForm(value ? toForm(value) : EMPTY);
+      setCopyFromId('');
+      setFormError(undefined);
+      setFieldErrors({});
+    }
   }, [open, value]);
 
   // Daten eines bestehenden Switches übernehmen – außer Seriennummer, Management-IP,
@@ -103,14 +138,19 @@ export function SwitchFormDialog({ open, value, onClose }: {
     setCopyFromId(id);
     const src = (switchList ?? []).find((sw) => String(sw.id) === id);
     if (!src) return;
-    setForm({ ...toForm(src), serialNumber: '', managementIp: '', siteId: '', rackId: '', rackPosition: '', description: '' });
+    setForm((f) => ({
+      ...toForm(src), serialNumber: '', managementIp: '', siteId: '', rackId: '', rackPosition: '', description: '',
+      // Namensschema des Vorbilds aus dessen Portnamen ist hier nicht bekannt – die Wahl des Nutzers behalten.
+      portNamePattern: f.portNamePattern, patternPreset: f.patternPreset,
+    }));
   };
+
+  const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
+  const orNullStr = (s: string) => (s.trim() === '' ? null : s.trim());
+  const orNullNum = (s: string) => (s.trim() === '' ? null : Number(s));
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
-      const orNullStr = (s: string) => (s.trim() === '' ? null : s.trim());
-      const orNullNum = (s: string) => (s.trim() === '' ? null : Number(s));
       const payload: Record<string, unknown> = {
         kind: form.kind,
         hostname: form.hostname.trim(),
@@ -124,7 +164,8 @@ export function SwitchFormDialog({ open, value, onClose }: {
         description: orNullStr(form.description),
       };
       if (isEdit) {
-        // Rack-Felder nur senden, wenn tatsächlich geändert (sonst „verbaut"-Schutz).
+        // Rack-Felder nur senden, wenn tatsächlich geändert (sonst „verbaut"-Schutz);
+        // `null` löst den Knoten aus dem Rack.
         const newRackId = orNullNum(form.rackId);
         const newPos = orNullNum(form.rackPosition);
         if (newRackId !== (value?.rackId ?? null)) payload.rackId = newRackId;
@@ -133,48 +174,126 @@ export function SwitchFormDialog({ open, value, onClose }: {
           const newSfp = num(form.sfpPortCount) ?? 0;
           if (newSfp !== (value?.sfpPortCount ?? 0)) payload.sfpPortCount = newSfp;
         }
-        await api.patch(`/switches/${value!.id}`, payload);
-      } else {
-        payload.rackId = orNullNum(form.rackId);
-        payload.rackPosition = orNullNum(form.rackPosition);
-        if (form.kind === 'SD_RED') payload.wanPortCount = num(form.wanPortCount) ?? 1;
-        if (form.kind === 'SWITCH') payload.sfpPortCount = num(form.sfpPortCount) ?? 0;
-        await api.post('/switches', payload);
+        return (await api.patch<SwitchModel>(`/switches/${value!.id}`, payload)).data;
       }
+      payload.rackId = orNullNum(form.rackId);
+      payload.rackPosition = orNullNum(form.rackPosition);
+      payload.portNamePattern = form.portNamePattern.trim();
+      if (form.kind === 'SD_RED') payload.wanPortCount = num(form.wanPortCount) ?? 1;
+      if (form.kind === 'SWITCH') payload.sfpPortCount = num(form.sfpPortCount) ?? 0;
+      return (await api.post<SwitchModel>('/switches', payload)).data;
     },
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['switches'] });
-      if (isEdit) await qc.invalidateQueries({ queryKey: ['switch', String(value!.id)] });
+    onSuccess: async (saved) => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.switches.all }),
+        qc.invalidateQueries({ queryKey: queryKeys.switches.detail(saved?.id ?? value?.id) }),
+        qc.invalidateQueries({ queryKey: queryKeys.racks.details }),
+        qc.invalidateQueries({ queryKey: queryKeys.dashboard.stats }),
+      ]);
+      toast.success(isEdit ? 'Netzwerkknoten gespeichert.' : `Netzwerkknoten „${saved?.hostname ?? form.hostname.trim()}" angelegt.`);
       onClose();
     },
-    onError: (e) => setFormError(errorMessage(e)),
+    onError: (e) => {
+      const msg = errorMessage(e);
+      setFormError(msg);
+      // 409: Hostname doppelt oder HE-Überschneidung – am passenden Feld markieren.
+      if (errorStatus(e) === 409) {
+        if (/hostname/i.test(msg)) setFieldErrors({ hostname: msg });
+        else if (/HE|Position|überschneid|belegt|Rack/i.test(msg)) setFieldErrors({ rackPosition: msg });
+      }
+    },
   });
 
   const removeFromRack = useMutation({
     mutationFn: async (id: number) => { await api.post(`/switches/${id}/remove-from-rack`); },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['switches'] });
-      if (isEdit) await qc.invalidateQueries({ queryKey: ['switch', String(value!.id)] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.switches.all }),
+        qc.invalidateQueries({ queryKey: queryKeys.switches.detail(value?.id) }),
+        qc.invalidateQueries({ queryKey: queryKeys.racks.details }),
+      ]);
       setForm((f) => ({ ...f, siteId: '', rackId: '', rackPosition: '' }));
+      toast.success('Aus dem Rack entfernt.');
     },
     onError: (e) => setFormError(errorMessage(e)),
   });
 
-  // Racks des gewählten Standorts (erst nach Standortwahl auswählbar).
-  const formRacks = form.siteId === ''
-    ? []
-    : (racks ?? []).filter((r) => r.room?.floor?.building?.site?.id === Number(form.siteId));
+  // Racks des gewählten Standorts; ohne Standortwahl alle Racks (mit Raum-Pfad).
+  const formRacks = useMemo(() => {
+    const all = racks ?? [];
+    if (form.siteId === '') return all;
+    return all.filter((r) => r.room?.floor?.building?.site?.id === Number(form.siteId));
+  }, [racks, form.siteId]);
+
+  // Startpositionen, an denen ein Gerät mit `units` HE passt (aus den freien Blöcken);
+  // beim Bearbeiten zusätzlich die aktuelle Position (vom Gerät selbst belegt).
+  const positionOptions = useMemo(() => {
+    const opts: { value: string; hint: string }[] = [];
+    const seen = new Set<string>();
+    if (isEdit && value?.rackId != null && String(value.rackId) === form.rackId && value.rackPosition != null) {
+      opts.push({ value: String(value.rackPosition), hint: 'aktuelle Position' });
+      seen.add(String(value.rackPosition));
+    }
+    for (const block of freeSlotsQ.data ?? []) {
+      for (let pos = block.position; pos <= block.position + block.units - units; pos++) {
+        const v = String(pos);
+        if (seen.has(v)) continue;
+        seen.add(v);
+        opts.push({ value: v, hint: `frei: HE ${block.position}–${block.position + block.units - 1} (${block.units} HE)` });
+      }
+    }
+    return opts;
+  }, [freeSlotsQ.data, units, isEdit, value, form.rackId]);
+  const positionHint = form.rackId === ''
+    ? 'Erst ein Rack wählen'
+    : freeSlotsQ.isLoading
+      ? 'Freie Plätze werden geladen …'
+      : freeSlotsQ.isError
+        ? 'Freie Plätze konnten nicht geladen werden – Position frei eingeben.'
+        : positionOptions.length === 0
+          ? `Kein freier Block mit ${units} HE – Position frei eingeben oder Rack anpassen.`
+          : `${positionOptions.length} freie Startpositionen (unterste HE des Geräts)`;
+
+  const patternValid = isValidPortPattern(form.portNamePattern);
+  const patternPreview = previewPortNames(form.portNamePattern, 1, Math.min(3, Number(form.portCount) || 3));
 
   const handleSubmit = async () => {
     setFormError(undefined);
-    if (!form.hostname.trim()) { setFormError('Hostname ist erforderlich.'); return; }
-    await saveMutation.mutateAsync();
+    setFieldErrors({});
+    if (!form.hostname.trim()) { setFieldErrors({ hostname: 'Hostname ist erforderlich.' }); setFormError('Hostname ist erforderlich.'); return; }
+    if (!isEdit && !patternValid) {
+      setFormError(`Das Port-Namensschema muss den Platzhalter {n} enthalten (max. ${PORT_PATTERN_MAX_LENGTH} Zeichen).`);
+      return;
+    }
+    if (form.rackPosition.trim() !== '' && (!Number.isInteger(Number(form.rackPosition)) || Number(form.rackPosition) < 1)) {
+      setFieldErrors({ rackPosition: 'Die Position muss eine ganze Zahl ≥ 1 sein.' });
+      setFormError('Die Rack-Position ist ungültig.');
+      return;
+    }
+    try { await saveMutation.mutateAsync(); } catch { /* Meldung steht in formError */ }
+  };
+
+  const setKind = (kind: NodeKind) => {
+    if (kind === 'SD_RED') {
+      const preset = RED_MODELS[DEFAULT_RED_MODEL];
+      setForm((f) => ({
+        ...f, kind, vendor: RED_VENDOR, model: DEFAULT_RED_MODEL, managementIp: '', firmware: '',
+        portCount: isEdit ? f.portCount : String(preset.lan), wanPortCount: String(preset.wan),
+        portNamePattern: DEFAULT_PORT_PATTERN.SD_RED, patternPreset: presetKeyFor(DEFAULT_PORT_PATTERN.SD_RED),
+      }));
+    } else {
+      setForm((f) => ({
+        ...f, kind,
+        portCount: isEdit ? f.portCount : String(DEFAULT_PORT_COUNT.SWITCH),
+        portNamePattern: DEFAULT_PORT_PATTERN.SWITCH, patternPreset: presetKeyFor(DEFAULT_PORT_PATTERN.SWITCH),
+      }));
+    }
   };
 
   return (
     <FormDialog
       open={open}
-      title={isEdit ? 'Netzwerkknoten bearbeiten' : 'Neuer Netzwerkknoten'}
+      title={isEdit ? `Netzwerkknoten bearbeiten – ${value.hostname}` : 'Neuer Netzwerkknoten'}
       onSubmit={handleSubmit}
       onCancel={onClose}
       loading={saveMutation.isPending}
@@ -184,22 +303,13 @@ export function SwitchFormDialog({ open, value, onClose }: {
         {/* Typ zuerst – steuert, welche Felder darunter erscheinen. */}
         <TextField
           select label="Typ" value={form.kind}
-          onChange={(e) => {
-            const kind = e.target.value as NodeKind;
-            if (kind === 'SD_RED') {
-              const preset = RED_MODELS[DEFAULT_RED_MODEL];
-              setForm((f) => ({
-                ...f, kind, vendor: RED_VENDOR, model: DEFAULT_RED_MODEL, managementIp: '', firmware: '',
-                portCount: isEdit ? f.portCount : String(preset.lan), wanPortCount: String(preset.wan),
-              }));
-            } else {
-              setForm((f) => ({ ...f, kind }));
-            }
-          }}
+          onChange={(e) => setKind(e.target.value as NodeKind)}
           helperText={form.kind === 'SD_RED'
             ? 'Sophos SD-RED: wenige LAN-Ports + WAN-Uplink, kein lokales SNMP'
             : undefined}
-          fullWidth autoFocus
+          fullWidth
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
+            autoFocus
         >
           <MenuItem value="SWITCH">Switch</MenuItem>
           <MenuItem value="SD_RED">Sophos SD-RED</MenuItem>
@@ -210,39 +320,44 @@ export function SwitchFormDialog({ open, value, onClose }: {
           <TextField
             select label="Von Switch kopieren" value={copyFromId}
             onChange={(e) => applyCopyFrom(e.target.value)}
-            helperText="Übernimmt alle Daten außer Seriennummer und Management-IP" fullWidth
+            helperText="Übernimmt alle Daten außer Seriennummer, Management-IP und Rack" fullWidth
           >
             <MenuItem value="">— leer beginnen —</MenuItem>
-            {switchList?.map((sw) => <MenuItem key={sw.id} value={String(sw.id)}>{sw.hostname}</MenuItem>)}
+            {switchList?.filter((sw) => sw.kind !== 'SD_RED').map((sw) => <MenuItem key={sw.id} value={String(sw.id)}>{sw.hostname}</MenuItem>)}
           </TextField>
         )}
 
         <TextField label="Hostname" value={form.hostname} required fullWidth
-          onChange={(e) => setForm((f) => ({ ...f, hostname: e.target.value }))} />
+          error={!!fieldErrors.hostname} helperText={fieldErrors.hostname}
+          inputProps={{ maxLength: 100, spellCheck: false }}
+          onChange={(e) => { setForm((f) => ({ ...f, hostname: e.target.value })); setFieldErrors((fe) => ({ ...fe, hostname: undefined })); }} />
 
         {form.kind === 'SWITCH' ? (
           <>
-            <Stack direction="row" spacing={2}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField label="Hersteller" value={form.vendor} fullWidth
                 onChange={(e) => setForm((f) => ({ ...f, vendor: e.target.value }))} />
               <TextField label="Modell" value={form.model} fullWidth
                 onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
             </Stack>
-            <Stack direction="row" spacing={2}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField label="Management-IP" value={form.managementIp} fullWidth
+                inputProps={{ inputMode: 'decimal', spellCheck: false }}
                 onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))} />
               <TextField label="Firmware" value={form.firmware} fullWidth
                 onChange={(e) => setForm((f) => ({ ...f, firmware: e.target.value }))} />
             </Stack>
             <TextField label="Seriennummer" value={form.serialNumber} fullWidth
               onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))} />
-            <Stack direction="row" spacing={2}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField label="Port-Anzahl" type="number" value={form.portCount} fullWidth
+                inputProps={{ min: 0, max: 512 }}
                 helperText={isEdit
                   ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
-                  : 'Legt die Ports beim Anlegen an'}
+                  : 'Legt die Ports beim Anlegen an (Standard 48)'}
                 onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))} />
               <TextField label="davon SFP-Ports" type="number" value={form.sfpPortCount} fullWidth
+                inputProps={{ min: 0, max: 8 }}
                 helperText={isEdit ? 'setzt die letzten N Ports auf SFP' : 'die letzten N Ports als SFP'}
                 onChange={(e) => setForm((f) => ({ ...f, sfpPortCount: e.target.value }))} />
             </Stack>
@@ -265,14 +380,16 @@ export function SwitchFormDialog({ open, value, onClose }: {
             </TextField>
             <TextField label="RED-ID" value={form.serialNumber} fullWidth
               onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))} />
-            <Stack direction="row" spacing={2}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField label="LAN-Ports" type="number" value={form.portCount} fullWidth
+                inputProps={{ min: 0, max: 512 }}
                 helperText={isEdit
                   ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
                   : 'aus Modell vorbelegt'}
                 onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))} />
               {!isEdit && (
                 <TextField label="WAN-Ports" type="number" value={form.wanPortCount} fullWidth
+                  inputProps={{ min: 0, max: 4 }}
                   helperText="aus Modell vorbelegt"
                   onChange={(e) => setForm((f) => ({ ...f, wanPortCount: e.target.value }))} />
               )}
@@ -280,29 +397,95 @@ export function SwitchFormDialog({ open, value, onClose }: {
           </>
         )}
 
+        {/* Namensschema der Ports – nur beim Anlegen; später über „Ports umbenennen". */}
+        {!isEdit && (
+          <Box>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField
+                select fullWidth label="Port-Namensschema" value={form.patternPreset}
+                onChange={(e) => {
+                  const key = e.target.value;
+                  const p = PORT_PATTERN_PRESETS.find((x) => x.key === key);
+                  setForm((f) => ({ ...f, patternPreset: key, portNamePattern: p ? p.pattern : f.portNamePattern }));
+                }}
+              >
+                {PORT_PATTERN_PRESETS.map((p) => <MenuItem key={p.key} value={p.key}>{p.label}</MenuItem>)}
+                <MenuItem value={CUSTOM_PATTERN}>Frei (eigenes Muster)</MenuItem>
+              </TextField>
+              <TextField
+                fullWidth label="Muster" value={form.portNamePattern} required
+                error={form.portNamePattern !== '' && !patternValid}
+                inputProps={{ maxLength: PORT_PATTERN_MAX_LENGTH, spellCheck: false }}
+                onChange={(e) => setForm((f) => ({ ...f, portNamePattern: e.target.value, patternPreset: CUSTOM_PATTERN }))}
+              />
+            </Stack>
+            <Typography variant="caption" color={patternValid ? 'text.secondary' : 'error'} sx={{ display: 'block', mt: 0.5 }}>
+              {patternValid
+                ? `Vorschau: ${patternPreview.join(', ')}${(Number(form.portCount) || 0) > 3 ? ', …' : ''}${form.kind === 'SD_RED' ? ' (WAN-Ports heißen WAN bzw. WAN1, WAN2)' : ''}`
+                : 'Das Muster muss den Platzhalter {n} für die Portnummer enthalten.'}
+            </Typography>
+          </Box>
+        )}
+
         <TextField
-          select label="Standort" value={form.siteId}
-          onChange={(e) => setForm((f) => ({ ...f, siteId: e.target.value, rackId: '' }))} fullWidth
+          select label="Standort (Filter für Racks)" value={form.siteId}
+          onChange={(e) => setForm((f) => ({ ...f, siteId: e.target.value, rackId: '', rackPosition: '' }))} fullWidth
         >
-          <MenuItem value="">— keiner —</MenuItem>
+          <MenuItem value="">— alle —</MenuItem>
           {sites?.map((s) => <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>)}
         </TextField>
-        <Stack direction="row" spacing={2}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField
-            select label="Rack" value={form.rackId} disabled={form.siteId === ''}
-            helperText={form.siteId === '' ? 'Erst einen Standort wählen' : undefined} fullWidth
-            onChange={(e) => setForm((f) => ({ ...f, rackId: e.target.value }))}
+            select label="Rack" value={form.rackId} fullWidth
+            helperText={formRacks.length === 0 ? 'Keine Racks vorhanden' : undefined}
+            onChange={(e) => { setForm((f) => ({ ...f, rackId: e.target.value, rackPosition: '' })); setFieldErrors((fe) => ({ ...fe, rackPosition: undefined })); }}
           >
             <MenuItem value="">— keines —</MenuItem>
             {formRacks.map((r) => (
-              <MenuItem key={r.id} value={String(r.id)}>{r.name}{r.room?.name ? ` · ${r.room.name}` : ''}</MenuItem>
+              <MenuItem key={r.id} value={String(r.id)}>
+                {r.name}{r.room ? ` · ${form.siteId === '' ? roomLabel(r.room) : r.room.name}` : ''}
+              </MenuItem>
             ))}
           </TextField>
-          <TextField label="Position (HE)" type="number" value={form.rackPosition} fullWidth
-            onChange={(e) => setForm((f) => ({ ...f, rackPosition: e.target.value }))} />
-          <TextField label="Höhe (HE)" type="number" value={form.rackUnits} fullWidth
+          <TextField label="Höhe (HE)" type="number" value={form.rackUnits} sx={{ width: { sm: 140 } }}
+            inputProps={{ min: 1 }}
             onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))} />
         </Stack>
+        <Autocomplete
+          freeSolo
+          disabled={form.rackId === ''}
+          options={positionOptions.map((o) => o.value)}
+          value={form.rackPosition}
+          inputValue={form.rackPosition}
+          onInputChange={(_, v) => { setForm((f) => ({ ...f, rackPosition: v })); setFieldErrors((fe) => ({ ...fe, rackPosition: undefined })); }}
+          onChange={(_, v) => setForm((f) => ({ ...f, rackPosition: v ?? '' }))}
+          getOptionLabel={(o) => `${o}`}
+          renderOption={(props, option) => {
+            const { key: _key, ...rest } = props as typeof props & { key?: string };
+            const hint = positionOptions.find((o) => o.value === option)?.hint;
+            return (
+              <Box component="li" key={option} {...rest} sx={{ display: 'flex', gap: 1, alignItems: 'baseline' }}>
+                <Typography variant="body2">HE {option}</Typography>
+                {hint && <Typography variant="caption" color="text.secondary">{hint}</Typography>}
+              </Box>
+            );
+          }}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              label="Position (HE)"
+              error={!!fieldErrors.rackPosition}
+              helperText={fieldErrors.rackPosition ?? positionHint}
+              inputProps={{ ...params.inputProps, inputMode: 'numeric' }}
+            />
+          )}
+        />
+        {form.rackId !== '' && freeSlotsQ.isSuccess && positionOptions.length === 0 && (
+          <Alert severity="warning" sx={{ py: 0 }}>
+            In diesem Rack ist kein zusammenhängender Block mit {units} HE frei. Eine freie Eingabe wird
+            vom Server auf Überschneidungen geprüft.
+          </Alert>
+        )}
         {value?.rackId != null && (
           <Box>
             <Button size="small" color="warning" startIcon={<RemoveCircleOutlineIcon />}
@@ -313,6 +496,7 @@ export function SwitchFormDialog({ open, value, onClose }: {
           </Box>
         )}
         <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
+          inputProps={{ maxLength: 1000 }}
           onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
       </Stack>
     </FormDialog>

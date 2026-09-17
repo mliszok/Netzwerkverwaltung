@@ -1,10 +1,15 @@
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Prisma, Role } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
+import { anonymizedEmail, anonymizedName } from '../common/auth/anonymized-user';
 
 // Ersatzinhalt für redigierte Audit-Payloads bei der Anonymisierung (DSGVO Art. 17).
 const REDACTED: Prisma.InputJsonValue = { _redacted: 'anonymisiert (DSGVO Art. 17)' };
@@ -61,24 +66,49 @@ export class UsersService {
         email: dto.email,
         role: dto.role ?? Role.READER,
         passwordHash: await bcrypt.hash(dto.password, 10),
-        tenants: dto.tenantIds?.length
-          ? { create: dto.tenantIds.map((tenantId) => ({ tenantId })) }
-          : undefined,
+        tenants: dto.tenantIds?.length ? { create: dto.tenantIds.map((tenantId) => ({ tenantId })) } : undefined,
       },
       select: publicSelect,
     });
     return shape(user);
   }
 
+  /**
+   * Wirft 409, wenn nach der Aktion kein aktiver Administrator mehr uebrig
+   * bliebe. Anonymisierte Konten sind bereits auf READER gesetzt und zaehlen
+   * daher nicht mit.
+   */
+  private async assertNotLastAdmin(message: string) {
+    const admins = await this.prisma.user.count({ where: { role: Role.ADMIN } });
+    if (admins <= 1) throw new ConflictException(message);
+  }
+
+  /**
+   * Admin- oder Selbst-Update. `actingUserId` = der ausfuehrende Benutzer: Die
+   * eigene Administrator-Rolle darf nicht abgegeben werden (400), der letzte
+   * Administrator nicht herabgestuft werden (409).
+   */
   async update(
     id: number,
     dto: {
-      name?: string; email?: string; role?: Role; password?: string;
-      tenantIds?: number[]; defaultTenantId?: number | null;
+      name?: string;
+      email?: string;
+      role?: Role;
+      password?: string;
+      tenantIds?: number[];
+      defaultTenantId?: number | null;
     },
+    actingUserId?: number,
   ) {
-    await this.findOne(id);
+    const cur = await this.prisma.user.findUnique({ where: { id }, select: { email: true, role: true } });
+    if (!cur) throw new NotFoundException('Benutzer nicht gefunden');
     if (dto.email !== undefined) await this.assertEmailFree(dto.email, id);
+    if (dto.role !== undefined && cur.role === Role.ADMIN && dto.role !== Role.ADMIN) {
+      if (actingUserId === id) {
+        throw new BadRequestException('Die eigene Administrator-Rolle kann nicht abgegeben werden.');
+      }
+      await this.assertNotLastAdmin('Der letzte Administrator kann nicht herabgestuft werden.');
+    }
     const data: Record<string, unknown> = {};
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.email !== undefined) data.email = dto.email;
@@ -90,13 +120,10 @@ export class UsersService {
     // neuen Login. Der bereits ausgegebene Access-Token laeuft regulaer nach
     // JWT_ACCESS_TTL (Default 15min) ab. Greift fuer Admin- wie Selbst-Update
     // (beide laufen ueber diese Methode).
-    let securityChange = !!dto.password;
-    if (!securityChange && (dto.email !== undefined || dto.role !== undefined)) {
-      const cur = await this.prisma.user.findUnique({ where: { id }, select: { email: true, role: true } });
-      securityChange =
-        (dto.email !== undefined && dto.email !== cur?.email) ||
-        (dto.role !== undefined && dto.role !== cur?.role);
-    }
+    const securityChange =
+      !!dto.password ||
+      (dto.email !== undefined && dto.email !== cur.email) ||
+      (dto.role !== undefined && dto.role !== cur.role);
     if (securityChange) data.refreshToken = null;
     // Mandanten-Zuordnung komplett ersetzen, wenn angegeben.
     if (dto.tenantIds !== undefined) {
@@ -127,12 +154,26 @@ export class UsersService {
   ) {
     if (dto.defaultTenantId != null) await this.assertTenantAccess(id, dto.defaultTenantId);
     return this.update(id, {
-      name: dto.name, email: dto.email, password: dto.password, defaultTenantId: dto.defaultTenantId,
+      name: dto.name,
+      email: dto.email,
+      password: dto.password,
+      defaultTenantId: dto.defaultTenantId,
     });
   }
 
-  async remove(id: number) {
-    await this.findOne(id);
+  /**
+   * Loescht ein Konto. Das eigene Konto (400) und der letzte Administrator (409)
+   * sind geschuetzt, sonst koennte sich eine Installation selbst aussperren.
+   */
+  async remove(id: number, actingUserId?: number) {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { role: true } });
+    if (!user) throw new NotFoundException('Benutzer nicht gefunden');
+    if (actingUserId === id) {
+      throw new BadRequestException('Das eigene Konto kann nicht gelöscht werden.');
+    }
+    if (user.role === Role.ADMIN) {
+      await this.assertNotLastAdmin('Der letzte Administrator kann nicht gelöscht werden.');
+    }
     await this.prisma.user.delete({ where: { id } });
     return { success: true };
   }
@@ -147,8 +188,14 @@ export class UsersService {
     const user = await this.prisma.user.findUnique({
       where: { id },
       select: {
-        id: true, email: true, name: true, role: true,
-        createdAt: true, updatedAt: true, lastLoginAt: true, defaultTenantId: true,
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        createdAt: true,
+        updatedAt: true,
+        lastLoginAt: true,
+        defaultTenantId: true,
         tenants: { select: { tenant: { select: { id: true, name: true } } } },
       },
     });
@@ -158,8 +205,14 @@ export class UsersService {
         where: { userId: id },
         orderBy: { createdAt: 'desc' },
         select: {
-          id: true, tenantId: true, objectType: true, objectId: true,
-          action: true, createdAt: true, oldValue: true, newValue: true,
+          id: true,
+          tenantId: true,
+          objectType: true,
+          objectId: true,
+          action: true,
+          createdAt: true,
+          oldValue: true,
+          newValue: true,
         },
       }),
       this.prisma.patchPlan.findMany({
@@ -194,11 +247,10 @@ export class UsersService {
       throw new BadRequestException('Das eigene Konto kann nicht anonymisiert werden.');
     }
     if (user.role === Role.ADMIN) {
-      const admins = await this.prisma.user.count({ where: { role: Role.ADMIN } });
-      if (admins <= 1) throw new BadRequestException('Der letzte Administrator kann nicht anonymisiert werden.');
+      await this.assertNotLastAdmin('Der letzte Administrator kann nicht anonymisiert werden.');
     }
-    const name = `Anonymisierter Benutzer #${id}`;
-    const email = `anonymisiert-${id}@geloescht.invalid`;
+    const name = anonymizedName(id);
+    const email = anonymizedEmail(id);
     // Niemandem bekanntes Zufallspasswort -> Login dauerhaft unmöglich.
     const passwordHash = await bcrypt.hash(randomUUID(), 10);
     await this.prisma.$transaction([
@@ -206,8 +258,13 @@ export class UsersService {
       this.prisma.user.update({
         where: { id },
         data: {
-          name, email, passwordHash,
-          refreshToken: null, lastLoginAt: null, defaultTenantId: null, role: Role.READER,
+          name,
+          email,
+          passwordHash,
+          refreshToken: null,
+          lastLoginAt: null,
+          defaultTenantId: null,
+          role: Role.READER,
         },
       }),
       // objectType wird vom AuditInterceptor aus dem Controllernamen abgeleitet:

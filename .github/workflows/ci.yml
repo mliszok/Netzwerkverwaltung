@@ -37,11 +37,43 @@ jobs:
       - name: Dependencies installieren
         run: npm ci
 
+      # Produktive Abhaengigkeiten auf bekannte Schwachstellen pruefen. Bewusst
+      # nicht blockierend (continue-on-error): akzeptierte Ausnahmen ohne
+      # verfuegbaren Fix sind in docs/DEPENDENCY-AUDIT.md dokumentiert; neue
+      # High-Findings werden hier sichtbar und sind dort nachzuziehen.
+      - name: Dependency-Audit (npm audit, produktive Abhaengigkeiten)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Prisma-Client generieren
         run: npx prisma generate --schema apps/api/prisma/schema.prisma
 
+      # Statische Pruefung des Backends (ESLint 9 Flat Config, typinformierte
+      # Regeln wie no-floating-promises; braucht den generierten Prisma-Client).
+      - name: Lint (API)
+        run: npm run lint:api
+
+      # Statische Pruefung des Frontends (react-hooks, jsx-a11y, react-refresh).
+      # Seit v1.46 fehlerfrei; bewusst begruendete Ausnahmen stehen als
+      # eslint-disable-Kommentare direkt an der jeweiligen Stelle im Code.
+      - name: Lint (Web)
+        run: npm run lint:web
+
+      # Unit-Tests der reinen Helfer (Jest, ohne Datenbank) – schnell, daher
+      # vor Migrationen und e2e-Tests.
+      - name: Unit-Tests (API)
+        run: npm run test:unit --workspace apps/api
+
       - name: Migrationen auf die Testdatenbank anwenden
         run: npm run test:e2e:deploy --workspace apps/api
+
+      # Drift-Check: Nach `migrate deploy` muss die Testdatenbank exakt dem
+      # schema.prisma entsprechen – sonst fehlt eine Migration fuer eine
+      # Schemaaenderung (--exit-code: 2 = Abweichung -> Schritt schlaegt fehl).
+      # Prisma 7: Datenbank-URL kommt aus prisma.config.ts (DATABASE_URL aus .env.test).
+      - name: Prisma-Drift-Check (Migrationen vs. schema.prisma)
+        working-directory: apps/api
+        run: npx dotenv -e ../../.env.test -- npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
 
       - name: e2e-Tests
         run: npm run test:e2e --workspace apps/api
@@ -72,6 +104,14 @@ jobs:
           docker compose -f docker-compose.updater.yml config --quiet
           python3 -m py_compile apps/updater/server.py
           python3 -m unittest apps/updater/test_server.py
+
+      # Alle drei Images bauen (nicht pushen), damit ein Bruch im Dockerfile
+      # oder im Produktions-Build nicht erst im Release auffaellt.
+      - name: API-Image bauen
+        run: docker build -f apps/api/Dockerfile -t nv-api:test .
+
+      - name: Web-Image bauen
+        run: docker build -f apps/web/Dockerfile -t nv-web:test .
 
       - name: Updater-Image bauen
         run: docker build -f apps/updater/Dockerfile -t nv-updater:test .

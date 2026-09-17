@@ -1,28 +1,39 @@
 import { Fragment, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Collapse, IconButton, LinearProgress, MenuItem,
-  Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Collapse, IconButton, MenuItem, Stack, TableBody,
+  TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
-import { ScrollTable } from '../components/ScrollTable';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import ChevronRight from '@mui/icons-material/ChevronRight';
-import { api } from '../api/client';
+import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
+import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
+import DevicesIcon from '@mui/icons-material/Devices';
+import { queryKeys, useDetail, useIpReservations, useSubnets, useVlans } from '../api/queries';
 import { useRole } from '../lib/useRole';
+import { numberOrNull, useCrudDialog, type CrudDialog } from '../lib/useCrudDialog';
+import { ScrollTable } from '../components/ScrollTable';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { errorMessage } from '../lib/format';
-import type { IpReservation, Subnet, SubnetAddress, SubnetDetail, Vlan } from '../types';
+import { PageHeader } from '../components/PageHeader';
+import { QueryState } from '../components/QueryState';
+import { EmptyState } from '../components/EmptyState';
+import { EntityLink } from '../components/EntityLink';
+import { DeviceFormDialog, type DeviceFormValues } from '../components/device/DeviceFormDialog';
+import type { Device, IpReservation, Subnet, SubnetAddress, SubnetDetail } from '../types';
 
 // Beschriftung des Adress-„Besitzers" in der Belegungs-/Konfliktliste.
 const kindLabel: Record<SubnetAddress['kind'], string> = {
-  switch: 'Switch',
+  switch: 'Netzwerkknoten',
   device: 'Gerät',
   reservation: 'Reservierung',
 };
+
+/** Route des Adress-Inhabers (Reservierungen werden im Bearbeiten-Dialog geöffnet). */
+const kindPath = (u: SubnetAddress): string | null =>
+  u.kind === 'switch' ? `/switches/${u.id}` : u.kind === 'device' ? `/devices/${u.id}` : null;
 
 interface SubnetForm {
   name: string;
@@ -43,374 +54,360 @@ function toForm(s: Subnet): SubnetForm {
   };
 }
 
-function SubnetDetailRow({ subnetId, open }: { subnetId: number; open: boolean }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ['subnet', subnetId],
-    queryFn: async () => (await api.get<SubnetDetail>(`/subnets/${subnetId}`)).data,
-    enabled: open,
-  });
-  if (!open) return null;
-  if (isLoading || !data) return <LinearProgress />;
-  return (
-    <Box sx={{ py: 1 }}>
-      {data.conflicts.length > 0 && (
-        <Alert severity="warning" sx={{ mb: 1 }}>
-          {data.conflicts.length} doppelt vergebene IP-Adresse(n):{' '}
-          {data.conflicts.map((c) => `${c.ip} (${c.owners.map((o) => o.label).join(', ')})`).join('; ')}
-        </Alert>
-      )}
-      {data.used.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">Keine belegten Adressen in diesem Netz.</Typography>
-      ) : (
-        <ScrollTable size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>IP-Adresse</TableCell>
-              <TableCell>Objekt</TableCell>
-              <TableCell>Typ</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {data.used.map((u) => (
-              <TableRow key={`${u.kind}-${u.id}-${u.ip}`}>
-                <TableCell>{u.ip}</TableCell>
-                <TableCell>{u.label}</TableCell>
-                <TableCell>
-                  <Chip size="small" label={kindLabel[u.kind]} variant="outlined" />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </ScrollTable>
-      )}
-    </Box>
-  );
-}
-
 interface ReservationForm {
   ipAddress: string;
   hostname: string;
   description: string;
 }
 const EMPTY_RES: ReservationForm = { ipAddress: '', hostname: '', description: '' };
+type ReservationCrud = CrudDialog<IpReservation, ReservationForm>;
+
+function SubnetDetailRow({ subnetId, open, onEditReservation }: {
+  subnetId: number;
+  open: boolean;
+  /** Reservierung (per ID) im Bearbeiten-Dialog öffnen. */
+  onEditReservation: (id: number) => void;
+}) {
+  const { canWrite } = useRole();
+  const q = useDetail<SubnetDetail>(queryKeys.subnets.detail(subnetId), `/subnets/${subnetId}`, { enabled: open });
+  if (!open) return null;
+  return (
+    <Box sx={{ py: 1 }}>
+      <QueryState query={q} inline>
+        {(data) => (
+          <>
+            {data.conflicts.length > 0 && (
+              <Alert severity="warning" sx={{ mb: 1 }}>
+                {data.conflicts.length} doppelt vergebene IP-Adresse(n):{' '}
+                {data.conflicts.map((c) => `${c.ip} (${c.owners.map((o) => o.label).join(', ')})`).join('; ')}
+              </Alert>
+            )}
+            {data.used.length === 0 ? (
+              <Typography variant="body2" color="text.secondary">Keine belegten Adressen in diesem Netz.</Typography>
+            ) : (
+              <ScrollTable size="small" aria-label="Belegte Adressen">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>IP-Adresse</TableCell>
+                    <TableCell>Objekt</TableCell>
+                    <TableCell>Typ</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {data.used.map((u) => {
+                    const to = kindPath(u);
+                    const editable = u.kind === 'reservation' && canWrite;
+                    return (
+                      <TableRow
+                        key={`${u.kind}-${u.id}-${u.ip}`}
+                        hover
+                        sx={{ cursor: editable ? 'pointer' : undefined }}
+                        onClick={editable ? () => onEditReservation(u.id) : undefined}
+                      >
+                        <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>{u.ip}</TableCell>
+                        <TableCell>
+                          {to
+                            ? <EntityLink to={to}>{u.label}</EntityLink>
+                            : editable
+                              ? (
+                                <Button size="small" variant="text" sx={{ p: 0, minWidth: 0, textTransform: 'none', fontWeight: 400 }}
+                                  onClick={(e) => { e.stopPropagation(); onEditReservation(u.id); }}
+                                  aria-label={`Reservierung ${u.ip} bearbeiten`}>
+                                  {u.label}
+                                </Button>
+                              )
+                              : u.label}
+                        </TableCell>
+                        <TableCell>
+                          <Chip size="small" label={kindLabel[u.kind]} variant="outlined" />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </ScrollTable>
+            )}
+          </>
+        )}
+      </QueryState>
+    </Box>
+  );
+}
 
 // Eigenständiger Abschnitt für fest vorgemerkte IP-Adressen (Reservierungen).
-function ReservationsCard() {
+function ReservationsCard({ crud, onCreateDevice }: {
+  crud: ReservationCrud;
+  /** „Gerät aus Reservierung anlegen" – öffnet das Geräteformular vorbelegt. */
+  onCreateDevice: (r: IpReservation) => void;
+}) {
   const { canWrite, canDelete } = useRole();
-  const qc = useQueryClient();
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['ip-reservations'],
-    queryFn: async () => (await api.get<IpReservation[]>('/ip-reservations')).data,
-  });
-
-  const [editing, setEditing] = useState<{ id?: number } | null>(null);
-  const [form, setForm] = useState<ReservationForm>(EMPTY_RES);
-  const [formError, setFormError] = useState<string>();
-  const [toDelete, setToDelete] = useState<IpReservation | null>(null);
-  const [deleteError, setDeleteError] = useState<string>();
-
-  const openCreate = () => { setForm(EMPTY_RES); setFormError(undefined); setEditing({}); };
-  const openEdit = (r: IpReservation) => {
-    setForm({ ipAddress: r.ipAddress, hostname: r.hostname ?? '', description: r.description ?? '' });
-    setFormError(undefined);
-    setEditing({ id: r.id });
-  };
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const str = (v: string) => (v.trim() === '' ? undefined : v.trim());
-      const payload = {
-        ipAddress: form.ipAddress.trim(),
-        hostname: str(form.hostname),
-        description: str(form.description),
-      };
-      if (editing?.id) await api.patch(`/ip-reservations/${editing.id}`, payload);
-      else await api.post('/ip-reservations', payload);
-    },
-    onSuccess: async () => {
-      // Konflikte hängen auch an Subnetzen – deren Detailansichten mit aktualisieren.
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ['ip-reservations'] }),
-        qc.invalidateQueries({ queryKey: ['subnets'] }),
-        qc.invalidateQueries({ queryKey: ['subnet'] }),
-      ]);
-      setEditing(null);
-    },
-    onError: (e) => setFormError(errorMessage(e)),
-  });
-
-  const del = useMutation({
-    mutationFn: async (id: number) => { await api.delete(`/ip-reservations/${id}`); },
-    onSuccess: async () => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ['ip-reservations'] }),
-        qc.invalidateQueries({ queryKey: ['subnets'] }),
-        qc.invalidateQueries({ queryKey: ['subnet'] }),
-      ]);
-      setToDelete(null);
-    },
-    onError: (e) => setDeleteError(errorMessage(e)),
-  });
-
-  const handleSubmit = async () => {
-    setFormError(undefined);
-    if (!form.ipAddress.trim()) { setFormError('IP-Adresse ist erforderlich.'); return; }
-    await save.mutateAsync();
-  };
+  const q = useIpReservations();
+  const { form, patch } = crud;
 
   return (
-    <>
+    <Box component="section" aria-labelledby="reservations-title" sx={{ mt: 4 }}>
       <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
-        sx={{ mt: 4, mb: 2, flexWrap: 'wrap', gap: 1 }}>
-        <Typography variant="h5">IP-Reservierungen</Typography>
+        sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
+        <Typography id="reservations-title" variant="h6" component="h2">IP-Reservierungen</Typography>
         <Box sx={{ flex: 1 }} />
         {canWrite && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neue Reservierung</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>Neue Reservierung</Button>
         )}
       </Stack>
       <Card>
         <CardContent>
-          {isLoading ? (
-            <LinearProgress />
-          ) : (data?.length ?? 0) === 0 ? (
-            <Typography variant="body2" color="text.secondary">
-              Noch keine Reservierungen. Reservierte Adressen fließen in die Belegungs- und Konfliktanzeige der Subnetze ein.
-            </Typography>
-          ) : (
-            <ScrollTable size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>IP-Adresse</TableCell>
-                  <TableCell>Hostname / Zweck</TableCell>
-                  <TableCell>Beschreibung</TableCell>
-                  <TableCell>Konflikt</TableCell>
-                  <TableCell align="right">Aktionen</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {data?.map((r) => (
-                  <TableRow key={r.id} hover>
-                    <TableCell>{r.ipAddress}</TableCell>
-                    <TableCell>{r.hostname ?? '-'}</TableCell>
-                    <TableCell>{r.description ?? '-'}</TableCell>
-                    <TableCell>
-                      {r.conflictWith
-                        ? <Chip size="small" color="warning" label={`belegt: ${r.conflictWith}`} />
-                        : <Chip size="small" color="success" variant="outlined" label="frei" />}
-                    </TableCell>
-                    <TableCell align="right">
-                      {canWrite && (
-                        <Tooltip title="Bearbeiten">
-                          <IconButton size="small" onClick={() => openEdit(r)}><EditIcon fontSize="small" /></IconButton>
-                        </Tooltip>
-                      )}
-                      {canDelete && (
-                        <Tooltip title="Löschen">
-                          <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(r); }}>
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
-                    </TableCell>
+          <QueryState query={q} inline>
+            {(reservations) => reservations.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<BookmarkBorderIcon fontSize="inherit" />}
+                title="Noch keine Reservierungen"
+                description="Reservierte Adressen fließen in die Belegungs- und Konfliktanzeige der Subnetze ein."
+                action={canWrite && <Button startIcon={<AddIcon />} onClick={() => crud.open()}>Neue Reservierung</Button>}
+              />
+            ) : (
+              <ScrollTable size="small" aria-label="IP-Reservierungen">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>IP-Adresse</TableCell>
+                    <TableCell>Hostname / Zweck</TableCell>
+                    <TableCell>Beschreibung</TableCell>
+                    <TableCell>Konflikt</TableCell>
+                    {canWrite && <TableCell align="right">Aktionen</TableCell>}
                   </TableRow>
-                ))}
-              </TableBody>
-            </ScrollTable>
-          )}
+                </TableHead>
+                <TableBody>
+                  {reservations.map((r) => (
+                    <TableRow key={r.id} hover>
+                      <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>{r.ipAddress}</TableCell>
+                      <TableCell>{r.hostname ?? '-'}</TableCell>
+                      <TableCell>{r.description ?? '-'}</TableCell>
+                      <TableCell>
+                        {r.conflictWith
+                          ? <Chip size="small" color="warning" label={`belegt: ${r.conflictWith}`} />
+                          : <Chip size="small" color="success" variant="outlined" label="frei" />}
+                      </TableCell>
+                      {canWrite && (
+                        <TableCell align="right">
+                          {!r.conflictWith && (
+                            <Tooltip title="Gerät mit dieser IP anlegen">
+                              <IconButton size="small" aria-label={`Gerät aus Reservierung ${r.ipAddress} anlegen`} onClick={() => onCreateDevice(r)}>
+                                <DevicesIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                          <Tooltip title="Bearbeiten">
+                            <IconButton size="small" aria-label={`Reservierung ${r.ipAddress} bearbeiten`} onClick={() => crud.openEdit(r)}>
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          {canDelete && (
+                            <Tooltip title="Löschen">
+                              <IconButton size="small" color="error" aria-label={`Reservierung ${r.ipAddress} löschen`} onClick={() => crud.askRemove(r)}>
+                                <DeleteIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </ScrollTable>
+            )}
+          </QueryState>
         </CardContent>
       </Card>
 
-      <FormDialog
-        open={editing !== null}
-        title={editing?.id ? 'Reservierung bearbeiten' : 'Neue Reservierung'}
-        onSubmit={handleSubmit}
-        onCancel={() => setEditing(null)}
-        loading={save.isPending}
-        error={formError}
-      >
+      {/* 409 (Adresse bereits reserviert) erscheint inline im Dialog (useCrudDialog.onError). */}
+      <FormDialog {...crud.dialogProps} title={crud.isEdit ? 'Reservierung bearbeiten' : 'Neue Reservierung'}>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField label="IP-Adresse" value={form.ipAddress} required fullWidth autoFocus placeholder="192.168.10.50"
-            onChange={(e) => setForm((f) => ({ ...f, ipAddress: e.target.value }))} />
+          <TextField label="IP-Adresse" value={form.ipAddress} required fullWidth
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
+            autoFocus placeholder="192.168.10.50"
+            inputProps={{ inputMode: 'decimal' }}
+            onChange={(e) => patch({ ipAddress: e.target.value })} />
           <TextField label="Hostname / Zweck (optional)" value={form.hostname} fullWidth
-            onChange={(e) => setForm((f) => ({ ...f, hostname: e.target.value }))} />
+            onChange={(e) => patch({ hostname: e.target.value })} />
           <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+            onChange={(e) => patch({ description: e.target.value })} />
         </Stack>
       </FormDialog>
 
       <ConfirmDialog
-        open={toDelete !== null}
+        {...crud.confirmProps}
         title="Reservierung löschen"
-        message={toDelete ? `Reservierung für ${toDelete.ipAddress} wirklich löschen?` : ''}
-        destructive
         confirmLabel="Löschen"
-        loading={del.isPending}
-        error={deleteError}
-        onConfirm={async () => { if (toDelete) await del.mutateAsync(toDelete.id); }}
-        onCancel={() => setToDelete(null)}
+        message={crud.toDelete ? `Reservierung für ${crud.toDelete.ipAddress} wirklich löschen?` : ''}
       />
-    </>
+    </Box>
   );
 }
 
 export function Ipam() {
   const { canWrite, canDelete } = useRole();
-  const qc = useQueryClient();
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['subnets'],
-    queryFn: async () => (await api.get<Subnet[]>('/subnets')).data,
-  });
-  const { data: vlans } = useQuery({
-    queryKey: ['vlans'],
-    queryFn: async () => (await api.get<Vlan[]>('/vlans')).data,
-    enabled: canWrite,
-  });
-
+  const q = useSubnets();
+  const reservations = useIpReservations();
+  const { data: vlans } = useVlans({ enabled: canWrite });
   const [open, setOpen] = useState<number | null>(null);
-  const [editing, setEditing] = useState<{ id?: number } | null>(null);
-  const [form, setForm] = useState<SubnetForm>(EMPTY);
-  const [formError, setFormError] = useState<string>();
-  const [toDelete, setToDelete] = useState<Subnet | null>(null);
-  const [deleteError, setDeleteError] = useState<string>();
 
-  const openCreate = () => { setForm(EMPTY); setFormError(undefined); setEditing({}); };
-  const openEdit = (s: Subnet) => { setForm(toForm(s)); setFormError(undefined); setEditing({ id: s.id }); };
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const str = (v: string) => (v.trim() === '' ? undefined : v.trim());
-      const payload = {
-        name: form.name.trim(),
-        cidr: form.cidr.trim(),
-        gateway: str(form.gateway),
-        description: str(form.description),
-        vlanId: form.vlanId === '' ? null : Number(form.vlanId),
-      };
-      if (editing?.id) await api.patch(`/subnets/${editing.id}`, payload);
-      else await api.post('/subnets', payload);
+  const crud = useCrudDialog<Subnet, SubnetForm>({
+    endpoint: '/subnets',
+    invalidate: [queryKeys.subnets.all, queryKeys.subnets.details],
+    empty: EMPTY,
+    toForm,
+    toPayload: (f) => ({
+      name: f.name,
+      cidr: f.cidr,
+      gateway: f.gateway,
+      description: f.description,
+      vlanId: numberOrNull(f.vlanId),
+    }),
+    validate: (f) => {
+      if (!f.name.trim()) return 'Name ist erforderlich.';
+      if (!f.cidr.trim()) return 'CIDR ist erforderlich (z.B. 192.168.10.0/24).';
+      return null;
     },
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['subnets'] });
-      if (editing?.id) await qc.invalidateQueries({ queryKey: ['subnet', editing.id] });
-      setEditing(null);
-    },
-    onError: (e) => setFormError(errorMessage(e)),
+    entityLabel: 'Subnetz',
   });
+  const { form, patch } = crud;
 
-  const del = useMutation({
-    mutationFn: async (id: number) => { await api.delete(`/subnets/${id}`); },
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['subnets'] }); setToDelete(null); },
-    onError: (e) => setDeleteError(errorMessage(e)),
+  // Reservierungs-CRUD liegt hier, damit auch Belegungszeilen der Subnetze den Dialog öffnen können.
+  const resCrud = useCrudDialog<IpReservation, ReservationForm>({
+    endpoint: '/ip-reservations',
+    // Konflikte hängen auch an Subnetzen – deren Listen/Detailansichten mit aktualisieren.
+    invalidate: [queryKeys.ipReservations.all, queryKeys.subnets.all, queryKeys.subnets.details],
+    empty: EMPTY_RES,
+    toForm: (r) => ({ ipAddress: r.ipAddress, hostname: r.hostname ?? '', description: r.description ?? '' }),
+    toPayload: (f) => ({ ipAddress: f.ipAddress, hostname: f.hostname, description: f.description }),
+    validate: (f) => (!f.ipAddress.trim() ? 'IP-Adresse ist erforderlich.' : null),
+    entityLabel: 'Reservierung',
   });
-
-  const handleSubmit = async () => {
-    setFormError(undefined);
-    if (!form.name.trim()) { setFormError('Name ist erforderlich.'); return; }
-    if (!form.cidr.trim()) { setFormError('CIDR ist erforderlich (z.B. 192.168.10.0/24).'); return; }
-    await save.mutateAsync();
+  const editReservation = (id: number) => {
+    const r = reservations.data?.find((x) => x.id === id);
+    if (r) resCrud.openEdit(r);
   };
+
+  // „Gerät aus Reservierung anlegen": Formular vorbelegt; danach Angebot, die Reservierung zu entfernen.
+  const [deviceFrom, setDeviceFrom] = useState<{ reservation: IpReservation; initial: Partial<DeviceFormValues> } | null>(null);
+  const [releaseAsk, setReleaseAsk] = useState<{ reservation: IpReservation; device: Device } | null>(null);
 
   return (
     <Box>
-      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
-        sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
-        <Typography variant="h5">IP-Adressen</Typography>
-        <Box sx={{ flex: 1 }} />
-        {canWrite && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neues Subnetz</Button>
+      <PageHeader
+        title="IP-Adressen"
+        subtitle="Subnetze mit Belegung und Konflikten sowie fest reservierte Adressen"
+        actions={canWrite && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>Neues Subnetz</Button>
         )}
-      </Stack>
+      />
       <Card>
         <CardContent>
-          {isLoading ? (
-            <LinearProgress />
-          ) : (data?.length ?? 0) === 0 ? (
-            <Typography variant="body2" color="text.secondary">Noch keine Subnetze angelegt.</Typography>
-          ) : (
-            <ScrollTable size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell />
-                  <TableCell>Name</TableCell>
-                  <TableCell>CIDR</TableCell>
-                  <TableCell>VLAN</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Gateway</TableCell>
-                  <TableCell align="right">Belegt</TableCell>
-                  <TableCell align="right">Frei</TableCell>
-                  <TableCell align="right">Aktionen</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {data?.map((s) => (
-                  <Fragment key={s.id}>
-                    <TableRow hover>
-                      <TableCell>
-                        <IconButton size="small" onClick={() => setOpen((o) => (o === s.id ? null : s.id))}>
-                          {open === s.id ? <ExpandMore /> : <ChevronRight />}
-                        </IconButton>
-                      </TableCell>
-                      <TableCell>{s.name}</TableCell>
-                      <TableCell>
-                        {s.cidr}
-                        {s.valid === false && <Chip size="small" color="error" label="ungültig" sx={{ ml: 1 }} />}
-                      </TableCell>
-                      <TableCell>{s.vlan ? `VLAN ${s.vlan.vlanId} – ${s.vlan.name}` : '-'}</TableCell>
-                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{s.gateway ?? '-'}</TableCell>
-                      <TableCell align="right">{s.usedCount ?? 0} / {s.usableHosts ?? 0}</TableCell>
-                      <TableCell align="right">{s.freeCount ?? 0}</TableCell>
-                      <TableCell align="right">
-                        {canWrite && (
-                          <Tooltip title="Bearbeiten">
-                            <IconButton size="small" onClick={() => openEdit(s)}><EditIcon fontSize="small" /></IconButton>
-                          </Tooltip>
-                        )}
-                        {canDelete && (
-                          <Tooltip title="Löschen">
-                            <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(s); }}>
-                              <DeleteIcon fontSize="small" />
+          <QueryState query={q}>
+            {(subnets) => subnets.length === 0 ? (
+              <EmptyState
+                icon={<SettingsEthernetIcon fontSize="inherit" />}
+                title="Noch keine Subnetze"
+                description="Subnetze (z. B. 192.168.10.0/24) zeigen die Belegung durch Netzwerkknoten, Geräte und Reservierungen sowie doppelt vergebene Adressen."
+                action={canWrite && <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>Neues Subnetz</Button>}
+              />
+            ) : (
+              <ScrollTable size="small" aria-label="Subnetze">
+                <TableHead>
+                  <TableRow>
+                    <TableCell padding="checkbox" />
+                    <TableCell>Name</TableCell>
+                    <TableCell>CIDR</TableCell>
+                    <TableCell>VLAN</TableCell>
+                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Gateway</TableCell>
+                    <TableCell align="right">Belegt</TableCell>
+                    <TableCell align="right">Frei</TableCell>
+                    {canWrite && <TableCell align="right">Aktionen</TableCell>}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {subnets.map((s) => {
+                    const expanded = open === s.id;
+                    return (
+                      <Fragment key={s.id}>
+                        <TableRow hover sx={{ cursor: 'pointer' }} onClick={() => setOpen((o) => (o === s.id ? null : s.id))}>
+                          <TableCell padding="checkbox">
+                            <IconButton size="small" aria-expanded={expanded}
+                              aria-label={expanded ? `Belegung von ${s.name} ausblenden` : `Belegung von ${s.name} anzeigen`}
+                              onClick={(e) => { e.stopPropagation(); setOpen((o) => (o === s.id ? null : s.id)); }}>
+                              {expanded ? <ExpandMore /> : <ChevronRight />}
                             </IconButton>
-                          </Tooltip>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell colSpan={8} sx={{ py: 0, border: 0 }}>
-                        <Collapse in={open === s.id} unmountOnExit>
-                          <SubnetDetailRow subnetId={s.id} open={open === s.id} />
-                        </Collapse>
-                      </TableCell>
-                    </TableRow>
-                  </Fragment>
-                ))}
-              </TableBody>
-            </ScrollTable>
-          )}
+                          </TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>{s.name}</TableCell>
+                          <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {s.cidr}
+                            {s.valid === false && <Chip size="small" color="error" label="ungültig" sx={{ ml: 1 }} />}
+                          </TableCell>
+                          <TableCell>
+                            {s.vlan
+                              ? <EntityLink to={`/vlans/${s.vlan.id}`}>VLAN {s.vlan.vlanId} – {s.vlan.name}</EntityLink>
+                              : '-'}
+                          </TableCell>
+                          <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{s.gateway ?? '-'}</TableCell>
+                          <TableCell align="right">{s.usedCount ?? 0} / {s.usableHosts ?? 0}</TableCell>
+                          <TableCell align="right">{s.freeCount ?? 0}</TableCell>
+                          {canWrite && (
+                            <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                              <Tooltip title="Bearbeiten">
+                                <IconButton size="small" aria-label={`Subnetz ${s.name} bearbeiten`} onClick={() => crud.openEdit(s)}>
+                                  <EditIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                              {canDelete && (
+                                <Tooltip title="Löschen">
+                                  <IconButton size="small" color="error" aria-label={`Subnetz ${s.name} löschen`} onClick={() => crud.askRemove(s)}>
+                                    <DeleteIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                              )}
+                            </TableCell>
+                          )}
+                        </TableRow>
+                        <TableRow>
+                          <TableCell colSpan={canWrite ? 8 : 7} sx={{ py: 0, border: 0 }}>
+                            <Collapse in={expanded} unmountOnExit>
+                              <SubnetDetailRow subnetId={s.id} open={expanded} onEditReservation={editReservation} />
+                            </Collapse>
+                          </TableCell>
+                        </TableRow>
+                      </Fragment>
+                    );
+                  })}
+                </TableBody>
+              </ScrollTable>
+            )}
+          </QueryState>
         </CardContent>
       </Card>
 
-      <ReservationsCard />
+      <ReservationsCard
+        crud={resCrud}
+        onCreateDevice={(r) => setDeviceFrom({
+          reservation: r,
+          initial: { ipAddress: r.ipAddress, name: r.hostname ?? '' },
+        })}
+      />
 
-      <FormDialog
-        open={editing !== null}
-        title={editing?.id ? 'Subnetz bearbeiten' : 'Neues Subnetz'}
-        onSubmit={handleSubmit}
-        onCancel={() => setEditing(null)}
-        loading={save.isPending}
-        error={formError}
-      >
+      {/* 409 (CIDR bereits vorhanden) erscheint inline im Dialog (useCrudDialog.onError). */}
+      <FormDialog {...crud.dialogProps} title={crud.isEdit ? 'Subnetz bearbeiten' : 'Neues Subnetz'}>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField label="Name" value={form.name} required fullWidth autoFocus
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+          <TextField label="Name" value={form.name} required fullWidth
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
+            autoFocus
+            onChange={(e) => patch({ name: e.target.value })} />
           <TextField label="CIDR" value={form.cidr} required fullWidth placeholder="192.168.10.0/24"
-            helperText="IPv4-Netz in CIDR-Notation"
-            onChange={(e) => setForm((f) => ({ ...f, cidr: e.target.value }))} />
-          <Stack direction="row" spacing={2}>
+            helperText="IPv4-Netz in CIDR-Notation (wird auf die Netzadresse normalisiert)"
+            onChange={(e) => patch({ cidr: e.target.value })} />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField label="Gateway (optional)" value={form.gateway} fullWidth
-              onChange={(e) => setForm((f) => ({ ...f, gateway: e.target.value }))} />
+              onChange={(e) => patch({ gateway: e.target.value })} />
             <TextField select label="VLAN (optional)" value={form.vlanId} fullWidth
-              onChange={(e) => setForm((f) => ({ ...f, vlanId: e.target.value }))}>
+              onChange={(e) => patch({ vlanId: e.target.value })}>
               <MenuItem value="">— keins —</MenuItem>
               {vlans?.map((v) => (
                 <MenuItem key={v.id} value={String(v.id)}>VLAN {v.vlanId} – {v.name}</MenuItem>
@@ -418,20 +415,41 @@ export function Ipam() {
             </TextField>
           </Stack>
           <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+            onChange={(e) => patch({ description: e.target.value })} />
         </Stack>
       </FormDialog>
 
       <ConfirmDialog
-        open={toDelete !== null}
+        {...crud.confirmProps}
         title="Subnetz löschen"
-        message={toDelete ? `Subnetz „${toDelete.name}" (${toDelete.cidr}) wirklich löschen?` : ''}
-        destructive
         confirmLabel="Löschen"
-        loading={del.isPending}
-        error={deleteError}
-        onConfirm={async () => { if (toDelete) await del.mutateAsync(toDelete.id); }}
-        onCancel={() => setToDelete(null)}
+        message={crud.toDelete ? `Subnetz „${crud.toDelete.name}" (${crud.toDelete.cidr}) wirklich löschen?` : ''}
+      />
+
+      <DeviceFormDialog
+        open={deviceFrom != null}
+        onClose={() => setDeviceFrom(null)}
+        initial={deviceFrom?.initial}
+        onSaved={(device) => {
+          if (deviceFrom) setReleaseAsk({ reservation: deviceFrom.reservation, device });
+        }}
+      />
+      <ConfirmDialog
+        open={releaseAsk != null}
+        title="Reservierung entfernen?"
+        message={releaseAsk
+          ? `Das Gerät „${releaseAsk.device.name}" belegt jetzt ${releaseAsk.reservation.ipAddress}. Soll die Reservierung entfernt werden? Andernfalls bleibt sie als Konflikt („belegt") stehen.`
+          : ''}
+        confirmLabel="Reservierung entfernen"
+        cancelLabel="Behalten"
+        loading={resCrud.isDeleting}
+        error={resCrud.deleteError}
+        onConfirm={async () => {
+          if (!releaseAsk) return;
+          await resCrud.remove(releaseAsk.reservation);
+          setReleaseAsk(null);
+        }}
+        onCancel={() => setReleaseAsk(null)}
       />
     </Box>
   );

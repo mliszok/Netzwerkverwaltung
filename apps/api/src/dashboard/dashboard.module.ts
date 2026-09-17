@@ -5,7 +5,10 @@ import { TenantContext } from '../common/tenant/tenant-context.service';
 
 @Injectable()
 class DashboardService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+  ) {}
 
   async stats() {
     const tenantId = this.tenant.requireTenantId();
@@ -47,6 +50,7 @@ class DashboardService {
       this.prisma.port.count({ where: { ...portWhere, status: PortStatus.ERROR } }),
       this.prisma.outlet.count({ where: { tenantId, defective: true } }),
       this.prisma.auditLog.findMany({
+        where: { tenantId },
         take: 5,
         orderBy: { createdAt: 'desc' },
         include: { user: { select: { name: true } } },
@@ -77,18 +81,57 @@ class DashboardService {
 
   /**
    * Konsistenzprüfung: erkennt typische Dokumentationsfehler.
+   *
+   * Die Daten werden je Entität EINMAL geladen (schlankes select) und alle
+   * Prüfungen darauf gerechnet – früher wurden Ports/Dosen/Geräte mehrfach als
+   * Volllisten mit tiefen Includes abgefragt.
    */
   async consistency() {
     const tenantId = this.tenant.requireTenantId();
     // `link` = relativer Pfad zur betroffenen Stelle (für Klick-Navigation).
     const issues: { type: string; message: string; objectType: string; objectId: number; link: string }[] = [];
 
+    const [ports, outlets, devices, switches] = await Promise.all([
+      // Nur Ports, die für eine der Port-Prüfungen relevant sind (aktiv oder Link down).
+      this.prisma.port.findMany({
+        where: { switch: { tenantId }, OR: [{ status: PortStatus.ACTIVE }, { linkActive: false }] },
+        select: {
+          id: true,
+          name: true,
+          switchId: true,
+          status: true,
+          vlanId: true,
+          patchPanelPortId: true,
+          linkActive: true,
+          switch: { select: { hostname: true } },
+          device: { select: { name: true } },
+          patchPanelPort: {
+            select: { outlet: { select: { devices: { select: { name: true }, take: 1 } } } },
+          },
+        },
+        orderBy: { id: 'asc' },
+      }),
+      // Nur auffällige Dosen: defekt oder ohne Patchfeld-Port.
+      this.prisma.outlet.findMany({
+        where: { tenantId, OR: [{ defective: true }, { patchPanelPort: null }] },
+        select: { id: true, label: true, defective: true, patchPanelPort: { select: { id: true } } },
+        orderBy: { id: 'asc' },
+      }),
+      this.prisma.device.findMany({
+        where: { tenantId },
+        select: { id: true, name: true, outletId: true, portId: true, macAddress: true, ipAddress: true },
+        orderBy: { id: 'asc' },
+      }),
+      this.prisma.switch.findMany({
+        where: { tenantId, NOT: { managementIp: null } },
+        select: { id: true, hostname: true, managementIp: true },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+
     // Aktive Ports ohne dokumentierte Gegenstelle (Patchfeld)
-    const activeWithoutPatch = await this.prisma.port.findMany({
-      where: { status: PortStatus.ACTIVE, patchPanelPortId: null, switch: { tenantId } },
-      include: { switch: { select: { hostname: true } } },
-    });
-    for (const p of activeWithoutPatch) {
+    for (const p of ports) {
+      if (p.status !== PortStatus.ACTIVE || p.patchPanelPortId != null) continue;
       issues.push({
         type: 'PORT_OHNE_GEGENSTELLE',
         message: `Aktiver Port ${p.switch.hostname} ${p.name} hat keine dokumentierte Patchfeld-Gegenstelle`,
@@ -100,15 +143,8 @@ class DashboardService {
 
     // Ports mit dokumentiertem Endgerät, die laut SNMP keinen Link haben (down).
     // Endgerät = direkt am Port ODER über die Kette Port -> Patchfeld -> Dose -> Gerät.
-    const portsNoLink = await this.prisma.port.findMany({
-      where: { linkActive: false, switch: { tenantId } },
-      include: {
-        switch: { select: { hostname: true } },
-        device: { select: { name: true } },
-        patchPanelPort: { include: { outlet: { include: { devices: { select: { name: true } } } } } },
-      },
-    });
-    for (const p of portsNoLink) {
+    for (const p of ports) {
+      if (p.linkActive !== false) continue;
       const endpoint = p.device ?? p.patchPanelPort?.outlet?.devices?.[0];
       if (!endpoint) continue;
       issues.push({
@@ -121,11 +157,8 @@ class DashboardService {
     }
 
     // Ports ohne VLAN-Zuordnung, die aktiv sind
-    const activeWithoutVlan = await this.prisma.port.findMany({
-      where: { status: PortStatus.ACTIVE, vlanId: null, switch: { tenantId } },
-      include: { switch: { select: { hostname: true } } },
-    });
-    for (const p of activeWithoutVlan) {
+    for (const p of ports) {
+      if (p.status !== PortStatus.ACTIVE || p.vlanId != null) continue;
       issues.push({
         type: 'PORT_OHNE_VLAN',
         message: `Aktiver Port ${p.switch.hostname} ${p.name} hat kein VLAN zugeordnet`,
@@ -136,10 +169,8 @@ class DashboardService {
     }
 
     // Als defekt markierte Datendosen
-    const defectiveOutlets = await this.prisma.outlet.findMany({
-      where: { defective: true, tenantId },
-    });
-    for (const o of defectiveOutlets) {
+    for (const o of outlets) {
+      if (!o.defective) continue;
       issues.push({
         type: 'DOSE_DEFEKT',
         message: `Datendose ${o.label} ist als defekt markiert`,
@@ -150,10 +181,8 @@ class DashboardService {
     }
 
     // Datendosen ohne Patchfeld-Anbindung
-    const unlinkedOutlets = await this.prisma.outlet.findMany({
-      where: { patchPanelPort: null, tenantId },
-    });
-    for (const o of unlinkedOutlets) {
+    for (const o of outlets) {
+      if (o.patchPanelPort) continue;
       issues.push({
         type: 'DOSE_OHNE_PATCHFELD',
         message: `Datendose ${o.label} ist keinem Patchfeld-Port zugeordnet`,
@@ -163,14 +192,12 @@ class DashboardService {
       });
     }
 
-    // Geräte ohne Datendose
-    const devicesWithoutOutlet = await this.prisma.device.findMany({
-      where: { outletId: null, tenantId },
-    });
-    for (const d of devicesWithoutOutlet) {
+    // Geräte ohne Datendose und ohne direkten Switch-Port
+    for (const d of devices) {
+      if (d.outletId != null || d.portId != null) continue;
       issues.push({
         type: 'GERAET_OHNE_DOSE',
-        message: `Gerät ${d.name} ist keiner Datendose zugeordnet`,
+        message: `Gerät ${d.name} ist weder einer Datendose noch einem Switch-Port zugeordnet`,
         objectType: 'Device',
         objectId: d.id,
         link: `/devices/${d.id}`,
@@ -178,12 +205,8 @@ class DashboardService {
     }
 
     // Doppelte MAC-Adressen (mandantenweit). Normalisiert (ohne Trenner, klein).
-    const macDevices = await this.prisma.device.findMany({
-      where: { tenantId, NOT: { macAddress: null } },
-      select: { id: true, name: true, macAddress: true },
-    });
     const byMac = new Map<string, { id: number; name: string }[]>();
-    for (const d of macDevices) {
+    for (const d of devices) {
       const norm = (d.macAddress ?? '').toLowerCase().replace(/[:-]/g, '').trim();
       if (!norm) continue;
       (byMac.get(norm) ?? byMac.set(norm, []).get(norm)!).push({ id: d.id, name: d.name });
@@ -193,7 +216,10 @@ class DashboardService {
       for (const o of owners) {
         issues.push({
           type: 'MAC_DOPPELT',
-          message: `MAC-Adresse mehrfach vergeben: „${o.name}" (auch ${owners.filter((x) => x.id !== o.id).map((x) => x.name).join(', ')})`,
+          message: `MAC-Adresse mehrfach vergeben: „${o.name}" (auch ${owners
+            .filter((x) => x.id !== o.id)
+            .map((x) => x.name)
+            .join(', ')})`,
           objectType: 'Device',
           objectId: o.id,
           link: `/devices/${o.id}`,
@@ -202,24 +228,23 @@ class DashboardService {
     }
 
     // Doppelte IP-Adressen (mandantenweit) über Geräte-IP + Switch-Management-IP.
-    const [ipDevices, ipSwitches] = await Promise.all([
-      this.prisma.device.findMany({ where: { tenantId, NOT: { ipAddress: null } }, select: { id: true, name: true, ipAddress: true } }),
-      this.prisma.switch.findMany({ where: { tenantId, NOT: { managementIp: null } }, select: { id: true, hostname: true, managementIp: true } }),
-    ]);
     const byIp = new Map<string, { kind: 'device' | 'switch'; id: number; label: string }[]>();
     const pushIp = (ip: string | null, e: { kind: 'device' | 'switch'; id: number; label: string }) => {
       const key = (ip ?? '').trim();
       if (!key) return;
       (byIp.get(key) ?? byIp.set(key, []).get(key)!).push(e);
     };
-    for (const d of ipDevices) pushIp(d.ipAddress, { kind: 'device', id: d.id, label: d.name });
-    for (const s of ipSwitches) pushIp(s.managementIp, { kind: 'switch', id: s.id, label: s.hostname });
+    for (const d of devices) pushIp(d.ipAddress, { kind: 'device', id: d.id, label: d.name });
+    for (const s of switches) pushIp(s.managementIp, { kind: 'switch', id: s.id, label: s.hostname });
     for (const [ip, owners] of byIp) {
       if (owners.length < 2) continue;
       for (const o of owners) {
         issues.push({
           type: 'IP_DOPPELT',
-          message: `IP ${ip} mehrfach vergeben: „${o.label}" (auch ${owners.filter((x) => x !== o).map((x) => x.label).join(', ')})`,
+          message: `IP ${ip} mehrfach vergeben: „${o.label}" (auch ${owners
+            .filter((x) => x !== o)
+            .map((x) => x.label)
+            .join(', ')})`,
           objectType: o.kind === 'switch' ? 'Switch' : 'Device',
           objectId: o.id,
           link: o.kind === 'switch' ? `/switches/${o.id}` : `/devices/${o.id}`,
@@ -235,8 +260,12 @@ class DashboardService {
 class DashboardController {
   constructor(private readonly svc: DashboardService) {}
 
-  @Get() stats() { return this.svc.stats(); }
-  @Get('consistency') consistency() { return this.svc.consistency(); }
+  @Get() stats() {
+    return this.svc.stats();
+  }
+  @Get('consistency') consistency() {
+    return this.svc.consistency();
+  }
 }
 
 @Module({

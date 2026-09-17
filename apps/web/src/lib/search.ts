@@ -1,6 +1,7 @@
-import type { SearchResult } from '../types';
+import type { SearchResult, SearchResultType } from '../types';
 
-export const searchResultTypeLabel: Record<SearchResult['type'], string> = {
+/** Anzeigename je Treffertyp der globalen Suche. */
+export const searchResultTypeLabel: Record<SearchResultType, string> = {
   switch: 'Netzwerkknoten',
   port: 'Port',
   vlan: 'VLAN',
@@ -8,9 +9,24 @@ export const searchResultTypeLabel: Record<SearchResult['type'], string> = {
   outlet: 'Datendose',
   patchpanel: 'Patchfeld',
   device: 'Gerät',
+  rack: 'Rack',
+  subnet: 'Subnetz',
+  reservation: 'IP-Reservierung',
+  rackdevice: 'Rack-Gerät',
+  building: 'Gebäude',
+  floor: 'Etage',
 };
 
+/** Beschriftung auch für unbekannte (neue) Treffertypen. */
+export const labelSearchResultType = (t: string): string =>
+  (searchResultTypeLabel as Record<string, string>)[t] ?? t;
+
+/**
+ * Ziel-Route eines Treffers. Bevorzugt den vom Backend gelieferten `path`;
+ * der Fallback deckt ältere Antworten ohne `path` ab.
+ */
 export function searchResultPath(result: SearchResult): string {
+  if (result.path) return result.path;
   switch (result.type) {
     case 'switch':
       return `/switches/${result.id}`;
@@ -28,5 +44,17 @@ export function searchResultPath(result: SearchResult): string {
       return `/patchpanels/${result.id}`;
     case 'device':
       return `/devices/${result.id}`;
+    case 'rack':
+      return `/racks/${result.id}`;
+    case 'rackdevice':
+      return result.parentId != null ? `/racks/${result.parentId}` : '/racks';
+    case 'subnet':
+    case 'reservation':
+      return '/ipam';
+    case 'building':
+    case 'floor':
+      return '/sites';
+    default:
+      return `/search?q=${encodeURIComponent(result.title)}`;
   }
 }

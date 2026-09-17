@@ -1,0 +1,400 @@
+import {
+  DeviceStatus,
+  DeviceType,
+  NodeKind,
+  PatchPanelMedium,
+  PatchPlanAction,
+  PatchPlanStatus,
+  PortMedium,
+  PortMode,
+  PortStatus,
+} from '@prisma/client';
+
+// Strukturelle Pruefung eines JSON-Mandanten-Backups VOR der Import-Transaktion.
+// Frueher lief das Dokument als `any` direkt in Prisma – Tippfehler, fehlende
+// Verweise oder falsche Enum-Werte endeten als 500 mitten in der Transaktion.
+// Jetzt: 400 mit Pfadangabe (z.B. `outlets[3].roomId`) und ohne DB-Zugriff.
+
+/** Schema-Version des JSON-Backups. */
+export const SUPPORTED_BACKUP_VERSION = 1;
+
+export interface BackupIssue {
+  path: string;
+  message: string;
+}
+
+/** Listen eines Backups in Import-Reihenfolge (Fremdschluessel-Abhaengigkeiten). */
+export const BACKUP_LISTS = [
+  'sites',
+  'buildings',
+  'floors',
+  'rooms',
+  'racks',
+  'rackDeviceCategories',
+  'rackDevices',
+  'vlans',
+  'subnets',
+  'switches',
+  'patchPanels',
+  'outlets',
+  'patchPanelPorts',
+  'ports',
+  'portTaggedVlans',
+  'devices',
+  'patchPlans',
+  'patchPlanItems',
+  'ipReservations',
+] as const;
+export type BackupListKey = (typeof BACKUP_LISTS)[number];
+
+const MAX_ISSUES = 50;
+
+type Rec = Record<string, unknown>;
+
+interface ListSpec {
+  key: BackupListKey;
+  label: string;
+  /** Datensaetze werden per `id` von anderen Listen referenziert (Pflicht-Ganzzahl). */
+  referenced?: boolean;
+  /** Pflicht-Strings (nicht leer). */
+  strings?: string[];
+  /** Pflicht-Ganzzahlen. */
+  ints?: string[];
+  optionalStrings?: string[];
+  optionalInts?: string[];
+  /** Optionale Datumsfelder (ISO-String oder null). */
+  dates?: string[];
+  /** Optionale Enum-Felder mit erlaubten Werten. */
+  enums?: Record<string, readonly string[]>;
+  /** Fremdschluessel: Feld -> referenzierte Liste; required = darf nicht null sein. */
+  refs?: Record<string, { list: BackupListKey; required?: boolean }>;
+  /** Feldkombinationen, die innerhalb der Liste eindeutig sein muessen (NULL zaehlt nicht). */
+  unique?: string[][];
+}
+
+const SPECS: ListSpec[] = [
+  {
+    key: 'sites',
+    label: 'Standort',
+    referenced: true,
+    strings: ['name'],
+    optionalStrings: ['address'],
+    optionalInts: ['sortOrder'],
+  },
+  {
+    key: 'buildings',
+    label: 'Gebäude',
+    referenced: true,
+    strings: ['name'],
+    refs: { siteId: { list: 'sites', required: true } },
+  },
+  {
+    key: 'floors',
+    label: 'Etage',
+    referenced: true,
+    strings: ['name'],
+    optionalInts: ['level'],
+    refs: { buildingId: { list: 'buildings', required: true } },
+  },
+  {
+    key: 'rooms',
+    label: 'Raum',
+    referenced: true,
+    strings: ['name'],
+    optionalStrings: ['description'],
+    refs: { floorId: { list: 'floors', required: true } },
+  },
+  {
+    key: 'racks',
+    label: 'Rack',
+    referenced: true,
+    strings: ['name'],
+    optionalInts: ['heightUnits'],
+    optionalStrings: ['description'],
+    refs: { roomId: { list: 'rooms' } },
+  },
+  {
+    key: 'rackDeviceCategories',
+    label: 'Rack-Gerätekategorie',
+    referenced: true,
+    strings: ['name'],
+    optionalStrings: ['color'],
+  },
+  {
+    key: 'rackDevices',
+    label: 'Rack-Gerät',
+    strings: ['name'],
+    optionalInts: ['rackPosition', 'rackUnits'],
+    optionalStrings: ['managementIp', 'serialNumber', 'description'],
+    refs: { categoryId: { list: 'rackDeviceCategories', required: true }, rackId: { list: 'racks' } },
+  },
+  {
+    key: 'vlans',
+    label: 'VLAN',
+    referenced: true,
+    strings: ['name'],
+    ints: ['vlanId'],
+    optionalStrings: ['color', 'description'],
+    unique: [['vlanId']],
+  },
+  {
+    key: 'subnets',
+    label: 'Subnetz',
+    strings: ['name', 'cidr'],
+    optionalStrings: ['gateway', 'description'],
+    refs: { vlanId: { list: 'vlans' } },
+    unique: [['cidr']],
+  },
+  {
+    key: 'switches',
+    label: 'Netzwerkknoten',
+    referenced: true,
+    strings: ['hostname'],
+    optionalInts: ['rackPosition', 'rackUnits', 'portCount'],
+    optionalStrings: ['vendor', 'model', 'managementIp', 'serialNumber', 'firmware', 'description'],
+    enums: { kind: Object.values(NodeKind) },
+    refs: { rackId: { list: 'racks' } },
+    unique: [['hostname']],
+  },
+  {
+    key: 'patchPanels',
+    label: 'Patchfeld',
+    referenced: true,
+    strings: ['name'],
+    optionalInts: ['rackPosition', 'rackUnits', 'portCount'],
+    optionalStrings: ['description'],
+    enums: { medium: Object.values(PatchPanelMedium) },
+    refs: { rackId: { list: 'racks' } },
+  },
+  {
+    key: 'outlets',
+    label: 'Datendose',
+    referenced: true,
+    strings: ['label'],
+    optionalStrings: ['description'],
+    refs: { roomId: { list: 'rooms' } },
+    unique: [['roomId', 'label']],
+  },
+  {
+    key: 'patchPanelPorts',
+    label: 'Patchfeld-Port',
+    referenced: true,
+    ints: ['number'],
+    optionalStrings: ['note', 'color'],
+    refs: {
+      patchPanelId: { list: 'patchPanels', required: true },
+      outletId: { list: 'outlets' },
+      linkedPanelPortId: { list: 'patchPanelPorts' },
+    },
+    unique: [['patchPanelId', 'number'], ['outletId'], ['linkedPanelPortId']],
+  },
+  {
+    key: 'ports',
+    label: 'Switch-Port',
+    referenced: true,
+    strings: ['name'],
+    optionalStrings: ['description', 'speed', 'duplex'],
+    enums: { mode: Object.values(PortMode), status: Object.values(PortStatus), medium: Object.values(PortMedium) },
+    refs: {
+      switchId: { list: 'switches', required: true },
+      vlanId: { list: 'vlans' },
+      patchPanelPortId: { list: 'patchPanelPorts' },
+      linkedPortId: { list: 'ports' },
+    },
+    unique: [['switchId', 'name'], ['patchPanelPortId'], ['linkedPortId']],
+  },
+  {
+    key: 'portTaggedVlans',
+    label: 'Port-Tagged-VLAN',
+    refs: { portId: { list: 'ports', required: true }, vlanId: { list: 'vlans', required: true } },
+    unique: [['portId', 'vlanId']],
+  },
+  {
+    key: 'devices',
+    label: 'Gerät',
+    referenced: true,
+    strings: ['name'],
+    optionalStrings: ['ipAddress', 'macAddress', 'serialNumber'],
+    dates: ['commissionedAt', 'decommissionedAt', 'warrantyUntil'],
+    enums: { type: Object.values(DeviceType), status: Object.values(DeviceStatus) },
+    refs: {
+      roomId: { list: 'rooms' },
+      outletId: { list: 'outlets' },
+      portId: { list: 'ports' },
+      replacedById: { list: 'devices' },
+    },
+    unique: [['portId']],
+  },
+  {
+    key: 'patchPlans',
+    label: 'Patchplan',
+    referenced: true,
+    strings: ['title'],
+    optionalStrings: ['description'],
+    dates: ['approvedAt', 'implementedAt'],
+    enums: { status: Object.values(PatchPlanStatus) },
+  },
+  {
+    key: 'patchPlanItems',
+    label: 'Patchplan-Position',
+    optionalStrings: ['note'],
+    enums: { action: Object.values(PatchPlanAction) },
+    refs: {
+      planId: { list: 'patchPlans', required: true },
+      switchPortId: { list: 'ports', required: true },
+      patchPanelPortId: { list: 'patchPanelPorts' },
+    },
+  },
+  {
+    key: 'ipReservations',
+    label: 'IP-Reservierung',
+    strings: ['ipAddress'],
+    optionalStrings: ['hostname', 'description'],
+    unique: [['ipAddress']],
+  },
+];
+
+function isRec(v: unknown): v is Rec {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+function isInt(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v);
+}
+function isNonEmptyString(v: unknown): v is string {
+  return typeof v === 'string' && v.trim() !== '';
+}
+function isDateLike(v: unknown): boolean {
+  return (typeof v === 'string' && !Number.isNaN(Date.parse(v))) || v instanceof Date;
+}
+
+class Collector {
+  readonly issues: BackupIssue[] = [];
+  add(path: string, message: string) {
+    if (this.issues.length < MAX_ISSUES) this.issues.push({ path, message });
+  }
+  get full(): boolean {
+    return this.issues.length >= MAX_ISSUES;
+  }
+}
+
+/**
+ * Prueft ein Backup-Dokument strukturell (Listen, Pflichtfelder, Typen,
+ * Enum-Werte, Verweise zwischen den Listen, Eindeutigkeit). Liefert eine
+ * (auf MAX_ISSUES begrenzte) Liste von Befunden mit Pfadangabe – leer = gueltig.
+ */
+export function validateBackupDocument(doc: unknown): BackupIssue[] {
+  const c = new Collector();
+  if (!isRec(doc)) {
+    c.add('$', 'Backup-Datei ist kein JSON-Objekt.');
+    return c.issues;
+  }
+  if (!Array.isArray(doc.sites)) {
+    c.add('sites', 'Ungültige Backup-Datei (keine „sites"-Liste gefunden).');
+    return c.issues;
+  }
+  if (doc.version !== undefined && doc.version !== SUPPORTED_BACKUP_VERSION) {
+    c.add(
+      'version',
+      `Nicht unterstützte Backup-Version ${String(doc.version)} (erwartet ${SUPPORTED_BACKUP_VERSION}).`,
+    );
+  }
+  if (doc.tenant !== undefined) {
+    if (!isRec(doc.tenant)) c.add('tenant', 'Muss ein Objekt sein.');
+    else if (doc.tenant.name !== undefined && typeof doc.tenant.name !== 'string')
+      c.add('tenant.name', 'Muss ein Text sein.');
+  }
+
+  // 1. Durchgang: Listen-Typen und ID-Mengen (fuer Verweise, auch vorwaerts).
+  const lists = new Map<BackupListKey, Rec[]>();
+  const ids = new Map<BackupListKey, Set<number>>();
+  for (const spec of SPECS) {
+    const raw = doc[spec.key];
+    if (raw === undefined || raw === null) {
+      lists.set(spec.key, []);
+      ids.set(spec.key, new Set());
+      continue;
+    }
+    if (!Array.isArray(raw)) {
+      c.add(spec.key, 'Muss eine Liste sein.');
+      lists.set(spec.key, []);
+      ids.set(spec.key, new Set());
+      continue;
+    }
+    const rows: Rec[] = [];
+    const idSet = new Set<number>();
+    raw.forEach((row, i) => {
+      if (!isRec(row)) {
+        c.add(`${spec.key}[${i}]`, `${spec.label} muss ein Objekt sein.`);
+        return;
+      }
+      rows.push(row);
+      if (spec.referenced) {
+        if (!isInt(row.id)) c.add(`${spec.key}[${i}].id`, 'Fehlende oder ungültige ID (ganze Zahl erwartet).');
+        else if (idSet.has(row.id)) c.add(`${spec.key}[${i}].id`, `ID ${row.id} kommt mehrfach vor.`);
+        else idSet.add(row.id);
+      }
+    });
+    lists.set(spec.key, rows);
+    ids.set(spec.key, idSet);
+  }
+
+  // 2. Durchgang: Felder, Enums, Verweise, Eindeutigkeit.
+  for (const spec of SPECS) {
+    if (c.full) break;
+    const rows = lists.get(spec.key) ?? [];
+    const seen = new Map<string, Set<string>>();
+    rows.forEach((row, i) => {
+      if (c.full) return;
+      const p = (field: string) => `${spec.key}[${i}].${field}`;
+      for (const f of spec.strings ?? []) {
+        if (!isNonEmptyString(row[f])) c.add(p(f), 'Pflichtfeld fehlt oder ist kein Text.');
+      }
+      for (const f of spec.ints ?? []) {
+        if (!isInt(row[f])) c.add(p(f), 'Pflichtfeld fehlt oder ist keine ganze Zahl.');
+      }
+      for (const f of spec.optionalStrings ?? []) {
+        if (row[f] != null && typeof row[f] !== 'string') c.add(p(f), 'Muss ein Text oder null sein.');
+      }
+      for (const f of spec.optionalInts ?? []) {
+        if (row[f] != null && !isInt(row[f])) c.add(p(f), 'Muss eine ganze Zahl oder null sein.');
+      }
+      for (const f of spec.dates ?? []) {
+        if (row[f] != null && !isDateLike(row[f])) c.add(p(f), 'Muss ein Datum (ISO-8601) oder null sein.');
+      }
+      for (const [f, allowed] of Object.entries(spec.enums ?? {})) {
+        if (row[f] != null && !allowed.includes(row[f] as string)) {
+          c.add(p(f), `Ungültiger Wert „${String(row[f])}" (erlaubt: ${allowed.join(', ')}).`);
+        }
+      }
+      if (spec.key === 'ports' && row.macAddresses != null) {
+        const macs = row.macAddresses;
+        if (!Array.isArray(macs) || macs.some((m) => typeof m !== 'string')) {
+          c.add(p('macAddresses'), 'Muss eine Liste von Texten sein.');
+        }
+      }
+      for (const [f, ref] of Object.entries(spec.refs ?? {})) {
+        const v = row[f];
+        if (v == null) {
+          if (ref.required) c.add(p(f), 'Pflicht-Verweis fehlt.');
+          continue;
+        }
+        if (!isInt(v)) {
+          c.add(p(f), 'Verweis muss eine ganze Zahl sein.');
+          continue;
+        }
+        if (!ids.get(ref.list)?.has(v)) c.add(p(f), `Verweist auf unbekannten Eintrag ${v} in „${ref.list}".`);
+      }
+      for (const combo of spec.unique ?? []) {
+        const values = combo.map((f) => row[f]);
+        if (values.some((v) => v == null)) continue; // NULL ist wie in PostgreSQL nie ein Duplikat
+        const key = combo.join('+');
+        const sig = JSON.stringify(values);
+        const set = seen.get(key) ?? seen.set(key, new Set()).get(key)!;
+        if (set.has(sig))
+          c.add(p(combo[0]), `Doppelter Wert für (${combo.join(', ')}): ${values.map(String).join(' / ')}.`);
+        else set.add(sig);
+      }
+    });
+  }
+  return c.issues;
+}

@@ -40,7 +40,8 @@ export function parseCidr(cidr: string): ParsedCidr | null {
   const network = (base & mask) >>> 0;
   const broadcast = (network | (~mask >>> 0)) >>> 0;
   let usableHosts: number;
-  if (prefix >= 31) usableHosts = 2 ** (32 - prefix); // /31, /32: alle Adressen nutzbar
+  if (prefix >= 31)
+    usableHosts = 2 ** (32 - prefix); // /31, /32: alle Adressen nutzbar
   else usableHosts = 2 ** (32 - prefix) - 2;
   return { prefix, network, broadcast, usableHosts };
 }
@@ -50,4 +51,21 @@ export function ipInCidr(ip: string, parsed: ParsedCidr): boolean {
   const v = ipToInt(ip);
   if (v == null) return false;
   return v >= parsed.network && v <= parsed.broadcast;
+}
+
+/**
+ * Prüft, ob eine IPv4-Adresse ein sinnvolles Ziel für einen Erreichbarkeits-
+ * Test ist: gültige Unicast-Adresse, KEIN 0.0.0.0/8, Loopback (127/8),
+ * Link-Local (169.254/16), Multicast (224/4) oder reservierter Bereich inkl.
+ * Broadcast (240/4). Private Netze (10/8, 172.16/12, 192.168/16) sind erlaubt –
+ * sie sind der Normalfall in einem internen LAN-Tool.
+ */
+export function isProbeableIpv4(ip: string): boolean {
+  const v = ipToInt(ip);
+  if (v == null) return false;
+  const first = v >>> 24;
+  if (first === 0 || first === 127) return false; // "this network" / Loopback
+  if (first === 169 && ((v >>> 16) & 255) === 254) return false; // Link-Local
+  if (first >= 224) return false; // Multicast (224-239) + reserviert/Broadcast (240-255)
+  return true;
 }

@@ -3,22 +3,21 @@ import { PortStatus, PortMode } from '@prisma/client';
 import { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
-import {
-  contentType, ExportFormat, ExportReport, render,
-} from './export.formatters';
+import { rackLocationInclude } from '../locations/location-chain.include';
+import { contentType, ExportFormat, ExportReport, render } from './export.formatters';
 
 const statusLabel: Record<PortStatus, string> = {
-  ACTIVE: 'Aktiv', FREE: 'Frei', RESERVED: 'Reserviert', ERROR: 'Fehler', UPLINK: 'Uplink',
+  ACTIVE: 'Aktiv',
+  FREE: 'Frei',
+  RESERVED: 'Reserviert',
+  ERROR: 'Fehler',
+  UPLINK: 'Uplink',
 };
 const modeLabel: Record<PortMode, string> = { ACCESS: 'Access', TRUNK: 'Trunk' };
 
-// Standort-Kette des Verteilers (Switch -> Rack -> Raum -> Etage -> Gebäude -> Standort).
-const switchLocationInclude = {
-  rack: { include: { room: { include: { floor: { include: { building: { include: { site: true } } } } } } } },
-};
-
 const portInclude = {
-  switch: { include: switchLocationInclude },
+  // Standort-Kette des Verteilers (Switch -> Rack -> Raum -> Etage -> Gebäude -> Standort).
+  switch: { include: rackLocationInclude },
   vlan: true,
   taggedVlans: { include: { vlan: true } },
   device: true,
@@ -32,15 +31,24 @@ const portInclude = {
 };
 
 // Verteiler-Standort/-Etage eines Ports (über das Rack des Switches).
-function switchLocation(p: { switch: { rack: { room: { name: string; floor: { name: string; building: { site: { name: string } } } | null } | null } | null } }) {
+function switchLocation(p: {
+  switch: {
+    rack: {
+      room: { name: string; floor: { name: string; building: { site: { name: string } } } | null } | null;
+    } | null;
+  };
+}) {
   const room = p.switch.rack?.room ?? null;
   const floor = room?.floor ?? null;
   return { site: floor?.building?.site?.name ?? '', floor: floor?.name ?? '' };
 }
 
 @Injectable()
-class ExportService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+export class ExportService {
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+  ) {}
 
   private vlanText(p: {
     vlan: { vlanId: number; name: string } | null;
@@ -94,7 +102,9 @@ class ExportService {
         directLink: p.linkedPort ? `${p.linkedPort.switch.hostname}:${p.linkedPort.name}` : '',
         patch: p.patchPanelPort ? `${p.patchPanelPort.patchPanel.name}:${p.patchPanelPort.number}` : '',
         outlet: p.patchPanelPort?.outlet?.label ?? '',
-        device: this.devicesOf(p).map((d) => d.name).join(', '),
+        device: this.devicesOf(p)
+          .map((d) => d.name)
+          .join(', '),
       })),
     };
   }
@@ -170,7 +180,10 @@ class ExportService {
           outlet: p.patchPanelPort?.outlet?.label ?? '',
           room: p.patchPanelPort?.outlet?.room?.name ?? '',
           device: devs.map((d) => d.name).join(', '),
-          ip: devs.map((d) => d.ipAddress).filter(Boolean).join(', '),
+          ip: devs
+            .map((d) => d.ipAddress)
+            .filter(Boolean)
+            .join(', '),
         };
       }),
     };
@@ -193,9 +206,13 @@ class ExportController {
   }
 
   @Get('ports')
-  async ports(@Res() res: Response, @Query('format') format?: string, @Query('switchId') switchId?: string) {
+  async ports(
+    @Res() res: Response,
+    @Query('format') format?: string,
+    @Query('switchId', new ParseIntPipe({ optional: true })) switchId?: number,
+  ) {
     const f = this.parseFormat(format);
-    const report = await this.svc.portsReport(switchId ? Number(switchId) : undefined);
+    const report = await this.svc.portsReport(switchId);
     await this.send(res, report, f, switchId ? `portliste-switch-${switchId}` : 'portliste');
   }
 
@@ -210,19 +227,12 @@ class ExportController {
   async connections(
     @Res() res: Response,
     @Query('format') format?: string,
-    @Query('siteId') siteId?: string,
-    @Query('floorId') floorId?: string,
+    @Query('siteId', new ParseIntPipe({ optional: true })) siteId?: number,
+    @Query('floorId', new ParseIntPipe({ optional: true })) floorId?: number,
   ) {
     const f = this.parseFormat(format);
-    const report = await this.svc.connectionsReport({
-      siteId: siteId ? Number(siteId) : undefined,
-      floorId: floorId ? Number(floorId) : undefined,
-    });
-    const baseName = floorId
-      ? `patchplan-etage-${floorId}`
-      : siteId
-        ? `patchplan-standort-${siteId}`
-        : 'patchplan';
+    const report = await this.svc.connectionsReport({ siteId, floorId });
+    const baseName = floorId ? `patchplan-etage-${floorId}` : siteId ? `patchplan-standort-${siteId}` : 'patchplan';
     await this.send(res, report, f, baseName);
   }
 }
@@ -230,5 +240,6 @@ class ExportController {
 @Module({
   controllers: [ExportController],
   providers: [ExportService],
+  exports: [ExportService],
 })
 export class ExportModule {}

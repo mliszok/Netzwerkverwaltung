@@ -5,57 +5,97 @@ import {
   Delete,
   Get,
   Injectable,
+  Logger,
   Module,
   NotFoundException,
+  OnModuleInit,
   Param,
   ParseIntPipe,
   Post,
   Put,
 } from '@nestjs/common';
-import { Role } from '@prisma/client';
-import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { Prisma, Role } from '@prisma/client';
+import { IsInt, IsOptional } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AuditAction } from '../common/decorators/audit-action.decorator';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { MetricsService } from '../common/metrics/metrics.service';
-import { buildSnmpData, snmpStatus, snmpTargetFrom, type SnmpRecord } from '../common/snmp/snmp-credentials';
+import { buildSnmpData, snmpStatus, snmpTargetFrom } from '../common/snmp/snmp-credentials';
 import { fetchLldpNeighbors, type LldpNeighbor } from './snmp-lldp';
+import { SnmpDefaultDto } from './snmp.dto';
+import { effectiveSnmpRecord, mapWithConcurrency, normPortName } from './snmp-helpers';
 
-class ConfirmLinkDto {
-  @IsInt() neighborLinkId: number;
+export class ConfirmLinkDto {
+  @IsInt() neighborLinkId!: number;
   // Optional: lokaler Port, falls die Auto-Zuordnung uneindeutig war.
   @IsOptional() @IsInt() localPortId?: number;
   // Optional: Remote-Port (Port-ID auf dem Nachbar-Switch), falls nicht auto-aufgeloest.
   @IsOptional() @IsInt() remotePortId?: number;
 }
-class DismissLinkDto {
-  @IsInt() neighborLinkId: number;
+export class DismissLinkDto {
+  @IsInt() neighborLinkId!: number;
 }
 
-// Mandanten-weiter SNMP-Standard (gleiche Felder wie beim Switch).
-class SnmpDefaultDto {
-  @IsIn(['v2c', 'v3']) version: 'v2c' | 'v3';
-  @IsOptional() @IsInt() @Min(1) @Max(65535) port?: number;
-  @IsOptional() @IsString() community?: string;
-  @IsOptional() @IsString() securityName?: string;
-  @IsOptional() @IsIn(['MD5', 'SHA', 'SHA224', 'SHA256', 'SHA384', 'SHA512']) authProto?: string;
-  @IsOptional() @IsString() authKey?: string;
-  @IsOptional() @IsIn(['DES', 'AES', 'AES256', 'AES256B', 'AES256R']) privProto?: string;
-  @IsOptional() @IsString() privKey?: string;
-}
-
-// Normalisiert Portnamen fuer den Vergleich (Gross/Klein, Leerzeichen).
-function normPort(name: string | null | undefined): string {
-  return (name ?? '').trim().toLowerCase();
-}
+// Hoechstens so viele Switche gleichzeitig per SNMP abfragen (Event-Loop/Netz schonen).
+const SCAN_CONCURRENCY = 5;
+// Scans, die laenger als so viele Minuten „laufen", gelten als abgebrochen.
+const SCAN_STALE_MINUTES = 30;
 
 @Injectable()
-class TopologyService {
+export class TopologyService implements OnModuleInit {
+  private readonly logger = new Logger(TopologyService.name);
+
   constructor(
     private prisma: PrismaService,
     private tenant: TenantContext,
     private metrics: MetricsService,
   ) {}
+
+  /**
+   * Beim Start koennen keine Scans mehr laufen (der Prozess wurde neu gestartet):
+   * alle noch als RUNNING markierten Scans als FAILED abschliessen.
+   */
+  async onModuleInit() {
+    try {
+      const res = await this.prisma.topologyScan.updateMany({
+        where: { status: 'RUNNING' },
+        data: {
+          status: 'FAILED',
+          finishedAt: new Date(),
+          summary: { error: 'Abgebrochen durch Neustart des Dienstes.' },
+        },
+      });
+      if (res.count) this.logger.warn(`${res.count} haengende(n) Topologie-Scan(s) beim Start als FAILED markiert.`);
+    } catch (e) {
+      this.logger.error(
+        `Aufraeumen haengender Topologie-Scans fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+
+  /** Scans, die seit ueber 30 Minuten RUNNING sind, als FAILED markieren (Zeitueberschreitung). */
+  @Cron(CronExpression.EVERY_10_MINUTES)
+  async failStaleScans() {
+    try {
+      const cutoff = new Date(Date.now() - SCAN_STALE_MINUTES * 60_000);
+      const res = await this.prisma.topologyScan.updateMany({
+        where: { status: 'RUNNING', startedAt: { lt: cutoff } },
+        data: {
+          status: 'FAILED',
+          finishedAt: new Date(),
+          summary: { error: `Zeitueberschreitung (> ${SCAN_STALE_MINUTES} min).` },
+        },
+      });
+      if (res.count) this.logger.warn(`${res.count} Topologie-Scan(s) wegen Zeitueberschreitung als FAILED markiert.`);
+    } catch (e) {
+      this.logger.error(
+        `Pruefung haengender Topologie-Scans fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
 
   /**
    * Loest die Remote-Seite eines LLDP-Nachbarn gegen die bekannten Switche auf.
@@ -106,10 +146,7 @@ class TopologyService {
 
     // Effektive Zugangsdaten je Switch (Management-IP bleibt immer pro Switch).
     const targets = switches
-      .map((sw) => {
-        const record: SnmpRecord = sw.snmpInherit && tenantDefault ? tenantDefault : sw;
-        return { sw, target: snmpTargetFrom(record, sw.managementIp) };
-      })
+      .map((sw) => ({ sw, target: snmpTargetFrom(effectiveSnmpRecord(sw, tenantDefault), sw.managementIp) }))
       .filter((t): t is { sw: (typeof switches)[number]; target: NonNullable<typeof t.target> } => t.target != null);
 
     if (targets.length === 0) {
@@ -136,51 +173,50 @@ class TopologyService {
     });
 
     const errors: { switchId: number; hostname: string; error: string }[] = [];
-    let linksFound = 0;
+    const rows: Prisma.NeighborLinkCreateManyInput[] = [];
 
-    // Switche parallel abfragen – SNMP-Timeouts (bis zu 12s/Switch) summieren sich
-    // sonst sequenziell und lassen den Scan unnoetig lange „haengen".
-    await Promise.all(
-      targets.map(async ({ sw, target }) => {
-        const portByName = new Map<string, number>();
-        for (const p of sw.ports) portByName.set(normPort(p.name), p.id);
-        try {
-          const neighbors = await fetchLldpNeighbors(target);
-          for (const n of neighbors) {
-            const { matchedSwitchId, matchState } = this.matchRemote(n, lookup);
-            // Lokalen Port ueber den gemeldeten Namen zuordnen.
-            const localPortId =
-              portByName.get(normPort(n.localPortName)) ?? portByName.get(normPort(n.remotePortDesc)) ?? null;
-            // Bereits als Uplink verkabelt? (lokaler Port zeigt auf einen Port des
-            // erkannten Nachbar-Switches) -> direkt als CONFIRMED anlegen.
-            const linkedPeer = localPortId != null ? linkedOfPort.get(localPortId) ?? null : null;
-            const alreadyLinked =
-              matchedSwitchId != null && linkedPeer != null && switchOfPort.get(linkedPeer) === matchedSwitchId;
-            await this.prisma.neighborLink.create({
-              data: {
-                scanId: scan.id,
-                tenantId,
-                localSwitchId: sw.id,
-                localPortId,
-                localPortName: n.localPortName ?? null,
-                remoteChassisId: n.remoteChassisId ?? null,
-                remoteSysName: n.remoteSysName ?? null,
-                remotePortId: n.remotePortId ?? null,
-                remoteMgmtIp: n.remoteMgmtIp ?? null,
-                remoteCapabilities: null,
-                matchedSwitchId,
-                matchState,
-                reviewState: alreadyLinked ? 'CONFIRMED' : 'PENDING',
-              },
-            });
-            linksFound++;
-          }
-        } catch (e) {
-          this.metrics.inc('snmp_scan_error');
-          errors.push({ switchId: sw.id, hostname: sw.hostname, error: e instanceof Error ? e.message : String(e) });
+    // Switche parallel, aber begrenzt (max. SCAN_CONCURRENCY gleichzeitig) abfragen –
+    // SNMP-Timeouts (bis zu 12s/Switch) summieren sich sonst sequenziell.
+    await mapWithConcurrency(targets, SCAN_CONCURRENCY, async ({ sw, target }) => {
+      const portByName = new Map<string, number>();
+      for (const p of sw.ports) portByName.set(normPortName(p.name), p.id);
+      try {
+        const neighbors = await fetchLldpNeighbors(target);
+        for (const n of neighbors) {
+          const { matchedSwitchId, matchState } = this.matchRemote(n, lookup);
+          // Lokalen Port ueber den gemeldeten Namen zuordnen.
+          const localPortId =
+            portByName.get(normPortName(n.localPortName)) ?? portByName.get(normPortName(n.remotePortDesc)) ?? null;
+          // Bereits als Uplink verkabelt? (lokaler Port zeigt auf einen Port des
+          // erkannten Nachbar-Switches) -> direkt als CONFIRMED anlegen.
+          const linkedPeer = localPortId != null ? (linkedOfPort.get(localPortId) ?? null) : null;
+          const alreadyLinked =
+            matchedSwitchId != null && linkedPeer != null && switchOfPort.get(linkedPeer) === matchedSwitchId;
+          rows.push({
+            scanId: scan.id,
+            tenantId,
+            localSwitchId: sw.id,
+            localPortId,
+            localPortName: n.localPortName ?? null,
+            remoteChassisId: n.remoteChassisId ?? null,
+            remoteSysName: n.remoteSysName ?? null,
+            remotePortId: n.remotePortId ?? null,
+            remoteMgmtIp: n.remoteMgmtIp ?? null,
+            remoteCapabilities: null,
+            matchedSwitchId,
+            matchState,
+            reviewState: alreadyLinked ? 'CONFIRMED' : 'PENDING',
+          });
         }
-      }),
-    );
+      } catch (e) {
+        this.metrics.inc('snmp_scan_error');
+        errors.push({ switchId: sw.id, hostname: sw.hostname, error: e instanceof Error ? e.message : String(e) });
+      }
+    });
+
+    // Alle erkannten Nachbarschaften in einem Rutsch schreiben.
+    if (rows.length) await this.prisma.neighborLink.createMany({ data: rows });
+    const linksFound = rows.length;
 
     return this.prisma.topologyScan.update({
       where: { id: scan.id },
@@ -240,7 +276,11 @@ class TopologyService {
     // Deduplizieren: A->B und B->A sind dieselbe Kante.
     const seen = new Set<string>();
     const edges = [] as {
-      aSwitchId: number; aPort: string; bSwitchId: number; bPort: string; source: string | null;
+      aSwitchId: number;
+      aPort: string;
+      bSwitchId: number;
+      bPort: string;
+      source: string | null;
     }[];
     for (const p of ports) {
       if (!p.linkedPort) continue;
@@ -309,18 +349,29 @@ class TopologyService {
     // Zuordnung lokaler Port -> erwarteter Nachbar-Switch (fuer den Ist-Abgleich).
     const expectedRemoteByPort = new Map<number, number>();
     // Kanten (je Kabel einmal) fuer den „missing"-Abgleich.
-    const sollEdges = new Map<string, {
-      aSwitchId: number; aPortId: number; aPortName: string;
-      bSwitchId: number; bPortId: number; bPortName: string;
-    }>();
+    const sollEdges = new Map<
+      string,
+      {
+        aSwitchId: number;
+        aPortId: number;
+        aPortName: string;
+        bSwitchId: number;
+        bPortId: number;
+        bPortName: string;
+      }
+    >();
     for (const p of linkedPorts) {
       if (!p.linkedPort) continue;
       expectedRemoteByPort.set(p.id, p.linkedPort.switchId);
       const key = [p.id, p.linkedPort.id].sort((x, y) => x - y).join('-');
       if (sollEdges.has(key)) continue;
       sollEdges.set(key, {
-        aSwitchId: p.switchId, aPortId: p.id, aPortName: p.name,
-        bSwitchId: p.linkedPort.switchId, bPortId: p.linkedPort.id, bPortName: p.linkedPort.name,
+        aSwitchId: p.switchId,
+        aPortId: p.id,
+        aPortName: p.name,
+        bSwitchId: p.linkedPort.switchId,
+        bPortId: p.linkedPort.id,
+        bPortName: p.linkedPort.name,
       });
     }
 
@@ -333,16 +384,22 @@ class TopologyService {
     const undocumented: {
       kind: 'MISSING_IN_DOC' | 'MISMATCH';
       neighborLinkId: number;
-      localSwitchId: number; localSwitch: string;
-      localPortId: number | null; localPortName: string | null;
-      remoteSwitchId: number; remoteSwitch: string;
+      localSwitchId: number;
+      localSwitch: string;
+      localPortId: number | null;
+      localPortName: string | null;
+      remoteSwitchId: number;
+      remoteSwitch: string;
       documentedRemoteSwitch: string | null;
     }[] = [];
     const unknownNeighbors: {
       neighborLinkId: number;
-      localSwitchId: number; localSwitch: string;
+      localSwitchId: number;
+      localSwitch: string;
       localPortName: string | null;
-      remoteSysName: string | null; remoteMgmtIp: string | null; remotePortId: string | null;
+      remoteSysName: string | null;
+      remoteMgmtIp: string | null;
+      remotePortId: string | null;
     }[] = [];
 
     for (const l of links) {
@@ -368,10 +425,14 @@ class TopologyService {
           seenPorts.add(l.localPortId); // dokumentierter Uplink bestaetigt
         } else {
           undocumented.push({
-            kind: 'MISMATCH', neighborLinkId: l.id,
-            localSwitchId: l.localSwitchId, localSwitch: localName,
-            localPortId: l.localPortId, localPortName: l.localPort?.name ?? l.localPortName ?? null,
-            remoteSwitchId: l.matchedSwitchId, remoteSwitch: remoteName,
+            kind: 'MISMATCH',
+            neighborLinkId: l.id,
+            localSwitchId: l.localSwitchId,
+            localSwitch: localName,
+            localPortId: l.localPortId,
+            localPortName: l.localPort?.name ?? l.localPortName ?? null,
+            remoteSwitchId: l.matchedSwitchId,
+            remoteSwitch: remoteName,
             documentedRemoteSwitch: nameOf.get(expected) ?? `#${expected}`,
           });
         }
@@ -382,7 +443,8 @@ class TopologyService {
       // gegen eine noch offene Soll-Kante gegenpruefen (Port nicht zugeordnet).
       const pairMatch = [...sollEdges.values()].find(
         (e) =>
-          !seenPorts.has(e.aPortId) && !seenPorts.has(e.bPortId) &&
+          !seenPorts.has(e.aPortId) &&
+          !seenPorts.has(e.bPortId) &&
           ((e.aSwitchId === l.localSwitchId && e.bSwitchId === l.matchedSwitchId) ||
             (e.bSwitchId === l.localSwitchId && e.aSwitchId === l.matchedSwitchId)),
       );
@@ -392,10 +454,14 @@ class TopologyService {
       }
 
       undocumented.push({
-        kind: 'MISSING_IN_DOC', neighborLinkId: l.id,
-        localSwitchId: l.localSwitchId, localSwitch: localName,
-        localPortId: l.localPortId, localPortName: l.localPort?.name ?? l.localPortName ?? null,
-        remoteSwitchId: l.matchedSwitchId, remoteSwitch: remoteName,
+        kind: 'MISSING_IN_DOC',
+        neighborLinkId: l.id,
+        localSwitchId: l.localSwitchId,
+        localSwitch: localName,
+        localPortId: l.localPortId,
+        localPortName: l.localPort?.name ?? l.localPortName ?? null,
+        remoteSwitchId: l.matchedSwitchId,
+        remoteSwitch: remoteName,
         documentedRemoteSwitch: null,
       });
     }
@@ -404,25 +470,41 @@ class TopologyService {
     let inSync = 0;
     let uncoveredUplinks = 0;
     const missing: {
-      aSwitchId: number; aSwitch: string; aPortName: string; aScanned: boolean;
-      bSwitchId: number; bSwitch: string; bPortName: string; bScanned: boolean;
+      aSwitchId: number;
+      aSwitch: string;
+      aPortName: string;
+      aScanned: boolean;
+      bSwitchId: number;
+      bSwitch: string;
+      bPortName: string;
+      bScanned: boolean;
     }[] = [];
     for (const e of sollEdges.values()) {
       const confirmed = seenPorts.has(e.aPortId) || seenPorts.has(e.bPortId);
-      if (confirmed) { inSync++; continue; }
+      if (confirmed) {
+        inSync++;
+        continue;
+      }
       const aScanned = scannedSwitchIds.has(e.aSwitchId);
       const bScanned = scannedSwitchIds.has(e.bSwitchId);
-      if (!aScanned && !bScanned) { uncoveredUplinks++; continue; }
+      if (!aScanned && !bScanned) {
+        uncoveredUplinks++;
+        continue;
+      }
       missing.push({
-        aSwitchId: e.aSwitchId, aSwitch: nameOf.get(e.aSwitchId) ?? `#${e.aSwitchId}`, aPortName: e.aPortName, aScanned,
-        bSwitchId: e.bSwitchId, bSwitch: nameOf.get(e.bSwitchId) ?? `#${e.bSwitchId}`, bPortName: e.bPortName, bScanned,
+        aSwitchId: e.aSwitchId,
+        aSwitch: nameOf.get(e.aSwitchId) ?? `#${e.aSwitchId}`,
+        aPortName: e.aPortName,
+        aScanned,
+        bSwitchId: e.bSwitchId,
+        bSwitch: nameOf.get(e.bSwitchId) ?? `#${e.bSwitchId}`,
+        bPortName: e.bPortName,
+        bScanned,
       });
     }
 
     return {
-      scan: scan
-        ? { id: scan.id, startedAt: scan.startedAt, finishedAt: scan.finishedAt, status: scan.status }
-        : null,
+      scan: scan ? { id: scan.id, startedAt: scan.startedAt, finishedAt: scan.finishedAt, status: scan.status } : null,
       coverage: {
         switchesScanned: scannedSwitchIds.size,
         documentedUplinks: sollEdges.size,
@@ -477,8 +559,8 @@ class TopologyService {
         where: { switchId: link.matchedSwitchId, switch: { tenantId } },
         select: { id: true, name: true },
       });
-      const want = normPort(link.remotePortId);
-      const hit = remotePorts.find((p) => normPort(p.name) === want);
+      const want = normPortName(link.remotePortId);
+      const hit = remotePorts.find((p) => normPortName(p.name) === want);
       if (!hit) {
         throw new BadRequestException(
           `Port „${link.remotePortId ?? '?'}" auf dem Nachbar-Switch nicht gefunden – bitte manuell waehlen.`,
@@ -506,11 +588,23 @@ class TopologyService {
       // und der „Als Trunk/Uplink"-Schalter in der Switchansicht aktiv ist.
       await tx.port.update({
         where: { id: localPortId },
-        data: { linkedPortId: remotePortId, linkDiscoverySource: 'LLDP', linkLastSeenAt: now, mode: 'TRUNK', status: 'UPLINK' },
+        data: {
+          linkedPortId: remotePortId,
+          linkDiscoverySource: 'LLDP',
+          linkLastSeenAt: now,
+          mode: 'TRUNK',
+          status: 'UPLINK',
+        },
       });
       await tx.port.update({
         where: { id: remotePortId! },
-        data: { linkedPortId: localPortId, linkDiscoverySource: 'LLDP', linkLastSeenAt: now, mode: 'TRUNK', status: 'UPLINK' },
+        data: {
+          linkedPortId: localPortId,
+          linkDiscoverySource: 'LLDP',
+          linkLastSeenAt: now,
+          mode: 'TRUNK',
+          status: 'UPLINK',
+        },
       });
 
       // Vorschlag als uebernommen markieren und den tatsaechlich gewaehlten
@@ -526,11 +620,13 @@ class TopologyService {
   /** Verwirft einen erkannten Link (entfernt ihn aus der Review-Liste). */
   async dismiss(dto: DismissLinkDto) {
     const tenantId = this.tenant.requireTenantId();
-    const res = await this.prisma.neighborLink.deleteMany({
+    const link = await this.prisma.neighborLink.findFirst({
       where: { id: dto.neighborLinkId, tenantId },
+      select: { id: true, localPortId: true },
     });
-    if (res.count === 0) throw new NotFoundException('Erkannter Link nicht gefunden.');
-    return { ok: true };
+    if (!link) throw new NotFoundException('Erkannter Link nicht gefunden.');
+    await this.prisma.neighborLink.delete({ where: { id: link.id } });
+    return { ok: true, neighborLinkId: link.id, localPortId: link.localPortId };
   }
 
   /** Mandanten-weiter SNMP-Standard (Status ohne Secrets). */
@@ -549,41 +645,84 @@ class TopologyService {
       create: { tenantId, ...data },
       update: data,
     });
-    return this.getDefault();
+    return { ...(await this.getDefault()), tenantId };
   }
 
   /** Mandanten-Standard entfernen. */
   async clearDefault() {
     const tenantId = this.tenant.requireTenantId();
     await this.prisma.snmpDefault.deleteMany({ where: { tenantId } });
-    return { ok: true };
+    return { ok: true, tenantId };
   }
 }
+
+// Objekt-IDs fuer das Audit aus den Handler-Ergebnissen ableiten.
+const portIdsFromConfirm = (ctx: { result: unknown }) => {
+  const r = ctx.result as { localPortId?: number; remotePortId?: number } | undefined;
+  return [r?.localPortId, r?.remotePortId].filter((v): v is number => v != null);
+};
+const portIdFromDismiss = (ctx: { result: unknown }) =>
+  (ctx.result as { localPortId?: number | null } | undefined)?.localPortId ?? undefined;
+const tenantIdFromResult = (ctx: { result: unknown }) => (ctx.result as { tenantId?: number } | undefined)?.tenantId;
 
 @Controller('topology')
 class TopologyController {
   constructor(private readonly svc: TopologyService) {}
 
-  @Get('links') links() { return this.svc.links(); }
-  @Get('drift') drift() { return this.svc.drift(); }
-  @Get('scans') scans() { return this.svc.listScans(); }
-  @Get('scan/:id') scan(@Param('id', ParseIntPipe) id: number) { return this.svc.getScan(id); }
-  @Get('snmp-default') getDefault() { return this.svc.getDefault(); }
+  @Get('links') links() {
+    return this.svc.links();
+  }
+  @Get('drift') drift() {
+    return this.svc.drift();
+  }
+  @Get('scans') scans() {
+    return this.svc.listScans();
+  }
+  @Get('scan/:id') scan(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.getScan(id);
+  }
+  @Get('snmp-default') getDefault() {
+    return this.svc.getDefault();
+  }
 
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post('scan')
-  runScan() { return this.svc.scan(); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post('links/confirm')
-  confirm(@Body() dto: ConfirmLinkDto) { return this.svc.confirm(dto); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post('links/dismiss')
-  dismiss(@Body() dto: DismissLinkDto) { return this.svc.dismiss(dto); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Put('snmp-default')
-  setDefault(@Body() dto: SnmpDefaultDto) { return this.svc.setDefault(dto); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete('snmp-default')
-  clearDefault() { return this.svc.clearDefault(); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Post('scan')
+  runScan() {
+    return this.svc.scan();
+  }
+  // Uplink uebernehmen schreibt linkedPortId auf beiden Ports -> Audit je Port.
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @AuditAction('UPDATE')
+  @AuditObject('Ports', { idFrom: portIdsFromConfirm })
+  @Post('links/confirm')
+  confirm(@Body() dto: ConfirmLinkDto) {
+    return this.svc.confirm(dto);
+  }
+  // Vorschlag verwerfen (nur der Vorschlag wird geloescht; Port bleibt unveraendert).
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @AuditAction('DELETE')
+  @AuditObject('Ports', { idFrom: portIdFromDismiss })
+  @Post('links/dismiss')
+  dismiss(@Body() dto: DismissLinkDto) {
+    return this.svc.dismiss(dto);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @AuditObject('SnmpDefault', { idFrom: tenantIdFromResult })
+  @Put('snmp-default')
+  setDefault(@Body() dto: SnmpDefaultDto) {
+    return this.svc.setDefault(dto);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @AuditObject('SnmpDefault', { idFrom: tenantIdFromResult })
+  @Delete('snmp-default')
+  clearDefault() {
+    return this.svc.clearDefault();
+  }
 }
 
 @Module({
   controllers: [TopologyController],
   providers: [TopologyService],
+  exports: [TopologyService],
 })
 export class TopologyModule {}

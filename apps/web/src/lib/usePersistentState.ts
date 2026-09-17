@@ -1,46 +1,67 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
-/** Präfixe aller gemerkten Listen-Zustände (Standort-, Such-, Status-Filter, Klappzustand). */
-const SESSION_KEY_PREFIXES = ['nv_filter_', 'nv_search_', 'nv_status_', 'nv_defective_', 'nv_collapse_'];
+/**
+ * Alle App-Schlüssel in localStorage beginnen mit `nv_`. Beim Login werden alle
+ * Sitzungs-Zustände (Filter, Suchbegriffe, Klappzustände, Umschalter wie
+ * `nv_connected_outlets`) zurückgesetzt – AUSSER den hier aufgeführten
+ * dauerhaften Einstellungen.
+ */
+const APP_PREFIX = 'nv_';
+const PERSISTENT_KEYS = new Set(['nv_tenant', 'nv_mode']);
+const PERSISTENT_PREFIXES = ['nv_recent_'];
+
+const isSessionKey = (key: string) =>
+  key.startsWith(APP_PREFIX)
+  && !PERSISTENT_KEYS.has(key)
+  && !PERSISTENT_PREFIXES.some((p) => key.startsWith(p));
 
 /**
  * Beim (erneuten) Login aufrufen: setzt alle gemerkten Filter und Klapp-Zustände
  * auf den Standard zurück („Alle Standorte", alles eingeklappt, leere Suche).
  * Innerhalb einer Login-Session bleiben sie dagegen erhalten – auch über Reload.
- * Die Mandanten-Auswahl ist bewusst nicht betroffen.
+ * Mandanten-Auswahl, Farbmodus und „Zuletzt geöffnet" sind bewusst nicht betroffen.
  */
 export function clearSessionFilters() {
   try {
     for (const key of Object.keys(localStorage)) {
-      if (SESSION_KEY_PREFIXES.some((p) => key.startsWith(p))) localStorage.removeItem(key);
+      if (isSessionKey(key)) localStorage.removeItem(key);
     }
   } catch {
     // Storage blockiert – dann gibt es auch nichts zu löschen.
   }
 }
 
+/** Wert aus localStorage lesen (JSON); bei Fehlern/Fehlen `fallback`. */
+export function readPersistent<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw != null ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Wert in localStorage schreiben (JSON); leere Werte ('' / null / undefined) löschen den Eintrag. */
+export function writePersistent<T>(key: string, value: T) {
+  try {
+    if (value == null || (value as unknown) === '') localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage voll/blockiert – der Wert gilt dann nur für die Sitzung.
+  }
+}
+
 /**
  * useState mit localStorage-Persistenz (JSON) – für gespeicherte Tabellen-Filter
- * und Suchbegriffe pro Seite (analog zu useSiteFilter). Leere Werte ('' / null)
- * werden aus dem Storage entfernt, damit kein Datenmüll liegen bleibt.
+ * und Suchbegriffe pro Seite. Leere Werte ('' / null) werden aus dem Storage
+ * entfernt, damit kein Datenmüll liegen bleibt. Der Schlüssel MUSS mit `nv_`
+ * beginnen, damit er beim Login zurückgesetzt wird.
  */
 export function usePersistentState<T>(key: string, initial: T) {
-  const [value, setValueState] = useState<T>(() => {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw != null ? (JSON.parse(raw) as T) : initial;
-    } catch {
-      return initial;
-    }
-  });
-  const setValue = (v: T) => {
+  const [value, setValueState] = useState<T>(() => readPersistent(key, initial));
+  const setValue = useCallback((v: T) => {
     setValueState(v);
-    try {
-      if (v == null || v === '') localStorage.removeItem(key);
-      else localStorage.setItem(key, JSON.stringify(v));
-    } catch {
-      // Storage voll/blockiert – der Filter gilt dann nur für die Sitzung.
-    }
-  };
+    writePersistent(key, v);
+  }, [key]);
   return [value, setValue] as const;
 }
