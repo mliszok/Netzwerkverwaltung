@@ -2,6 +2,8 @@ import { Accordion, AccordionDetails, AccordionSummary, Box, Chip, Stack, Typogr
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import releaseNotes from '../release-notes.json';
 import { APP_VERSION } from '../version';
+import { PageHeader } from '../components/PageHeader';
+import { formatDate } from '../lib/format';
 
 type SectionKey = 'added' | 'changed' | 'fixed' | 'security';
 type Release = {
@@ -21,33 +23,36 @@ const sections: { key: SectionKey; label: string }[] = [
   { key: 'security', label: 'Sicherheit' },
 ];
 
+/** Versionshistorie (Release Notes) – nicht zu verwechseln mit dem Änderungsprotokoll unter „Änderungen". */
 export function ReleaseNotes() {
   const releases = releaseNotes.releases as Release[];
   return (
     <Box sx={{ maxWidth: 900 }}>
-      <Typography variant="h5" gutterBottom>Änderungen</Typography>
-      <Typography color="text.secondary" sx={{ mb: 3 }}>
-        Alle wichtigen Neuerungen, Korrekturen und Sicherheitshinweise nach Version.
-      </Typography>
+      <PageHeader
+        title="Versionshistorie"
+        subtitle="Alle wichtigen Neuerungen, Korrekturen und Sicherheitshinweise nach Version."
+        meta={<Chip size="small" variant="outlined" label={`Installiert: ${APP_VERSION}`} />}
+      />
       <Stack spacing={1.5}>
         {releases.map((release) => {
           const current = release.version === APP_VERSION;
+          const historic = release.version.startsWith('historisch');
           return (
             <Accordion key={release.version} defaultExpanded={current} disableGutters>
-              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls={`release-${release.version}`}>
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
                   <Typography fontWeight={700}>
-                    {release.version.startsWith('historisch') ? release.title : `Version ${release.version}`}
+                    {historic ? release.title : `Version ${release.version}`}
                   </Typography>
                   {current && <Chip size="small" color="primary" label="Installiert" />}
-                  {!release.version.startsWith('historisch') && (
+                  {!historic && (
                     <Typography variant="body2" color="text.secondary">
-                      {release.title} · {new Date(`${release.date}T00:00:00`).toLocaleDateString('de-DE')}
+                      {release.title} · {formatDate(`${release.date}T00:00:00`)}
                     </Typography>
                   )}
                 </Stack>
               </AccordionSummary>
-              <AccordionDetails>
+              <AccordionDetails id={`release-${release.version}`}>
                 {sections.map(({ key, label }) => {
                   const items = release[key];
                   if (!items?.length) return null;

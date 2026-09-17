@@ -89,14 +89,29 @@ export interface ReachabilityResult {
   port?: number;
 }
 
-// CSV-Import-Ergebnis
+// CSV-Import-Ergebnis (alle Import-Endpunkte). `line` 0 = Meldung für den ganzen Lauf
+// (z. B. abgebrochene Transaktion).
+export interface ImportMessage { line: number; message: string }
 export interface ImportResult {
   total: number;
   created: number;
   dryRun?: boolean;
-  errors: { line: number; message: string }[];
-  warnings: { line: number; message: string }[];
+  errors: ImportMessage[];
+  warnings: ImportMessage[];
+  /** Audit-Kennungen der angelegten/geänderten Objekte („device:12", „outlet:7", „port:345"). */
+  auditIds?: string[];
+  /** Nur Verbindungs-Import: dabei neu angelegte Datendosen. */
+  createdOutlets?: number;
 }
+
+// Antwort von GET /ipam/lookup?ip=… (Subnetz-Erkennung + Konflikte für ein IP-Feld).
+export interface IpamLookup {
+  subnet: { id: number; name: string; cidr: string; vlanId?: number | null } | null;
+  conflicts: { kind: 'device' | 'switch' | 'reservation'; id: number; name: string }[];
+}
+
+// Antwort der Sammel-Endpunkte (PATCH /devices/bulk, /ports/bulk, /vlans/bulk).
+export interface BulkUpdateResult { updated: number; ids: number[] }
 
 export interface Site {
   id: number;
@@ -344,6 +359,13 @@ export interface Outlet {
   patchPanelPort?: PatchPanelPort | null;
 }
 
+// Kurzreferenz auf den direkt angeschlossenen Switch-Port (Listenantwort GET /devices).
+export interface DevicePortRef {
+  id: number;
+  name: string;
+  switch: { id: number; hostname: string };
+}
+
 // Kurzreferenz auf ein anderes Gerät (Nachfolger / ersetzte Geräte).
 export interface DeviceRef {
   id: number;
@@ -363,6 +385,8 @@ export interface Device {
   outletId?: number | null;
   outlet?: Outlet | null;
   portId?: number | null;
+  // Direkter Switch-Port-Anschluss. In GET /devices/:id vollständig (inkl. VLANs),
+  // in der Liste GET /devices nur als Kurzreferenz { id, name, switch } gefüllt (s. DevicePortRef).
   port?: Port | null;
   // Lifecycle-/Inventar-Felder
   serialNumber?: string | null;
@@ -384,12 +408,17 @@ export interface IpReservation {
   conflictWith?: string | null;
 }
 
+export type SearchResultType =
+  | 'switch' | 'port' | 'vlan' | 'room' | 'outlet' | 'patchpanel' | 'device'
+  | 'rack' | 'subnet' | 'reservation' | 'rackdevice' | 'building' | 'floor';
 export interface SearchResult {
-  type: 'switch' | 'port' | 'vlan' | 'room' | 'outlet' | 'patchpanel' | 'device';
+  type: SearchResultType;
   id: number;
   parentId?: number;
   title: string;
   subtitle: string;
+  /** Ziel-Route in der Oberfläche (vom Backend geliefert, z. B. `/racks/12`). */
+  path?: string;
 }
 
 export interface DashboardStats {
@@ -432,6 +461,10 @@ export interface ConsistencyReport {
 export type PatchPlanStatus = 'DRAFT' | 'APPROVED' | 'IMPLEMENTED';
 export type PatchPlanAction = 'CONNECT' | 'DISCONNECT';
 
+// Position eines Patchplans. GET /patchplans/:id liefert je Position die AKTUELLE Belegung:
+// - switchPort.patchPanelPort (inkl. patchPanel) und switchPort.device = derzeitige Gegenstelle des Switch-Ports
+// - patchPanelPort.outlet (inkl. room) = Dose/Raum hinter dem Ziel-Port,
+//   patchPanelPort.switchPort (inkl. switch) = derzeit dort angeschlossener Switch-Port
 export interface PatchPlanItem {
   id: number;
   action: PatchPlanAction;
@@ -441,6 +474,10 @@ export interface PatchPlanItem {
   patchPanelPort?: (PatchPanelPort & { patchPanel?: { id: number; name: string } }) | null;
   note?: string | null;
 }
+
+// Konflikt einer Position (POST /patchplans/:id/check bzw. 409-Antwort von …/implement).
+export interface PatchPlanConflict { itemId: number; message: string }
+export interface PatchPlanCheckResult { ok: boolean; conflicts: PatchPlanConflict[] }
 
 export interface PatchPlan {
   id: number;

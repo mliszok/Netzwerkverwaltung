@@ -7,6 +7,7 @@ import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import ReplayIcon from '@mui/icons-material/Replay';
 import SearchIcon from '@mui/icons-material/Search';
 import jsQR from 'jsqr';
+import { PageHeader } from '../components/PageHeader';
 
 /**
  * QR-Scan für Tablet/Handy: liest die in der App gedruckten QR-Etiketten
@@ -109,10 +110,11 @@ export function QrScan() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
-        <QrCodeScannerIcon color="primary" />
-        <Typography variant="h5">QR-Scan</Typography>
-      </Stack>
+      <PageHeader
+        title="QR-Scan"
+        icon={<QrCodeScannerIcon />}
+        subtitle="Gedruckte QR-Etiketten mit der Gerätekamera lesen und direkt zum Objekt springen"
+      />
 
       <Card sx={{ maxWidth: 640 }}>
         <CardContent>
@@ -125,15 +127,16 @@ export function QrScan() {
           ) : (
             <Stack spacing={2}>
               <Typography variant="body2" color="text.secondary">
-                Ein in der App gedrucktes QR-Etikett (Gerät, Netzwerkknoten, Dose …) vor die
+                Ein in der App gedrucktes QR-Etikett (Gerät, Netzwerkknoten, Datendose …) vor die
                 Kamera halten – die passende Detailseite öffnet sich automatisch.
               </Typography>
 
-              {error && <Alert severity="error" onClose={() => setError(undefined)}>{error}</Alert>}
+              {error && <Alert severity="error" role="alert" onClose={() => setError(undefined)}>{error}</Alert>}
 
               {result && (
                 <Alert
                   severity="info"
+                  role="status"
                   action={(
                     <Button size="small" startIcon={<SearchIcon />}
                       onClick={() => navigate(`/search?q=${encodeURIComponent(result)}`)}>
@@ -146,11 +149,11 @@ export function QrScan() {
               )}
 
               <Box sx={{
-                position: 'relative', borderRadius: 2, overflow: 'hidden', bgcolor: '#000',
+                position: 'relative', borderRadius: 2, overflow: 'hidden', bgcolor: 'common.black',
                 aspectRatio: '4 / 3', display: scanning ? 'block' : 'none',
               }}>
                 {/* playsInline: iOS Safari darf das Video nicht in den Vollbildplayer reißen. */}
-                <video ref={videoRef} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                <video ref={videoRef} playsInline muted aria-label="Kamerabild" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 {/* Zielrahmen als Ausrichtungshilfe. */}
                 <Box sx={{
                   position: 'absolute', inset: '15%', border: '2px solid rgba(255,255,255,0.7)',

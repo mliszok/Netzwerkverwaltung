@@ -1,10 +1,13 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   ForbiddenException,
   Get,
+  HttpCode,
+  HttpStatus,
   Injectable,
   Module,
   NotFoundException,
@@ -14,33 +17,55 @@ import {
   Post,
 } from '@nestjs/common';
 import { PatchPlanAction, PatchPlanStatus, Role } from '@prisma/client';
-import { IsEnum, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
+import { NoAudit } from '../common/decorators/no-audit.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
 
-class CreatePlanDto {
-  @IsString() @MinLength(1) title: string;
-  @IsOptional() @IsString() description?: string;
+export class CreatePlanDto {
+  @IsString() @MinLength(1) @MaxLength(100) title!: string;
+  @IsOptional() @IsString() @MaxLength(1000) description?: string;
 }
-class UpdatePlanDto {
-  @IsOptional() @IsString() @MinLength(1) title?: string;
-  @IsOptional() @IsString() description?: string;
+export class UpdatePlanDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(100) title?: string;
+  @IsOptional() @IsString() @MaxLength(1000) description?: string;
 }
-class AddItemDto {
-  @IsEnum(PatchPlanAction) action: PatchPlanAction;
-  @IsInt() switchPortId: number;
+export class AddItemDto {
+  @IsEnum(PatchPlanAction) action!: PatchPlanAction;
+  @IsInt() switchPortId!: number;
   @IsOptional() @IsInt() patchPanelPortId?: number;
-  @IsOptional() @IsString() note?: string;
+  @IsOptional() @IsString() @MaxLength(1000) note?: string;
 }
 
+/** Ergebnis der Konfliktpruefung eines Plans (auch Antwort von POST :id/check). */
+export interface PlanCheckResult {
+  ok: boolean;
+  conflicts: { itemId: number; message: string }[];
+}
+
+// Positionen mit allem, was der Techniker vor Ort braucht: Switch, aktuelle
+// Belegung des Switch-Ports, Ziel-Patchfeld-Port samt Dose/Raum und dessen
+// aktueller Gegenstelle.
 const itemInclude = {
-  switchPort: { include: { switch: { select: { id: true, hostname: true } } } },
-  patchPanelPort: { include: { patchPanel: { select: { id: true, name: true } } } },
+  switchPort: {
+    include: {
+      switch: { select: { id: true, hostname: true } },
+      device: { select: { id: true, name: true } },
+      patchPanelPort: { select: { id: true, number: true, patchPanel: { select: { id: true, name: true } } } },
+    },
+  },
+  patchPanelPort: {
+    include: {
+      patchPanel: { select: { id: true, name: true } },
+      outlet: { include: { room: { select: { id: true, name: true } } } },
+      switchPort: { select: { id: true, name: true, switch: { select: { id: true, hostname: true } } } },
+    },
+  },
 };
 const planInclude = {
   createdBy: { select: { id: true, name: true } },
@@ -48,7 +73,7 @@ const planInclude = {
 };
 
 @Injectable()
-class PatchPlansService {
+export class PatchPlansService {
   constructor(
     private prisma: PrismaService,
     private tenant: TenantContext,
@@ -200,60 +225,148 @@ class PatchPlansService {
     return this.findOne(id);
   }
 
-  /** Setzt einen genehmigten Plan in der echten Verkabelung um. */
+  /**
+   * Prueft alle Positionen eines Plans gegen den Ist-Zustand, ohne etwas zu
+   * schreiben. Die Positionen werden in Planreihenfolge simuliert, d.h. ein
+   * DISCONNECT gibt Ports fuer nachfolgende CONNECTs frei.
+   */
+  private checkPlan(plan: Awaited<ReturnType<PatchPlansService['findOne']>>): PlanCheckResult {
+    const conflicts: PlanCheckResult['conflicts'] = [];
+    // Simulierter Zustand: Switch-Port -> Patchfeld-Port und Patchfeld-Port -> Switch-Port.
+    const panelOfPort = new Map<number, number | null>();
+    const portOfPanel = new Map<number, number | null>();
+    const portLabel = (item: (typeof plan.items)[number]) =>
+      `${item.switchPort.switch.hostname} ${item.switchPort.name}`;
+    const panelLabel = (item: (typeof plan.items)[number]) =>
+      item.patchPanelPort ? `${item.patchPanelPort.patchPanel.name} Port ${item.patchPanelPort.number}` : '?';
+
+    for (const item of plan.items) {
+      const sp = item.switchPort;
+      if (!panelOfPort.has(sp.id)) panelOfPort.set(sp.id, sp.patchPanelPortId);
+      if (item.patchPanelPort && !portOfPanel.has(item.patchPanelPort.id)) {
+        portOfPanel.set(item.patchPanelPort.id, item.patchPanelPort.switchPort?.id ?? null);
+      }
+      // Auch die aktuelle Gegenstelle des Switch-Ports als bekannt eintragen.
+      if (sp.patchPanelPort && !portOfPanel.has(sp.patchPanelPort.id)) portOfPanel.set(sp.patchPanelPort.id, sp.id);
+
+      if (item.action === PatchPlanAction.DISCONNECT) {
+        const cur = panelOfPort.get(sp.id) ?? null;
+        if (cur != null) portOfPanel.set(cur, null);
+        panelOfPort.set(sp.id, null);
+        continue;
+      }
+
+      // CONNECT
+      if (item.patchPanelPortId == null || !item.patchPanelPort) {
+        conflicts.push({
+          itemId: item.id,
+          message: `${portLabel(item)}: Der Ziel-Patchfeld-Port wurde gelöscht oder ist nicht mehr hinterlegt.`,
+        });
+        continue;
+      }
+      const target = item.patchPanelPort.id;
+      const curPanel = panelOfPort.get(sp.id) ?? null;
+      if (curPanel != null && curPanel !== target) {
+        const curLabel =
+          sp.patchPanelPort && sp.patchPanelPort.id === curPanel
+            ? `${sp.patchPanelPort.patchPanel.name} Port ${sp.patchPanelPort.number}`
+            : `Patchfeld-Port #${curPanel}`;
+        conflicts.push({
+          itemId: item.id,
+          message: `${portLabel(item)} ist bereits mit ${curLabel} verbunden (vorher trennen oder DISCONNECT-Position einplanen).`,
+        });
+        continue;
+      }
+      if (sp.device) {
+        conflicts.push({
+          itemId: item.id,
+          message: `${portLabel(item)} hat ein direkt angeschlossenes Gerät („${sp.device.name}") – Patchkette nicht möglich.`,
+        });
+        continue;
+      }
+      if (sp.linkedPortId != null) {
+        conflicts.push({
+          itemId: item.id,
+          message: `${portLabel(item)} ist direkt mit einem anderen Netzwerkknoten verbunden.`,
+        });
+        continue;
+      }
+      const occupant = portOfPanel.get(target) ?? null;
+      if (occupant != null && occupant !== sp.id) {
+        const occ = item.patchPanelPort.switchPort;
+        const occLabel = occ && occ.id === occupant ? `${occ.switch.hostname} ${occ.name}` : `Switch-Port #${occupant}`;
+        conflicts.push({
+          itemId: item.id,
+          message: `${panelLabel(item)} ist bereits mit ${occLabel} verbunden.`,
+        });
+        continue;
+      }
+      // Simulierten Zustand fortschreiben.
+      panelOfPort.set(sp.id, target);
+      portOfPanel.set(target, sp.id);
+    }
+    return { ok: conflicts.length === 0, conflicts };
+  }
+
+  /** Konfliktpruefung als Endpunkt („Plan prüfen"), rein lesend. */
+  async check(id: number): Promise<PlanCheckResult> {
+    const plan = await this.findOne(id);
+    if (plan.status === PatchPlanStatus.IMPLEMENTED) {
+      throw new BadRequestException('Der Plan ist bereits umgesetzt.');
+    }
+    return this.checkPlan(plan);
+  }
+
+  /** Setzt einen genehmigten Plan in der echten Verkabelung um (atomar). */
   async implement(id: number, userId?: number) {
     const plan = await this.findOne(id);
     if (plan.status !== PatchPlanStatus.APPROVED) {
       throw new BadRequestException('Nur genehmigte Pläne können umgesetzt werden.');
     }
+    const result = this.checkPlan(plan);
+    if (!result.ok) {
+      throw new ConflictException({
+        statusCode: HttpStatus.CONFLICT,
+        error: 'Conflict',
+        message: `Der Plan kann nicht umgesetzt werden: ${result.conflicts.length} Konflikt(e). Bitte den Plan prüfen.`,
+        conflicts: result.conflicts,
+      });
+    }
 
-    // Betroffene Switch-Ports für die anschließende Statusableitung sammeln.
+    // Alle Änderungen in einer Transaktion; Audit + Statusableitung danach.
     const affected = new Set<number>();
-
-    for (const item of plan.items) {
-      if (item.action === PatchPlanAction.CONNECT) {
-        if (item.patchPanelPortId == null) {
-          throw new BadRequestException(`Position ${item.id}: kein Patchfeld-Port hinterlegt.`);
-        }
-        // Belegungskonflikt: Patchfeld-Port hängt bereits an einem anderen Switch-Port.
-        const occupant = await this.prisma.port.findUnique({ where: { patchPanelPortId: item.patchPanelPortId } });
-        if (occupant && occupant.id !== item.switchPortId) {
-          throw new BadRequestException(
-            `Patchfeld-Port ist bereits mit Switch-Port ${occupant.name} verbunden.`,
-          );
-        }
-        const before = await this.prisma.port.findUnique({ where: { id: item.switchPortId } });
-        await this.prisma.port.update({
+    const auditRows: { portId: number; from: number | null; to: number | null }[] = [];
+    await this.prisma.$transaction(async (tx) => {
+      for (const item of plan.items) {
+        const before = await tx.port.findUnique({
           where: { id: item.switchPortId },
-          data: { patchPanelPortId: item.patchPanelPortId },
+          select: { patchPanelPortId: true },
         });
-        affected.add(item.switchPortId);
-        await this.audit.log({
-          userId, objectType: 'Port', objectId: item.switchPortId, action: 'UPDATE',
-          oldValue: { patchPanelPortId: before?.patchPanelPortId ?? null },
-          newValue: { patchPanelPortId: item.patchPanelPortId },
-        });
-      } else {
-        // DISCONNECT
-        const before = await this.prisma.port.findUnique({ where: { id: item.switchPortId } });
-        if (before?.patchPanelPortId != null) {
-          await this.prisma.port.update({ where: { id: item.switchPortId }, data: { patchPanelPortId: null } });
-          await this.audit.log({
-            userId, objectType: 'Port', objectId: item.switchPortId, action: 'UPDATE',
-            oldValue: { patchPanelPortId: before.patchPanelPortId },
-            newValue: { patchPanelPortId: null },
-          });
+        if (!before) throw new ConflictException(`Switch-Port der Position ${item.id} existiert nicht mehr.`);
+        const to = item.action === PatchPlanAction.CONNECT ? item.patchPanelPortId : null;
+        if (before.patchPanelPortId !== to) {
+          await tx.port.update({ where: { id: item.switchPortId }, data: { patchPanelPortId: to } });
+          auditRows.push({ portId: item.switchPortId, from: before.patchPanelPortId, to });
         }
         affected.add(item.switchPortId);
       }
-    }
+      await tx.patchPlan.update({
+        where: { id },
+        data: { status: PatchPlanStatus.IMPLEMENTED, implementedAt: new Date() },
+      });
+    });
 
     for (const portId of affected) await this.portStatus.recompute(portId);
-
-    await this.prisma.patchPlan.update({
-      where: { id },
-      data: { status: PatchPlanStatus.IMPLEMENTED, implementedAt: new Date() },
-    });
+    for (const row of auditRows) {
+      await this.audit.log({
+        userId,
+        objectType: 'Port',
+        objectId: row.portId,
+        action: 'UPDATE',
+        oldValue: { patchPanelPortId: row.from },
+        newValue: { patchPanelPortId: row.to, patchPlanId: id },
+      });
+    }
     return this.findOne(id);
   }
 }
@@ -262,39 +375,81 @@ class PatchPlansService {
 class PatchPlansController {
   constructor(private readonly svc: PatchPlansService) {}
 
-  @Get() findAll() { return this.svc.findAll(); }
-  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.findOne(id); }
+  @Get() findAll() {
+    return this.svc.findAll();
+  }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.findOne(id);
+  }
 
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post()
-  create(@Body() dto: CreatePlanDto, @CurrentUser() user: JwtUser) { return this.svc.create(dto, user.id); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Post()
+  create(@Body() dto: CreatePlanDto, @CurrentUser() user: JwtUser) {
+    return this.svc.create(dto, user.id);
+  }
 
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePlanDto) { return this.svc.update(id, dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch(':id')
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePlanDto) {
+    return this.svc.update(id, dto);
+  }
 
-  @Roles(Role.ADMIN) @Delete(':id')
-  remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
+  @Roles(Role.ADMIN)
+  @Delete(':id')
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.remove(id);
+  }
 
   // Item hinzufügen/entfernen ändert den Plan (Rückgabe = Plan) → UPDATE, sonst
   // würde es als „CREATE"/„DELETE PatchPlans #PlanId" fehlinterpretiert.
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Post(':id/items')
-  addItem(@Param('id', ParseIntPipe) id: number, @Body() dto: AddItemDto) { return this.svc.addItem(id, dto); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @AuditAction('UPDATE')
+  @Post(':id/items')
+  addItem(@Param('id', ParseIntPipe) id: number, @Body() dto: AddItemDto) {
+    return this.svc.addItem(id, dto);
+  }
 
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Delete('items/:itemId')
-  removeItem(@Param('itemId', ParseIntPipe) itemId: number) { return this.svc.removeItem(itemId); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @AuditAction('UPDATE')
+  @Delete('items/:itemId')
+  removeItem(@Param('itemId', ParseIntPipe) itemId: number) {
+    return this.svc.removeItem(itemId);
+  }
 
   // Statuswechsel = UPDATE des Plans (nicht CREATE).
-  @Roles(Role.ADMIN) @AuditAction('UPDATE') @Post(':id/approve')
-  approve(@Param('id', ParseIntPipe) id: number) { return this.svc.approve(id); }
+  @Roles(Role.ADMIN)
+  @AuditAction('UPDATE')
+  @Post(':id/approve')
+  approve(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.approve(id);
+  }
 
-  @Roles(Role.ADMIN) @AuditAction('UPDATE') @Post(':id/reopen')
-  reopen(@Param('id', ParseIntPipe) id: number) { return this.svc.reopen(id); }
+  @Roles(Role.ADMIN)
+  @AuditAction('UPDATE')
+  @Post(':id/reopen')
+  reopen(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.reopen(id);
+  }
 
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Post(':id/implement')
-  implement(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: JwtUser) { return this.svc.implement(id, user.id); }
+  // Konfliktpruefung ohne Schreibvorgang – nicht ins Audit.
+  @NoAudit()
+  @HttpCode(HttpStatus.OK)
+  @Post(':id/check')
+  check(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.check(id);
+  }
+
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @AuditAction('UPDATE')
+  @Post(':id/implement')
+  implement(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: JwtUser) {
+    return this.svc.implement(id, user.id);
+  }
 }
 
 @Module({
   controllers: [PatchPlansController],
   providers: [PatchPlansService],
+  exports: [PatchPlansService],
 })
 export class PatchPlansModule {}

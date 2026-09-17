@@ -72,14 +72,20 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
     await prisma.user.create({
       data: {
-        email: 'tech@test.de', name: 'Tech', role: 'TECHNICIAN',
-        passwordHash: await bcrypt.hash('tech123', 10), tenants: { create: [{ tenantId: t1 }] },
+        email: 'tech@test.de',
+        name: 'Tech',
+        role: 'TECHNICIAN',
+        passwordHash: await bcrypt.hash('tech123', 10),
+        tenants: { create: [{ tenantId: t1 }] },
       },
     });
     await prisma.user.create({
       data: {
-        email: 'reader@test.de', name: 'Reader', role: 'READER',
-        passwordHash: await bcrypt.hash('reader123', 10), tenants: { create: [{ tenantId: t1 }] },
+        email: 'reader@test.de',
+        name: 'Reader',
+        role: 'READER',
+        passwordHash: await bcrypt.hash('reader123', 10),
+        tenants: { create: [{ tenantId: t1 }] },
       },
     });
 
@@ -99,8 +105,12 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
 
     it('register akzeptiert kein role-Feld (verhindert Rechte-Eskalation)', async () => {
-      await post('/api/auth/register', adminToken, { email: 'x@y.de', name: 'X', password: 'Str0ngPass!2026', role: 'ADMIN' })
-        .expect(400);
+      await post('/api/auth/register', adminToken, {
+        email: 'x@y.de',
+        name: 'X',
+        password: 'Str0ngPass!2026',
+        role: 'ADMIN',
+      }).expect(400);
     });
 
     it('Reader darf nicht schreiben (403), Techniker schon (201)', async () => {
@@ -111,10 +121,16 @@ describe('Netzwerkverwaltung API (e2e)', () => {
 
     it('Nur Admin darf löschen', async () => {
       const v = await post('/api/vlans', techToken, { vlanId: 11, name: 'Tmp' }, t1).expect(201);
-      await request(app.getHttpServer()).delete(`/api/vlans/${v.body.id}`)
-        .set('Authorization', `Bearer ${techToken}`).set('X-Tenant-Id', String(t1)).expect(403);
-      await request(app.getHttpServer()).delete(`/api/vlans/${v.body.id}`)
-        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1)).expect(200);
+      await request(app.getHttpServer())
+        .delete(`/api/vlans/${v.body.id}`)
+        .set('Authorization', `Bearer ${techToken}`)
+        .set('X-Tenant-Id', String(t1))
+        .expect(403);
+      await request(app.getHttpServer())
+        .delete(`/api/vlans/${v.body.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('X-Tenant-Id', String(t1))
+        .expect(200);
     });
   });
 
@@ -191,7 +207,12 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
 
     it('direkte Port-Verbindung zu SD-RED -> UPLINK, trennen -> FREE', async () => {
-      const red = await post('/api/switches', adminToken, { hostname: 'red-direct', kind: 'SD_RED', portCount: 1 }, t1).expect(201);
+      const red = await post(
+        '/api/switches',
+        adminToken,
+        { hostname: 'red-direct', kind: 'SD_RED', portCount: 1 },
+        t1,
+      ).expect(201);
       const redPortId = red.body.ports[0].id;
 
       await patch(`/api/ports/${portId}/direct-link`, adminToken, { targetPortId: redPortId }, t1).expect(200);
@@ -242,15 +263,21 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     it('Switch-Port nicht direkt mit Port eines fremden Mandanten verbindbar (404)', async () => {
       const swT1 = await post('/api/switches', adminToken, { hostname: 'sw-direct-t1', portCount: 1 }, t1).expect(201);
       const swT2 = await post('/api/switches', adminToken, { hostname: 'sw-direct-t2', portCount: 1 }, t2).expect(201);
-      await patch(`/api/ports/${swT1.body.ports[0].id}/direct-link`, adminToken, { targetPortId: swT2.body.ports[0].id }, t1)
-        .expect(404);
+      await patch(
+        `/api/ports/${swT1.body.ports[0].id}/direct-link`,
+        adminToken,
+        { targetPortId: swT2.body.ports[0].id },
+        t1,
+      ).expect(404);
     });
 
     it('Patchfeld-Port nicht mit Dose eines fremden Mandanten verknüpfbar (404)', async () => {
       const panelT1 = await post('/api/patchpanels', adminToken, { name: 'pp-link', portCount: 1 }, t1).expect(201);
       const ppPortT1 = panelT1.body.ports[0].id;
       const outletT2 = await post('/api/outlets', adminToken, { label: 'do-T2' }, t2).expect(201);
-      await patch(`/api/patchpanels/ports/${ppPortT1}/link`, adminToken, { outletId: outletT2.body.id }, t1).expect(404);
+      await patch(`/api/patchpanels/ports/${ppPortT1}/link`, adminToken, { outletId: outletT2.body.id }, t1).expect(
+        404,
+      );
     });
   });
 
@@ -259,7 +286,9 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     // und liefert die Room-ID zurueck.
     const makeRoom = async (tenant: number, name: string): Promise<number> => {
       const site = await post('/api/sites', adminToken, { name: `S-${name}` }, tenant).expect(201);
-      const b = await post('/api/buildings', adminToken, { name: `B-${name}`, siteId: site.body.id }, tenant).expect(201);
+      const b = await post('/api/buildings', adminToken, { name: `B-${name}`, siteId: site.body.id }, tenant).expect(
+        201,
+      );
       const f = await post('/api/floors', adminToken, { name: `F-${name}`, buildingId: b.body.id }, tenant).expect(201);
       const r = await post('/api/rooms', adminToken, { name: `R-${name}`, floorId: f.body.id }, tenant).expect(201);
       return r.body.id;
@@ -287,17 +316,24 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
 
     it('Switch nicht in ein Rack eines fremden Mandanten setzbar (404)', async () => {
-      await post('/api/switches', adminToken, { hostname: 'sw-rack-tamper', portCount: 1, rackId: rackT2 }, t1).expect(404);
+      await post('/api/switches', adminToken, { hostname: 'sw-rack-tamper', portCount: 1, rackId: rackT2 }, t1).expect(
+        404,
+      );
     });
 
     it('Patchfeld nicht in ein Rack eines fremden Mandanten setzbar (404)', async () => {
-      await post('/api/patchpanels', adminToken, { name: 'pp-rack-tamper', portCount: 1, rackId: rackT2 }, t1).expect(404);
+      await post('/api/patchpanels', adminToken, { name: 'pp-rack-tamper', portCount: 1, rackId: rackT2 }, t1).expect(
+        404,
+      );
     });
 
     it('Patchfeld-Anlage mit Dose in fremdem Raum wird abgelehnt (404)', async () => {
-      await post('/api/patchpanels', adminToken,
-        { name: 'pp-outlet-tamper', portCount: 1, outlets: [{ portNumber: 1, label: 'X', roomId: roomT2 }] }, t1)
-        .expect(404);
+      await post(
+        '/api/patchpanels',
+        adminToken,
+        { name: 'pp-outlet-tamper', portCount: 1, outlets: [{ portNumber: 1, label: 'X', roomId: roomT2 }] },
+        t1,
+      ).expect(404);
     });
 
     it('Datendose nicht in einem Raum eines fremden Mandanten anlegbar (404)', async () => {
@@ -312,20 +348,30 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       // Zwei T1-Switche + ein erkannter Nachbarschafts-Link (direkt in der DB geseedet).
       const swA = await post('/api/switches', adminToken, { hostname: 'topo-A', portCount: 1 }, t1).expect(201);
       const swB = await post('/api/switches', adminToken, { hostname: 'topo-B', portCount: 1 }, t1).expect(201);
-      const swForeign = await post('/api/switches', adminToken, { hostname: 'topo-foreign', portCount: 1 }, t2).expect(201);
+      const swForeign = await post('/api/switches', adminToken, { hostname: 'topo-foreign', portCount: 1 }, t2).expect(
+        201,
+      );
 
       const scan = await prisma.topologyScan.create({ data: { tenantId: t1, status: 'DONE', source: 'LLDP_SNMP' } });
       const link = await prisma.neighborLink.create({
         data: {
-          scanId: scan.id, tenantId: t1,
-          localSwitchId: swA.body.id, localPortId: swA.body.ports[0].id,
-          matchedSwitchId: swB.body.id, matchState: 'MATCHED', reviewState: 'PENDING',
+          scanId: scan.id,
+          tenantId: t1,
+          localSwitchId: swA.body.id,
+          localPortId: swA.body.ports[0].id,
+          matchedSwitchId: swB.body.id,
+          matchState: 'MATCHED',
+          reviewState: 'PENDING',
         },
       });
 
       // Untergeschobener lokaler Port aus einem fremden Mandanten -> abgelehnt.
-      await post('/api/topology/links/confirm', adminToken,
-        { neighborLinkId: link.id, localPortId: swForeign.body.ports[0].id }, t1).expect(400);
+      await post(
+        '/api/topology/links/confirm',
+        adminToken,
+        { neighborLinkId: link.id, localPortId: swForeign.body.ports[0].id },
+        t1,
+      ).expect(400);
     });
   });
 
@@ -336,19 +382,34 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
 
     it('Admin legt Benutzer mit Mandanten-Zuordnung an', async () => {
-      const res = await post('/api/users', adminToken,
-        { name: 'Neu', email: 'neu@test.de', password: 'Str0ngPass!2026', role: 'TECHNICIAN', tenantIds: [t1] }, t1).expect(201);
+      const res = await post(
+        '/api/users',
+        adminToken,
+        { name: 'Neu', email: 'neu@test.de', password: 'Str0ngPass!2026', role: 'TECHNICIAN', tenantIds: [t1] },
+        t1,
+      ).expect(201);
       expect(res.body.tenants.map((t: { id: number }) => t.id)).toContain(t1);
       expect(res.body).not.toHaveProperty('passwordHash');
-      await request(app.getHttpServer()).delete(`/api/users/${res.body.id}`)
-        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1)).expect(200);
+      await request(app.getHttpServer())
+        .delete(`/api/users/${res.body.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('X-Tenant-Id', String(t1))
+        .expect(200);
     });
 
     it('Passwort-Policy: zu kurzes oder gängiges Passwort wird abgelehnt (400)', async () => {
-      await post('/api/users', adminToken,
-        { name: 'Schwach', email: 'schwach@test.de', password: 'kurz', role: 'READER', tenantIds: [t1] }, t1).expect(400);
-      await post('/api/users', adminToken,
-        { name: 'Schwach2', email: 'schwach2@test.de', password: 'Passwort1234', role: 'READER', tenantIds: [t1] }, t1).expect(400);
+      await post(
+        '/api/users',
+        adminToken,
+        { name: 'Schwach', email: 'schwach@test.de', password: 'kurz', role: 'READER', tenantIds: [t1] },
+        t1,
+      ).expect(400);
+      await post(
+        '/api/users',
+        adminToken,
+        { name: 'Schwach2', email: 'schwach2@test.de', password: 'Passwort1234', role: 'READER', tenantIds: [t1] },
+        t1,
+      ).expect(400);
     });
 
     it('Selbst-Update ändert den Namen, aber keine Rolle', async () => {
@@ -377,14 +438,20 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     it('Anlegen, Umbenennen und Löschen eines leeren Mandanten', async () => {
       const created = await post('/api/tenants', adminToken, { name: 'Temp' }, t1).expect(201);
       await patch(`/api/tenants/${created.body.id}`, adminToken, { name: 'Temp-2' }, t1).expect(200);
-      await request(app.getHttpServer()).delete(`/api/tenants/${created.body.id}`)
-        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1)).expect(200);
+      await request(app.getHttpServer())
+        .delete(`/api/tenants/${created.body.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('X-Tenant-Id', String(t1))
+        .expect(200);
     });
 
     it('Mandant mit Daten lässt sich nicht löschen (409)', async () => {
       // t1 enthält Daten aus vorigen Tests.
-      await request(app.getHttpServer()).delete(`/api/tenants/${t1}`)
-        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1)).expect(409);
+      await request(app.getHttpServer())
+        .delete(`/api/tenants/${t1}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('X-Tenant-Id', String(t1))
+        .expect(409);
     });
   });
 
@@ -393,8 +460,12 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       const sw = await post('/api/switches', adminToken, { hostname: 'sw-rule', portCount: 1 }, t1).expect(201);
       const portId = sw.body.ports[0].id;
       const outlet = await post('/api/outlets', adminToken, { label: 'do-rule' }, t1).expect(201);
-      const dev = await post('/api/devices', adminToken,
-        { name: 'dev-rule', type: 'PC', outletId: outlet.body.id }, t1).expect(201);
+      const dev = await post(
+        '/api/devices',
+        adminToken,
+        { name: 'dev-rule', type: 'PC', outletId: outlet.body.id },
+        t1,
+      ).expect(201);
       await patch(`/api/devices/${dev.body.id}`, adminToken, { portId }, t1).expect(400);
     });
 
@@ -402,8 +473,12 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       const sw = await post('/api/switches', adminToken, { hostname: 'sw-rule2', portCount: 1 }, t1).expect(201);
       const portId = sw.body.ports[0].id;
       const outlet = await post('/api/outlets', adminToken, { label: 'do-rule2' }, t1).expect(201);
-      await post('/api/devices', adminToken,
-        { name: 'dev-rule2', type: 'PC', outletId: outlet.body.id, portId }, t1).expect(400);
+      await post(
+        '/api/devices',
+        adminToken,
+        { name: 'dev-rule2', type: 'PC', outletId: outlet.body.id, portId },
+        t1,
+      ).expect(400);
     });
   });
 
@@ -414,7 +489,9 @@ describe('Netzwerkverwaltung API (e2e)', () => {
 
     it('Patchplan-Export liefert alle drei Formate mit korrektem Content-Type', async () => {
       await get('/api/export/connections?format=csv', adminToken, t1).expect(200).expect('Content-Type', /csv/);
-      await get('/api/export/connections?format=xlsx', adminToken, t1).expect(200).expect('Content-Type', /spreadsheetml/);
+      await get('/api/export/connections?format=xlsx', adminToken, t1)
+        .expect(200)
+        .expect('Content-Type', /spreadsheetml/);
       await get('/api/export/connections?format=pdf', adminToken, t1).expect(200).expect('Content-Type', /pdf/);
     });
 
@@ -439,8 +516,9 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       const outlet = await post('/api/outlets', adminToken, { label: 'do-block' }, t1).expect(201);
       await patch(`/api/outlets/${outlet.body.id}`, adminToken, { defective: true }, t1).expect(200);
       // ... weder beim Anlegen ...
-      await post('/api/devices', adminToken, { name: 'dev-block', type: 'PC', outletId: outlet.body.id }, t1)
-        .expect(400);
+      await post('/api/devices', adminToken, { name: 'dev-block', type: 'PC', outletId: outlet.body.id }, t1).expect(
+        400,
+      );
       // ... noch beim nachträglichen Zuweisen.
       const dev = await post('/api/devices', adminToken, { name: 'dev-block2', type: 'PC' }, t1).expect(201);
       await patch(`/api/devices/${dev.body.id}`, adminToken, { outletId: outlet.body.id }, t1).expect(400);
@@ -463,8 +541,7 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
 
     it('Auth-Routen landen nicht im Auditlog (kein Passwort-Leak)', async () => {
-      await request(app.getHttpServer()).post('/api/auth/login')
-        .send({ email: 'admin@test.de', password: 'admin123' });
+      await request(app.getHttpServer()).post('/api/auth/login').send({ email: 'admin@test.de', password: 'admin123' });
       const audit = await get('/api/audit?objectType=Auth', adminToken, t1).expect(200);
       expect(audit.body.length).toBe(0);
     });
@@ -484,7 +561,8 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       request(app.getHttpServer()).post('/api/auth/refresh').set('Cookie', cookie).send({});
 
     it('Login gibt den Refresh-Token nur als geschütztes Cookie aus', async () => {
-      const login = await request(app.getHttpServer()).post('/api/auth/login')
+      const login = await request(app.getHttpServer())
+        .post('/api/auth/login')
         .set('X-Forwarded-Proto', 'https')
         .send({ email: 'admin@test.de', password: 'admin123' })
         .expect(200);
@@ -518,8 +596,12 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
 
     it('Passwortänderung durch Admin macht bestehende Refresh-Token ungültig (401)', async () => {
-      const u = await post('/api/users', adminToken,
-        { name: 'Sess', email: 'sess@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] }, t1).expect(201);
+      const u = await post(
+        '/api/users',
+        adminToken,
+        { name: 'Sess', email: 'sess@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] },
+        t1,
+      ).expect(201);
       const login = await rawLogin('sess@test.de', 'Str0ngPass!2026').expect(200);
       // Sicherheitskritische Änderung -> gespeicherter Refresh-Token wird geleert.
       await patch(`/api/users/${u.body.id}`, adminToken, { password: 'Str0ngPass!2030' }, t1).expect(200);
@@ -527,16 +609,24 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     });
 
     it('Rollenänderung macht bestehende Refresh-Token ungültig (401)', async () => {
-      const u = await post('/api/users', adminToken,
-        { name: 'SessR', email: 'sessr@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] }, t1).expect(201);
+      const u = await post(
+        '/api/users',
+        adminToken,
+        { name: 'SessR', email: 'sessr@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] },
+        t1,
+      ).expect(201);
       const login = await rawLogin('sessr@test.de', 'Str0ngPass!2026').expect(200);
       await patch(`/api/users/${u.body.id}`, adminToken, { role: 'TECHNICIAN' }, t1).expect(200);
       await rawRefresh(refreshCookie(login)).expect(401);
     });
 
     it('reine Namensänderung lässt den Refresh-Token gültig (200)', async () => {
-      const u = await post('/api/users', adminToken,
-        { name: 'SessN', email: 'sessn@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] }, t1).expect(201);
+      const u = await post(
+        '/api/users',
+        adminToken,
+        { name: 'SessN', email: 'sessn@test.de', password: 'Str0ngPass!2026', role: 'READER', tenantIds: [t1] },
+        t1,
+      ).expect(201);
       const login = await rawLogin('sessn@test.de', 'Str0ngPass!2026').expect(200);
       await patch(`/api/users/${u.body.id}`, adminToken, { name: 'SessN-neu' }, t1).expect(200);
       await rawRefresh(refreshCookie(login)).expect(200);
@@ -546,7 +636,9 @@ describe('Netzwerkverwaltung API (e2e)', () => {
   describe('Backup Export/Import (Restore)', () => {
     it('Export und Re-Import legen einen neuen Mandanten an und erhalten kind/medium', async () => {
       // SD-RED (kind) + LWL-Patchfeld (medium) anlegen, dann exportieren/importieren.
-      await post('/api/switches', adminToken, { hostname: 'sw-backup', kind: 'SD_RED', wanPortCount: 1 }, t1).expect(201);
+      await post('/api/switches', adminToken, { hostname: 'sw-backup', kind: 'SD_RED', wanPortCount: 1 }, t1).expect(
+        201,
+      );
       await post('/api/patchpanels', adminToken, { name: 'pp-backup', medium: 'FIBER', portCount: 2 }, t1).expect(201);
 
       const exported = await get(`/api/backup/tenant/${t1}/export`, adminToken, t1).expect(200);
@@ -560,9 +652,13 @@ describe('Netzwerkverwaltung API (e2e)', () => {
 
       // Im neuen Mandanten müssen kind und medium erhalten sein.
       const sws = await get('/api/switches', adminToken, newTenantId).expect(200);
-      expect(sws.body.some((s: { hostname: string; kind: string }) => s.hostname === 'sw-backup' && s.kind === 'SD_RED')).toBe(true);
+      expect(
+        sws.body.some((s: { hostname: string; kind: string }) => s.hostname === 'sw-backup' && s.kind === 'SD_RED'),
+      ).toBe(true);
       const panels = await get('/api/patchpanels', adminToken, newTenantId).expect(200);
-      expect(panels.body.some((p: { name: string; medium: string }) => p.name === 'pp-backup' && p.medium === 'FIBER')).toBe(true);
+      expect(
+        panels.body.some((p: { name: string; medium: string }) => p.name === 'pp-backup' && p.medium === 'FIBER'),
+      ).toBe(true);
     });
 
     it('Import mit falscher Version wird abgelehnt (400)', async () => {
@@ -577,13 +673,17 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       const rack = await post('/api/racks', adminToken, { name: 'rack-foto' }, t1).expect(201);
       const url = `/api/racks/${rack.body.id}/photo`;
       // Gefälschter MIME-Typ, aber kein Bildinhalt -> abgelehnt.
-      await request(app.getHttpServer()).post(url)
-        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1))
+      await request(app.getHttpServer())
+        .post(url)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('X-Tenant-Id', String(t1))
         .attach('file', Buffer.from('das ist kein bild'), { filename: 'fake.png', contentType: 'image/png' })
         .expect(400);
       // Echte PNG-Signatur -> akzeptiert.
-      await request(app.getHttpServer()).post(url)
-        .set('Authorization', `Bearer ${adminToken}`).set('X-Tenant-Id', String(t1))
+      await request(app.getHttpServer())
+        .post(url)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('X-Tenant-Id', String(t1))
         .attach('file', PNG_HEADER, { filename: 'real.png', contentType: 'image/png' })
         .expect(201);
     });
@@ -619,17 +719,26 @@ describe('Netzwerkverwaltung API (e2e)', () => {
   describe('Datenqualität / Validierung', () => {
     it('ungültige IP/MAC bei Geräten werden abgelehnt (400)', async () => {
       await post('/api/devices', adminToken, { name: 'bad-ip', type: 'PC', ipAddress: '999.1.1.1' }, t1).expect(400);
-      await post('/api/devices', adminToken, { name: 'bad-mac', type: 'PC', macAddress: 'ZZ:11:22:33:44:55' }, t1).expect(400);
+      await post(
+        '/api/devices',
+        adminToken,
+        { name: 'bad-mac', type: 'PC', macAddress: 'ZZ:11:22:33:44:55' },
+        t1,
+      ).expect(400);
     });
 
     it('gültige IP/MAC werden akzeptiert (201)', async () => {
-      await post('/api/devices', adminToken,
-        { name: 'good-net', type: 'PC', ipAddress: '10.0.0.5', macAddress: '00:11:22:33:44:55' }, t1).expect(201);
+      await post(
+        '/api/devices',
+        adminToken,
+        { name: 'good-net', type: 'PC', ipAddress: '10.0.0.5', macAddress: '00:11:22:33:44:55' },
+        t1,
+      ).expect(201);
     });
 
-    it('doppelter Switch-Hostname im selben Mandanten wird abgelehnt (400)', async () => {
+    it('doppelter Switch-Hostname im selben Mandanten wird abgelehnt (409)', async () => {
       await post('/api/switches', adminToken, { hostname: 'dup-host', portCount: 1 }, t1).expect(201);
-      await post('/api/switches', adminToken, { hostname: 'dup-host', portCount: 1 }, t1).expect(400);
+      await post('/api/switches', adminToken, { hostname: 'dup-host', portCount: 1 }, t1).expect(409);
       // Im anderen Mandanten ist derselbe Hostname erlaubt.
       await post('/api/switches', adminToken, { hostname: 'dup-host', portCount: 1 }, t2).expect(201);
     });

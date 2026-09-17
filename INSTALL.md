@@ -113,11 +113,24 @@ Wichtige Variablen:
 | ------------------------------------- | ------------------------------------------------------- |
 | `DATABASE_URL`                        | Verbindungsstring zur PostgreSQL-Datenbank              |
 | `POSTGRES_USER` / `_PASSWORD` / `_DB` | Werte für `docker-compose.yml` (müssen zur `DATABASE_URL` passen) |
-| `API_PORT`                            | Port des Backends (Standard `3000`)                     |
+| `API_PORT`                            | Port des Backends (Standard `3000`; ganze Zahl 1–65535) |
 | `JWT_ACCESS_SECRET` / `_REFRESH_SECRET` | **In Produktion durch lange Zufallswerte ersetzen!**  |
-| `JWT_ACCESS_TTL` / `_REFRESH_TTL`     | Token-Laufzeiten (Standard `15m` / `7d`)                |
+| `JWT_ACCESS_TTL` / `_REFRESH_TTL`     | Token-Laufzeiten, Zahl + **Pflicht-Einheit** `ms\|s\|m\|h\|d\|w` (Standard `15m` / `7d`) |
+| `NV_SECRET_KEY`                       | Schlüssel für gespeicherte SNMP-Zugangsdaten (min. 16 Zeichen) |
 | `WEB_ORIGIN`                          | erlaubte Frontend-Origin für CORS                       |
+| `AUDIT_RETENTION_DAYS`                | Aufbewahrung des Auditlogs in Tagen (ganze Zahl ≥ 0, `0` = unbegrenzt) |
+| `SEED_ALLOW_PRODUCTION`               | `true` gibt den Demo-Seed unter `NODE_ENV=production` frei (Standard: gesperrt) |
+| `SEED_ADMIN_PASSWORD`                 | Passwort des Seed-Admins; **Pflicht in Produktion** (min. 12 Zeichen), Dev-Fallback `admin123` |
+| `SEED_ADMIN_EMAIL`                    | E-Mail des Seed-Admins (Standard `admin@example.com`)  |
 | `VITE_API_URL`                        | Basis-URL der API, vom Frontend gelesen                 |
+
+> **Strengere Startprüfungen:** Die API bricht den Start mit einer sammelnden
+> Fehlermeldung ab, wenn `API_PORT` keine ganze Zahl zwischen 1 und 65535 ist,
+> `JWT_ACCESS_TTL`/`JWT_REFRESH_TTL` nicht dem Format *Zahl + Einheit*
+> (`ms|s|m|h|d|w`, z. B. `15m`, `7d`) entsprechen – reine Zahlen wie `900`
+> werden abgelehnt – oder `AUDIT_RETENTION_DAYS` keine ganze Zahl ≥ 0 ist.
+> Fehlende Pflicht-Secrets (`JWT_*_SECRET`, `NV_SECRET_KEY`) und – produktiv –
+> Platzhalterwerte, zu kurze oder identische Secrets führen ebenfalls zum Abbruch.
 
 > **Produktion:** Die JWT-Geheimnisse zwingend ersetzen, z. B. mit
 > `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`.
@@ -204,9 +217,24 @@ Suche** nutzen (`D-214-02`, `10.10.120.42`, `VLAN 120`).
 
 ---
 
-## 8. Tests ausführen
+## 8. Tests, Lint und Typprüfung
 
-End-to-end-Tests (Jest + Supertest) laufen gegen eine **eigene Testdatenbank**
+**Unit-Tests** (Jest, ohne Datenbank) prüfen die reinen Helfer des Backends:
+
+```bash
+npm test                                 # = npm run test:unit --workspace apps/api
+```
+
+**Lint/Format** (ESLint 9 Flat Config + Prettier) und **Typprüfung**:
+
+```bash
+npm run lint:api       # Backend (in der CI)
+npm run lint:web       # Frontend (bekannte Altlasten, noch nicht in der CI)
+npm run format:check   # Prettier-Prüfung apps/api (npm run format wendet an)
+npx tsc --noEmit -p apps/api/tsconfig.json   # Backend kompiliert mit strict: true
+```
+
+**End-to-end-Tests** (Jest + Supertest) laufen gegen eine **eigene Testdatenbank**
 (`.env.test`); die Entwicklungsdaten bleiben unberührt.
 
 ```bash
@@ -276,6 +304,32 @@ Container Station steht unter
 Für eine kompakte Schritt-für-Schritt-Installation mit Docker Compose oder als
 Portainer-Stack siehe
 [`docs/INSTALLATION-DOCKER-PORTAINER.md`](docs/INSTALLATION-DOCKER-PORTAINER.md).
+
+### Upgrade-Hinweis: Migration `20260917100000_indexes_and_unique_constraints`
+
+Diese Migration legt Indizes an und erzwingt drei Eindeutigkeiten künftig auf
+Datenbankebene, die bisher nur in der Anwendung geprüft wurden: Switch-Hostname
+je Mandant, Dosen-Bezeichnung je Raum und Subnetz-CIDR je Mandant. Sie läuft
+automatisch beim ersten Start des neuen API-Images (`prisma migrate deploy`).
+
+- **Hostname- und Dosen-Duplikate** werden automatisch bereinigt: der älteste
+  Datensatz bleibt unverändert, alle weiteren erhalten das Suffix `-<id>`
+  (z. B. `sw-core` → `sw-core-17`). Jede Umbenennung wird als `NOTICE` im
+  Migrationslog ausgegeben (`docker compose logs api` bzw. `docker logs nv-api`). Bitte anschließend fachlich prüfen.
+- **Doppelte Subnetz-CIDRs blockieren die Migration** – sie lassen sich nicht
+  automatisch zusammenführen (unterschiedliche Namen/Gateways/VLANs möglich).
+  Der API-Container startet dann nicht. Deshalb **vor dem Update** prüfen
+  (Prüf-SQL aus dem Migrationskopf):
+
+  ```sql
+  SELECT "tenantId", cidr, count(*) FROM "Subnet" GROUP BY 1,2 HAVING count(*) > 1;
+  ```
+
+  z. B. `docker compose exec db psql -U netadmin -d netzwerkverwaltung -c "<SQL>"`. Liefert die Abfrage keine Zeile, läuft die Migration
+  durch; andernfalls die betroffenen Subnetze in der Oberfläche (IPAM)
+  zusammenführen oder löschen und erst dann updaten.
+- Wie vor jedem Update: vollständiges Datenbank-Backup (`pg_dump`, siehe
+  `BACKUP.md`) erstellen.
 
 Für QNAP ohne `.env`-Interpolation bleibt `docker-compose.cs.yml` verfügbar.
 Auch diese Variante lädt Release-Images; Quellcode-Download, Dateiübernahme und

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Get,
   Injectable,
@@ -11,55 +12,73 @@ import {
   Patch,
   Query,
 } from '@nestjs/common';
-import { PortMedium, PortMode, PortStatus, Role } from '@prisma/client';
-import { IsArray, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
+import { PortMedium, PortMode, PortStatus, Prisma, Role } from '@prisma/client';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDefined,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
+import { IsMacOrEmpty } from '../common/validators/network.validator';
+import { portChainInclude } from './port-chain.include';
 
 // Der Status (FREE/ACTIVE/UPLINK) wird automatisch abgeleitet und ist hier
 // nicht setzbar. Manuell steuerbar ist nur mode (ACCESS bzw. TRUNK/Uplink).
-class UpdatePortDto {
-  @IsOptional() @IsString() name?: string;
-  @IsOptional() @IsString() description?: string;
+export class UpdatePortDto {
+  @IsOptional() @IsString() @MaxLength(100) name?: string;
+  @IsOptional() @IsString() @MaxLength(1000) description?: string | null;
   @IsOptional() @IsEnum(PortMode) mode?: PortMode;
   @IsOptional() @IsEnum(PortMedium) medium?: PortMedium;
-  @IsOptional() @IsString() speed?: string;
-  @IsOptional() @IsString() duplex?: string;
-  @IsOptional() @IsArray() @IsString({ each: true }) macAddresses?: string[];
+  @IsOptional() @IsString() @MaxLength(200) speed?: string | null;
+  @IsOptional() @IsString() @MaxLength(200) duplex?: string | null;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(64)
+  @IsString({ each: true })
+  @IsMacOrEmpty({ each: true })
+  macAddresses?: string[];
   @IsOptional() @IsInt() vlanId?: number | null;
-  @IsOptional() @IsArray() @IsInt({ each: true }) taggedVlanIds?: number[];
+  @IsOptional() @IsArray() @ArrayMaxSize(64) @IsInt({ each: true }) taggedVlanIds?: number[];
   @IsOptional() @IsInt() patchPanelPortId?: number | null;
 }
-class LinkDirectPortDto {
+export class LinkDirectPortDto {
   @IsOptional() @IsInt() targetPortId?: number | null;
 }
+/** Felder, die fuer mehrere Ports gleichzeitig gesetzt werden koennen. */
+export class BulkPortDataDto {
+  @IsOptional() @IsInt() vlanId?: number | null;
+  @IsOptional() @IsArray() @ArrayMaxSize(64) @IsInt({ each: true }) taggedVlanIds?: number[];
+  @IsOptional() @IsEnum(PortMode) mode?: PortMode;
+  @IsOptional() @IsString() @MaxLength(1000) description?: string | null;
+  @IsOptional() @IsEnum(PortMedium) medium?: PortMedium;
+}
+export class BulkUpdatePortsDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsInt({ each: true }) ids!: number[];
+  @IsDefined() @ValidateNested() @Type(() => BulkPortDataDto) data!: BulkPortDataDto;
+}
 
-const portChainInclude = {
-  switch: { select: { id: true, hostname: true } },
-  vlan: true,
-  taggedVlans: { include: { vlan: true } },
-  device: true,
-  linkedPort: { include: { switch: { select: { id: true, hostname: true } } } },
-  patchPanelPort: {
-    include: {
-      patchPanel: true,
-      outlet: {
-        include: {
-          room: { include: { floor: { include: { building: { include: { site: true } } } } } },
-          devices: true,
-        },
-      },
-    },
-  },
-};
+/** MAC-Liste bereinigen: trimmen, Leereintraege entfernen, Doppelte verwerfen. */
+function normalizeMacs(macs: string[]): string[] {
+  return [...new Set(macs.map((m) => m.trim()).filter((m) => m.length > 0))];
+}
 
 @Injectable()
-class PortsService {
+export class PortsService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
@@ -89,6 +108,16 @@ class PortsService {
     return port;
   }
 
+  /** Getaggte VLAN-IDs muessen alle zum Mandanten gehoeren; liefert die deduplizierte Liste. */
+  private async validTaggedIds(taggedVlanIds: number[] | undefined, tenantId: number) {
+    const taggedIds = taggedVlanIds ? [...new Set(taggedVlanIds)] : undefined;
+    if (taggedIds?.length) {
+      const count = await this.prisma.vlan.count({ where: { id: { in: taggedIds }, tenantId } });
+      if (count !== taggedIds.length) throw new NotFoundException('Getaggtes VLAN nicht gefunden');
+    }
+    return taggedIds;
+  }
+
   async update(id: number, dto: UpdatePortDto, userId?: number) {
     const before = await this.findOne(id);
     const tenantId = this.tenant.requireTenantId();
@@ -97,12 +126,50 @@ class PortsService {
     // Fremdschluessel aus dem Body muessen zum aktiven Mandanten gehoeren.
     await this.fk.assertPatchPanelPort(dto.patchPanelPortId);
     await this.fk.assertVlan(dto.vlanId);
-    // Getaggte VLANs validieren (müssen zum Mandanten gehören).
-    const taggedIds = taggedVlanIds ? [...new Set(taggedVlanIds)] : undefined;
-    if (taggedIds?.length) {
-      const count = await this.prisma.vlan.count({ where: { id: { in: taggedIds }, tenantId } });
-      if (count !== taggedIds.length) throw new NotFoundException('Getaggtes VLAN nicht gefunden');
+    const taggedIds = await this.validTaggedIds(taggedVlanIds, tenantId);
+
+    // Portname: nicht leer und je Switch eindeutig (Unique-Index (switchId, name)).
+    if (portData.name !== undefined) {
+      const name = portData.name.trim();
+      if (!name) throw new BadRequestException('Der Portname darf nicht leer sein.');
+      if (name !== before.name) {
+        const dupe = await this.prisma.port.findFirst({
+          where: { switchId: before.switchId, name, id: { not: id } },
+          select: { id: true },
+        });
+        if (dupe) throw new ConflictException(`Portname „${name}" ist auf diesem Switch bereits vergeben.`);
+      }
+      portData.name = name;
     }
+    if (portData.macAddresses) portData.macAddresses = normalizeMacs(portData.macAddresses);
+
+    // Patchkette setzen: ein Port hat entweder ein direkt angeschlossenes Gerät,
+    // eine direkte Switch-Verbindung ODER eine Patchkette – nie beides.
+    if (dto.patchPanelPortId != null && dto.patchPanelPortId !== before.patchPanelPortId) {
+      const label = `${before.switch.hostname} ${before.name}`;
+      if (before.device) {
+        throw new BadRequestException(
+          `Am Port ${label} ist bereits das Gerät „${before.device.name}" direkt angeschlossen. ` +
+            'Bitte zuerst das Gerät lösen, bevor eine Patchkette gesetzt wird.',
+        );
+      }
+      if (before.linkedPortId != null) {
+        throw new BadRequestException(
+          `Port ${label} ist direkt mit einem anderen Netzwerkknoten verbunden. Bitte zuerst diese Verbindung lösen.`,
+        );
+      }
+      // Belegung des Patchfeld-Ports pruefen (sonst Unique-Verletzung -> generischer 409).
+      const occupant = await this.prisma.port.findFirst({
+        where: { patchPanelPortId: dto.patchPanelPortId, id: { not: id } },
+        select: { id: true, name: true, switch: { select: { hostname: true } } },
+      });
+      if (occupant) {
+        throw new ConflictException(
+          `Dieser Patchfeld-Port ist bereits mit ${occupant.switch.hostname} ${occupant.name} verbunden.`,
+        );
+      }
+    }
+
     await this.prisma.$transaction(async (tx) => {
       await tx.port.update({ where: { id }, data: portData });
       // Getaggte VLANs nur ersetzen, wenn das Feld übergeben wurde.
@@ -116,16 +183,65 @@ class PortsService {
     // Status automatisch ableiten (z.B. mode-Wechsel oder neue Verkabelung).
     await this.portStatus.recompute(id);
     const updated = await this.findOne(id);
-    const taggedOf = (p: { taggedVlans: { vlanId: number }[] }) => p.taggedVlans.map((t) => t.vlanId).sort((a, b) => a - b);
+    const taggedOf = (p: { taggedVlans: { vlanId: number }[] }) =>
+      p.taggedVlans.map((t) => t.vlanId).sort((a, b) => a - b);
+    const snapshot = (p: typeof updated) => ({
+      name: p.name,
+      vlanId: p.vlanId,
+      taggedVlanIds: taggedOf(p),
+      status: p.status,
+      description: p.description,
+      mode: p.mode,
+      patchPanelPortId: p.patchPanelPortId,
+    });
     await this.audit.log({
       userId,
       objectType: 'Port',
       objectId: id,
       action: 'UPDATE',
-      oldValue: { vlanId: before.vlanId, taggedVlanIds: taggedOf(before), status: before.status, description: before.description, mode: before.mode },
-      newValue: { vlanId: updated.vlanId, taggedVlanIds: taggedOf(updated), status: updated.status, description: updated.description, mode: updated.mode },
+      oldValue: snapshot(before),
+      newValue: snapshot(updated),
     });
     return updated;
+  }
+
+  /**
+   * Massen-Aenderung (VLAN, getaggte VLANs, Modus, Beschreibung, Medium) fuer bis
+   * zu 500 Ports in einer Transaktion; Status wird anschliessend je Port neu abgeleitet.
+   */
+  async bulkUpdate(dto: BulkUpdatePortsDto) {
+    const tenantId = this.tenant.requireTenantId();
+    const ids = [...new Set(dto.ids)];
+    const owned = await this.prisma.port.count({ where: { id: { in: ids }, switch: { tenantId } } });
+    if (owned !== ids.length) {
+      throw new NotFoundException('Mindestens ein Port existiert nicht oder gehört nicht zum aktiven Mandanten.');
+    }
+    const data = dto.data;
+    await this.fk.assertVlan(data.vlanId);
+    const taggedIds = await this.validTaggedIds(data.taggedVlanIds, tenantId);
+
+    const scalar: Prisma.PortUncheckedUpdateManyInput = {};
+    if (data.vlanId !== undefined) scalar.vlanId = data.vlanId;
+    if (data.mode !== undefined) scalar.mode = data.mode;
+    if (data.medium !== undefined) scalar.medium = data.medium;
+    if (data.description !== undefined) scalar.description = data.description?.trim() || null;
+    if (!Object.keys(scalar).length && !taggedIds) {
+      throw new BadRequestException('Keine Änderung angegeben.');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      if (Object.keys(scalar).length) await tx.port.updateMany({ where: { id: { in: ids } }, data: scalar });
+      if (taggedIds) {
+        await tx.portTaggedVlan.deleteMany({ where: { portId: { in: ids } } });
+        if (taggedIds.length) {
+          await tx.portTaggedVlan.createMany({
+            data: ids.flatMap((portId) => taggedIds.map((vlanId) => ({ portId, vlanId }))),
+          });
+        }
+      }
+    });
+    for (const id of ids) await this.portStatus.recompute(id);
+    return { updated: ids.length, ids };
   }
 
   private async directLinkPort(id: number) {
@@ -151,10 +267,14 @@ class PortsService {
     role: 'Quell-Port' | 'Ziel-Port',
   ) {
     if (port.patchPanelPortId != null) {
-      throw new BadRequestException(`${role} ${port.switch.hostname} ${port.name} ist bereits mit einem Patchfeld verbunden.`);
+      throw new BadRequestException(
+        `${role} ${port.switch.hostname} ${port.name} ist bereits mit einem Patchfeld verbunden.`,
+      );
     }
     if (port.device) {
-      throw new BadRequestException(`${role} ${port.switch.hostname} ${port.name} hat bereits ein direkt angeschlossenes Endgerät.`);
+      throw new BadRequestException(
+        `${role} ${port.switch.hostname} ${port.name} hat bereits ein direkt angeschlossenes Endgerät.`,
+      );
     }
   }
 
@@ -164,7 +284,9 @@ class PortsService {
     const targetId = dto.targetPortId ?? null;
 
     if (targetId == null) {
-      const affected = [...new Set([source.id, source.linkedPortId, source.linkedFrom?.id].filter((v): v is number => v != null))];
+      const affected = [
+        ...new Set([source.id, source.linkedPortId, source.linkedFrom?.id].filter((v): v is number => v != null)),
+      ];
       if (affected.length === 1) return this.findOne(id);
 
       await this.prisma.$transaction(async (tx) => {
@@ -193,7 +315,9 @@ class PortsService {
     if (targetId === id) throw new BadRequestException('Ein Port kann nicht mit sich selbst verbunden werden.');
     const target = await this.directLinkPort(targetId);
     if (source.switchId === target.switchId) {
-      throw new BadRequestException('Direkte Port-Verbindungen sind nur zwischen unterschiedlichen Netzwerkknoten möglich.');
+      throw new BadRequestException(
+        'Direkte Port-Verbindungen sind nur zwischen unterschiedlichen Netzwerkknoten möglich.',
+      );
     }
     this.assertDirectLinkable(source, 'Quell-Port');
     this.assertDirectLinkable(target, 'Ziel-Port');
@@ -201,10 +325,10 @@ class PortsService {
     const sourceExisting = source.linkedPortId ?? source.linkedFrom?.id ?? null;
     const targetExisting = target.linkedPortId ?? target.linkedFrom?.id ?? null;
     if (sourceExisting != null && sourceExisting !== target.id) {
-      throw new BadRequestException(`Quell-Port ${source.switch.hostname} ${source.name} ist bereits direkt verbunden.`);
+      throw new ConflictException(`Quell-Port ${source.switch.hostname} ${source.name} ist bereits direkt verbunden.`);
     }
     if (targetExisting != null && targetExisting !== source.id) {
-      throw new BadRequestException(`Ziel-Port ${target.switch.hostname} ${target.name} ist bereits direkt verbunden.`);
+      throw new ConflictException(`Ziel-Port ${target.switch.hostname} ${target.name} ist bereits direkt verbunden.`);
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -241,6 +365,10 @@ class PortsService {
         },
       });
     });
+    // Status beider Ports (und evtl. vorher verbundener Gegenstellen) neu ableiten.
+    for (const portId of new Set([source.id, target.id, sourceExisting, targetExisting])) {
+      await this.portStatus.recompute(portId);
+    }
     await this.audit.log({
       userId,
       objectType: 'Port',
@@ -265,15 +393,30 @@ class PortsService {
 class PortsController {
   constructor(private readonly svc: PortsService) {}
 
-  @Get() findAll(@Query('switchId') switchId?: string, @Query('vlanId') vlanId?: string) {
-    return this.svc.findAll(switchId ? Number(switchId) : undefined, vlanId ? Number(vlanId) : undefined);
+  @Get() findAll(
+    @Query('switchId', new ParseIntPipe({ optional: true })) switchId?: number,
+    @Query('vlanId', new ParseIntPipe({ optional: true })) vlanId?: number,
+  ) {
+    return this.svc.findAll(switchId, vlanId);
   }
-  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.findOne(id); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id/direct-link')
+  // Massen-Aenderung – vor ':id' deklarieren, damit „bulk" nicht als ID geparst wird.
+  // Audit: ein Eintrag je Port (IDs aus dem Body).
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch('bulk')
+  @AuditObject('Ports', { idFrom: (ctx) => (ctx.req.body as { ids?: number[] })?.ids })
+  bulkUpdate(@Body() dto: BulkUpdatePortsDto) {
+    return this.svc.bulkUpdate(dto);
+  }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.findOne(id);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch(':id/direct-link')
   linkDirect(@Param('id', ParseIntPipe) id: number, @Body() dto: LinkDirectPortDto, @CurrentUser() user: JwtUser) {
     return this.svc.linkDirect(id, dto, user.id);
   }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id')
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch(':id')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePortDto, @CurrentUser() user: JwtUser) {
     return this.svc.update(id, dto, user.id);
   }
@@ -282,5 +425,6 @@ class PortsController {
 @Module({
   controllers: [PortsController],
   providers: [PortsService],
+  exports: [PortsService],
 })
 export class PortsModule {}

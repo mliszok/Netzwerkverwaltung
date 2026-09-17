@@ -1,60 +1,88 @@
-import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link as RouterLink, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, Card, CardContent, Chip, Grid, LinearProgress, Stack, Typography } from '@mui/material';
+import {
+  Alert, Box, Button, Card, CardContent, Chip, Grid, List, ListItem, ListItemText, Stack, Typography,
+} from '@mui/material';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
+import LinkIcon from '@mui/icons-material/Link';
+import EditIcon from '@mui/icons-material/Edit';
+import AddIcon from '@mui/icons-material/Add';
+import DevicesIcon from '@mui/icons-material/Devices';
+import SettingsInputHdmiIcon from '@mui/icons-material/SettingsInputHdmi';
 import { api } from '../api/client';
-import { portStatusColor, portStatusLabel } from '../theme';
-import { ConnectionChain, type ChainStep } from '../components/ConnectionChain';
-import { EntitySelect } from '../components/EntitySelect';
-import { HistoryPanel } from '../components/HistoryPanel';
+import { queryKeys, useDetail, usePatchPanels, useRooms } from '../api/queries';
 import { useRole } from '../lib/useRole';
-import { errorMessage, vlanText } from '../lib/format';
+import { useCrudDialog } from '../lib/useCrudDialog';
+import { useRecentlyOpened } from '../lib/useRecentlyOpened';
+import { chainFromOutlet } from '../lib/chain';
+import { errorMessage } from '../lib/format';
+import { labelDeviceStatus, labelDeviceType, patchPanelMediumLabel } from '../lib/labels';
+import { deviceStatusColor } from '../theme';
+import { toast } from '../lib/toast';
+import { ConnectionChain } from '../components/ConnectionChain';
+import { EntitySelect } from '../components/EntitySelect';
+import { EntityLink } from '../components/EntityLink';
+import { HistoryPanel } from '../components/HistoryPanel';
+import { PageHeader } from '../components/PageHeader';
+import { roomCrumbs } from '../components/Breadcrumbs';
+import { QueryState } from '../components/QueryState';
+import { EmptyState } from '../components/EmptyState';
+import { StatusChip } from '../components/StatusChip';
+import { KeyValueRow } from '../components/KeyValueRow';
+import { FormDialog } from '../components/FormDialog';
+import {
+  EMPTY_OUTLET_FORM, OutletFormFields, outletToForm, outletToPayload, validateOutletForm, type OutletForm,
+} from '../components/outlet/OutletFormFields';
 import type { Outlet, PatchPanel } from '../types';
 
 export function OutletDetail() {
   const { id } = useParams();
-  const navigate = useNavigate();
-  const { canWrite: canEdit } = useRole();
-  const [error, setError] = useState<string>();
+  const q = useDetail<Outlet>(queryKeys.outlets.detail(id), `/outlets/${id}`);
+  return (
+    <QueryState query={q} backTo="/outlets" backLabel="Zurück zu den Datendosen" notFoundTitle="Datendose nicht gefunden">
+      {(outlet) => <OutletView outlet={outlet} />}
+    </QueryState>
+  );
+}
 
-  const { data: outlet, isLoading } = useQuery({
-    queryKey: ['outlet', id],
-    queryFn: async () => (await api.get<Outlet>(`/outlets/${id}`)).data,
+function OutletView({ outlet }: { outlet: Outlet }) {
+  const { canWrite } = useRole();
+  const [error, setError] = useState<string>();
+  const { data: rooms } = useRooms({ enabled: canWrite });
+
+  useRecentlyOpened({
+    path: `/outlets/${outlet.id}`, label: outlet.label, type: 'Datendose', sub: outlet.room?.name,
   });
 
-  if (isLoading || !outlet) return <LinearProgress />;
+  const steps = useMemo(() => chainFromOutlet(outlet), [outlet]);
+  const devices = outlet.devices ?? [];
 
-  const steps: ChainStep[] = [];
-  for (const device of outlet.devices ?? []) {
-    steps.push({ icon: '💻', label: 'Endgerät', value: device.name, sub: device.ipAddress ?? undefined, onClick: () => navigate(`/devices/${device.id}`) });
-  }
-  steps.push({ icon: '🔲', label: 'Datendose', value: outlet.label, sub: outlet.room?.name });
-
-  const pp = outlet.patchPanelPort;
-  if (pp) {
-    steps.push({ icon: '🟰', label: 'Patchfeld', value: `${pp.patchPanel?.name ?? 'Patchfeld'} · Port ${pp.number}` });
-    const sp = pp.switchPort;
-    if (sp) {
-      const vlanTxt = vlanText(sp);
-      steps.push({
-        icon: '🔌',
-        label: 'Switch-Port',
-        value: `${sp.switch?.hostname ?? ''} ${sp.name}`,
-        sub: `${portStatusLabel[sp.status]}${vlanTxt ? ` · VLAN ${vlanTxt}` : ''}`,
-        color: portStatusColor[sp.status],
-        onClick: sp.switch ? () => navigate(`/switches/${sp.switch!.id}`) : undefined,
-      });
-    }
-  }
+  const crud = useCrudDialog<Outlet, OutletForm>({
+    endpoint: '/outlets',
+    invalidate: [queryKeys.outlets.detail(outlet.id), queryKeys.outlets.all, queryKeys.rooms.details, queryKeys.devices.all],
+    empty: EMPTY_OUTLET_FORM,
+    toForm: outletToForm,
+    toPayload: (f, { editing }) => outletToPayload(f, editing),
+    validate: validateOutletForm,
+    entityLabel: 'Datendose',
+  });
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
-        <Typography variant="h5">Datendose {outlet.label}</Typography>
-        {outlet.defective && <Chip color="error" icon={<ReportProblemIcon />} label="Defekt" />}
-      </Box>
+      <PageHeader
+        breadcrumbs={[...roomCrumbs(outlet.room), { label: outlet.label }]}
+        icon={<SettingsInputHdmiIcon />}
+        title={`Datendose ${outlet.label}`}
+        meta={outlet.defective && <Chip color="error" size="small" icon={<ReportProblemIcon />} label="Defekt" />}
+        subtitle={outlet.room
+          ? <>Raum <EntityLink to={`/rooms/${outlet.room.id}`}>{outlet.room.name}</EntityLink></>
+          : 'Keinem Raum zugeordnet'}
+        actions={canWrite && (
+          <Button variant="contained" startIcon={<EditIcon />} onClick={() => crud.openEdit(outlet)}>Bearbeiten</Button>
+        )}
+      />
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>{error}</Alert>}
       <Grid container spacing={2}>
         <Grid item xs={12} md={5}>
@@ -62,13 +90,43 @@ export function OutletDetail() {
             <Card>
               <CardContent>
                 <Typography variant="h6" gutterBottom>Stammdaten</Typography>
-                <Field label="Bezeichnung" value={outlet.label} />
-                <Field label="Beschreibung" value={outlet.description} />
-                <Field label="Raum" value={outlet.room?.name} />
-                <Field label="Status" value={outlet.defective ? 'Defekt' : 'Funktionsfähig'} />
+                <KeyValueRow label="Bezeichnung" value={outlet.label} />
+                <KeyValueRow label="Beschreibung" value={outlet.description} />
+                <KeyValueRow label="Raum" value={outlet.room
+                  ? <EntityLink to={`/rooms/${outlet.room.id}`}>{outlet.room.name}</EntityLink>
+                  : null} />
+                <KeyValueRow label="Etage" value={outlet.room?.floor?.name} />
+                <KeyValueRow label="Standort" value={[outlet.room?.floor?.building?.site?.name, outlet.room?.floor?.building?.name].filter(Boolean).join(' / ')} />
+                <KeyValueRow label="Status" value={outlet.defective ? 'Defekt' : 'Funktionsfähig'} />
               </CardContent>
             </Card>
-            {canEdit && <PatchAssignmentCard outlet={outlet} onError={setError} />}
+            <Card>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>Endgeräte ({devices.length})</Typography>
+                {devices.length === 0 ? (
+                  <EmptyState compact icon={<DevicesIcon fontSize="inherit" />} title="Kein Endgerät angeschlossen"
+                    action={canWrite && (
+                      <Button size="small" startIcon={<AddIcon />} component={RouterLink}
+                        to={outlet.roomId != null ? `/devices?roomId=${outlet.roomId}` : '/devices'}>
+                        Gerät anlegen
+                      </Button>
+                    )} />
+                ) : (
+                  <List dense disablePadding>
+                    {devices.map((d) => (
+                      <ListItem key={d.id} disableGutters
+                        secondaryAction={<StatusChip label={labelDeviceStatus(d.status)} color={deviceStatusColor[d.status]} />}>
+                        <ListItemText
+                          primary={<EntityLink to={`/devices/${d.id}`} fontWeight={600}>{d.name}</EntityLink>}
+                          secondary={[labelDeviceType(d.type), d.ipAddress, d.macAddress].filter(Boolean).join(' · ') || undefined}
+                        />
+                      </ListItem>
+                    ))}
+                  </List>
+                )}
+              </CardContent>
+            </Card>
+            {canWrite && <PatchAssignmentCard outlet={outlet} onError={setError} />}
             <Card>
               <CardContent>
                 <Typography variant="h6" gutterBottom>Verlauf</Typography>
@@ -80,51 +138,62 @@ export function OutletDetail() {
         <Grid item xs={12} md={7}>
           <Typography variant="h6" sx={{ mb: 1 }}>Verbindungskette</Typography>
           <ConnectionChain steps={steps} />
+          {!outlet.patchPanelPort && (
+            <Alert severity="info" sx={{ mt: 2, maxWidth: 460 }}>
+              Die Datendose ist mit keinem Patchfeld-Port verbunden{canWrite ? ' – unten unter „Patchfeld-Zuordnung" verbinden.' : '.'}
+            </Alert>
+          )}
         </Grid>
       </Grid>
+
+      {canWrite && (
+        <FormDialog {...crud.dialogProps} title="Datendose bearbeiten">
+          <OutletFormFields form={crud.form} patch={crud.patch} isEdit rooms={rooms ?? []} allowCreateRoom={canWrite} />
+        </FormDialog>
+      )}
     </Box>
   );
 }
 
-/** Datendose einem Patchfeld-Port zuweisen/trennen (standortgefiltert). */
-function PatchAssignmentCard({ outlet, onError }: { outlet: Outlet; onError: (m: string) => void }) {
+/** Datendose mit einem Patchfeld-Port verbinden/trennen (standortgefiltert). */
+function PatchAssignmentCard({ outlet, onError }: { outlet: Outlet; onError: (m?: string) => void }) {
   const qc = useQueryClient();
   const [panelId, setPanelId] = useState<number | ''>('');
   const [portId, setPortId] = useState<number | ''>('');
 
-  const { data: panels } = useQuery({
-    queryKey: ['patchpanels'],
-    queryFn: async () => (await api.get<PatchPanel[]>('/patchpanels')).data,
-  });
+  const { data: panels } = usePatchPanels();
   const { data: panel } = useQuery({
-    queryKey: ['patchpanel', String(panelId)],
+    queryKey: queryKeys.patchpanels.detail(panelId),
     queryFn: async () => (await api.get<PatchPanel>(`/patchpanels/${panelId}`)).data,
     enabled: panelId !== '',
   });
 
-  // Nur Patchfelder am Standort der Dose anbieten (sofern bekannt).
+  // Nur Patchfelder am Standort der Datendose anbieten (sofern bekannt).
   const siteId = outlet.room?.floor?.building?.site?.id;
-  const panelOptions = (panels ?? [])
+  const panelOptions = useMemo(() => (panels ?? [])
     .filter((p) => siteId == null || p.rack?.room?.floor?.building?.site?.id === siteId)
-    .map((p) => ({ id: p.id, label: p.name, sub: p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer' }));
+    .map((p) => ({
+      id: p.id, label: p.name,
+      sub: [patchPanelMediumLabel[p.medium ?? 'COPPER'], p.rack?.name].filter(Boolean).join(' · '),
+    })), [panels, siteId]);
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ['outlet', String(outlet.id)] });
-    qc.invalidateQueries({ queryKey: ['outlets'] });
-    qc.invalidateQueries({ queryKey: ['patchpanels'] });
-    if (panelId !== '') qc.invalidateQueries({ queryKey: ['patchpanel', String(panelId)] });
+    void qc.invalidateQueries({ queryKey: queryKeys.outlets.detail(outlet.id) });
+    void qc.invalidateQueries({ queryKey: queryKeys.outlets.all });
+    void qc.invalidateQueries({ queryKey: queryKeys.patchpanels.all });
+    void qc.invalidateQueries({ queryKey: queryKeys.patchpanels.details });
   };
 
-  const assign = useMutation({
+  const connect = useMutation({
     mutationFn: async (targetPortId: number) =>
       (await api.patch(`/patchpanels/ports/${targetPortId}/link`, { outletId: outlet.id })).data,
-    onSuccess: () => { setPanelId(''); setPortId(''); refresh(); },
+    onSuccess: () => { setPanelId(''); setPortId(''); onError(undefined); toast.success('Datendose verbunden.'); refresh(); },
     onError: (e) => onError(errorMessage(e)),
   });
-  const unassign = useMutation({
+  const disconnect = useMutation({
     mutationFn: async (currentPortId: number) =>
       (await api.patch(`/patchpanels/ports/${currentPortId}/link`, { outletId: null })).data,
-    onSuccess: refresh,
+    onSuccess: () => { onError(undefined); toast.success('Datendose getrennt.'); refresh(); },
     onError: (e) => onError(errorMessage(e)),
   });
 
@@ -137,17 +206,20 @@ function PatchAssignmentCard({ outlet, onError }: { outlet: Outlet; onError: (m:
         {current ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Typography variant="body2" sx={{ flex: 1 }}>
-              🟰 {current.patchPanel?.name ?? 'Patchfeld'} · Port {current.number}
+              <EntityLink to={`/patchpanels/${current.patchPanel?.id ?? current.patchPanelId}`}>
+                {current.patchPanel?.name ?? 'Patchfeld'}
+              </EntityLink>
+              {' '}· Port {current.number}
             </Typography>
-            <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={unassign.isPending}
-              onClick={() => unassign.mutate(current.id)}>
+            <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={disconnect.isPending}
+              onClick={() => disconnect.mutate(current.id)}>
               Trennen
             </Button>
           </Box>
         ) : (
           <Stack spacing={1.5}>
             <EntitySelect
-              label="Patchfeld" value={panelId} placeholder="suchen…"
+              label="Patchfeld" value={panelId} placeholder="Patchfeld suchen …"
               onChange={(pid) => { setPanelId(pid); setPortId(''); }}
               options={panelOptions}
             />
@@ -155,15 +227,15 @@ function PatchAssignmentCard({ outlet, onError }: { outlet: Outlet; onError: (m:
               <Box sx={{ flex: 1 }}>
                 <EntitySelect
                   label="Port" disabled={panelId === ''} value={portId} onChange={setPortId}
-                  options={(panel?.ports ?? []).map((pt) => ({
-                    id: pt.id, label: `Port ${pt.number}`,
-                    sub: pt.outlet ? 'belegt' : undefined, disabled: !!pt.outlet,
-                  }))}
+                  options={(panel?.ports ?? []).map((pt) => {
+                    const busy = pt.outlet ? `Datendose ${pt.outlet.label}` : pt.linkedPanelPort ? 'Strecke' : undefined;
+                    return { id: pt.id, label: `Port ${pt.number}`, sub: busy, disabled: !!busy };
+                  })}
                 />
               </Box>
-              <Button size="small" variant="contained" disabled={assign.isPending || portId === ''}
-                onClick={() => assign.mutate(Number(portId))}>
-                Zuweisen
+              <Button size="small" variant="contained" startIcon={<LinkIcon />} disabled={connect.isPending || portId === ''}
+                onClick={() => connect.mutate(Number(portId))}>
+                Verbinden
               </Button>
             </Box>
             {siteId != null && panelOptions.length === 0 && (
@@ -173,14 +245,5 @@ function PatchAssignmentCard({ outlet, onError }: { outlet: Outlet; onError: (m:
         )}
       </CardContent>
     </Card>
-  );
-}
-
-function Field({ label, value }: { label: string; value?: string | null }) {
-  return (
-    <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
-      <Typography variant="body2">{value ?? '-'}</Typography>
-    </Box>
   );
 }

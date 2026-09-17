@@ -24,18 +24,22 @@ function generateLabels(prefix: string, start: number, count: number, padding: n
  * Generator (Präfix/Start/Anzahl/Stellen) mit live erzeugter, aber frei
  * editierbarer Bezeichnungsliste. Meldet den aktuellen Stand über `onChange`.
  */
-export function BulkOutletFields({ rooms, onChange }: {
+export function BulkOutletFields({ rooms, onChange, allowCreateRoom = false, initialRoomId = '' }: {
   rooms: Room[];
   onChange: (data: BulkOutletData) => void;
+  /** „Raum anlegen" im RoomPicker anbieten (Rollen mit Schreibrecht). */
+  allowCreateRoom?: boolean;
+  /** Vorbelegter Raum (z. B. aus `?roomId=`). */
+  initialRoomId?: string;
 }) {
-  const [roomId, setRoomId] = useState('');
+  const [roomId, setRoomId] = useState(initialRoomId);
   const [description, setDescription] = useState('');
   const [prefix, setPrefix] = useState('');
   const [start, setStart] = useState('1');
   const [count, setCount] = useState('2');
   const [padding, setPadding] = useState('2');
-  const [text, setText] = useState('');
-  // true, sobald der Nutzer die Liste manuell editiert hat (kein Auto-Überschreiben mehr).
+  // Manuell editierte Liste; solange `manual` false ist, gilt die aus dem Muster erzeugte.
+  const [manualText, setManualText] = useState('');
   const [manual, setManual] = useState(false);
 
   const generated = useMemo(
@@ -43,9 +47,7 @@ export function BulkOutletFields({ rooms, onChange }: {
     [prefix, start, count, padding],
   );
 
-  useEffect(() => {
-    if (!manual) setText(generated.join('\n'));
-  }, [generated, manual]);
+  const text = manual ? manualText : generated.join('\n');
 
   const labels = useMemo(() => text.split('\n').map((l) => l.trim()).filter(Boolean), [text]);
 
@@ -57,7 +59,7 @@ export function BulkOutletFields({ rooms, onChange }: {
 
   return (
     <Stack spacing={2}>
-      <RoomPicker rooms={rooms} value={roomId} onChange={setRoomId} />
+      <RoomPicker rooms={rooms} value={roomId} onChange={setRoomId} allowCreate={allowCreateRoom} required />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
         <TextField label="Präfix" value={prefix} placeholder="z. B. D-214-" fullWidth
           onChange={(e) => { setManual(false); setPrefix(e.target.value); }} />
@@ -76,8 +78,9 @@ export function BulkOutletFields({ rooms, onChange }: {
       </Box>
       <TextField
         value={text}
-        onChange={(e) => { setManual(true); setText(e.target.value); }}
+        onChange={(e) => { setManual(true); setManualText(e.target.value); }}
         multiline minRows={4} maxRows={12} fullWidth
+        inputProps={{ 'aria-label': 'Bezeichnungen, eine je Zeile' }}
         helperText="Eine Bezeichnung pro Zeile – aus dem Muster erzeugt und frei editierbar"
       />
     </Stack>

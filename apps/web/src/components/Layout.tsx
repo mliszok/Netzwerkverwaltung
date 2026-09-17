@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useNavigate, useLocation, Link as RouterLink } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   AppBar, Autocomplete, Avatar, Box, CircularProgress, Drawer, FormControl, GlobalStyles, IconButton,
@@ -11,11 +11,11 @@ import PlaceIcon from '@mui/icons-material/Place';
 import RouterIcon from '@mui/icons-material/Router';
 import DnsIcon from '@mui/icons-material/Dns';
 import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
+import SettingsInputHdmiIcon from '@mui/icons-material/SettingsInputHdmi';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import LanIcon from '@mui/icons-material/Lan';
 import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
 import DevicesIcon from '@mui/icons-material/Devices';
-import PowerIcon from '@mui/icons-material/Power';
 import HistoryIcon from '@mui/icons-material/History';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import SearchIcon from '@mui/icons-material/Search';
@@ -34,38 +34,45 @@ import { useTenant, useCurrentTenant } from '../store/tenant';
 import { api } from '../api/client';
 import { APP_VERSION_LABEL } from '../version';
 import { useSystemUpdateStatus } from '../lib/systemUpdate';
+import { labelRole } from '../lib/labels';
 import { searchResultPath, searchResultTypeLabel } from '../lib/search';
 import type { SearchResult } from '../types';
 
 const drawerWidth = 240;
 
-// Verständliche Rollenbezeichnung für die AppBar.
-const roleLabel: Record<string, string> = {
-  ADMIN: 'Administrator',
-  TECHNICIAN: 'Techniker',
-  READER: 'Nur-Lese',
-};
+interface NavItem {
+  label: string;
+  path: string;
+  icon: ReactNode;
+  /** Weitere Pfad-Präfixe, die diesen Menüpunkt als aktiv markieren (z. B. /rooms → Standorte). */
+  alsoMatches?: string[];
+  feature?: 'patchPlanning';
+}
 
-// Gruppen halten die lange Navigation auch bei täglicher Nutzung schnell erfassbar.
-const navGroups = [
+// Gruppen halten die lange Navigation auch bei täglicher Nutzung schnell erfassbar:
+// physische Verkabelung, logisches Netzwerk, Betrieb. Die Suche steckt in der Kopfzeile.
+const navGroups: { label: string | null; items: NavItem[] }[] = [
   {
-    label: 'Infrastruktur',
+    label: null,
+    items: [{ label: 'Dashboard', path: '/', icon: <DashboardIcon /> }],
+  },
+  {
+    label: 'Standorte & Verkabelung',
     items: [
-      { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
-      { label: 'Standorte', path: '/sites', icon: <PlaceIcon /> },
-      { label: 'Netzwerkknoten', path: '/switches', icon: <RouterIcon /> },
+      { label: 'Standorte', path: '/sites', icon: <PlaceIcon />, alsoMatches: ['/rooms'] },
       { label: 'Racks', path: '/racks', icon: <DnsIcon /> },
       { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },
-      { label: 'Patchplanung', path: '/patchplans', icon: <AccountTreeIcon />, feature: 'patchPlanning' as const },
+      { label: 'Datendosen', path: '/outlets', icon: <SettingsInputHdmiIcon /> },
+      { label: 'Patchplanung', path: '/patchplans', icon: <AccountTreeIcon />, feature: 'patchPlanning' },
     ],
   },
   {
     label: 'Netzwerk',
     items: [
+      { label: 'Netzwerkknoten', path: '/switches', icon: <RouterIcon /> },
       { label: 'Topologie', path: '/topology', icon: <HubIcon /> },
       { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
       { label: 'IP-Adressen', path: '/ipam', icon: <SettingsEthernetIcon /> },
-      { label: 'Datendosen', path: '/outlets', icon: <PowerIcon /> },
       { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
     ],
   },
@@ -74,31 +81,87 @@ const navGroups = [
     items: [
       { label: 'Konsistenzprüfung', path: '/consistency', icon: <FactCheckIcon /> },
       { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
-      { label: 'Suche', path: '/search', icon: <SearchIcon /> },
       { label: 'QR-Scan', path: '/scan', icon: <QrCodeScannerIcon /> },
     ],
   },
 ];
 
+const startsWithPath = (pathname: string, path: string) =>
+  pathname === path || pathname.startsWith(`${path}/`);
+
+/** Detailroute (`/<liste>/<id>`)? Beim Mandantenwechsel dorthin nicht stehen bleiben (404). */
+const isDetailRoute = (pathname: string) => /^\/[a-z-]+\/\d+/.test(pathname);
+
+/**
+ * Navigationsliste (einmal gebaut, in beiden Drawern verwendet). Als memoisierte
+ * Komponente rendert sie nur bei Pfad-/Feature-Wechsel neu.
+ */
+const NavList = memo(function NavList({ pathname, patchPlanning, onNavigate }: {
+  pathname: string;
+  patchPlanning: boolean;
+  onNavigate: () => void;
+}) {
+  const isSelected = (item: NavItem) => item.path === '/'
+    ? pathname === '/'
+    : startsWithPath(pathname, item.path) || (item.alsoMatches ?? []).some((p) => startsWithPath(pathname, p));
+  return (
+    <List component="nav" aria-label="Hauptnavigation" sx={{ py: 0.5 }}>
+      {navGroups.map((group, gi) => {
+        const items = group.items.filter((item) => (item.feature === 'patchPlanning' ? patchPlanning : true));
+        if (items.length === 0) return null;
+        return (
+          <Box key={group.label ?? gi} component="li" sx={{ listStyle: 'none' }}>
+            {group.label && (
+              <ListSubheader
+                disableSticky
+                sx={{ bgcolor: 'transparent', color: 'text.secondary', fontSize: 11, fontWeight: 600, lineHeight: '32px', textTransform: 'uppercase', letterSpacing: 0.4 }}
+              >
+                {group.label}
+              </ListSubheader>
+            )}
+            <List disablePadding>
+              {items.map((item) => {
+                const selected = isSelected(item);
+                return (
+                  <ListItemButton
+                    key={item.path}
+                    component={RouterLink}
+                    to={item.path}
+                    selected={selected}
+                    aria-current={selected ? 'page' : undefined}
+                    onClick={onNavigate}
+                    sx={{ minHeight: 44 }}
+                  >
+                    <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
+                    <ListItemText primary={item.label} />
+                  </ListItemButton>
+                );
+              })}
+            </List>
+          </Box>
+        );
+      })}
+    </List>
+  );
+});
+
 export function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
-  const { mode, toggleMode } = useUi();
-  const { user, logout } = useAuth();
-  const { tenants, currentId, setCurrent } = useTenant();
+  // Store-Selektoren statt Vollabonnement: das Layout rendert nur bei relevanten Änderungen.
+  const mode = useUi((s) => s.mode);
+  const toggleMode = useUi((s) => s.toggleMode);
+  const user = useAuth((s) => s.user);
+  const logout = useAuth((s) => s.logout);
+  const tenants = useTenant((s) => s.tenants);
+  const currentId = useTenant((s) => s.currentId);
+  const setCurrent = useTenant((s) => s.setCurrent);
   const currentTenant = useCurrentTenant();
+  const patchPlanning = !!currentTenant?.patchPlanningEnabled;
   const updateStatus = useSystemUpdateStatus(user?.role === 'ADMIN');
   const updateAvailable = updateStatus.data?.configured && updateStatus.data.updateAvailable;
-  const visibleNavGroups = navGroups.map((group) => ({
-    ...group,
-    items: group.items.filter((item) =>
-      item.feature === 'patchPlanning' ? !!currentTenant?.patchPlanningEnabled : true),
-  }));
-
-  const isSelected = (path: string) => path === '/'
-    ? location.pathname === '/'
-    : location.pathname === path || location.pathname.startsWith(`${path}/`);
+  const roleText = labelRole(user?.role);
 
   // Copyright-Jahre: ab 2026; sobald ein neues Jahr beginnt als Bereich, z.B. 2026-2027.
   const nowYear = new Date().getFullYear();
@@ -110,6 +173,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const searchRequest = useRef<AbortController | null>(null);
   // Bis 1200 px bleibt die Navigation im temporaeren Drawer, damit die AppBar genug Platz hat.
   const [mobileOpen, setMobileOpen] = useState(false);
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
 
   const goTo = (path: string) => {
     navigate(path);
@@ -119,6 +183,9 @@ export function Layout({ children }: { children: ReactNode }) {
   const switchTenant = (id: number) => {
     if (id === currentId) return;
     setCurrent(id);
+    // Auf einer Detailseite (/racks/12 …) gehört das Objekt zum alten Mandanten –
+    // dort bliebe nur ein 404. Daher zum Dashboard wechseln.
+    if (isDetailRoute(location.pathname)) navigate('/', { replace: true });
     // Alle mandantenabhängigen Daten neu laden – aktive Queries (z.B. das
     // gerade sichtbare Dashboard) werden sofort neu abgerufen, inaktive beim
     // nächsten Aufruf. refetchType 'all' erfasst auch nicht sichtbare.
@@ -165,116 +232,112 @@ export function Layout({ children }: { children: ReactNode }) {
     }, 250);
   };
 
-  const drawerContent = (mobile = false) => (
+  // Navigationsliste nur einmal bauen – beide Drawer (mobil/permanent) teilen sie.
+  const navList = useMemo(
+    () => <NavList pathname={location.pathname} patchPlanning={patchPlanning} onNavigate={closeMobile} />,
+    [location.pathname, patchPlanning, closeMobile],
+  );
+
+  const versionFooter = (
+    <Box sx={{ p: 2 }}>
+      <Typography
+        component={RouterLink}
+        to="/release-notes"
+        variant="caption"
+        color="text.secondary"
+        onClick={closeMobile}
+        sx={{ display: 'block', mb: 0.25, textDecoration: 'none', '&:hover': { color: 'primary.main', textDecoration: 'underline' } }}
+      >
+        Version {APP_VERSION_LABEL}
+      </Typography>
+      <Typography variant="caption" color="text.secondary" display="block">
+        © {copyrightYears} Max Liszok. Alle Rechte vorbehalten.
+      </Typography>
+    </Box>
+  );
+
+  const tenantSelect = (id: string, fullWidth = false) => (
+    <FormControl size="small" fullWidth={fullWidth} sx={fullWidth ? undefined : { minWidth: 170 }}>
+      <InputLabel id={`${id}-label`}>Mandant</InputLabel>
+      <Select
+        labelId={`${id}-label`}
+        label="Mandant"
+        value={currentId ?? ''}
+        onChange={(e) => switchTenant(Number(e.target.value))}
+      >
+        {tenants.map((t) => (
+          <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+        ))}
+      </Select>
+    </FormControl>
+  );
+
+  const modeButton = (
+    <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
+      <IconButton aria-label={mode === 'dark' ? 'Zu Light Mode wechseln' : 'Zu Dark Mode wechseln'} onClick={toggleMode}>
+        {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+      </IconButton>
+    </Tooltip>
+  );
+
+  const mobileDrawer = (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      {mobile ? (
-        <Toolbar sx={{ justifyContent: 'space-between', gap: 1 }}>
-          <Typography sx={{ fontWeight: 700, color: 'primary.main' }}>
-            Netzwerkverwaltung
-          </Typography>
-          <IconButton aria-label="Menü schließen" onClick={() => setMobileOpen(false)}>
-            <CloseIcon />
-          </IconButton>
-        </Toolbar>
-      ) : <Toolbar />}
-
-      {mobile && (
-        <Box sx={{ px: 2, pb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
-            <Avatar sx={{ width: 36, height: 36 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography variant="body2" noWrap>{user?.name}</Typography>
-              <Typography variant="caption" color="text.secondary">
-                {roleLabel[user?.role ?? ''] ?? user?.role}
-              </Typography>
-            </Box>
+      <Toolbar sx={{ justifyContent: 'space-between', gap: 1 }}>
+        <Typography sx={{ fontWeight: 700, color: 'primary.main' }}>
+          Netzwerkverwaltung
+        </Typography>
+        <IconButton aria-label="Menü schließen" onClick={closeMobile}>
+          <CloseIcon />
+        </IconButton>
+      </Toolbar>
+      <Box sx={{ px: 2, pb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
+          <Avatar sx={{ width: 36, height: 36 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" noWrap>{user?.name}</Typography>
+            <Typography variant="caption" color="text.secondary">{roleText}</Typography>
           </Box>
-
-          {tenants.length > 0 && (
-            <FormControl size="small" fullWidth>
-              <InputLabel id="mobile-tenant-switch-label">Mandant</InputLabel>
-              <Select
-                labelId="mobile-tenant-switch-label"
-                label="Mandant"
-                value={currentId ?? ''}
-                onChange={(e) => switchTenant(Number(e.target.value))}
-              >
-                {tenants.map((t) => (
-                  <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          )}
-
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
-            <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
-              <IconButton aria-label={mode === 'dark' ? 'Light Mode' : 'Dark Mode'} onClick={toggleMode}>
-                {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Einstellungen">
-              <IconButton aria-label="Einstellungen" onClick={() => goTo('/settings')}>
-                <SettingsIcon />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Abmelden">
-              <IconButton aria-label="Abmelden" onClick={logout}>
-                <LogoutIcon />
-              </IconButton>
-            </Tooltip>
-          </Box>
-          {updateAvailable && (
-            <Chip
-              icon={<SystemUpdateAltIcon />}
-              label={`Update ${updateStatus.data?.latest?.version ?? ''}`}
-              color="warning"
-              size="small"
-              onClick={() => goTo('/settings?tab=updates')}
-              sx={{ mt: 1, width: '100%' }}
-            />
-          )}
         </Box>
-      )}
-      <Box sx={{ overflow: 'auto', display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <List sx={{ py: 0.5 }}>
-          {visibleNavGroups.map((group) => (
-            <Box key={group.label} component="li" sx={{ listStyle: 'none' }}>
-              <ListSubheader
-                disableSticky
-                sx={{ bgcolor: 'transparent', color: 'text.disabled', fontSize: 11, lineHeight: '32px', textTransform: 'uppercase' }}
-              >
-                {group.label}
-              </ListSubheader>
-              {group.items.map((item) => (
-                <ListItemButton
-                  key={item.path}
-                  selected={isSelected(item.path)}
-                  onClick={() => goTo(item.path)}
-                  sx={{ minHeight: 44 }}
-                >
-                  <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
-                  <ListItemText primary={item.label} />
-                </ListItemButton>
-              ))}
-            </Box>
-          ))}
-        </List>
+        {tenants.length > 0 && tenantSelect('mobile-tenant-switch', true)}
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
+          {modeButton}
+          <Tooltip title="Einstellungen">
+            <IconButton aria-label="Einstellungen" onClick={() => goTo('/settings')}>
+              <SettingsIcon />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Abmelden">
+            <IconButton aria-label="Abmelden" onClick={logout}>
+              <LogoutIcon />
+            </IconButton>
+          </Tooltip>
+        </Box>
+        {updateAvailable && (
+          <Chip
+            icon={<SystemUpdateAltIcon />}
+            label={`Update ${updateStatus.data?.latest?.version ?? ''}`}
+            color="warning"
+            size="small"
+            onClick={() => goTo('/settings?tab=updates')}
+            sx={{ mt: 1, width: '100%' }}
+          />
+        )}
+      </Box>
+      <Box sx={{ overflow: 'auto', display: 'flex', flexDirection: 'column', flex: 1 }}>
+        {navList}
         <Box sx={{ flexGrow: 1 }} />
-        <Box sx={{ p: 2 }}>
-          <Typography
-            component="button"
-            type="button"
-            variant="caption"
-            color="text.secondary"
-            onClick={() => goTo('/release-notes')}
-            sx={{ p: 0, mb: 0.25, border: 0, bgcolor: 'transparent', cursor: 'pointer', '&:hover': { color: 'primary.main', textDecoration: 'underline' } }}
-          >
-            Version {APP_VERSION_LABEL}
-          </Typography>
-          <Typography variant="caption" color="text.secondary" display="block">
-            © {copyrightYears} Max Liszok. Alle Rechte vorbehalten.
-          </Typography>
-        </Box>
+        {versionFooter}
+      </Box>
+    </Box>
+  );
+
+  const desktopDrawer = (
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <Toolbar />
+      <Box sx={{ overflow: 'auto', display: 'flex', flexDirection: 'column', flex: 1 }}>
+        {navList}
+        <Box sx={{ flexGrow: 1 }} />
+        {versionFooter}
       </Box>
     </Box>
   );
@@ -308,8 +371,10 @@ export function Layout({ children }: { children: ReactNode }) {
           </IconButton>
           <Typography
             variant="h6"
+            component={RouterLink}
+            to="/"
             sx={{
-              fontWeight: 700, color: 'primary.main', flexShrink: 0,
+              fontWeight: 700, color: 'primary.main', flexShrink: 0, textDecoration: 'none',
               width: { lg: drawerWidth - 32 }, display: { xs: 'none', lg: 'block' },
             }}
           >
@@ -321,6 +386,8 @@ export function Layout({ children }: { children: ReactNode }) {
             options={options}
             filterOptions={(x) => x}
             loading={loading}
+            loadingText="Suche…"
+            noOptionsText="Keine Treffer"
             getOptionLabel={(o) => (typeof o === 'string' ? o : o.title)}
             onInputChange={(_, v, reason) => {
               if (reason === 'input' || reason === 'clear') onSearch(v);
@@ -338,13 +405,14 @@ export function Layout({ children }: { children: ReactNode }) {
             renderInput={(params) => (
               <TextField
                 {...params}
-                placeholder="Globale Suche: Switch, Port, VLAN, Dose, IP, MAC ..."
+                placeholder="Globale Suche: Netzwerkknoten, Port, VLAN, Datendose, IP, MAC …"
+                inputProps={{ ...params.inputProps, 'aria-label': 'Globale Suche' }}
                 InputProps={{
                   ...params.InputProps,
-                  startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                  startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} aria-hidden />,
                   endAdornment: (
                     <>
-                      {loading ? <CircularProgress size={16} /> : null}
+                      {loading ? <CircularProgress size={16} aria-label="Suche läuft" /> : null}
                       {params.InputProps.endAdornment}
                     </>
                   ),
@@ -366,36 +434,18 @@ export function Layout({ children }: { children: ReactNode }) {
                 />
               </Tooltip>
             )}
-            {tenants.length > 0 && (
-            <FormControl size="small" sx={{ minWidth: 170 }}>
-              <InputLabel id="tenant-switch-label">Mandant</InputLabel>
-              <Select
-                labelId="tenant-switch-label"
-                label="Mandant"
-                value={currentId ?? ''}
-                onChange={(e) => switchTenant(Number(e.target.value))}
-              >
-                {tenants.map((t) => (
-                  <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            )}
-            <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
-              <IconButton aria-label={mode === 'dark' ? 'Light Mode' : 'Dark Mode'} onClick={toggleMode}>
-                {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
-              </IconButton>
-            </Tooltip>
+            {tenants.length > 0 && tenantSelect('tenant-switch')}
+            {modeButton}
             <Tooltip title="Einstellungen">
               <IconButton aria-label="Einstellungen" onClick={() => navigate('/settings')}><SettingsIcon /></IconButton>
             </Tooltip>
             <Tooltip
               title={user?.role === 'READER'
-                ? 'Nur-Lese-Zugriff – Anlegen, Bearbeiten und Löschen sind Technikern und Administratoren vorbehalten'
-                : `Rolle: ${roleLabel[user?.role ?? ''] ?? user?.role ?? ''}`}
+                ? 'Rolle „Leser" – Anlegen, Bearbeiten und Löschen sind Technikern und Administratoren vorbehalten'
+                : `Rolle: ${roleText}`}
             >
               <Chip
-                label={roleLabel[user?.role ?? ''] ?? user?.role}
+                label={roleText}
                 size="small"
                 color={user?.role === 'READER' ? 'default' : 'primary'}
                 variant="outlined"
@@ -411,19 +461,19 @@ export function Layout({ children }: { children: ReactNode }) {
         </Toolbar>
       </AppBar>
 
-      <Box component="nav" sx={{ width: { lg: drawerWidth }, flexShrink: { lg: 0 }, displayPrint: 'none' }}>
+      <Box component="nav" aria-label="Seitennavigation" sx={{ width: { lg: drawerWidth }, flexShrink: { lg: 0 }, displayPrint: 'none' }}>
         {/* Mobil und Tablet (<1200px): temporaerer Drawer ueber das Hamburger-Menue. */}
         <Drawer
           variant="temporary"
           open={mobileOpen}
-          onClose={() => setMobileOpen(false)}
+          onClose={closeMobile}
           ModalProps={{ keepMounted: true }}
           sx={{
             display: { xs: 'block', lg: 'none' },
             [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box' },
           }}
         >
-          {drawerContent(true)}
+          {mobileDrawer}
         </Drawer>
         {/* Desktop: permanenter Drawer. */}
         <Drawer
@@ -434,12 +484,13 @@ export function Layout({ children }: { children: ReactNode }) {
           }}
           open
         >
-          {drawerContent()}
+          {desktopDrawer}
         </Drawer>
       </Box>
 
       <Box
         component="main"
+        id="main"
         sx={{
           flexGrow: 1,
           minWidth: 0,

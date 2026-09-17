@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
 import { api } from '../api/client';
+import { queryKeys } from '../api/queries';
 import { useAuth } from '../store/auth';
 
 export function Login() {
   const login = useAuth((s) => s.login);
   // Demo-Zugangsdaten nur beim allerersten System-Login (noch nie jemand angemeldet).
   const { data } = useQuery({
-    queryKey: ['first-login'],
+    queryKey: queryKeys.system.firstLogin,
     queryFn: async () => (await api.get<{ firstLogin: boolean }>('/auth/first-login')).data,
     staleTime: Infinity,
   });
@@ -22,6 +23,7 @@ export function Login() {
   // Vorbefüllen, sobald „erster Login" bekannt ist – aber Eingaben nicht überschreiben.
   useEffect(() => {
     if (isFirstLogin) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Demo-Zugang vorbelegen, sobald der Erst-Login-Status geladen ist
       setEmail((e) => e || 'admin@example.com');
       setPassword((p) => p || 'admin123');
     }
@@ -42,26 +44,48 @@ export function Login() {
 
   return (
     <Box
+      component="main"
       sx={{
         minHeight: '100vh',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        p: 2,
         background: 'radial-gradient(circle at 30% 20%, rgba(25,118,210,0.15), transparent 60%)',
       }}
     >
-      <Card sx={{ width: 380 }}>
-        <CardContent component="form" onSubmit={submit} sx={{ p: 4 }}>
-          <Typography variant="h5" sx={{ color: 'primary.main', fontWeight: 700 }}>
+      <Card sx={{ width: '100%', maxWidth: 380 }}>
+        <CardContent component="form" onSubmit={submit} aria-labelledby="login-title" sx={{ p: { xs: 3, sm: 4 } }}>
+          <Typography id="login-title" variant="h5" component="h1" sx={{ color: 'primary.main', fontWeight: 700 }}>
             Netzwerkverwaltung
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
             Netzwerkdokumentation & Patchmanagement
           </Typography>
           <Stack spacing={2}>
-            {error && <Alert severity="error">{error}</Alert>}
-            <TextField label="E-Mail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth />
-            <TextField label="Passwort" type="password" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth />
+            {error && <Alert severity="error" role="alert">{error}</Alert>}
+            <TextField
+              id="login-email"
+              label="E-Mail"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="username"
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Anmeldeformular, erstes Feld
+              autoFocus
+              required
+              fullWidth
+            />
+            <TextField
+              id="login-password"
+              label="Passwort"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+              fullWidth
+            />
             <Button type="submit" variant="contained" size="large" disabled={busy}>
               {busy ? 'Anmelden ...' : 'Anmelden'}
             </Button>

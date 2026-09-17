@@ -7,6 +7,7 @@ import {
   Injectable,
   Logger,
   Module,
+  ParseIntPipe,
   Post,
   Query,
 } from '@nestjs/common';
@@ -16,6 +17,12 @@ import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { AuditAction, type AuditActionType } from '../common/decorators/audit-action.decorator';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
+
+// Obergrenze fuer GET /audit?take= – schuetzt vor unbeabsichtigten Volllisten.
+const MAX_TAKE = 500;
+const DEFAULT_TAKE = 100;
 
 @Injectable()
 export class AuditService {
@@ -39,7 +46,7 @@ export class AuditService {
     userId?: number;
     objectType: string;
     objectId: string | number;
-    action: 'CREATE' | 'UPDATE' | 'DELETE';
+    action: AuditActionType;
     oldValue?: unknown;
     newValue?: unknown;
   }) {
@@ -62,14 +69,19 @@ export class AuditService {
    */
   findForObject(objectType: string, objectId: string) {
     if (!objectType || !objectId) return [];
-    const tenantId = this.tenant.tenantId;
+    const tenantId = this.tenant.requireTenantId();
     return this.prisma.auditLog.findMany({
-      where: { objectType, objectId, ...(tenantId != null ? { tenantId } : {}) },
+      where: { objectType, objectId, tenantId },
       orderBy: { createdAt: 'desc' },
       take: 50,
       select: {
-        id: true, objectType: true, objectId: true, action: true, createdAt: true,
-        oldValue: true, newValue: true,
+        id: true,
+        objectType: true,
+        objectId: true,
+        action: true,
+        createdAt: true,
+        oldValue: true,
+        newValue: true,
         user: { select: { name: true } },
       },
     });
@@ -86,7 +98,7 @@ export class AuditService {
         ...(tenantId != null ? { tenantId } : {}),
       },
       orderBy: { createdAt: 'desc' },
-      take: filter.take ?? 100,
+      take: Math.min(Math.max(filter.take ?? DEFAULT_TAKE, 1), MAX_TAKE),
       include: { user: { select: { id: true, name: true, email: true } } },
     });
   }
@@ -164,9 +176,10 @@ class AuditController {
   findAll(
     @Query('objectType') objectType?: string,
     @Query('objectId') objectId?: string,
-    @Query('take') take?: string,
+    // ParseIntPipe: nicht-numerische Werte -> 400 statt NaN; Begrenzung im Service.
+    @Query('take', new ParseIntPipe({ optional: true })) take?: number,
   ) {
-    return this.svc.findAll({ objectType, objectId, take: take ? Number(take) : undefined });
+    return this.svc.findAll({ objectType, objectId, take });
   }
 
   // Status der Aufbewahrung (Retention, Anzahl, ältester Eintrag, letzter Purge)
@@ -178,8 +191,11 @@ class AuditController {
   }
 
   // Manuell die Aufbewahrungsfrist anwenden (alte Einträge löschen). Läuft sonst
-  // täglich automatisch; nur Admins (DSGVO B4).
+  // täglich automatisch; nur Admins (DSGVO B4). Wird selbst protokolliert
+  // (objectType 'Audit', objectId 'retention', newValue = Ergebnis).
   @Roles(Role.ADMIN)
+  @AuditAction('DELETE')
+  @AuditObject('Audit', { idFrom: () => 'retention', newValueFrom: ({ result }) => result })
   @HttpCode(HttpStatus.OK)
   @Post('purge')
   purge() {

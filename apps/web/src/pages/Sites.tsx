@@ -1,22 +1,33 @@
-import { createContext, useContext, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Box, Button, Card, CardContent, Chip, Collapse, IconButton, LinearProgress, List,
-  ListItemButton, ListItemText, Stack, TextField, Tooltip, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Collapse, IconButton, List, ListItem, ListItemButton,
+  ListItemIcon, ListItemText, Skeleton, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import AddIcon from '@mui/icons-material/Add';
+import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import PlaceIcon from '@mui/icons-material/Place';
+import ApartmentIcon from '@mui/icons-material/Apartment';
+import LayersIcon from '@mui/icons-material/Layers';
+import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
 import { api } from '../api/client';
+import { queryKeys, useSites } from '../api/queries';
 import { useRole } from '../lib/useRole';
+import { useCrudDialog } from '../lib/useCrudDialog';
+import { countLabel, errorMessage } from '../lib/format';
+import { toast } from '../lib/toast';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { countLabel, errorMessage } from '../lib/format';
+import { PageHeader } from '../components/PageHeader';
+import { QueryState } from '../components/QueryState';
+import { EmptyState } from '../components/EmptyState';
 import type { Building, Floor, Room, Site } from '../types';
 
 type Kind = 'site' | 'building' | 'floor' | 'room';
@@ -42,33 +53,68 @@ const PARENT_KEY: Partial<Record<Kind, 'siteId' | 'buildingId' | 'floorId'>> = {
   room: 'floorId',
 };
 
+/** Klapp-Schlüssel eines Baum-Knotens (für „nach dem Anlegen aufklappen"). */
+const nodeKey = (kind: Kind, id: number) => `${kind}:${id}`;
+
 interface FormFields {
+  kind: Kind;
+  parentId?: number;
   name: string;
   address: string;
   level: string;
   description: string;
 }
-const EMPTY: FormFields = { name: '', address: '', level: '', description: '' };
+const EMPTY: FormFields = { kind: 'site', name: '', address: '', level: '', description: '' };
 
-interface DialogState {
+/** Einheitliche Sicht auf einen Baum-Knoten für Bearbeiten/Löschen. */
+interface TreeEntity {
+  id: number;
   kind: Kind;
-  mode: 'create' | 'edit';
-  id?: number;
-  parentId?: number;
+  name: string;
+  address?: string | null;
+  level?: number | null;
+  description?: string | null;
+  _count?: Record<string, number>;
 }
 
-interface DeleteState {
-  kind: Kind;
-  id: number;
-  name: string;
+interface BulkState {
+  kind: 'floor' | 'room';
+  parentId: number;
+  parentName: string;
+}
+
+/**
+ * Beschreibt, was ein Löschvorgang wirklich bewirkt: Standort, Gebäude und Etage
+ * kaskadieren serverseitig bis zum Raum; Racks, Datendosen und Geräte bleiben
+ * erhalten, verlieren aber ihren Raumbezug. Die Zähler stammen aus `_count`.
+ */
+function deleteImpact(kind: Kind, count?: Record<string, number>): string {
+  const c = count ?? {};
+  const n = (v: number | undefined, one: string, many: string) => `${v ?? 0} ${v === 1 ? one : many}`;
+  const orphanNote = 'Racks, Datendosen und Geräte darin bleiben erhalten, verlieren aber ihren Raumbezug.';
+  switch (kind) {
+    case 'site':
+      return `Alle untergeordneten Gebäude (${c.buildings ?? 0}), Etagen und Räume werden mitgelöscht. ${orphanNote}`;
+    case 'building':
+      return `Alle untergeordneten Etagen (${c.floors ?? 0}) und Räume werden mitgelöscht. ${orphanNote}`;
+    case 'floor':
+      return `Alle untergeordneten Räume (${c.rooms ?? 0}) werden mitgelöscht. ${orphanNote}`;
+    case 'room':
+      return `${n(c.racks, 'Rack', 'Racks')}, ${n(c.outlets, 'Datendose', 'Datendosen')} und ${n(c.devices, 'Gerät', 'Geräte')} verlieren ihren Raumbezug (sie bleiben erhalten).`;
+    default:
+      return '';
+  }
 }
 
 interface SitesCtx {
   canWrite: boolean;
   canDelete: boolean;
+  isOpen: (key: string) => boolean;
+  toggle: (key: string) => void;
   openCreate: (kind: Kind, parentId?: number) => void;
-  openEdit: (kind: Kind, entity: { id: number } & Partial<FormFields & { name: string }>) => void;
-  confirmDelete: (state: DeleteState) => void;
+  openBulk: (state: BulkState) => void;
+  openEdit: (entity: TreeEntity) => void;
+  confirmDelete: (entity: TreeEntity) => void;
 }
 const Ctx = createContext<SitesCtx | null>(null);
 const useCtx = () => {
@@ -77,39 +123,46 @@ const useCtx = () => {
   return c;
 };
 
-/** Kleiner Aktions-Block (Hinzufügen / Bearbeiten / Löschen), der bei Hover sichtbar wird. */
+/** Aktions-Block (Hinzufügen / Mehrfach anlegen / Bearbeiten / Löschen) als `secondaryAction` einer Zeile. */
 function RowActions({
-  childKind, parentId, editKind, entity, deletable,
+  childKind, bulk, editEntity, extra,
 }: {
   childKind?: Kind;
-  parentId?: number;
-  editKind: Kind;
-  entity: { id: number; name: string } & Partial<FormFields>;
-  deletable: boolean;
+  bulk?: BulkState;
+  editEntity: TreeEntity;
+  /** Zusätzliche Schaltflächen links (z. B. Sortierpfeile). */
+  extra?: React.ReactNode;
 }) {
-  const { canWrite, canDelete, openCreate, openEdit, confirmDelete } = useCtx();
+  const { canWrite, canDelete, openCreate, openBulk, openEdit, confirmDelete } = useCtx();
   if (!canWrite) return null;
   return (
-    <Box sx={{ display: 'flex', gap: 0.25 }} onClick={(e) => e.stopPropagation()}>
+    <Box sx={{ display: 'flex', gap: 0.25 }}>
+      {extra}
       {childKind && (
         <Tooltip title={`${LABEL[childKind]} hinzufügen`}>
-          <IconButton size="small" onClick={() => openCreate(childKind, parentId)}>
+          <IconButton size="small" aria-label={`${LABEL[childKind]} unter ${editEntity.name} hinzufügen`}
+            onClick={() => openCreate(childKind, editEntity.id)}>
             <AddIcon fontSize="small" />
           </IconButton>
         </Tooltip>
       )}
+      {bulk && (
+        <Tooltip title={bulk.kind === 'floor' ? 'Mehrere Etagen anlegen' : 'Mehrere Räume anlegen'}>
+          <IconButton size="small" aria-label={bulk.kind === 'floor' ? `Mehrere Etagen in ${bulk.parentName} anlegen` : `Mehrere Räume in ${bulk.parentName} anlegen`}
+            onClick={() => openBulk(bulk)}>
+            <PlaylistAddIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )}
       <Tooltip title="Bearbeiten">
-        <IconButton size="small" onClick={() => openEdit(editKind, entity)}>
+        <IconButton size="small" aria-label={`${LABEL[editEntity.kind]} ${editEntity.name} bearbeiten`} onClick={() => openEdit(editEntity)}>
           <EditIcon fontSize="small" />
         </IconButton>
       </Tooltip>
-      {canDelete && deletable && (
+      {canDelete && (
         <Tooltip title="Löschen">
-          <IconButton
-            size="small"
-            color="error"
-            onClick={() => confirmDelete({ kind: editKind, id: entity.id, name: entity.name })}
-          >
+          <IconButton size="small" color="error" aria-label={`${LABEL[editEntity.kind]} ${editEntity.name} löschen`}
+            onClick={() => confirmDelete(editEntity)}>
             <DeleteIcon fontSize="small" />
           </IconButton>
         </Tooltip>
@@ -118,49 +171,68 @@ function RowActions({
   );
 }
 
+/** Rechter Innenabstand der Zeile, damit der Text nicht unter die Aktionen läuft. */
+const actionPadding = (buttons: number, canWrite: boolean) => (canWrite ? 2 + buttons * 4 : 2);
+
 function RoomRow({ room }: { room: Room }) {
-  const navigate = useNavigate();
+  const { canWrite } = useCtx();
   return (
-    <ListItemButton sx={{ pl: 8 }} onClick={() => navigate(`/rooms/${room.id}`)}>
-      <ListItemText primary={`🚪 ${room.name}`} secondary={room.description ?? undefined} />
-      {room._count && (
-        <Box sx={{ display: 'flex', gap: 0.5, mr: 1 }}>
-          <Chip size="small" label={`${room._count.racks} Racks`} />
-          <Chip size="small" label={`${room._count.outlets} Dosen`} />
-          <Chip size="small" label={`${room._count.devices} Geräte`} />
-        </Box>
-      )}
-      <RowActions
-        editKind="room"
-        entity={{ id: room.id, name: room.name, description: room.description ?? '' }}
-        deletable
-      />
-    </ListItemButton>
+    <ListItem disablePadding secondaryAction={(
+      <RowActions editEntity={{ id: room.id, kind: 'room', name: room.name, description: room.description ?? '', _count: room._count }} />
+    )}>
+      <ListItemButton component={RouterLink} to={`/rooms/${room.id}`} sx={{ pl: 10, pr: actionPadding(2, canWrite) }}>
+        <ListItemIcon sx={{ minWidth: 32 }}><MeetingRoomIcon fontSize="small" color="action" /></ListItemIcon>
+        <ListItemText primary={room.name} secondary={room.description ?? undefined} />
+        {room._count && (
+          <Box sx={{ display: { xs: 'none', md: 'flex' }, gap: 0.5, mr: 1 }}>
+            <Chip size="small" label={`${room._count.racks} Racks`} />
+            <Chip size="small" label={`${room._count.outlets} Dosen`} />
+            <Chip size="small" label={`${room._count.devices} Geräte`} />
+          </Box>
+        )}
+      </ListItemButton>
+    </ListItem>
   );
 }
 
+function TreeSkeleton({ pl }: { pl: number }) {
+  return <Skeleton variant="text" height={36} sx={{ ml: pl, mr: 2 }} />;
+}
+
 function FloorRow({ floor }: { floor: Floor }) {
-  const [open, setOpen] = useState(false);
-  const { data } = useQuery({
-    queryKey: ['floor', floor.id],
+  const { canWrite, isOpen, toggle } = useCtx();
+  const key = nodeKey('floor', floor.id);
+  const open = isOpen(key);
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: queryKeys.floors.detail(floor.id),
     queryFn: async () => (await api.get<Floor>(`/floors/${floor.id}`)).data,
     enabled: open,
   });
   return (
     <>
-      <ListItemButton sx={{ pl: 6 }} onClick={() => setOpen((o) => !o)}>
-        {open ? <ExpandMore /> : <ChevronRight />}
-        <ListItemText primary={`🏢 ${floor.name}`} secondary={countLabel(floor._count?.rooms ?? 0, 'Raum', 'Räume')} />
+      <ListItem disablePadding secondaryAction={(
         <RowActions
           childKind="room"
-          parentId={floor.id}
-          editKind="floor"
-          entity={{ id: floor.id, name: floor.name, level: floor.level != null ? String(floor.level) : '' }}
-          deletable
+          bulk={{ kind: 'room', parentId: floor.id, parentName: floor.name }}
+          editEntity={{ id: floor.id, kind: 'floor', name: floor.name, level: floor.level ?? null, _count: floor._count }}
         />
-      </ListItemButton>
+      )}>
+        <ListItemButton sx={{ pl: 6, pr: actionPadding(4, canWrite) }} onClick={() => toggle(key)} aria-expanded={open}>
+          {open ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
+          <ListItemIcon sx={{ minWidth: 32, ml: 0.5 }}><LayersIcon fontSize="small" color="action" /></ListItemIcon>
+          <ListItemText
+            primary={floor.name}
+            secondary={[floor.level != null ? `Ebene ${floor.level}` : null, countLabel(floor._count?.rooms ?? 0, 'Raum', 'Räume')].filter(Boolean).join(' · ')}
+          />
+        </ListItemButton>
+      </ListItem>
       <Collapse in={open} unmountOnExit>
         <List dense disablePadding>
+          {isLoading && <TreeSkeleton pl={10} />}
+          {isError && <Alert severity="error" sx={{ ml: 10, mr: 2, my: 0.5 }}>{errorMessage(error)}</Alert>}
+          {data && (data.rooms?.length ?? 0) === 0 && (
+            <Typography variant="body2" color="text.secondary" sx={{ pl: 10, py: 0.75 }}>Noch keine Räume.</Typography>
+          )}
           {data?.rooms?.map((r) => <RoomRow key={r.id} room={r} />)}
         </List>
       </Collapse>
@@ -169,27 +241,36 @@ function FloorRow({ floor }: { floor: Floor }) {
 }
 
 function BuildingRow({ building }: { building: Building }) {
-  const [open, setOpen] = useState(false);
-  const { data } = useQuery({
-    queryKey: ['building', building.id],
+  const { canWrite, isOpen, toggle } = useCtx();
+  const key = nodeKey('building', building.id);
+  const open = isOpen(key);
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: queryKeys.buildings.detail(building.id),
     queryFn: async () => (await api.get<Building>(`/buildings/${building.id}`)).data,
     enabled: open,
   });
   return (
     <>
-      <ListItemButton sx={{ pl: 4 }} onClick={() => setOpen((o) => !o)}>
-        {open ? <ExpandMore /> : <ChevronRight />}
-        <ListItemText primary={`🏬 ${building.name}`} secondary={countLabel(building._count?.floors ?? 0, 'Etage', 'Etagen')} />
+      <ListItem disablePadding secondaryAction={(
         <RowActions
           childKind="floor"
-          parentId={building.id}
-          editKind="building"
-          entity={{ id: building.id, name: building.name }}
-          deletable
+          bulk={{ kind: 'floor', parentId: building.id, parentName: building.name }}
+          editEntity={{ id: building.id, kind: 'building', name: building.name, _count: building._count }}
         />
-      </ListItemButton>
+      )}>
+        <ListItemButton sx={{ pl: 4, pr: actionPadding(4, canWrite) }} onClick={() => toggle(key)} aria-expanded={open}>
+          {open ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
+          <ListItemIcon sx={{ minWidth: 32, ml: 0.5 }}><ApartmentIcon fontSize="small" color="action" /></ListItemIcon>
+          <ListItemText primary={building.name} secondary={countLabel(building._count?.floors ?? 0, 'Etage', 'Etagen')} />
+        </ListItemButton>
+      </ListItem>
       <Collapse in={open} unmountOnExit>
         <List dense disablePadding>
+          {isLoading && <TreeSkeleton pl={6} />}
+          {isError && <Alert severity="error" sx={{ ml: 6, mr: 2, my: 0.5 }}>{errorMessage(error)}</Alert>}
+          {data && (data.floors?.length ?? 0) === 0 && (
+            <Typography variant="body2" color="text.secondary" sx={{ pl: 6, py: 0.75 }}>Noch keine Etagen.</Typography>
+          )}
           {data?.floors?.map((f) => <FloorRow key={f.id} floor={f} />)}
         </List>
       </Collapse>
@@ -203,49 +284,58 @@ function SiteRow({ site, isFirst, isLast, onMove }: {
   isLast: boolean;
   onMove: (siteId: number, dir: -1 | 1) => void;
 }) {
-  const { canWrite } = useCtx();
-  const [open, setOpen] = useState(false);
-  const { data } = useQuery({
-    queryKey: ['site', site.id],
+  const { canWrite, isOpen, toggle } = useCtx();
+  const key = nodeKey('site', site.id);
+  const open = isOpen(key);
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: queryKeys.sites.detail(site.id),
     queryFn: async () => (await api.get<Site>(`/sites/${site.id}`)).data,
     enabled: open,
   });
+  const moveButtons = canWrite && (
+    <>
+      <Tooltip title="Nach oben">
+        <span>
+          <IconButton size="small" disabled={isFirst} aria-label={`${site.name} nach oben verschieben`} onClick={() => onMove(site.id, -1)}>
+            <ArrowUpwardIcon fontSize="small" />
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Tooltip title="Nach unten">
+        <span>
+          <IconButton size="small" disabled={isLast} aria-label={`${site.name} nach unten verschieben`} onClick={() => onMove(site.id, 1)}>
+            <ArrowDownwardIcon fontSize="small" />
+          </IconButton>
+        </span>
+      </Tooltip>
+    </>
+  );
   return (
     <>
-      <ListItemButton onClick={() => setOpen((o) => !o)}>
-        <IconButton size="small">{open ? <ExpandMore /> : <ChevronRight />}</IconButton>
-        <ListItemText
-          primary={`📍 ${site.name}`}
-          secondary={site.address ?? `${site._count?.buildings ?? 0} Gebäude`}
-        />
-        {canWrite && (
-          <Box sx={{ display: 'flex', gap: 0.25, mr: 0.5 }} onClick={(e) => e.stopPropagation()}>
-            <Tooltip title="Nach oben">
-              <span>
-                <IconButton size="small" disabled={isFirst} onClick={() => onMove(site.id, -1)}>
-                  <ArrowUpwardIcon fontSize="small" />
-                </IconButton>
-              </span>
-            </Tooltip>
-            <Tooltip title="Nach unten">
-              <span>
-                <IconButton size="small" disabled={isLast} onClick={() => onMove(site.id, 1)}>
-                  <ArrowDownwardIcon fontSize="small" />
-                </IconButton>
-              </span>
-            </Tooltip>
-          </Box>
-        )}
+      <ListItem disablePadding secondaryAction={(
         <RowActions
           childKind="building"
-          parentId={site.id}
-          editKind="site"
-          entity={{ id: site.id, name: site.name, address: site.address ?? '' }}
-          deletable
+          editEntity={{ id: site.id, kind: 'site', name: site.name, address: site.address ?? '', _count: site._count }}
+          extra={moveButtons}
         />
-      </ListItemButton>
+      )}>
+        <ListItemButton onClick={() => toggle(key)} aria-expanded={open} sx={{ pr: actionPadding(5, canWrite) }}>
+          {open ? <ExpandMore /> : <ChevronRight />}
+          <ListItemIcon sx={{ minWidth: 36, ml: 0.5 }}><PlaceIcon color="primary" /></ListItemIcon>
+          <ListItemText
+            primary={site.name}
+            primaryTypographyProps={{ fontWeight: 600 }}
+            secondary={site.address ?? countLabel(site._count?.buildings ?? 0, 'Gebäude', 'Gebäude')}
+          />
+        </ListItemButton>
+      </ListItem>
       <Collapse in={open} unmountOnExit>
         <List dense disablePadding>
+          {isLoading && <TreeSkeleton pl={4} />}
+          {isError && <Alert severity="error" sx={{ ml: 4, mr: 2, my: 0.5 }}>{errorMessage(error)}</Alert>}
+          {data && (data.buildings?.length ?? 0) === 0 && (
+            <Typography variant="body2" color="text.secondary" sx={{ pl: 4, py: 0.75 }}>Noch keine Gebäude.</Typography>
+          )}
           {data?.buildings?.map((b) => <BuildingRow key={b.id} building={b} />)}
         </List>
       </Collapse>
@@ -253,91 +343,133 @@ function SiteRow({ site, isFirst, isLast, onMove }: {
   );
 }
 
+/** Zeilen eines mehrzeiligen Textfelds in Namen umwandeln (leere Zeilen und Duplikate entfernt). */
+function parseNames(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const name = line.trim();
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push(name);
+  }
+  return out;
+}
+
 export function Sites() {
   const { canWrite, canDelete } = useRole();
   const qc = useQueryClient();
+  const q = useSites();
+  const data = q.data;
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['sites'],
-    queryFn: async () => (await api.get<Site[]>('/sites')).data,
-  });
-
-  const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [form, setForm] = useState<FormFields>(EMPTY);
-  const [formError, setFormError] = useState<string>();
-  const [del, setDel] = useState<DeleteState | null>(null);
-  const [delError, setDelError] = useState<string>();
+  // Klappzustand des Baums (Schlüssel `kind:id`) – nach dem Anlegen wird der Elternknoten geöffnet.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const isOpen = useCallback((key: string) => expanded.has(key), [expanded]);
+  const toggle = useCallback((key: string) => setExpanded((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  }), []);
+  const expand = useCallback((key: string) => setExpanded((prev) => (prev.has(key) ? prev : new Set(prev).add(key))), []);
 
   // Alle Standort-bezogenen Queries neu laden (Baum kann beliebig tief offen sein).
-  const invalidateTree = () =>
-    qc.invalidateQueries({
-      predicate: (q) => ['sites', 'site', 'building', 'floor'].includes(q.queryKey[0] as string),
-    });
+  const treeKeys = useMemo(() => [
+    queryKeys.sites.all, queryKeys.sites.details, queryKeys.buildings.details, queryKeys.floors.details,
+    queryKeys.rooms.all, queryKeys.floors.all,
+  ], []);
+  const invalidateTree = () => Promise.all(treeKeys.map((k) => qc.invalidateQueries({ queryKey: k })));
+
+  const crud = useCrudDialog<TreeEntity, FormFields>({
+    endpoint: ({ entity, form }) => ENDPOINT[(form?.kind ?? entity?.kind ?? 'site') as Kind],
+    invalidate: treeKeys,
+    empty: EMPTY,
+    toForm: (e) => ({
+      kind: e.kind,
+      name: e.name,
+      address: e.address ?? '',
+      level: e.level != null ? String(e.level) : '',
+      description: e.description ?? '',
+    }),
+    toPayload: (f, { editing }) => {
+      const payload: Record<string, unknown> = { name: f.name };
+      if (f.kind === 'site') payload.address = f.address;          // '' → null (Hook)
+      if (f.kind === 'room') payload.description = f.description;  // '' → null (Hook)
+      if (f.kind === 'floor') payload.level = f.level.trim() === '' ? null : Number(f.level);
+      if (!editing) {
+        const pk = PARENT_KEY[f.kind];
+        if (pk && f.parentId != null) payload[pk] = f.parentId;
+      }
+      return payload;
+    },
+    validate: (f) => {
+      if (!f.name.trim()) return 'Name ist erforderlich.';
+      if (f.kind === 'floor' && f.level.trim() !== '' && !Number.isInteger(Number(f.level))) return 'Etagen-Ebene muss eine ganze Zahl sein.';
+      return null;
+    },
+    onSaved: (_result, { mode, form }) => {
+      toast.success(`${LABEL[form.kind]} ${mode === 'create' ? 'angelegt' : 'gespeichert'}.`);
+      // Nach dem Anlegen den Elternzweig aufklappen, damit das neue Objekt sichtbar ist.
+      if (mode === 'create' && form.parentId != null) {
+        const parentKind: Record<Kind, Kind | null> = { site: null, building: 'site', floor: 'building', room: 'floor' };
+        const pk = parentKind[form.kind];
+        if (pk) expand(nodeKey(pk, form.parentId));
+      }
+    },
+    onDeleted: (e) => toast.success(`${LABEL[e.kind]} gelöscht.`),
+  });
+  const { form, patch } = crud;
+
+  // Mehrfach-Anlage (Etagen/Räume): ein Name je Zeile.
+  const [bulk, setBulk] = useState<BulkState | null>(null);
+  const [bulkText, setBulkText] = useState('');
+  const [bulkStartLevel, setBulkStartLevel] = useState('');
+  const [bulkError, setBulkError] = useState<string>();
+  const bulkNames = useMemo(() => parseNames(bulkText), [bulkText]);
+  const bulkMutation = useMutation({
+    mutationFn: async () => {
+      if (!bulk) return [];
+      if (bulk.kind === 'floor') {
+        const start = bulkStartLevel.trim() === '' ? null : Number(bulkStartLevel);
+        const levels = start == null ? undefined : bulkNames.map((_, i) => start + i);
+        return (await api.post<Floor[]>('/floors/bulk', { buildingId: bulk.parentId, names: bulkNames, levels })).data;
+      }
+      return (await api.post<Room[]>('/rooms/bulk', { floorId: bulk.parentId, names: bulkNames })).data;
+    },
+    onSuccess: async (created) => {
+      await invalidateTree();
+      if (bulk) expand(nodeKey(bulk.kind === 'floor' ? 'building' : 'floor', bulk.parentId));
+      const n = Array.isArray(created) ? created.length : bulkNames.length;
+      toast.success(bulk?.kind === 'floor' ? `${countLabel(n, 'Etage', 'Etagen')} angelegt.` : `${countLabel(n, 'Raum', 'Räume')} angelegt.`);
+      setBulk(null);
+    },
+    onError: (e) => setBulkError(errorMessage(e)),
+  });
+  const submitBulk = async () => {
+    setBulkError(undefined);
+    if (bulkNames.length === 0) { setBulkError('Bitte mindestens einen Namen eingeben (ein Name je Zeile).'); return; }
+    if (bulk?.kind === 'floor' && bulkStartLevel.trim() !== '' && !Number.isInteger(Number(bulkStartLevel))) {
+      setBulkError('Die Ebene der ersten Zeile muss eine ganze Zahl sein.'); return;
+    }
+    try { await bulkMutation.mutateAsync(); } catch { /* Meldung steht in bulkError */ }
+  };
 
   const ctx: SitesCtx = {
     canWrite,
     canDelete,
-    openCreate: (kind, parentId) => {
-      setForm(EMPTY);
-      setFormError(undefined);
-      setDialog({ kind, mode: 'create', parentId });
-    },
-    openEdit: (kind, entity) => {
-      setForm({
-        name: entity.name ?? '',
-        address: (entity as Partial<FormFields>).address ?? '',
-        level: (entity as Partial<FormFields>).level ?? '',
-        description: (entity as Partial<FormFields>).description ?? '',
-      });
-      setFormError(undefined);
-      setDialog({ kind, mode: 'edit', id: entity.id });
-    },
-    confirmDelete: (state) => {
-      setDelError(undefined);
-      setDel(state);
-    },
+    isOpen,
+    toggle,
+    openCreate: (kind, parentId) => crud.open({ kind, parentId }),
+    openBulk: (state) => { setBulk(state); setBulkText(''); setBulkStartLevel(''); setBulkError(undefined); },
+    openEdit: (entity) => crud.openEdit(entity),
+    confirmDelete: (entity) => crud.askRemove(entity),
   };
-
-  const saveMutation = useMutation({
-    mutationFn: async () => {
-      if (!dialog) return;
-      const { kind, mode, id, parentId } = dialog;
-      const payload: Record<string, unknown> = { name: form.name.trim() };
-      if (kind === 'site') payload.address = form.address.trim() || undefined;
-      if (kind === 'room') payload.description = form.description.trim() || undefined;
-      if (kind === 'floor') payload.level = form.level.trim() === '' ? undefined : Number(form.level);
-      if (mode === 'create') {
-        const pk = PARENT_KEY[kind];
-        if (pk && parentId != null) payload[pk] = parentId;
-        await api.post(ENDPOINT[kind], payload);
-      } else {
-        await api.patch(`${ENDPOINT[kind]}/${id}`, payload);
-      }
-    },
-    onSuccess: async () => {
-      await invalidateTree();
-      setDialog(null);
-    },
-    onError: (e) => setFormError(errorMessage(e)),
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: async () => {
-      if (!del) return;
-      await api.delete(`${ENDPOINT[del.kind]}/${del.id}`);
-    },
-    onSuccess: async () => {
-      await invalidateTree();
-      setDel(null);
-    },
-    onError: (e) => setDelError(errorMessage(e)),
-  });
 
   // Standort-Reihenfolge ändern: betroffenen Standort mit dem Nachbarn tauschen
   // und die komplette ID-Reihenfolge ans Backend schicken.
   const reorderMutation = useMutation({
     mutationFn: async (ids: number[]) => { await api.patch('/sites/reorder', { ids }); },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['sites'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.sites.all }),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   const moveSite = (siteId: number, dir: -1 | 1) => {
     if (!data) return;
@@ -349,94 +481,81 @@ export function Sites() {
     reorderMutation.mutate(ids);
   };
 
-  const handleSubmit = async () => {
-    setFormError(undefined);
-    if (!form.name.trim()) {
-      setFormError('Name ist erforderlich.');
-      return;
-    }
-    if (dialog?.kind === 'floor' && form.level.trim() !== '' && !Number.isInteger(Number(form.level))) {
-      setFormError('Etagen-Ebene muss eine ganze Zahl sein.');
-      return;
-    }
-    await saveMutation.mutateAsync();
-  };
-
-  const dialogTitle = dialog
-    ? `${LABEL[dialog.kind]} ${dialog.mode === 'create' ? 'anlegen' : 'bearbeiten'}`
-    : '';
+  const dialogTitle = `${LABEL[form.kind]} ${crud.isEdit ? 'bearbeiten' : 'anlegen'}`;
 
   return (
     <Ctx.Provider value={ctx}>
       <Box>
-        <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
-          <Typography variant="h5">Standorte</Typography>
-          <Box sx={{ flex: 1 }} />
-          {canWrite && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => ctx.openCreate('site')}>
+        <PageHeader
+          title="Standorte"
+          subtitle="Standort › Gebäude › Etage › Raum – Räume sind der Ort für Racks, Datendosen und Geräte."
+          actions={canWrite && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open({ kind: 'site' })}>
               Neuer Standort
             </Button>
           )}
-        </Stack>
+        />
         <Card>
           <CardContent>
-            {isLoading ? (
-              <LinearProgress />
-            ) : (
-              <List>
-                {data?.map((s, i) => (
-                  <SiteRow
-                    key={s.id}
-                    site={s}
-                    isFirst={i === 0}
-                    isLast={i === (data.length - 1)}
-                    onMove={moveSite}
-                  />
-                ))}
-              </List>
-            )}
+            <QueryState query={q}>
+              {(sites) => sites.length === 0 ? (
+                <EmptyState
+                  icon={<PlaceIcon fontSize="inherit" />}
+                  title="Noch keine Standorte"
+                  description="Beginnen Sie mit einem Standort (z. B. Rathaus); darunter legen Sie Gebäude, Etagen und Räume an."
+                  action={canWrite && <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open({ kind: 'site' })}>Neuer Standort</Button>}
+                />
+              ) : (
+                <List aria-label="Standortbaum">
+                  {sites.map((s, i) => (
+                    <SiteRow
+                      key={s.id}
+                      site={s}
+                      isFirst={i === 0}
+                      isLast={i === (sites.length - 1)}
+                      onMove={moveSite}
+                    />
+                  ))}
+                </List>
+              )}
+            </QueryState>
           </CardContent>
         </Card>
 
-        <FormDialog
-          open={dialog !== null}
-          title={dialogTitle}
-          onSubmit={handleSubmit}
-          onCancel={() => setDialog(null)}
-          loading={saveMutation.isPending}
-          error={formError}
-        >
+        <FormDialog {...crud.dialogProps} title={dialogTitle}>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField
               label="Name"
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(e) => patch({ name: e.target.value })}
               required
               fullWidth
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
               autoFocus
             />
-            {dialog?.kind === 'site' && (
+            {form.kind === 'site' && (
               <TextField
                 label="Adresse"
                 value={form.address}
-                onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                onChange={(e) => patch({ address: e.target.value })}
                 fullWidth
               />
             )}
-            {dialog?.kind === 'floor' && (
+            {form.kind === 'floor' && (
               <TextField
-                label="Ebene"
+                label="Ebene (Zahl)"
                 type="number"
                 value={form.level}
-                onChange={(e) => setForm((f) => ({ ...f, level: e.target.value }))}
+                helperText="0 = Erdgeschoss, 1 = 1. OG, -1 = Untergeschoss (steuert die Sortierung)"
+                onChange={(e) => patch({ level: e.target.value })}
                 fullWidth
               />
             )}
-            {dialog?.kind === 'room' && (
+            {form.kind === 'room' && (
               <TextField
                 label="Beschreibung"
                 value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                onChange={(e) => patch({ description: e.target.value })}
                 multiline
                 minRows={2}
                 fullWidth
@@ -445,16 +564,48 @@ export function Sites() {
           </Stack>
         </FormDialog>
 
+        <FormDialog
+          open={bulk !== null}
+          title={bulk?.kind === 'floor' ? `Etagen anlegen – ${bulk.parentName}` : `Räume anlegen – ${bulk?.parentName ?? ''}`}
+          onSubmit={submitBulk}
+          onCancel={() => setBulk(null)}
+          loading={bulkMutation.isPending}
+          error={bulkError}
+          submitLabel={bulkNames.length > 0 ? `${bulkNames.length} anlegen` : 'Anlegen'}
+        >
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              label={bulk?.kind === 'floor' ? 'Etagen (ein Name je Zeile)' : 'Räume (ein Name je Zeile)'}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              multiline
+              minRows={6}
+              fullWidth
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
+              autoFocus
+              placeholder={bulk?.kind === 'floor' ? 'EG\n1. OG\n2. OG\n3. OG' : '101\n102\n103'}
+              helperText={`${bulkNames.length} ${bulk?.kind === 'floor' ? 'Etagen' : 'Räume'} erkannt – Leerzeilen und Duplikate werden übersprungen.`}
+            />
+            {bulk?.kind === 'floor' && (
+              <TextField
+                label="Ebene der ersten Zeile (optional)"
+                type="number"
+                value={bulkStartLevel}
+                onChange={(e) => setBulkStartLevel(e.target.value)}
+                helperText="Jede weitere Zeile erhält die nächsthöhere Ebene (z. B. 0 → EG, 1. OG = 1, 2. OG = 2). Leer = keine Ebenen."
+                sx={{ maxWidth: 320 }}
+              />
+            )}
+          </Stack>
+        </FormDialog>
+
         <ConfirmDialog
-          open={del !== null}
-          title={del ? `${LABEL[del.kind]} löschen` : ''}
-          message={del ? `${LABEL[del.kind]} „${del.name}" wirklich löschen? Untergeordnete Elemente müssen ggf. vorher entfernt werden.` : ''}
-          destructive
+          {...crud.confirmProps}
+          title={crud.toDelete ? `${LABEL[crud.toDelete.kind]} löschen` : ''}
           confirmLabel="Löschen"
-          loading={deleteMutation.isPending}
-          error={delError}
-          onConfirm={() => deleteMutation.mutateAsync()}
-          onCancel={() => setDel(null)}
+          message={crud.toDelete
+            ? `${LABEL[crud.toDelete.kind]} „${crud.toDelete.name}" wirklich löschen? ${deleteImpact(crud.toDelete.kind, crud.toDelete._count)}`
+            : ''}
         />
       </Box>
     </Ctx.Provider>

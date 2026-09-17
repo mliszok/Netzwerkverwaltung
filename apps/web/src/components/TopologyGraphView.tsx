@@ -2,16 +2,22 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ReactFlow, { Background, Controls, MiniMap, type Edge, type Node } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { Box, Typography } from '@mui/material';
+import { Box, Typography, useTheme } from '@mui/material';
+import { contrastText } from '../theme';
 import type { TopologyGraph } from '../types';
 
 /**
  * Grafische Switch<->Switch-Topologie. Knoten = Switche, Kanten = bestätigte
  * Uplinks (aus `/topology/links`). Layout: einfacher Kreis, da i.d.R. wenige
  * Netzwerkknoten – reactflow erlaubt anschließend freies Verschieben/Zoomen.
+ * Farben kommen aus dem Theme; Controls/MiniMap werden per CSS-Override an den
+ * Dark-Mode angepasst.
  */
 export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
   const navigate = useNavigate();
+  const theme = useTheme();
+  const dark = theme.palette.mode === 'dark';
+  const colors = theme.palette.status.graph;
 
   const { nodes, edges } = useMemo(() => {
     const n = graph.nodes.length;
@@ -29,8 +35,8 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
         data: { label: s.hostname, model: s.model, switchId: s.id },
         type: 'default',
         style: {
-          padding: 8, borderRadius: 8, border: '1px solid #1976d2',
-          background: '#1976d2', color: '#fff', fontSize: 12, fontWeight: 600, width: 150,
+          padding: 8, borderRadius: 8, border: `1px solid ${colors.node}`,
+          background: colors.node, color: contrastText(colors.node), fontSize: 12, fontWeight: 600, width: 150,
         },
       };
     });
@@ -40,20 +46,35 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
       source: String(e.aSwitchId),
       target: String(e.bSwitchId),
       label: `${e.aPort} ↔ ${e.bPort}`,
-      labelStyle: { fontSize: 10, fill: '#bbb' },
-      labelBgStyle: { fill: '#1b1f27' },
-      style: { stroke: e.source === 'LLDP' ? '#29b6f6' : '#9e9e9e', strokeWidth: 2 },
+      labelStyle: { fontSize: 10, fill: theme.palette.text.secondary },
+      labelBgStyle: { fill: theme.palette.background.paper },
+      style: { stroke: e.source === 'LLDP' ? colors.lldp : colors.manual, strokeWidth: 2 },
       animated: e.source === 'LLDP',
     }));
     return { nodes, edges };
-  }, [graph]);
+  }, [graph, colors, theme.palette.text.secondary, theme.palette.background.paper]);
 
   if (graph.nodes.length === 0) {
     return <Typography color="text.secondary">Keine Netzwerkknoten vorhanden.</Typography>;
   }
 
   return (
-    <Box sx={{ height: 560, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+    <Box
+      role="figure"
+      aria-label="Topologie-Graph der Netzwerkknoten"
+      sx={{
+        height: 560, border: '1px solid', borderColor: 'divider', borderRadius: 1,
+        // reactflow-Controls/MiniMap sind standardmäßig hell – an das Theme anpassen.
+        '& .react-flow__controls': { boxShadow: 2, borderRadius: 1, overflow: 'hidden' },
+        '& .react-flow__controls-button': {
+          bgcolor: 'background.paper', color: 'text.primary', borderBottom: '1px solid', borderColor: 'divider',
+          '& svg': { fill: 'currentColor' },
+          '&:hover': { bgcolor: 'action.hover' },
+        },
+        '& .react-flow__minimap': { bgcolor: 'background.paper', borderRadius: 1 },
+        '& .react-flow__node-default': { boxShadow: 1 },
+      }}
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -67,9 +88,14 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
         }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background />
+        <Background color={dark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)'} />
         <Controls showInteractive={false} />
-        <MiniMap pannable zoomable nodeColor="#1976d2" />
+        <MiniMap
+          pannable
+          zoomable
+          nodeColor={colors.node}
+          maskColor={dark ? 'rgba(0,0,0,0.55)' : 'rgba(240,240,240,0.6)'}
+        />
       </ReactFlow>
     </Box>
   );

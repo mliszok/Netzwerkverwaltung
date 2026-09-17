@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { floorChainInclude, roomChainInclude, switchRowSelect } from './location-chain.include';
 
 /**
  * Gemeinsamer Service für die Standort-Hierarchie
@@ -9,10 +10,39 @@ import { TenantContext } from '../common/tenant/tenant-context.service';
  */
 @Injectable()
 export class LocationsService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+  ) {}
 
   private get tid() {
     return this.tenant.requireTenantId();
+  }
+
+  /**
+   * Bereinigt eine Namensliste für Massen-Anlagen: trimmen, leere Einträge und
+   * Dubletten innerhalb der Liste (ohne Groß-/Kleinschreibung) ablehnen. Die
+   * Reihenfolge bleibt erhalten (wichtig für parallele Arrays wie `levels`).
+   */
+  private cleanNames(names: string[]): string[] {
+    const cleaned = names.map((n) => n.trim());
+    const seen = new Set<string>();
+    cleaned.forEach((n, i) => {
+      if (!n) throw new BadRequestException(`Eintrag ${i + 1} der Namensliste ist leer.`);
+      const key = n.toLowerCase();
+      if (seen.has(key)) throw new BadRequestException(`„${n}" kommt in der Liste mehrfach vor.`);
+      seen.add(key);
+    });
+    return cleaned;
+  }
+
+  /** Bereits vorhandene Namen (ohne Groß-/Kleinschreibung) als 409 melden. */
+  private assertNamesNew(names: string[], existing: { name: string }[], what: string, where: string) {
+    const taken = new Set(existing.map((e) => e.name.trim().toLowerCase()));
+    const dupes = names.filter((n) => taken.has(n.toLowerCase()));
+    if (dupes.length) {
+      throw new ConflictException(`${what} ${where} bereits vorhanden: ${dupes.join(', ')}.`);
+    }
   }
 
   // ---- Sites ----
@@ -124,7 +154,7 @@ export class LocationsService {
     const f = await this.prisma.floor.findFirst({
       where: { id, tenantId: this.tid },
       include: {
-        building: { include: { site: true } },
+        ...floorChainInclude,
         rooms: {
           orderBy: { name: 'asc' },
           include: { _count: { select: { outlets: true, devices: true, racks: true } } },
@@ -138,6 +168,37 @@ export class LocationsService {
   async createFloor(data: { name: string; level?: number; buildingId: number }) {
     await this.building(data.buildingId);
     return this.prisma.floor.create({ data: { ...data, tenantId: this.tid } });
+  }
+
+  /**
+   * Mehrere Etagen in einem Gebäude anlegen (Analyse 3.1: „Etagen EG–3. OG
+   * anlegen"). `levels[i]` gehört zu `names[i]`; alles oder nichts.
+   */
+  async createFloors(dto: { buildingId: number; names: string[]; levels?: (number | null)[] }) {
+    await this.building(dto.buildingId);
+    const names = this.cleanNames(dto.names);
+    const levels = dto.levels;
+    if (levels !== undefined) {
+      if (levels.length !== names.length) {
+        throw new BadRequestException('„levels" muss genauso viele Einträge haben wie „names".');
+      }
+      if (levels.some((l) => l !== null && !Number.isInteger(l))) {
+        throw new BadRequestException('„levels" darf nur ganze Zahlen oder null enthalten.');
+      }
+    }
+    const existing = await this.prisma.floor.findMany({
+      where: { buildingId: dto.buildingId, tenantId: this.tid },
+      select: { name: true },
+    });
+    this.assertNamesNew(names, existing, 'Etagen', 'im Gebäude');
+    const tenantId = this.tid;
+    return this.prisma.$transaction(
+      names.map((name, i) =>
+        this.prisma.floor.create({
+          data: { name, level: levels?.[i] ?? null, buildingId: dto.buildingId, tenantId },
+        }),
+      ),
+    );
   }
 
   async updateFloor(id: number, data: { name?: string; level?: number; buildingId?: number }) {
@@ -157,7 +218,7 @@ export class LocationsService {
       where: { tenantId: this.tid, floorId: floorId ?? undefined },
       orderBy: { name: 'asc' },
       include: {
-        floor: { include: { building: { include: { site: true } } } },
+        ...roomChainInclude,
         _count: { select: { outlets: true, devices: true, racks: true } },
       },
     });
@@ -167,9 +228,16 @@ export class LocationsService {
     const r = await this.prisma.room.findFirst({
       where: { id, tenantId: this.tid },
       include: {
-        floor: { include: { building: { include: { site: true } } } },
+        ...roomChainInclude,
         // Racks inkl. der darin montierten Switches/Patchfelder (für die Raum-Detailseite).
-        racks: { orderBy: { name: 'asc' }, include: { switches: { orderBy: { hostname: 'asc' } }, patchPanels: { orderBy: { name: 'asc' } } } },
+        // Switches bewusst nur als schlanke Zeile – keine SNMP-Spalten in Standort-Antworten.
+        racks: {
+          orderBy: { name: 'asc' },
+          include: {
+            switches: { orderBy: { hostname: 'asc' }, select: switchRowSelect },
+            patchPanels: { orderBy: { name: 'asc' } },
+          },
+        },
         outlets: { orderBy: { label: 'asc' } },
         devices: { orderBy: { name: 'asc' } },
       },
@@ -181,6 +249,21 @@ export class LocationsService {
   async createRoom(data: { name: string; description?: string; floorId: number }) {
     await this.floor(data.floorId);
     return this.prisma.room.create({ data: { ...data, tenantId: this.tid } });
+  }
+
+  /** Mehrere Räume auf einer Etage anlegen; alles oder nichts. */
+  async createRooms(dto: { floorId: number; names: string[] }) {
+    await this.floor(dto.floorId);
+    const names = this.cleanNames(dto.names);
+    const existing = await this.prisma.room.findMany({
+      where: { floorId: dto.floorId, tenantId: this.tid },
+      select: { name: true },
+    });
+    this.assertNamesNew(names, existing, 'Räume', 'auf der Etage');
+    const tenantId = this.tid;
+    return this.prisma.$transaction(
+      names.map((name) => this.prisma.room.create({ data: { name, floorId: dto.floorId, tenantId } })),
+    );
   }
 
   async updateRoom(id: number, data: { name?: string; description?: string; floorId?: number }) {

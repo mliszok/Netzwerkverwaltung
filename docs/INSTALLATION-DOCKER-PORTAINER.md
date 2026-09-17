@@ -222,7 +222,19 @@ Mindestens diese Werte bewusst setzen:
 | `WEB_BIND_ADDRESS` | `0.0.0.0` oder eine konkrete Host-IP |
 | `WEB_PORT` | `8080` oder ein anderer freier Host-Port |
 | `ALLOW_SELF_REGISTRATION` | `false` |
-| `AUDIT_RETENTION_DAYS` | beispielsweise `365` |
+| `AUDIT_RETENTION_DAYS` | beispielsweise `365` (ganze Zahl ≥ 0, `0` = unbegrenzt) |
+| `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` | `15m` / `7d` – Zahl **mit** Einheit (`ms\|s\|m\|h\|d\|w`); ohne Einheit startet die API nicht |
+
+Nicht setzen (nur Demo-Seed, produktiv gesperrt): `SEED_ALLOW_PRODUCTION`,
+`SEED_ADMIN_PASSWORD`, `SEED_ADMIN_EMAIL`. `RUN_SEED=true` wird unter
+`NODE_ENV=production` ignoriert, solange nicht `SEED_ALLOW_PRODUCTION=true` und
+ein starkes `SEED_ADMIN_PASSWORD` (min. 12 Zeichen) gesetzt sind. Der erste
+Administrator wird stattdessen wie in Abschnitt 2.3/3.3 angelegt.
+
+Die API prüft diese Werte beim Start: ungültiger `API_PORT` (nicht 1–65535),
+TTLs ohne Einheit, negative/nicht ganzzahlige `AUDIT_RETENTION_DAYS`, fehlende
+oder Platzhalter-Secrets führen zu einem Abbruch mit klarer Fehlermeldung im
+Container-Log des API-Dienstes.
 
 Zufallswerte können auf einer vertrauenswürdigen Maschine erzeugt werden:
 
@@ -337,6 +349,32 @@ Bei einer bestehenden Datenbank darf der Bootstrap-Admin nicht erneut
 ausgeführt werden. Ein Image-Rollback macht bereits ausgeführte
 Datenbankmigrationen nicht automatisch rückgängig; dafür wird gegebenenfalls
 der vor dem Update erzeugte Dump benötigt.
+
+### Upgrade-Hinweis: Migration `20260917100000_indexes_and_unique_constraints`
+
+Diese Migration legt Indizes an und erzwingt drei Eindeutigkeiten künftig auf
+Datenbankebene, die bisher nur in der Anwendung geprüft wurden: Switch-Hostname
+je Mandant, Dosen-Bezeichnung je Raum und Subnetz-CIDR je Mandant. Sie läuft
+automatisch beim ersten Start des neuen API-Images (`prisma migrate deploy`).
+
+- **Hostname- und Dosen-Duplikate** werden automatisch bereinigt: der älteste
+  Datensatz bleibt unverändert, alle weiteren erhalten das Suffix `-<id>`
+  (z. B. `sw-core` → `sw-core-17`). Jede Umbenennung wird als `NOTICE` im
+  Migrationslog ausgegeben (Container-Log des API-Dienstes, in Portainer unter *Containers → Logs*). Bitte anschließend fachlich prüfen.
+- **Doppelte Subnetz-CIDRs blockieren die Migration** – sie lassen sich nicht
+  automatisch zusammenführen (unterschiedliche Namen/Gateways/VLANs möglich).
+  Der API-Container startet dann nicht. Deshalb **vor dem Update** prüfen
+  (Prüf-SQL aus dem Migrationskopf):
+
+  ```sql
+  SELECT "tenantId", cidr, count(*) FROM "Subnet" GROUP BY 1,2 HAVING count(*) > 1;
+  ```
+
+  z. B. `docker compose exec db psql -U netadmin -d netzwerkverwaltung -c "<SQL>"` oder in Portainer über die *Console* des Datenbank-Containers mit `psql -U netadmin -d netzwerkverwaltung`. Liefert die Abfrage keine Zeile, läuft die Migration
+  durch; andernfalls die betroffenen Subnetze in der Oberfläche (IPAM)
+  zusammenführen oder löschen und erst dann updaten.
+- Wie vor jedem Update: vollständiges Datenbank-Backup (`pg_dump`, siehe
+  `BACKUP.md`) erstellen.
 
 ## 6. Fehlerbehebung
 

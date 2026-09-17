@@ -57,6 +57,31 @@ RCE/Datenabfluss. Im konkreten Betrieb stark abgeschwaecht:
 - **uuid** (ueber exceljs, nur XLSX-Export): exceljs erzeugt v4-UUIDs (random)
   ohne `buf`-Argument – der verwundbare Pfad (v3/v5/v6 mit `buf`) wird nie betreten.
 
+## Nachtrag 2026-09-18: Prisma-CLI ist jetzt produktive Abhaengigkeit
+
+`prisma` wurde in `apps/api/package.json` von `devDependencies` nach
+`dependencies` verschoben (BE-3): Der Container braucht die CLI zur Laufzeit
+fuer `prisma migrate deploy` im Entrypoint, und die Runtime-Stage des
+Dockerfiles installiert seitdem schlicht `npm ci --omit=dev` statt einer
+Prune-/Nachinstallations-Sonderbehandlung. **Am ausgelieferten Image aendert
+das nichts** – die CLI war vorher per `npm install --no-save` ebenfalls
+enthalten –, aber `npm audit --omit=dev` sieht die Kette jetzt (vorher als
+Dev-Paket ausgeblendet). Neue Eintraege (Stand 2026-09-18, prisma 7.9.1):
+
+| Paket | Ueber | Schwere | Art | Status |
+|-------|------|---------|-----|--------|
+| mysql2 3.15.x | prisma (CLI) | High | Auth-Plugin-Downgrade / zlib-Dekompressionsbombe im MySQL-Protokoll | **nicht erreichbar**: wir nutzen PostgreSQL (`@prisma/adapter-pg`); mysql2 wird nie geladen, keine MySQL-Verbindung |
+| deepmerge-ts < 8 | @prisma/config -> prisma | High | Stack-Erschoepfung bei rekursiven Objekten | nur beim Laden der eigenen, vertrauenswuerdigen `prisma.config.ts` (keine Fremdeingabe) |
+| prisma / @prisma/config | – | High (abgeleitet) | Sammel-Eintraege der beiden obigen | `npm audit fix --force` wuerde auf prisma@6 downgraden – nicht sinnvoll; auf Prisma-Release mit deepmerge-ts@8 / mysql2-Fix warten |
+
+Damit meldet `npm audit --omit=dev --audit-level=high` derzeit 9 High-Eintraege
+(davon 4 Prisma-Kette, 4 Nest/multer-Kette wie oben, 1 `fast-uri`). `fast-uri`
+(ueber ajv) hat einen nicht-brechenden Fix (`npm audit fix`); ebenso `qs` und
+`react-router` (Moderate, Web-Workspace) – diese wurden hier bewusst nicht
+angefasst, weil parallel am Frontend gearbeitet wird; beim naechsten
+Dependency-Update zuerst `npm audit fix` (ohne `--force`) ausfuehren und die
+e2e-/Build-Pruefung laufen lassen.
+
 ## Restbehebung (Backlog)
 
 Auf neue Upstream-Releases warten: ein **multer**-Patch (in `platform-express`

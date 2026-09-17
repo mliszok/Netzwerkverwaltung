@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -15,133 +16,131 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { NodeKind, PortMedium, PortMode, PortStatus, Role } from '@prisma/client';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { NodeKind, PortMedium, PortMode, PortStatus, Prisma, Role } from '@prisma/client';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
 import { NoAudit } from '../common/decorators/no-audit.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
+import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { IsIpv4OrEmpty } from '../common/validators/network.validator';
-import { buildSnmpData, snmpStatus, snmpTargetFrom, SNMP_CLEARED, type SnmpRecord } from '../common/snmp/snmp-credentials';
+import { buildSnmpData, snmpStatus, snmpTargetFrom, SNMP_CLEARED } from '../common/snmp/snmp-credentials';
+import { rackLocationInclude } from '../locations/location-chain.include';
 import { fetchIfStatus } from '../topology/snmp-lldp';
+import { SnmpConfigDto } from '../topology/snmp.dto';
+import { effectiveSnmpRecord, normPortName } from '../topology/snmp-helpers';
+import { portChainInclude } from '../ports/port-chain.include';
+import { assertRackPositionFree } from '../racks/rack-layout';
+import {
+  applyPortPattern,
+  DEFAULT_PORT_PATTERN,
+  derivePortPattern,
+  isWanPortName,
+  PORT_PATTERN_MAX_LENGTH,
+  wanPortName,
+} from './port-naming';
 
-// Spalten mit verschluesselten SNMP-Secrets – werden nie an den Client gesendet.
-const SNMP_SECRET_COLUMNS = ['snmpCommunityEnc', 'snmpV3AuthKeyEnc', 'snmpV3PrivKeyEnc'] as const;
-function stripSnmpSecrets<T extends Record<string, unknown>>(sw: T): T {
-  const copy = { ...sw };
-  for (const col of SNMP_SECRET_COLUMNS) delete copy[col];
-  return copy;
-}
+// Namensschema fuer Ports: Platzhalter {n} ist Pflicht (siehe port-naming.ts).
+const PORT_PATTERN_MESSAGE = 'Das Port-Namensschema muss den Platzhalter {n} enthalten (z.B. „Gi1/0/{n}").';
 
-// SNMP-Zugangsdaten je Switch (Klartext im Request, serverseitig verschluesselt).
-// inherit=true: Mandanten-Standard verwenden (Felder unten werden ignoriert/geleert).
-class SnmpConfigDto {
-  @IsOptional() @IsBoolean() inherit?: boolean;
-  @IsOptional() @IsIn(['v2c', 'v3']) version?: 'v2c' | 'v3';
-  @IsOptional() @IsInt() @Min(1) @Max(65535) port?: number;
-  // v2c
-  @IsOptional() @IsString() community?: string;
-  // v3
-  @IsOptional() @IsString() securityName?: string;
-  @IsOptional() @IsIn(['MD5', 'SHA', 'SHA224', 'SHA256', 'SHA384', 'SHA512']) authProto?: string;
-  @IsOptional() @IsString() authKey?: string;
-  @IsOptional() @IsIn(['DES', 'AES', 'AES256', 'AES256B', 'AES256R']) privProto?: string;
-  @IsOptional() @IsString() privKey?: string;
-}
-
-class CreateSwitchDto {
-  @IsString() hostname: string;
+export class CreateSwitchDto {
+  @IsString() @MaxLength(100) hostname!: string;
   // Art des Knotens: klassischer Switch (Default) oder Sophos SD-RED.
   @IsOptional() @IsIn(['SWITCH', 'SD_RED']) kind?: NodeKind;
   // Nur SD-RED: Anzahl der WAN-/Uplink-Ports (z. B. RED 20 = 1, RED 60 = 2).
   @IsOptional() @IsInt() @Min(0) @Max(4) wanPortCount?: number;
   // Nur Switch: Anzahl der SFP-/Glasfaser-Ports (die letzten N Ports werden als SFP angelegt).
   @IsOptional() @IsInt() @Min(0) @Max(8) sfpPortCount?: number;
-  @IsOptional() @IsString() vendor?: string;
-  @IsOptional() @IsString() model?: string;
-  @IsOptional() @IsString() @IsIpv4OrEmpty() managementIp?: string;
-  @IsOptional() @IsString() serialNumber?: string;
-  @IsOptional() @IsString() firmware?: string;
+  // Namensschema der Daten-Ports mit Platzhalter {n}; Default je Knotenart
+  // (Switch „Gi1/0/{n}", SD-RED „LAN{n}").
+  @IsOptional()
+  @IsString()
+  @MaxLength(PORT_PATTERN_MAX_LENGTH)
+  @Matches(/\{n\}/, { message: PORT_PATTERN_MESSAGE })
+  portNamePattern?: string;
+  @IsOptional() @IsString() @MaxLength(200) vendor?: string;
+  @IsOptional() @IsString() @MaxLength(200) model?: string;
+  @IsOptional() @IsString() @MaxLength(200) @IsIpv4OrEmpty() managementIp?: string;
+  @IsOptional() @IsString() @MaxLength(200) serialNumber?: string;
+  @IsOptional() @IsString() @MaxLength(200) firmware?: string;
   @IsOptional() @IsInt() rackId?: number;
-  @IsOptional() @IsInt() rackPosition?: number;
+  @IsOptional() @IsInt() @Min(1) rackPosition?: number;
   @IsOptional() @IsInt() @Min(1) rackUnits?: number;
-  @IsOptional() @IsInt() portCount?: number;
-  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(512) portCount?: number;
+  @IsOptional() @IsString() @MaxLength(1000) description?: string;
 }
-class UpdateSwitchDto {
-  @IsOptional() @IsString() hostname?: string;
+export class UpdateSwitchDto {
+  @IsOptional() @IsString() @MaxLength(100) hostname?: string;
   @IsOptional() @IsIn(['SWITCH', 'SD_RED']) kind?: NodeKind;
-  @IsOptional() @IsString() vendor?: string;
-  @IsOptional() @IsString() model?: string;
-  @IsOptional() @IsString() @IsIpv4OrEmpty() managementIp?: string;
-  @IsOptional() @IsString() serialNumber?: string;
-  @IsOptional() @IsString() firmware?: string;
+  @IsOptional() @IsString() @MaxLength(200) vendor?: string;
+  @IsOptional() @IsString() @MaxLength(200) model?: string;
+  @IsOptional() @IsString() @MaxLength(200) @IsIpv4OrEmpty() managementIp?: string;
+  @IsOptional() @IsString() @MaxLength(200) serialNumber?: string;
+  @IsOptional() @IsString() @MaxLength(200) firmware?: string;
   // null = aus dem Rack lösen (siehe „verbaut"-Schutz in update()).
   @IsOptional() @IsInt() rackId?: number | null;
-  @IsOptional() @IsInt() rackPosition?: number | null;
+  @IsOptional() @IsInt() @Min(1) rackPosition?: number | null;
   @IsOptional() @IsInt() @Min(1) rackUnits?: number;
-  @IsOptional() @IsInt() @Min(0) portCount?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(512) portCount?: number;
   // Nur Switch: setzt die letzten N Ports auf SFP, alle übrigen auf Kupfer (Massen-Markierung).
   @IsOptional() @IsInt() @Min(0) @Max(8) sfpPortCount?: number;
-  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() @MaxLength(1000) description?: string;
+}
+/** Alle Daten-/LAN-Ports nach Muster umbenennen (WAN-Ports der SD-RED bleiben). */
+export class RenamePortsDto {
+  @IsString()
+  @MaxLength(PORT_PATTERN_MAX_LENGTH)
+  @Matches(/\{n\}/, { message: PORT_PATTERN_MESSAGE })
+  pattern!: string;
+  // Erste Portnummer (Default 1); z.B. 0 fuer Hersteller, die bei 0 zaehlen.
+  @IsOptional() @IsInt() @Min(0) startIndex?: number;
 }
 
 // Standard-Portanzahl je Knotenart, falls im Anlegen-Dialog nichts gesetzt wird.
 const DEFAULT_PORT_COUNT: Record<NodeKind, number> = { SWITCH: 48, SD_RED: 4 };
 
-// Portnamen fuer den Abgleich SNMP<->Datenbank normalisieren (Gross/Klein, Leerzeichen).
-function normPortName(name: string | null | undefined): string {
-  return (name ?? '').trim().toLowerCase();
-}
-
-// Name eines LAN-/Daten-Ports nach Knotenart: Switch -> Cisco-Stil, SD-RED -> LANx.
-function lanPortName(kind: NodeKind, index: number): string {
-  return kind === NodeKind.SD_RED ? `LAN${index}` : `Gi1/0/${index}`;
-}
-
-// SD-RED WAN-/Uplink-Ports werden als freie ACCESS-Ports angelegt. Als Uplink
-// (TRUNK -> Status UPLINK) markiert man sie erst manuell, wenn dort tatsächlich
-// etwas angeschlossen ist (siehe port-status.service.ts).
-const WAN_PORT_PREFIX = 'WAN';
-function wanPortName(index: number, total: number): string {
-  return total <= 1 ? WAN_PORT_PREFIX : `${WAN_PORT_PREFIX}${index}`;
-}
-
-// Vollständige Verbindungskette eines Ports für die Detailansicht.
-const portChainInclude = {
-  vlan: true,
-  taggedVlans: { include: { vlan: true } },
-  device: true,
-  // Switch<->Switch-Uplink (Topologie): Gegen-Port inkl. dessen Switch.
-  linkedPort: { include: { switch: { select: { id: true, hostname: true } } } },
-  patchPanelPort: {
-    include: {
-      patchPanel: true,
-      outlet: {
-        include: {
-          room: { include: { floor: { include: { building: { include: { site: true } } } } } },
-          devices: true,
-        },
-      },
-    },
-  },
+// Datensatz eines neuen Ports (createMany).
+type NewPort = {
+  name: string;
+  switchId: number;
+  mode: PortMode;
+  status: PortStatus;
+  medium?: PortMedium;
+  description?: string;
 };
 
 @Injectable()
-class SwitchesService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext, private fk: TenantFkService) {}
+export class SwitchesService {
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+    private fk: TenantFkService,
+    private audit: AuditService,
+  ) {}
 
   /** Hostname muss je Mandant eindeutig sein (Datenqualitaet). */
   private async assertUniqueHostname(hostname: string, exceptId?: number) {
     const name = hostname.trim();
-    if (!name) return;
+    if (!name) throw new BadRequestException('Hostname darf nicht leer sein.');
     const dupe = await this.prisma.switch.findFirst({
-      where: { tenantId: this.tenant.requireTenantId(), hostname: name, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      where: {
+        tenantId: this.tenant.requireTenantId(),
+        hostname: name,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
       select: { id: true },
     });
-    if (dupe) throw new BadRequestException(`Hostname „${name}" ist bereits vergeben.`);
+    if (dupe) throw new ConflictException(`Hostname „${name}" ist bereits vergeben.`);
+  }
+
+  /** Schlanker Stammdatensatz (ohne Ports) mit Mandantenpruefung. */
+  private async own(id: number) {
+    const sw = await this.prisma.switch.findFirst({ where: { id, tenantId: this.tenant.requireTenantId() } });
+    if (!sw) throw new NotFoundException('Switch nicht gefunden');
+    return sw;
   }
 
   async findAll(rackId?: number) {
@@ -149,81 +148,104 @@ class SwitchesService {
       where: { tenantId: this.tenant.requireTenantId(), rackId: rackId ?? undefined },
       orderBy: { hostname: 'asc' },
       include: {
-        rack: { include: { room: { include: { floor: { include: { building: { include: { site: true } } } } } } } },
+        ...rackLocationInclude,
         _count: { select: { ports: true } },
         // Nur die SFP-Port-IDs (für die Vorbelegung des SFP-Felds im Bearbeiten-Dialog).
         ports: { where: { medium: PortMedium.SFP }, select: { id: true } },
       },
     });
     // ports-Array nicht mit ausliefern – nur die abgeleitete Anzahl.
-    return switches.map(({ ports, ...sw }) => stripSnmpSecrets({ ...sw, sfpPortCount: ports.length }));
+    return switches.map(({ ports, ...sw }) => ({ ...sw, sfpPortCount: ports.length }));
   }
 
   async findOne(id: number) {
     const sw = await this.prisma.switch.findFirst({
       where: { id, tenantId: this.tenant.requireTenantId() },
       include: {
-        rack: { include: { room: { include: { floor: { include: { building: { include: { site: true } } } } } } } },
+        ...rackLocationInclude,
         ports: { include: portChainInclude, orderBy: { id: 'asc' } },
       },
     });
     if (!sw) throw new NotFoundException('Switch nicht gefunden');
-    return stripSnmpSecrets(sw);
+    return sw;
   }
 
   async create(dto: CreateSwitchDto) {
+    const tenantId = this.tenant.requireTenantId();
     await this.fk.assertRack(dto.rackId);
     await this.assertUniqueHostname(dto.hostname);
-    // wanPortCount/sfpPortCount sind keine Switch-Felder, sondern steuern nur die Port-Anlage.
-    const { wanPortCount, sfpPortCount, ...rest } = dto;
+    // wanPortCount/sfpPortCount/portNamePattern sind keine Switch-Felder, sondern steuern nur die Port-Anlage.
+    const { wanPortCount, sfpPortCount, portNamePattern, ...rest } = dto;
     const kind = dto.kind ?? NodeKind.SWITCH;
     const portCount = dto.portCount ?? DEFAULT_PORT_COUNT[kind];
+    const rackUnits = dto.rackUnits ?? 1;
+    // Rack-Position ohne Rack ist bedeutungslos -> verwerfen.
+    const rackPosition = dto.rackId != null ? (dto.rackPosition ?? null) : null;
     // WAN-Ports nur bei SD-RED (Default 1); bei Switch immer 0.
-    const wanCount = kind === NodeKind.SD_RED ? wanPortCount ?? 1 : 0;
+    const wanCount = kind === NodeKind.SD_RED ? (wanPortCount ?? 1) : 0;
     // SFP-Ports nur beim klassischen Switch; die letzten N LAN-Ports werden als SFP markiert.
     const sfpCount = kind === NodeKind.SWITCH ? Math.min(sfpPortCount ?? 0, portCount) : 0;
+    const pattern = portNamePattern?.trim() || DEFAULT_PORT_PATTERN[kind];
 
-    const sw = await this.prisma.switch.create({
-      data: { ...rest, kind, portCount, tenantId: this.tenant.requireTenantId() },
-    });
+    // HE-Kollision im Rack (Switches, Patchfelder, Rack-Geraete) vor dem Anlegen pruefen.
+    if (dto.rackId != null && rackPosition != null) {
+      await assertRackPositionFree(this.prisma, dto.rackId, {
+        type: 'switch',
+        id: 0,
+        name: dto.hostname.trim(),
+        position: rackPosition,
+        units: rackUnits,
+      });
+    }
 
-    // LAN-/Daten-Ports automatisch erzeugen (standardmäßig frei); die letzten
-    // sfpCount Ports sind SFP-Slots statt Kupfer-RJ45.
-    const ports: {
-      name: string;
-      switchId: number;
-      mode: PortMode;
-      status: PortStatus;
-      medium?: PortMedium;
-      description?: string;
-    }[] = Array.from({ length: portCount }, (_, i) => ({
-      name: lanPortName(kind, i + 1),
-      switchId: sw.id,
-      mode: PortMode.ACCESS,
-      status: PortStatus.FREE,
-      medium: i >= portCount - sfpCount ? PortMedium.SFP : PortMedium.COPPER,
-    }));
-    // ... plus WAN-/Uplink-Ports bei der SD-RED. Diese werden NICHT automatisch
-    // als Uplink markiert – das geschieht manuell, sobald dort etwas hängt.
-    for (let i = 1; i <= wanCount; i++) {
-      ports.push({
-        name: wanPortName(i, wanCount),
+    // Portnamen vorab bilden und auf Eindeutigkeit pruefen (Muster + WAN-Namen).
+    const names = new Set<string>();
+    const lanNames: string[] = [];
+    for (let i = 1; i <= portCount; i++) lanNames.push(applyPortPattern(pattern, i));
+    const wanNames: string[] = [];
+    for (let i = 1; i <= wanCount; i++) wanNames.push(wanPortName(i, wanCount));
+    for (const n of [...lanNames, ...wanNames]) {
+      if (names.has(n)) throw new BadRequestException(`Das Namensschema erzeugt doppelte Portnamen („${n}").`);
+      names.add(n);
+    }
+
+    // Switch + Ports atomar anlegen (kein verwaister Switch ohne Ports).
+    const created = await this.prisma.$transaction(async (tx) => {
+      const sw = await tx.switch.create({
+        data: { ...rest, hostname: dto.hostname.trim(), kind, portCount, rackPosition, rackUnits, tenantId },
+      });
+      // LAN-/Daten-Ports (standardmäßig frei); die letzten sfpCount Ports sind SFP-Slots.
+      const ports: NewPort[] = lanNames.map((name, i) => ({
+        name,
         switchId: sw.id,
         mode: PortMode.ACCESS,
         status: PortStatus.FREE,
-        description: 'WAN/Uplink – Tunnel zur zentralen Firewall',
-      });
-    }
-    await this.prisma.port.createMany({ data: ports });
-    return this.findOne(sw.id);
+        medium: i >= portCount - sfpCount ? PortMedium.SFP : PortMedium.COPPER,
+      }));
+      // ... plus WAN-/Uplink-Ports bei der SD-RED. Diese werden NICHT automatisch
+      // als Uplink markiert – das geschieht manuell, sobald dort etwas hängt.
+      for (const name of wanNames) {
+        ports.push({
+          name,
+          switchId: sw.id,
+          mode: PortMode.ACCESS,
+          status: PortStatus.FREE,
+          description: 'WAN/Uplink – Tunnel zur zentralen Firewall',
+        });
+      }
+      if (ports.length) await tx.port.createMany({ data: ports });
+      return sw;
+    });
+    return this.findOne(created.id);
   }
 
   async update(id: number, dto: UpdateSwitchDto) {
-    const current = await this.findOne(id);
+    const current = await this.own(id);
     await this.fk.assertRack(dto.rackId);
     if (dto.hostname !== undefined) await this.assertUniqueHostname(dto.hostname, id);
     // sfpPortCount ist kein Switch-Feld, sondern steuert die Port-Markierung.
     const { sfpPortCount, ...switchData } = dto;
+    if (switchData.hostname !== undefined) switchData.hostname = switchData.hostname.trim();
 
     // Rack-„verbaut"-Schutz: Solange der Switch eine Rack-Position belegt, darf
     // das Rack nicht über das normale Update entfernt/gewechselt werden.
@@ -236,37 +258,48 @@ class SwitchesService {
       );
     }
 
-    // Portanzahl angleichen (Ports anlegen bzw. nur freie End-Ports entfernen).
-    // portCount zählt nur LAN-/Daten-Ports; WAN-Ports der SD-RED bleiben unberührt.
-    if (dto.portCount !== undefined && dto.portCount !== current.portCount) {
-      await this.adjustPorts(id, current.portCount, dto.portCount, current.kind);
+    // Ziel-Belegung ermitteln und HE-Kollision pruefen (nur bei Aenderung).
+    const nextRackId = dto.rackId !== undefined ? dto.rackId : current.rackId;
+    const nextUnits = dto.rackUnits ?? current.rackUnits;
+    const nextPosition =
+      nextRackId == null ? null : dto.rackPosition !== undefined ? dto.rackPosition : current.rackPosition;
+    const placementChanged =
+      nextRackId !== current.rackId || nextPosition !== current.rackPosition || nextUnits !== current.rackUnits;
+    if (nextRackId != null && nextPosition != null && placementChanged) {
+      await assertRackPositionFree(this.prisma, nextRackId, {
+        type: 'switch',
+        id,
+        name: switchData.hostname ?? current.hostname,
+        position: nextPosition,
+        units: nextUnits,
+      });
     }
 
-    await this.prisma.switch.update({ where: { id }, data: switchData });
-
-    // Massen-Markierung der SFP-Ports (nur klassischer Switch): die letzten N
-    // Ports werden SFP, alle übrigen Kupfer. Erst nach evtl. Portanzahl-Angleich.
-    if (sfpPortCount !== undefined && current.kind === NodeKind.SWITCH) {
-      await this.applySfpPorts(id, sfpPortCount);
-    }
+    await this.prisma.$transaction(async (tx) => {
+      // Portanzahl angleichen (Ports anlegen bzw. nur freie End-Ports entfernen).
+      // portCount zählt nur LAN-/Daten-Ports; WAN-Ports der SD-RED bleiben unberührt.
+      if (dto.portCount !== undefined && dto.portCount !== current.portCount) {
+        await this.adjustPorts(tx, id, current.portCount, dto.portCount, current.kind);
+      }
+      await tx.switch.update({ where: { id }, data: { ...switchData, rackPosition: nextPosition } });
+      // Massen-Markierung der SFP-Ports (nur klassischer Switch): die letzten N
+      // Ports werden SFP, alle übrigen Kupfer. Erst nach evtl. Portanzahl-Angleich.
+      if (sfpPortCount !== undefined && current.kind === NodeKind.SWITCH) {
+        await this.applySfpPorts(tx, id, sfpPortCount);
+      }
+    });
 
     return this.findOne(id);
   }
 
   /** Setzt die letzten `sfpCount` Ports (nach Port-Reihenfolge) auf SFP, den Rest auf Kupfer. */
-  private async applySfpPorts(switchId: number, sfpCount: number) {
-    const ports = await this.prisma.port.findMany({
-      where: { switchId },
-      orderBy: { id: 'asc' },
-      select: { id: true },
-    });
+  private async applySfpPorts(tx: Prisma.TransactionClient, switchId: number, sfpCount: number) {
+    const ports = await tx.port.findMany({ where: { switchId }, orderBy: { id: 'asc' }, select: { id: true } });
     const n = Math.max(0, Math.min(sfpCount, ports.length));
     const sfpIds = ports.slice(ports.length - n).map((p) => p.id);
     const copperIds = ports.slice(0, ports.length - n).map((p) => p.id);
-    await this.prisma.$transaction([
-      this.prisma.port.updateMany({ where: { id: { in: copperIds } }, data: { medium: PortMedium.COPPER } }),
-      this.prisma.port.updateMany({ where: { id: { in: sfpIds } }, data: { medium: PortMedium.SFP } }),
-    ]);
+    await tx.port.updateMany({ where: { id: { in: copperIds } }, data: { medium: PortMedium.COPPER } });
+    await tx.port.updateMany({ where: { id: { in: sfpIds } }, data: { medium: PortMedium.SFP } });
   }
 
   /**
@@ -274,34 +307,46 @@ class SwitchesService {
    * Verringerung die obersten LAN-Ports entfernen – aber nur, wenn sie unbenutzt
    * sind. WAN-/Uplink-Ports einer SD-RED werden dabei nie entfernt.
    */
-  private async adjustPorts(switchId: number, currentCount: number, newCount: number, kind: NodeKind) {
+  private async adjustPorts(
+    tx: Prisma.TransactionClient,
+    switchId: number,
+    currentCount: number,
+    newCount: number,
+    kind: NodeKind,
+  ) {
     if (newCount > currentCount) {
-      const existing = await this.prisma.port.findMany({ where: { switchId }, select: { name: true } });
+      const existing = await tx.port.findMany({ where: { switchId }, orderBy: { id: 'asc' }, select: { name: true } });
       const names = new Set(existing.map((p) => p.name));
-      const data: { name: string; switchId: number; mode: PortMode; status: PortStatus }[] = [];
+      // Namensschema aus dem hoechsten vorhandenen Daten-Port ableiten
+      // („1/1/24" -> „1/1/{n}", weiter ab 25); ohne ableitbares Muster Default je Knotenart.
+      const lastLan = [...existing].reverse().find((p) => !isWanPortName(kind, p.name));
+      const derived = lastLan ? derivePortPattern(lastLan.name) : null;
+      const pattern = derived?.pattern ?? DEFAULT_PORT_PATTERN[kind];
+      let n = derived?.number ?? currentCount;
+      const data: NewPort[] = [];
       for (let i = currentCount + 1; i <= newCount; i++) {
-        // Standardname; bei Kollision (umbenannte Ports) hochzählen.
-        let n = i;
-        let name = lanPortName(kind, n);
-        while (names.has(name)) name = lanPortName(kind, ++n);
+        // Naechste Nummer; bei Kollision (umbenannte Ports) weiter hochzählen.
+        let name = applyPortPattern(pattern, ++n);
+        while (names.has(name)) name = applyPortPattern(pattern, ++n);
         names.add(name);
         data.push({ name, switchId, mode: PortMode.ACCESS, status: PortStatus.FREE });
       }
-      await this.prisma.port.createMany({ data });
+      await tx.port.createMany({ data });
     } else {
       const removeCount = currentCount - newCount;
       // Zuletzt angelegte Ports zuerst entfernen (id desc ~ höchste Portnummer),
       // WAN-/Uplink-Ports aber ausnehmen (sonst würden bei der SD-RED zuerst die
       // höher-IDigen WAN-Ports getroffen).
-      const ports = await this.prisma.port.findMany({
-        where: { switchId, NOT: { name: { startsWith: WAN_PORT_PREFIX } } },
+      const all = await tx.port.findMany({
+        where: { switchId },
         orderBy: { id: 'desc' },
-        take: removeCount,
         include: { taggedVlans: true, device: true, patchPlanItems: true },
       });
+      const ports = all.filter((p) => !isWanPortName(kind, p.name)).slice(0, removeCount);
       for (const p of ports) {
         const inUse =
           p.patchPanelPortId != null ||
+          p.linkedPortId != null ||
           p.device != null ||
           p.vlanId != null ||
           p.taggedVlans.length > 0 ||
@@ -315,18 +360,67 @@ class SwitchesService {
           );
         }
       }
-      await this.prisma.port.deleteMany({ where: { id: { in: ports.map((p) => p.id) } } });
+      await tx.port.deleteMany({ where: { id: { in: ports.map((p) => p.id) } } });
     }
+  }
+
+  /**
+   * Benennt alle Daten-/LAN-Ports nach einem Muster mit {n} in Portreihenfolge um
+   * (WAN-Ports einer SD-RED bleiben unveraendert). Atomar; Namenskollisionen -> 409.
+   */
+  async renamePorts(id: number, dto: RenamePortsDto, userId?: number) {
+    const sw = await this.own(id);
+    const ports = await this.prisma.port.findMany({
+      where: { switchId: id },
+      orderBy: { id: 'asc' },
+      select: { id: true, name: true },
+    });
+    const pattern = dto.pattern.trim();
+    const start = dto.startIndex ?? 1;
+    const reserved = new Set(ports.filter((p) => isWanPortName(sw.kind, p.name)).map((p) => p.name));
+    const renames = ports
+      .filter((p) => !isWanPortName(sw.kind, p.name))
+      .map((p, i) => ({ id: p.id, oldName: p.name, name: applyPortPattern(pattern, start + i) }));
+
+    // Neue Namen muessen untereinander und gegenueber den WAN-Ports eindeutig sein.
+    const seen = new Set<string>();
+    for (const r of renames) {
+      if (seen.has(r.name) || reserved.has(r.name)) {
+        throw new ConflictException(`Das Namensschema erzeugt doppelte Portnamen („${r.name}").`);
+      }
+      seen.add(r.name);
+    }
+
+    const changed = renames.filter((r) => r.oldName !== r.name);
+    if (changed.length) {
+      await this.prisma.$transaction(async (tx) => {
+        // Zwei Phasen, weil der Unique-Index (switchId, name) je Statement greift
+        // und sich Namen beim Verschieben ueberlappen koennen (z.B. Start bei 0 -> 1).
+        for (const r of changed) await tx.port.update({ where: { id: r.id }, data: { name: `~umbenennung~${r.id}` } });
+        for (const r of changed) await tx.port.update({ where: { id: r.id }, data: { name: r.name } });
+      });
+      for (const r of changed) {
+        await this.audit.log({
+          userId,
+          objectType: 'Port',
+          objectId: r.id,
+          action: 'UPDATE',
+          oldValue: { name: r.oldName },
+          newValue: { name: r.name },
+        });
+      }
+    }
+    return { renamed: changed.length, ports: renames };
   }
 
   /** Entnimmt den Switch vollständig aus dem Rack (Rack + Position freigeben). */
   async removeFromRack(id: number) {
-    await this.findOne(id);
+    await this.own(id);
     return this.prisma.switch.update({ where: { id }, data: { rackId: null, rackPosition: null } });
   }
 
   async remove(id: number) {
-    await this.findOne(id);
+    await this.own(id);
     return this.prisma.switch.delete({ where: { id } });
   }
 
@@ -352,16 +446,14 @@ class SwitchesService {
     const own = snmpStatus(sw);
     const tenantDefault = snmpStatus(def);
     const effective = sw.snmpInherit ? tenantDefault : own;
-    const effectiveSource = effective.version
-      ? (sw.snmpInherit ? 'tenant' : 'switch')
-      : 'none';
+    const effectiveSource = effective.version ? (sw.snmpInherit ? 'tenant' : 'switch') : 'none';
     return { inherit: sw.snmpInherit, effectiveSource, effective, own, tenantDefault };
   }
 
   /** SNMP-Konfiguration setzen. inherit=true -> Mandanten-Standard erben (eigene
    *  Daten werden geleert); sonst eigene Zugangsdaten verschluesselt ablegen. */
   async setSnmp(id: number, dto: SnmpConfigDto) {
-    await this.findOne(id);
+    await this.own(id);
     if (dto.inherit) {
       await this.prisma.switch.update({ where: { id }, data: { snmpInherit: true, ...SNMP_CLEARED } });
       return this.getSnmp(id);
@@ -376,7 +468,7 @@ class SwitchesService {
 
   /** Zuruecksetzen auf „Mandanten-Standard erben" (eigene Daten entfernen). */
   async clearSnmp(id: number) {
-    await this.findOne(id);
+    await this.own(id);
     await this.prisma.switch.update({ where: { id }, data: { snmpInherit: true, ...SNMP_CLEARED } });
     return { ok: true };
   }
@@ -395,8 +487,7 @@ class SwitchesService {
     if (sw.kind === 'SD_RED') return { ok: false, message: 'SD-RED-Appliances haben kein lokales SNMP.' };
 
     const tenantDefault = await this.prisma.snmpDefault.findUnique({ where: { tenantId } });
-    const record: SnmpRecord = sw.snmpInherit && tenantDefault ? tenantDefault : sw;
-    const target = snmpTargetFrom(record, sw.managementIp);
+    const target = snmpTargetFrom(effectiveSnmpRecord(sw, tenantDefault), sw.managementIp);
     if (!target) {
       return { ok: false, message: 'Kein nutzbarer SNMP-Zugang oder keine Management-IP hinterlegt.' };
     }
@@ -418,7 +509,10 @@ class SwitchesService {
     const sw = await this.prisma.switch.findFirst({
       where: { id, tenantId },
       select: {
-        id: true, kind: true, managementIp: true, ...this.snmpSelect,
+        id: true,
+        kind: true,
+        managementIp: true,
+        ...this.snmpSelect,
         ports: { select: { id: true, name: true } },
       },
     });
@@ -426,8 +520,7 @@ class SwitchesService {
     if (sw.kind === 'SD_RED') throw new BadRequestException('SD-RED-Appliances haben kein lokales SNMP.');
 
     const tenantDefault = await this.prisma.snmpDefault.findUnique({ where: { tenantId } });
-    const record: SnmpRecord = sw.snmpInherit && tenantDefault ? tenantDefault : sw;
-    const target = snmpTargetFrom(record, sw.managementIp);
+    const target = snmpTargetFrom(effectiveSnmpRecord(sw, tenantDefault), sw.managementIp);
     if (!target) {
       throw new BadRequestException(
         'Kein nutzbarer SNMP-Zugang: Bitte Zugangsdaten (oder Mandanten-Standard) und eine Management-IP hinterlegen.',
@@ -443,13 +536,13 @@ class SwitchesService {
 
     const upByName = new Map(statuses.map((s) => [normPortName(s.name), s.up]));
     const now = new Date();
-    const ops: Promise<unknown>[] = [];
+    const ops: Prisma.PrismaPromise<unknown>[] = [];
     for (const p of sw.ports) {
       const up = upByName.get(normPortName(p.name));
       if (up === undefined) continue; // kein passendes ifEntry -> Status unveraendert lassen
       ops.push(this.prisma.port.update({ where: { id: p.id }, data: { linkActive: up, linkStatusAt: now } }));
     }
-    if (ops.length) await this.prisma.$transaction(ops as any);
+    if (ops.length) await this.prisma.$transaction(ops);
 
     return { polled: statuses.length, matched: ops.length, total: sw.ports.length, at: now };
   }
@@ -459,24 +552,65 @@ class SwitchesService {
 class SwitchesController {
   constructor(private readonly svc: SwitchesService) {}
 
-  @Get() findAll(@Query('rackId') rackId?: string) { return this.svc.findAll(rackId ? Number(rackId) : undefined); }
-  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.findOne(id); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateSwitchDto) { return this.svc.create(dto); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSwitchDto) { return this.svc.update(id, dto); }
+  @Get() findAll(@Query('rackId', new ParseIntPipe({ optional: true })) rackId?: number) {
+    return this.svc.findAll(rackId);
+  }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.findOne(id);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateSwitchDto) {
+    return this.svc.create(dto);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateSwitchDto,
+  ) {
+    return this.svc.update(id, dto);
+  }
+  // Alle Daten-Ports nach Namensschema umbenennen (Port-Verlauf wird je Port geschrieben).
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch(':id/ports/rename')
+  renamePorts(@Param('id', ParseIntPipe) id: number, @Body() dto: RenamePortsDto, @CurrentUser() user: JwtUser) {
+    return this.svc.renamePorts(id, dto, user.id);
+  }
   // Aus dem Rack nehmen = Stammdatenänderung (Rack/Position) → UPDATE, nicht CREATE.
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Post(':id/remove-from-rack') removeFromRack(@Param('id', ParseIntPipe) id: number) { return this.svc.removeFromRack(id); }
-  @Get(':id/snmp') getSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.getSnmp(id); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id/snmp') setSnmp(@Param('id', ParseIntPipe) id: number, @Body() dto: SnmpConfigDto) { return this.svc.setSnmp(id, dto); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete(':id/snmp') clearSnmp(@Param('id', ParseIntPipe) id: number) { return this.svc.clearSnmp(id); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @AuditAction('UPDATE') @Post(':id/remove-from-rack') removeFromRack(
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.svc.removeFromRack(id);
+  }
+  @Get(':id/snmp') getSnmp(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.getSnmp(id);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id/snmp') setSnmp(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SnmpConfigDto,
+  ) {
+    return this.svc.setSnmp(id, dto);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Delete(':id/snmp') clearSnmp(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.clearSnmp(id);
+  }
   // Reiner SNMP-Status-Refresh – nicht ins Audit schreiben (Datenminimierung, keine Dokumentationsänderung).
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @NoAudit() @Post(':id/poll-status') pollStatus(@Param('id', ParseIntPipe) id: number) { return this.svc.pollLinkStatus(id); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @NoAudit() @Post(':id/poll-status') pollStatus(
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.svc.pollLinkStatus(id);
+  }
   // SNMP-Erreichbarkeit testen (kein Schreibvorgang) – nicht ins Audit.
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @NoAudit() @HttpCode(HttpStatus.OK) @Post(':id/snmp-test') snmpTest(@Param('id', ParseIntPipe) id: number) { return this.svc.testSnmp(id); }
-  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @NoAudit() @HttpCode(HttpStatus.OK) @Post(':id/snmp-test') snmpTest(
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.svc.testSnmp(id);
+  }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.remove(id);
+  }
 }
 
 @Module({
   controllers: [SwitchesController],
   providers: [SwitchesService],
+  exports: [SwitchesService],
 })
 export class SwitchesModule {}

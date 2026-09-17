@@ -1,4 +1,6 @@
-import { Box, FormControl, InputLabel, MenuItem, Select, Stack, TextField } from '@mui/material';
+/* eslint-disable react-refresh/only-export-components -- Formular-/Hilfsfunktionen gehören fachlich zur Komponente; Fast Refresh lädt diese Datei dann vollständig neu. */
+import { useId } from 'react';
+import { FormControl, InputLabel, MenuItem, Select, Stack, TextField } from '@mui/material';
 import type { SnmpStatus } from '../types';
 
 // Wiederverwendbare Eingabefelder für SNMP-Zugangsdaten. Genutzt vom
@@ -66,18 +68,22 @@ interface Props {
 }
 
 export function SnmpCredentialFields({ form, setForm, status }: Props) {
+  const idPrefix = useId();
+  // v2c ohne Community – weder neu eingegeben noch bereits hinterlegt – gilt serverseitig als nicht konfiguriert.
+  const communityMissing = form.version === 'v2c' && !form.community && !status?.hasCommunity;
   return (
     <Stack spacing={2}>
       <Stack direction="row" spacing={2}>
         <FormControl size="small" sx={{ minWidth: 160 }}>
-          <InputLabel>Version</InputLabel>
-          <Select label="Version" value={form.version}
+          <InputLabel id={`${idPrefix}-version`}>Version</InputLabel>
+          <Select labelId={`${idPrefix}-version`} label="Version" value={form.version}
             onChange={(e) => setForm((f) => ({ ...f, version: e.target.value as 'v2c' | 'v3' }))}>
             <MenuItem value="v3">SNMPv3 (empfohlen)</MenuItem>
             <MenuItem value="v2c">SNMPv2c</MenuItem>
           </Select>
         </FormControl>
         <TextField size="small" label="Port" value={form.port} sx={{ width: 100 }}
+          inputProps={{ inputMode: 'numeric', min: 1, max: 65535 }}
           onChange={(e) => setForm((f) => ({ ...f, port: e.target.value }))} />
       </Stack>
 
@@ -85,15 +91,21 @@ export function SnmpCredentialFields({ form, setForm, status }: Props) {
         <TextField size="small" label="Read-Community" type="password" fullWidth
           placeholder={status?.hasCommunity ? '•••••• (unverändert lassen)' : ''}
           value={form.community}
+          autoComplete="off"
+          helperText={communityMissing
+            ? 'Ohne Community gilt SNMPv2c als nicht konfiguriert – bitte die Read-Community eingeben.'
+            : 'Nur lesender Zugriff nötig (Read-Community).'}
+          FormHelperTextProps={{ sx: communityMissing ? { color: 'warning.main' } : undefined }}
           onChange={(e) => setForm((f) => ({ ...f, community: e.target.value }))} />
       ) : (
         <>
           <TextField size="small" label="Benutzername (SecurityName)" fullWidth value={form.securityName}
+            autoComplete="off"
             onChange={(e) => setForm((f) => ({ ...f, securityName: e.target.value }))} />
           <Stack direction="row" spacing={2}>
             <FormControl size="small" sx={{ minWidth: 130 }}>
-              <InputLabel>Auth</InputLabel>
-              <Select label="Auth" value={form.authProto}
+              <InputLabel id={`${idPrefix}-auth`}>Auth</InputLabel>
+              <Select labelId={`${idPrefix}-auth`} label="Auth" value={form.authProto}
                 onChange={(e) => setForm((f) => ({ ...f, authProto: e.target.value as AuthProto }))}>
                 {AUTH_PROTOS.map((p) => <MenuItem key={p} value={p}>{p === 'SHA' ? 'SHA (1)' : p}</MenuItem>)}
               </Select>
@@ -101,12 +113,13 @@ export function SnmpCredentialFields({ form, setForm, status }: Props) {
             <TextField size="small" label="Auth-Passwort" type="password" fullWidth
               placeholder={status?.hasAuthKey ? '•••••• (unverändert lassen)' : ''}
               value={form.authKey}
+              autoComplete="new-password"
               onChange={(e) => setForm((f) => ({ ...f, authKey: e.target.value }))} />
           </Stack>
           <Stack direction="row" spacing={2}>
             <FormControl size="small" sx={{ minWidth: 130 }}>
-              <InputLabel>Priv</InputLabel>
-              <Select label="Priv" value={form.privProto}
+              <InputLabel id={`${idPrefix}-priv`}>Priv</InputLabel>
+              <Select labelId={`${idPrefix}-priv`} label="Priv" value={form.privProto}
                 onChange={(e) => setForm((f) => ({ ...f, privProto: e.target.value as PrivProto }))}>
                 {PRIV_PROTOS.map((p) => <MenuItem key={p} value={p}>{PRIV_LABEL[p]}</MenuItem>)}
               </Select>
@@ -114,11 +127,11 @@ export function SnmpCredentialFields({ form, setForm, status }: Props) {
             <TextField size="small" label="Priv-Passwort" type="password" fullWidth
               placeholder={status?.hasPrivKey ? '•••••• (unverändert lassen)' : ''}
               value={form.privKey}
+              autoComplete="new-password"
               onChange={(e) => setForm((f) => ({ ...f, privKey: e.target.value }))} />
           </Stack>
         </>
       )}
-      <Box />
     </Stack>
   );
 }

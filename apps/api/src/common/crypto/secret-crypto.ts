@@ -9,6 +9,16 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypt
 
 const PREFIX = 'v1';
 const ALGO = 'aes-256-gcm';
+// Statischer Salt: deterministische Schluesselableitung, damit bestehende Werte
+// nach Neustart weiter entschluesselbar bleiben.
+const KDF_SALT = 'nv-snmp-secret';
+
+// Der abgeleitete Schluessel wird prozessweit gecacht (lazy Singleton): scrypt
+// mit N=16384 kostet 50-100 ms synchron und wuerde sonst bei JEDEM Encrypt/
+// Decrypt den Event-Loop blockieren (Topologie-Scan: bis zu 2 Secrets je Switch).
+// Der Cache ist an den Klartext von NV_SECRET_KEY gebunden: aendert sich der
+// Wert zur Laufzeit (z.B. in Tests), wird sauber neu abgeleitet.
+let cachedKey: { secret: string; key: Buffer } | null = null;
 
 function deriveKey(): Buffer {
   const secret = process.env.NV_SECRET_KEY;
@@ -18,9 +28,10 @@ function deriveKey(): Buffer {
         'Bitte in der .env hinterlegen, bevor SNMP-Zugangsdaten gespeichert werden.',
     );
   }
-  // Statischer Salt: deterministische Schluesselableitung, damit bestehende
-  // Werte nach Neustart weiter entschluesselbar bleiben.
-  return scryptSync(secret, 'nv-snmp-secret', 32);
+  if (cachedKey && cachedKey.secret === secret) return cachedKey.key;
+  const key = scryptSync(secret, KDF_SALT, 32);
+  cachedKey = { secret, key };
+  return key;
 }
 
 /** Klartext -> gespeicherter, verschluesselter String. */

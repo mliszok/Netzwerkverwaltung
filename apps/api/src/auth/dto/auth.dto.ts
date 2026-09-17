@@ -3,23 +3,23 @@ import { IsStrongPassword } from '../../common/validators/strong-password.valida
 
 export class LoginDto {
   @IsEmail()
-  email: string;
+  email!: string;
 
   // Login prueft nur Bestandsdaten – hier KEINE Policy erzwingen (sonst koennten
   // sich Konten mit aelteren/kuerzeren Passwoertern nicht mehr anmelden).
   @IsString()
   @MinLength(6)
-  password: string;
+  password!: string;
 }
 
 export class RegisterDto {
   @IsEmail()
-  email: string;
+  email!: string;
 
   @IsString()
-  name: string;
+  name!: string;
 
   @IsString()
   @IsStrongPassword()
-  password: string;
+  password!: string;
 }

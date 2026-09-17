@@ -95,10 +95,14 @@ export function snmpTargetFrom(r: SnmpRecord | null, host: string | null): SnmpT
       },
     };
   }
+  // v2c ohne hinterlegte Community gilt als NICHT konfiguriert. Frueher fiel
+  // der Code hier still auf die Standard-Community "public" zurueck – das
+  // verschleiert Konfigurationsfehler und probiert ungewollt Default-Zugaenge.
+  if (!r.snmpCommunityEnc) return null;
   return {
     host,
     port: r.snmpPort,
     version: 'v2c',
-    community: r.snmpCommunityEnc ? decryptSecret(r.snmpCommunityEnc) : 'public',
+    community: decryptSecret(r.snmpCommunityEnc),
   };
 }

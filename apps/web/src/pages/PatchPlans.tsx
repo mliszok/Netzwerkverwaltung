@@ -1,145 +1,159 @@
-import { useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Box, Button, Card, CardContent, Chip, IconButton, LinearProgress, Stack, Table,
-  TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Box, Button, Card, CardContent, Chip, IconButton, MenuItem, Stack, TableBody, TableCell, TableHead, TableRow,
+  TextField, Tooltip, Typography,
 } from '@mui/material';
-import { ScrollTable } from '../components/ScrollTable';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
-import { api } from '../api/client';
+import AssignmentIcon from '@mui/icons-material/Assignment';
+import { queryKeys, usePatchPlans } from '../api/queries';
 import { useRole } from '../lib/useRole';
+import { useCrudDialog } from '../lib/useCrudDialog';
+import { formatDateTime } from '../lib/format';
+import { PATCH_PLAN_STATUS } from '../lib/labels';
+import { ScrollTable } from '../components/ScrollTable';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { errorMessage } from '../lib/format';
+import { PageHeader } from '../components/PageHeader';
+import { QueryState } from '../components/QueryState';
+import { EmptyState } from '../components/EmptyState';
+import { EntityLink } from '../components/EntityLink';
+import { TableSearch, matchesSearch } from '../components/TableSearch';
 import type { PatchPlan, PatchPlanStatus } from '../types';
 
-export const STATUS_META: Record<PatchPlanStatus, { label: string; color: 'default' | 'info' | 'success' }> = {
-  DRAFT: { label: 'Entwurf', color: 'default' },
-  APPROVED: { label: 'Genehmigt', color: 'info' },
-  IMPLEMENTED: { label: 'Umgesetzt', color: 'success' },
-};
+interface PlanForm { title: string; description: string }
+const EMPTY: PlanForm = { title: '', description: '' };
+const STATUS_ORDER: PatchPlanStatus[] = ['DRAFT', 'APPROVED', 'IMPLEMENTED'];
 
 export function PatchPlans() {
   const navigate = useNavigate();
   const { canWrite, canDelete } = useRole();
-  const qc = useQueryClient();
+  const q = usePatchPlans();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['patchplans'],
-    queryFn: async () => (await api.get<PatchPlan[]>('/patchplans')).data,
+  const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
+  const [statusFilter, setStatusFilter] = useState<PatchPlanStatus | ''>('');
+
+  const crud = useCrudDialog<PatchPlan, PlanForm, PatchPlan>({
+    endpoint: '/patchplans',
+    invalidate: [queryKeys.patchplans.all, queryKeys.patchplans.details],
+    empty: EMPTY,
+    toForm: (p) => ({ title: p.title, description: p.description ?? '' }),
+    toPayload: (f) => ({ title: f.title, description: f.description }),
+    validate: (f) => (!f.title.trim() ? 'Titel ist erforderlich.' : null),
+    entityLabel: 'Patchplan',
+    // Neuer Plan → direkt zur Detailseite (Positionen erfassen).
+    onSaved: (plan, { mode }) => { if (mode === 'create' && plan?.id) navigate(`/patchplans/${plan.id}`); },
   });
+  const { form, patch } = crud;
 
-  const [creating, setCreating] = useState(false);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [formError, setFormError] = useState<string>();
-  const [toDelete, setToDelete] = useState<PatchPlan | null>(null);
-  const [deleteError, setDeleteError] = useState<string>();
-
-  const create = useMutation({
-    mutationFn: async () => (await api.post<PatchPlan>('/patchplans', {
-      title: title.trim(), description: description.trim() || undefined,
-    })).data,
-    onSuccess: async (plan) => {
-      await qc.invalidateQueries({ queryKey: ['patchplans'] });
-      setCreating(false); setTitle(''); setDescription('');
-      navigate(`/patchplans/${plan.id}`);
-    },
-    onError: (e) => setFormError(errorMessage(e)),
-  });
-
-  const del = useMutation({
-    mutationFn: async (id: number) => { await api.delete(`/patchplans/${id}`); },
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['patchplans'] }); setToDelete(null); },
-    onError: (e) => setDeleteError(errorMessage(e)),
-  });
+  const filtered = useMemo(() => (q.data ?? [])
+    .filter((p) => statusFilter === '' || p.status === statusFilter)
+    .filter((p) => matchesSearch(deferredSearch, [p.title, p.description, p.createdBy?.name])),
+  [q.data, statusFilter, deferredSearch]);
+  const filterActive = statusFilter !== '' || deferredSearch.trim() !== '';
 
   return (
     <Box>
-      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
-        sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
-        <Typography variant="h5">Patchplanung</Typography>
-        <Box sx={{ flex: 1 }} />
-        {canWrite && (
-          <Button variant="contained" startIcon={<AddIcon />}
-            onClick={() => { setTitle(''); setDescription(''); setFormError(undefined); setCreating(true); }}>
-            Neuer Plan
-          </Button>
+      <PageHeader
+        title="Patchplanung"
+        subtitle="Geplante Patchänderungen (Verbinden/Trennen) erfassen, prüfen, genehmigen und umsetzen"
+        filters={(
+          <>
+            <TableSearch value={search} onChange={setSearch} placeholder="Titel, Beschreibung, Ersteller …" label="Patchpläne durchsuchen" />
+            <TextField select size="small" label="Status" value={statusFilter} sx={{ minWidth: 150 }}
+              onChange={(e) => setStatusFilter(e.target.value as PatchPlanStatus | '')}>
+              <MenuItem value="">Alle Status</MenuItem>
+              {STATUS_ORDER.map((s) => <MenuItem key={s} value={s}>{PATCH_PLAN_STATUS[s].label}</MenuItem>)}
+            </TextField>
+            {q.data && (
+              <Typography variant="body2" color="text.secondary">{filtered.length} von {q.data.length} Plänen</Typography>
+            )}
+          </>
         )}
-      </Stack>
+        actions={canWrite && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>Neuer Plan</Button>
+        )}
+      />
       <Card>
         <CardContent>
-          {isLoading ? (
-            <LinearProgress />
-          ) : (data?.length ?? 0) === 0 ? (
-            <Typography variant="body2" color="text.secondary">Noch keine Patchpläne angelegt.</Typography>
-          ) : (
-            <ScrollTable size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Titel</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell align="right">Positionen</TableCell>
-                  <TableCell>Erstellt von</TableCell>
-                  <TableCell align="right">Aktionen</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {data?.map((p) => (
-                  <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/patchplans/${p.id}`)}>
-                    <TableCell>{p.title}</TableCell>
-                    <TableCell><Chip size="small" label={STATUS_META[p.status].label} color={STATUS_META[p.status].color} /></TableCell>
-                    <TableCell align="right">{p._count?.items ?? 0}</TableCell>
-                    <TableCell>{p.createdBy?.name ?? '-'}</TableCell>
-                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                      {canDelete && (
-                        <Tooltip title="Löschen">
-                          <IconButton size="small" color="error" onClick={() => { setDeleteError(undefined); setToDelete(p); }}>
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
-                    </TableCell>
+          <QueryState query={q}>
+            {(plans) => plans.length === 0 ? (
+              <EmptyState
+                icon={<AssignmentIcon fontSize="inherit" />}
+                title="Noch keine Patchpläne"
+                description="Ein Patchplan bündelt geplante Verbindungen/Trennungen zwischen Switch-Ports und Patchfeld-Ports. Er wird geprüft, genehmigt und dann in einem Schritt umgesetzt."
+                action={canWrite && <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>Neuer Plan</Button>}
+              />
+            ) : filtered.length === 0 ? (
+              <EmptyState variant="filtered" onResetFilter={() => { setSearch(''); setStatusFilter(''); }} />
+            ) : (
+              <ScrollTable size="small" aria-label="Patchpläne">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Titel</TableCell>
+                    <TableCell>Status</TableCell>
+                    <TableCell align="right">Positionen</TableCell>
+                    <TableCell>Erstellt von</TableCell>
+                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Zuletzt geändert</TableCell>
+                    <TableCell align="right">Aktionen</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </ScrollTable>
+                </TableHead>
+                <TableBody>
+                  {filtered.map((p) => (
+                    <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/patchplans/${p.id}`)}>
+                      <TableCell>
+                        <EntityLink to={`/patchplans/${p.id}`} fontWeight={600}>{p.title}</EntityLink>
+                        {p.description && (
+                          <Typography variant="caption" color="text.secondary" display="block" noWrap sx={{ maxWidth: 420 }}>
+                            {p.description}
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell><Chip size="small" label={PATCH_PLAN_STATUS[p.status].label} color={PATCH_PLAN_STATUS[p.status].color} /></TableCell>
+                      <TableCell align="right">{p._count?.items ?? 0}</TableCell>
+                      <TableCell>{p.createdBy?.name ?? '-'}</TableCell>
+                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' }, whiteSpace: 'nowrap' }}>{formatDateTime(p.updatedAt)}</TableCell>
+                      <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                        {canDelete && (
+                          <Tooltip title="Löschen">
+                            <IconButton size="small" color="error" aria-label={`Patchplan ${p.title} löschen`} onClick={() => crud.askRemove(p)}>
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </ScrollTable>
+            )}
+          </QueryState>
+          {filterActive && filtered.length > 0 && (
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+              Filter aktiv – {filtered.length} Pläne angezeigt.
+            </Typography>
           )}
         </CardContent>
       </Card>
 
-      <FormDialog
-        open={creating}
-        title="Neuer Patchplan"
-        onSubmit={async () => {
-          setFormError(undefined);
-          if (!title.trim()) { setFormError('Titel ist erforderlich.'); return; }
-          await create.mutateAsync();
-        }}
-        onCancel={() => setCreating(false)}
-        loading={create.isPending}
-        error={formError}
-      >
+      <FormDialog {...crud.dialogProps} title={crud.isEdit ? 'Patchplan bearbeiten' : 'Neuer Patchplan'} submitLabel={crud.isEdit ? 'Speichern' : 'Anlegen'}>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField label="Titel" value={title} required fullWidth autoFocus
-            onChange={(e) => setTitle(e.target.value)} />
-          <TextField label="Beschreibung" value={description} multiline minRows={2} fullWidth
-            onChange={(e) => setDescription(e.target.value)} />
+          <TextField label="Titel" value={form.title} required fullWidth
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
+            autoFocus
+            onChange={(e) => patch({ title: e.target.value })} />
+          <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
+            onChange={(e) => patch({ description: e.target.value })} />
         </Stack>
       </FormDialog>
 
       <ConfirmDialog
-        open={toDelete !== null}
+        {...crud.confirmProps}
         title="Patchplan löschen"
-        message={toDelete ? `Patchplan „${toDelete.title}" wirklich löschen?` : ''}
-        destructive
         confirmLabel="Löschen"
-        loading={del.isPending}
-        error={deleteError}
-        onConfirm={async () => { if (toDelete) await del.mutateAsync(toDelete.id); }}
-        onCancel={() => setToDelete(null)}
+        message={crud.toDelete ? `Patchplan „${crud.toDelete.title}" wirklich löschen?` : ''}
       />
     </Box>
   );

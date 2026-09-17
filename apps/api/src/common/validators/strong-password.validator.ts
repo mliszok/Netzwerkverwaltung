@@ -7,10 +7,27 @@ export const MIN_PASSWORD_LENGTH = 12;
 // Teilstring-Vergleich). Bewusst klein gehalten – verhindert die „Klassiker",
 // ohne ein grosses Woerterbuch mitzuschleppen. Greift zusaetzlich zur Laenge.
 const COMMON_PASSWORDS = [
-  'passwort', 'password', 'geheim', 'qwertz', 'qwerty', 'asdfgh',
-  '12345678', '123456789', '1234567890', '00000000', '11111111',
-  'admin', 'administrator', 'letmein', 'willkommen', 'welcome',
-  'netzwerk', 'changeme', 'change_me', 'iloveyou', 'superman',
+  'passwort',
+  'password',
+  'geheim',
+  'qwertz',
+  'qwerty',
+  'asdfgh',
+  '12345678',
+  '123456789',
+  '1234567890',
+  '00000000',
+  '11111111',
+  'admin',
+  'administrator',
+  'letmein',
+  'willkommen',
+  'welcome',
+  'netzwerk',
+  'changeme',
+  'change_me',
+  'iloveyou',
+  'superman',
 ];
 
 /** Prueft die Passwort-Policy: Mindestlaenge + nicht trivial/haeufig. */

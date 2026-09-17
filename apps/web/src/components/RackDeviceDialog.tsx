@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Box, Button, MenuItem, Stack, TextField } from '@mui/material';
 import CategoryIcon from '@mui/icons-material/Category';
+import DeleteIcon from '@mui/icons-material/Delete';
 import { api } from '../api/client';
+import { queryKeys, useRackDeviceCategories } from '../api/queries';
 import { FormDialog } from './FormDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { RackCategoryDialog } from './RackCategoryDialog';
 import { errorMessage } from '../lib/format';
-import type { RackDevice, RackDeviceCategory } from '../types';
+import { toast } from '../lib/toast';
+import { normalizePayload, numberOrUndefined } from '../lib/useCrudDialog';
+import type { RackDevice } from '../types';
 
 interface DeviceForm {
   name: string;
@@ -40,32 +45,30 @@ export function RackDeviceDialog({ open, onClose, rackId, device }: {
   const [form, setForm] = useState<DeviceForm>(EMPTY);
   const [error, setError] = useState<string>();
   const [manageCats, setManageCats] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
 
-  const { data: categories } = useQuery({
-    queryKey: ['rackDeviceCategories'],
-    queryFn: async () => (await api.get<RackDeviceCategory[]>('/rack-device-categories')).data,
-    enabled: open,
-  });
+  const { data: categories } = useRackDeviceCategories({ enabled: open });
 
   // Formular bei jedem Öffnen aus dem Gerät (oder leer) befüllen.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Formular beim Öffnen zurücksetzen; der Dialog bleibt gemountet
     if (open) { setForm(device ? toForm(device) : EMPTY); setError(undefined); }
   }, [open, device]);
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ['rack', String(rackId)] });
+  const refresh = () => qc.invalidateQueries({ queryKey: queryKeys.racks.detail(rackId) });
 
   const save = useMutation({
     mutationFn: async () => {
-      const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
-      const str = (s: string) => (s.trim() === '' ? undefined : s.trim());
-      const payload: Record<string, unknown> = {
-        name: form.name.trim(),
+      // '' → null: Management-IP, Seriennummer und Beschreibung lassen sich leeren.
+      const payload = normalizePayload({
+        name: form.name,
         categoryId: Number(form.categoryId),
-        rackUnits: num(form.rackUnits),
-        managementIp: str(form.managementIp),
-        serialNumber: str(form.serialNumber),
-        description: str(form.description),
-      };
+        rackUnits: numberOrUndefined(form.rackUnits),
+        managementIp: form.managementIp,
+        serialNumber: form.serialNumber,
+        description: form.description,
+      });
       if (device) {
         await api.patch(`/rack-devices/${device.id}`, payload);
       } else {
@@ -73,42 +76,57 @@ export function RackDeviceDialog({ open, onClose, rackId, device }: {
         await api.post('/rack-devices', { ...payload, rackId, rackPosition: null });
       }
     },
-    onSuccess: () => { refresh(); onClose(); },
+    onSuccess: () => {
+      refresh();
+      toast.success(device ? 'Rack-Gerät gespeichert.' : 'Rack-Gerät hinzugefügt – es liegt unter „Nicht montiert".');
+      onClose();
+    },
     onError: (e) => setError(errorMessage(e)),
   });
 
   const del = useMutation({
     mutationFn: async () => { if (device) await api.delete(`/rack-devices/${device.id}`); },
-    onSuccess: () => { refresh(); onClose(); },
-    onError: (e) => setError(errorMessage(e)),
+    onSuccess: () => { refresh(); toast.success('Rack-Gerät gelöscht.'); setConfirmDelete(false); onClose(); },
+    onError: (e) => setDeleteError(errorMessage(e)),
   });
 
   const submit = async () => {
     setError(undefined);
     if (!form.name.trim()) { setError('Name ist erforderlich.'); return; }
     if (!form.categoryId) { setError('Bitte eine Kategorie wählen.'); return; }
-    await save.mutateAsync();
+    if (form.rackUnits.trim() !== '' && (!Number.isInteger(Number(form.rackUnits)) || Number(form.rackUnits) < 1)) {
+      setError('Höhe muss eine positive ganze Zahl (HE) sein.'); return;
+    }
+    try { await save.mutateAsync(); } catch { /* Meldung steht in error */ }
   };
 
   return (
     <>
       <FormDialog
         open={open}
-        title={device ? 'Rack-Gerät bearbeiten' : 'Gerät hinzufügen'}
+        title={device ? 'Rack-Gerät bearbeiten' : 'Rack-Gerät hinzufügen'}
         onSubmit={submit}
         onCancel={onClose}
         loading={save.isPending || del.isPending}
         error={error}
+        secondaryActions={device && (
+          <Button color="error" startIcon={<DeleteIcon />} disabled={del.isPending}
+            onClick={() => { setDeleteError(undefined); setConfirmDelete(true); }}>
+            Löschen
+          </Button>
+        )}
       >
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField label="Name" value={form.name} required fullWidth autoFocus
+          <TextField label="Name" value={form.name} required fullWidth
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
+            autoFocus
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
           <Stack direction="row" spacing={1} alignItems="center">
-            <TextField select label="Kategorie" value={form.categoryId} fullWidth
+            <TextField select label="Kategorie" value={form.categoryId} fullWidth required
               onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}>
               {categories?.map((c) => (
                 <MenuItem key={c.id} value={String(c.id)}>
-                  <Box component="span" sx={{ display: 'inline-block', width: 12, height: 12, borderRadius: '3px', bgcolor: c.color, mr: 1, verticalAlign: 'middle' }} />
+                  <Box component="span" aria-hidden sx={{ display: 'inline-block', width: 12, height: 12, borderRadius: '3px', bgcolor: c.color, mr: 1, verticalAlign: 'middle' }} />
                   {c.name}
                 </MenuItem>
               ))}
@@ -120,6 +138,7 @@ export function RackDeviceDialog({ open, onClose, rackId, device }: {
           </Stack>
           <Stack direction="row" spacing={2}>
             <TextField label="Höhe (HE)" type="number" value={form.rackUnits} sx={{ maxWidth: 120 }}
+              inputProps={{ min: 1 }}
               onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))} />
             <TextField label="Management-IP" value={form.managementIp} fullWidth
               onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))} />
@@ -128,15 +147,20 @@ export function RackDeviceDialog({ open, onClose, rackId, device }: {
             onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))} />
           <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
-          {device && (
-            <Box>
-              <Button color="error" disabled={del.isPending} onClick={() => del.mutate()}>
-                Gerät löschen
-              </Button>
-            </Box>
-          )}
         </Stack>
       </FormDialog>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Rack-Gerät löschen"
+        message={device ? `Rack-Gerät „${device.name}" wirklich löschen?` : ''}
+        destructive
+        confirmLabel="Löschen"
+        loading={del.isPending}
+        error={deleteError}
+        onConfirm={async () => { try { await del.mutateAsync(); } catch { /* Meldung in deleteError */ } }}
+        onCancel={() => setConfirmDelete(false)}
+      />
 
       <RackCategoryDialog open={manageCats} onClose={() => setManageCats(false)} />
     </>

@@ -1,33 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, IconButton, LinearProgress, Snackbar, Stack, Tooltip, Typography,
+  Box, Button, Card, CardContent, Chip, Dialog, IconButton, Stack, Tooltip, Typography,
 } from '@mui/material';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import RouterIcon from '@mui/icons-material/Router';
 import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
 import DeveloperBoardIcon from '@mui/icons-material/DeveloperBoard';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import PrintIcon from '@mui/icons-material/Print';
 import {
-  DndContext, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors,
-  type DragEndEvent,
+  DndContext, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors,
+  type DragEndEvent, type KeyboardCoordinateGetter,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { api } from '../api/client';
+import { queryKeys, useDetail } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { RackDeviceDialog } from '../components/RackDeviceDialog';
 import { HistoryPanel } from '../components/HistoryPanel';
+import { PageHeader } from '../components/PageHeader';
+import { QueryState } from '../components/QueryState';
+import { roomCrumbs } from '../components/Breadcrumbs';
 import { errorMessage, roomLabel } from '../lib/format';
+import { toast } from '../lib/toast';
+import { useRecentlyOpened } from '../lib/useRecentlyOpened';
+import { contrastText, statusColors } from '../theme';
 import type { PatchPanel, Rack, RackDevice, SwitchModel } from '../types';
 
 const ROW_H = 26; // Pixel pro Höheneinheit (HE)
 const RACK_BORDER = 3;
 type ItemType = 'switch' | 'patchpanel' | 'rackdevice';
+
+const TYPE_LABEL: Record<ItemType, string> = { switch: 'Netzwerkknoten', patchpanel: 'Patchfeld', rackdevice: 'Rack-Gerät' };
 
 interface RackItem {
   key: string;
@@ -38,6 +47,8 @@ interface RackItem {
   rackUnits: number;
   rackPosition: number | null;
   color: string;
+  /** Detailseite (Switch/Patchfeld); Rack-Geräte haben keine. */
+  to?: string;
 }
 
 function collectItems(rack: Rack): RackItem[] {
@@ -49,7 +60,8 @@ function collectItems(rack: Rack): RackItem[] {
     sub: [s.vendor, s.model].filter(Boolean).join(' ') || `${s.portCount} Ports`,
     rackUnits: s.rackUnits,
     rackPosition: s.rackPosition ?? null,
-    color: '#1565c0',
+    color: statusColors.rackItem.switch,
+    to: `/switches/${s.id}`,
   }));
   const panels = (rack.patchPanels ?? []).map<RackItem>((p: PatchPanel) => ({
     key: `patchpanel:${p.id}`,
@@ -59,7 +71,8 @@ function collectItems(rack: Rack): RackItem[] {
     sub: `${p.portCount} Ports`,
     rackUnits: p.rackUnits,
     rackPosition: p.rackPosition ?? null,
-    color: '#ad7000',
+    color: statusColors.rackItem.patchpanel,
+    to: `/patchpanels/${p.id}`,
   }));
   const devices = (rack.rackDevices ?? []).map<RackItem>((d: RackDevice) => ({
     key: `rackdevice:${d.id}`,
@@ -69,7 +82,7 @@ function collectItems(rack: Rack): RackItem[] {
     sub: d.category?.name ?? '',
     rackUnits: d.rackUnits,
     rackPosition: d.rackPosition ?? null,
-    color: d.category?.color ?? '#607d8b',
+    color: d.category?.color ?? statusColors.rackItem.device,
   }));
   return [...switches, ...panels, ...devices];
 }
@@ -79,46 +92,63 @@ const iconFor = (t: ItemType) =>
     : t === 'patchpanel' ? <SettingsInputComponentIcon fontSize="small" />
       : <DeveloperBoardIcon fontSize="small" />;
 
+// Tastatur-Drag: Pfeil hoch/runter = eine Höheneinheit, links/rechts = zur Ablage bzw. zurück.
+const rackKeyboardCoordinates: KeyboardCoordinateGetter = (event, { currentCoordinates }) => {
+  switch (event.code) {
+    case 'ArrowUp': return { ...currentCoordinates, y: currentCoordinates.y - ROW_H };
+    case 'ArrowDown': return { ...currentCoordinates, y: currentCoordinates.y + ROW_H };
+    case 'ArrowLeft': return { ...currentCoordinates, x: currentCoordinates.x - 120 };
+    case 'ArrowRight': return { ...currentCoordinates, x: currentCoordinates.x + 120 };
+    default: return undefined;
+  }
+};
+
+const screenReaderInstructions = {
+  draggable: 'Leertaste oder Enter drücken, um das Element aufzunehmen; mit den Pfeiltasten hoch/runter je eine Höheneinheit verschieben, '
+    + 'rechts zur Ablage „Nicht montiert" bewegen; Leertaste oder Enter zum Ablegen, Escape zum Abbrechen.',
+};
+
 export function RackDetail() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const { canWrite: canEdit } = useRole();
-  const [error, setError] = useState<string>();
   const [deviceDialog, setDeviceDialog] = useState<{ open: boolean; device: RackDevice | null }>({ open: false, device: null });
 
-  const { data: rack, isLoading } = useQuery({
-    queryKey: ['rack', id],
-    queryFn: async () => (await api.get<Rack>(`/racks/${id}`)).data,
+  const q = useDetail<Rack>(queryKeys.racks.detail(id), `/racks/${id}`);
+  const rack = q.data;
+  const rackKey = queryKeys.racks.detail(id);
+
+  useRecentlyOpened(rack && {
+    path: `/racks/${rack.id}`, label: rack.name, type: 'Rack', sub: rack.room ? roomLabel(rack.room) : undefined,
   });
 
   const move = useMutation({
     mutationFn: async (item: { type: ItemType; id: number; rackPosition: number | null }) =>
       (await api.patch(`/racks/${id}/layout`, { items: [item] })).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['rack', id] }),
-    onError: (e) => setError(errorMessage(e)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: rackKey }),
+    onError: (e) => toast.error(errorMessage(e)),
   });
 
   const items = useMemo(() => (rack ? collectItems(rack) : []), [rack]);
-  const mounted = items.filter((i) => i.rackPosition != null);
-  const tray = items.filter((i) => i.rackPosition == null);
+  const mounted = useMemo(() => items.filter((i) => i.rackPosition != null), [items]);
+  const tray = useMemo(() => items.filter((i) => i.rackPosition == null), [items]);
 
-  // Maus: Drag ab 4px Bewegung. Touch: Drag erst nach kurzem Halten,
-  // damit ein Wisch über das Rack die Seite scrollt statt zu draggen.
+  // Maus: Drag ab 4px Bewegung (ein Klick ohne Bewegung öffnet die Detailseite).
+  // Touch: Drag erst nach kurzem Halten, damit ein Wisch über das Rack die Seite scrollt.
+  // Tastatur: Leertaste/Enter nimmt auf, Pfeiltasten verschieben.
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: rackKeyboardCoordinates }),
   );
 
-  if (isLoading || !rack) return <LinearProgress />;
-
-  const onEditDevice = (id: number) => {
-    const d = (rack.rackDevices ?? []).find((x) => x.id === id) ?? null;
+  const onEditDevice = (deviceId: number) => {
+    const d = (rack?.rackDevices ?? []).find((x) => x.id === deviceId) ?? null;
     setDeviceDialog({ open: true, device: d });
   };
 
   const handleDragEnd = (e: DragEndEvent) => {
-    if (!canEdit || !e.over) return;
+    if (!canEdit || !e.over || !rack) return;
     const item = items.find((i) => i.key === e.active.id);
     if (!item) return;
     const overId = String(e.over.id);
@@ -137,59 +167,59 @@ export function RackDetail() {
   };
 
   return (
-    <Box>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
-        <Button startIcon={<ArrowBackIcon />} size="small" sx={{ displayPrint: 'none' }}
-          onClick={() => navigate('/racks')}>Racks</Button>
-        <Typography variant="h5">{rack.name}</Typography>
-        <Box sx={{ flex: 1 }} />
-        <Button size="small" startIcon={<PrintIcon />} sx={{ displayPrint: 'none', mr: 1 }}
-          onClick={() => window.print()}>
-          Drucken
-        </Button>
-        {canEdit && (
-          <Button variant="contained" size="small" startIcon={<AddIcon />}
-            onClick={() => setDeviceDialog({ open: true, device: null })}>
-            Gerät hinzufügen
-          </Button>
-        )}
-      </Stack>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {rack.heightUnits} HE{rack.room ? ` · ${roomLabel(rack.room)}` : ''}
-        {canEdit ? ' · Geräte per Drag & Drop positionieren' : ''}
-      </Typography>
+    <QueryState query={q} backTo="/racks" backLabel="Zurück zu den Racks" notFoundTitle="Rack nicht gefunden">
+      {(r) => (
+        <Box>
+          <PageHeader
+            breadcrumbs={[...roomCrumbs(r.room), { label: r.name }]}
+            title={r.name}
+            subtitle={[`${r.heightUnits} HE`, r.room ? roomLabel(r.room) : null, canEdit ? 'Einbauten per Drag & Drop oder Tastatur positionieren' : null]
+              .filter(Boolean).join(' · ')}
+            actions={(
+              <>
+                <Button size="small" startIcon={<PrintIcon />} onClick={() => window.print()}>
+                  Drucken
+                </Button>
+                {canEdit && (
+                  <Button variant="contained" size="small" startIcon={<AddIcon />}
+                    onClick={() => setDeviceDialog({ open: true, device: null })}>
+                    Rack-Gerät hinzufügen
+                  </Button>
+                )}
+              </>
+            )}
+          />
 
-      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} alignItems="flex-start">
-          <RackFrame rack={rack} mounted={mounted} canEdit={canEdit} onEditDevice={onEditDevice} />
-          {/* Ablage, Foto und Verlauf gehören nicht auf den Ausdruck – dort zählt nur die Rack-Belegung. */}
-          <Box sx={{ displayPrint: 'none' }}>
-            <Tray items={tray} canEdit={canEdit} onEditDevice={onEditDevice} />
-          </Box>
-          <Box sx={{ displayPrint: 'none' }}>
-            <RackPhotoCard rack={rack} canEdit={canEdit} onError={setError} />
-          </Box>
-        </Stack>
-      </DndContext>
+          <DndContext sensors={sensors} onDragEnd={handleDragEnd} accessibility={{ screenReaderInstructions }}>
+            {/* Umbrechen statt Abschneiden: Rack, Ablage und Foto stehen nebeneinander, sobald Platz ist. */}
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3, alignItems: 'flex-start' }}>
+              <RackFrame rack={r} mounted={mounted} canEdit={canEdit} onEditDevice={onEditDevice} />
+              {/* Ablage, Foto und Verlauf gehören nicht auf den Ausdruck – dort zählt nur die Rack-Belegung. */}
+              <Box sx={{ displayPrint: 'none', flex: '1 1 240px', maxWidth: 360 }}>
+                <Tray items={tray} canEdit={canEdit} onEditDevice={onEditDevice} />
+              </Box>
+              <Box sx={{ displayPrint: 'none', flex: '1 1 240px', maxWidth: 360 }}>
+                <RackPhotoCard rack={r} canEdit={canEdit} />
+              </Box>
+            </Box>
+          </DndContext>
 
-      <Card sx={{ mt: 3, maxWidth: 600, displayPrint: 'none' }}>
-        <CardContent>
-          <Typography variant="h6" gutterBottom>Verlauf</Typography>
-          <HistoryPanel objectType="Racks" objectId={rack.id} />
-        </CardContent>
-      </Card>
+          <Card sx={{ mt: 3, maxWidth: 600, displayPrint: 'none' }}>
+            <CardContent>
+              <Typography variant="h6" component="h2" gutterBottom>Verlauf</Typography>
+              <HistoryPanel objectType="Racks" objectId={r.id} />
+            </CardContent>
+          </Card>
 
-      <RackDeviceDialog
-        open={deviceDialog.open}
-        onClose={() => setDeviceDialog({ open: false, device: null })}
-        rackId={rack.id}
-        device={deviceDialog.device}
-      />
-
-      <Snackbar open={!!error} autoHideDuration={5000} onClose={() => setError(undefined)}>
-        <Alert severity="error" onClose={() => setError(undefined)}>{error}</Alert>
-      </Snackbar>
-    </Box>
+          <RackDeviceDialog
+            open={deviceDialog.open}
+            onClose={() => setDeviceDialog({ open: false, device: null })}
+            rackId={r.id}
+            device={deviceDialog.device}
+          />
+        </Box>
+      )}
+    </QueryState>
   );
 }
 
@@ -200,11 +230,11 @@ function RackFrame({ rack, mounted, canEdit, onEditDevice }: {
   const rackInnerHeight = rack.heightUnits * ROW_H;
   const rackOuterHeight = rackInnerHeight + RACK_BORDER * 2;
   return (
-    <Card>
+    <Card sx={{ flex: '0 0 auto' }}>
       <CardContent>
-        <Box sx={{ display: 'flex' }}>
+        <Box sx={{ display: 'flex' }} role="group" aria-label={`Rack ${rack.name}, ${rack.heightUnits} Höheneinheiten`}>
           {/* HE-Nummerierung */}
-          <Box sx={{ mr: 0.5, pt: `${RACK_BORDER}px`, pb: `${RACK_BORDER}px` }}>
+          <Box sx={{ mr: 0.5, pt: `${RACK_BORDER}px`, pb: `${RACK_BORDER}px` }} aria-hidden>
             {units.map((u) => (
               <Box key={u} sx={{ height: ROW_H, display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
                 pr: 0.5, fontSize: 11, color: 'text.secondary', fontVariantNumeric: 'tabular-nums', minWidth: 22 }}>
@@ -214,8 +244,10 @@ function RackFrame({ rack, mounted, canEdit, onEditDevice }: {
           </Box>
 
           {/* Rack-Körper: Slots als Hintergrund, Geräte absolut positioniert */}
-          <Box sx={{ position: 'relative', width: 320, border: `${RACK_BORDER}px solid`, borderColor: 'grey.700',
-            borderRadius: 1, bgcolor: '#11141a', height: rackOuterHeight }}>
+          <Box sx={(t) => ({
+            position: 'relative', width: { xs: 260, sm: 320 }, border: `${RACK_BORDER}px solid`, borderColor: 'grey.700',
+            borderRadius: 1, bgcolor: t.palette.surfaces.rackBody, height: rackOuterHeight,
+          })}>
             {units.map((u) => <Slot key={u} u={u} canEdit={canEdit} />)}
             {mounted.map((item) => (
               <MountedItem key={item.key} item={item} heightUnits={rack.heightUnits} canEdit={canEdit} onEditDevice={onEditDevice} />
@@ -230,36 +262,63 @@ function RackFrame({ rack, mounted, canEdit, onEditDevice }: {
 function Slot({ u, canEdit }: { u: number; canEdit: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id: `u-${u}`, disabled: !canEdit });
   return (
-    <Box ref={setNodeRef} sx={{
-      height: ROW_H, borderBottom: '1px dashed', borderColor: 'rgba(255,255,255,0.06)',
-      bgcolor: isOver ? 'rgba(25,118,210,0.25)' : 'transparent',
-    }} />
+    <Box ref={setNodeRef} sx={(t) => ({
+      height: ROW_H, borderBottom: '1px dashed', borderColor: t.palette.surfaces.rackSlotBorder,
+      bgcolor: isOver ? t.palette.surfaces.dropHighlight : 'transparent',
+    })} />
+  );
+}
+
+/** Kleine Schaltfläche in einem Einbau (Bearbeiten/Öffnen), die keinen Drag auslöst. */
+function ItemAction({ label, onClick, children, color }: {
+  label: string; onClick: () => void; children: React.ReactNode; color: string;
+}) {
+  return (
+    <Tooltip title={label}>
+      <IconButton
+        size="small" aria-label={label}
+        sx={{ color, p: 0.25, '@media (pointer: coarse)': { p: 0.75 } }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); onClick(); }}
+      >
+        {children}
+      </IconButton>
+    </Tooltip>
   );
 }
 
 function MountedItem({ item, heightUnits, canEdit, onEditDevice }: {
   item: RackItem; heightUnits: number; canEdit: boolean; onEditDevice: (id: number) => void;
 }) {
+  const navigate = useNavigate();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: item.key, disabled: !canEdit,
   });
   // Oberkante: vom oberen Rand bis zur obersten belegten HE.
   const top = (heightUnits - (item.rackPosition! + item.rackUnits - 1)) * ROW_H;
+  const fg = contrastText(item.color);
+  const openItem = () => { if (item.to) navigate(item.to); };
   return (
     <Box
       ref={setNodeRef}
       {...listeners}
       {...attributes}
+      aria-label={`${TYPE_LABEL[item.type]} ${item.label}, HE ${item.rackPosition}${item.rackUnits > 1 ? ` bis ${item.rackPosition! + item.rackUnits - 1}` : ''}`}
+      // Klick ohne Drag (Maus-Sensor startet erst ab 4 px) öffnet die Detailseite.
+      onClick={openItem}
+      onKeyDown={(e) => { if (!canEdit && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openItem(); } }}
       sx={{
         position: 'absolute', left: 4, right: 4, top, height: item.rackUnits * ROW_H - 4, mt: '2px',
-        bgcolor: item.color, color: '#fff', borderRadius: 0.75, px: 1,
+        bgcolor: item.color, color: fg, borderRadius: 0.75, px: 1,
         display: 'flex', alignItems: 'center', gap: 0.75, overflow: 'hidden',
-        cursor: canEdit ? 'grab' : 'default', userSelect: 'none',
+        cursor: canEdit ? 'grab' : item.to ? 'pointer' : 'default', userSelect: 'none',
         // 'manipulation' statt 'none': Wischen scrollt weiter, erst Halten startet den Drag.
         touchAction: 'manipulation',
         boxShadow: 2, opacity: isDragging ? 0.4 : 1,
         transform: CSS.Translate.toString(transform), zIndex: isDragging ? 10 : 1,
-        '&:hover': canEdit ? { filter: 'brightness(1.1)' } : undefined,
+        '&:hover': item.to || canEdit ? { filter: 'brightness(1.1)' } : undefined,
+        '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.light', outlineOffset: 1 },
       }}
     >
       {iconFor(item.type)}
@@ -271,14 +330,15 @@ function MountedItem({ item, heightUnits, canEdit, onEditDevice }: {
           <Typography variant="caption" sx={{ fontSize: 10, opacity: 0.85, whiteSpace: 'nowrap' }}>{item.sub}</Typography>
         )}
       </Box>
+      {item.to && (
+        <ItemAction label={`${TYPE_LABEL[item.type]} ${item.label} öffnen`} onClick={openItem} color={fg}>
+          <OpenInNewIcon sx={{ fontSize: 14, '@media (pointer: coarse)': { fontSize: 18 } }} />
+        </ItemAction>
+      )}
       {canEdit && item.type === 'rackdevice' && (
-        <IconButton
-          size="small" sx={{ color: '#fff', p: 0.25, '@media (pointer: coarse)': { p: 0.75 } }}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => { e.stopPropagation(); onEditDevice(item.id); }}
-        >
+        <ItemAction label={`${item.label} bearbeiten`} onClick={() => onEditDevice(item.id)} color={fg}>
           <EditIcon sx={{ fontSize: 14, '@media (pointer: coarse)': { fontSize: 18 } }} />
-        </IconButton>
+        </ItemAction>
       )}
     </Box>
   );
@@ -288,40 +348,41 @@ function MountedItem({ item, heightUnits, canEdit, onEditDevice }: {
  * Foto-Karte neben dem Rack: Bild wird (authentifiziert) als Blob geladen,
  * Hochladen/Ersetzen per Datei-Dialog, Klick öffnet eine Vollbild-Vorschau.
  */
-function RackPhotoCard({ rack, canEdit, onError }: {
-  rack: Rack; canEdit: boolean; onError: (m: string) => void;
-}) {
+function RackPhotoCard({ rack, canEdit }: { rack: Rack; canEdit: boolean }) {
   const qc = useQueryClient();
-  const [url, setUrl] = useState<string | null>(null);
+  const [blobUrl, setUrl] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
+  // Ohne Foto wird nichts angezeigt (eine evtl. noch gesetzte alte Object-URL wurde im Cleanup widerrufen).
+  const photoStamp = rack.photo?.updatedAt ?? null;
+  const url = rack.photo ? blobUrl : null;
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Bilddaten als Blob laden (mit Auth-/Tenant-Header) und als Object-URL anzeigen.
   // updatedAt im Dep-Array sorgt nach Ersetzen für ein frisches Bild.
   useEffect(() => {
-    if (!rack.photo) { setUrl(null); return; }
+    if (photoStamp == null) return;
     let active = true;
     let created: string | null = null;
     api.get(`/racks/${rack.id}/photo`, { responseType: 'blob' })
       .then((res) => { if (!active) return; created = URL.createObjectURL(res.data); setUrl(created); })
       .catch(() => { if (active) setUrl(null); });
     return () => { active = false; if (created) URL.revokeObjectURL(created); };
-  }, [rack.id, rack.photo?.updatedAt]);
+  }, [rack.id, photoStamp]);
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ['rack', String(rack.id)] });
+  const refresh = () => qc.invalidateQueries({ queryKey: queryKeys.racks.detail(rack.id) });
   const upload = useMutation({
     mutationFn: async (file: File) => {
       const fd = new FormData();
       fd.append('file', file);
       await api.post(`/racks/${rack.id}/photo`, fd);
     },
-    onSuccess: refresh,
-    onError: (e) => onError(errorMessage(e)),
+    onSuccess: () => { refresh(); toast.success('Foto gespeichert.'); },
+    onError: (e) => toast.error(errorMessage(e)),
   });
   const del = useMutation({
     mutationFn: async () => { await api.delete(`/racks/${rack.id}/photo`); },
-    onSuccess: refresh,
-    onError: (e) => onError(errorMessage(e)),
+    onSuccess: () => { refresh(); toast.success('Foto entfernt.'); },
+    onError: (e) => toast.error(errorMessage(e)),
   });
 
   const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -331,10 +392,10 @@ function RackPhotoCard({ rack, canEdit, onError }: {
   };
 
   return (
-    <Card sx={{ minWidth: 240, maxWidth: 360 }}>
+    <Card>
       <CardContent>
         <Stack direction="row" alignItems="center" sx={{ mb: 1 }}>
-          <Typography variant="subtitle2" sx={{ flex: 1 }}>Foto</Typography>
+          <Typography variant="subtitle2" component="h2" sx={{ flex: 1 }}>Foto</Typography>
           {canEdit && (
             <Button size="small" startIcon={<PhotoCameraIcon />} disabled={upload.isPending}
               onClick={() => inputRef.current?.click()}>
@@ -342,21 +403,25 @@ function RackPhotoCard({ rack, canEdit, onError }: {
             </Button>
           )}
         </Stack>
-        <input ref={inputRef} type="file" accept="image/*" hidden onChange={pick} />
+        <input ref={inputRef} type="file" accept="image/*" hidden onChange={pick} aria-label="Rack-Foto auswählen" />
         {url ? (
           <>
             <Box
-              component="img" src={url} alt={`Foto ${rack.name}`}
+              component="button"
+              type="button"
               onClick={() => setZoom(true)}
-              sx={{ width: '100%', borderRadius: 1, cursor: 'zoom-in', display: 'block' }}
-            />
+              aria-label="Foto vergrößern"
+              sx={{ p: 0, border: 0, bgcolor: 'transparent', width: '100%', cursor: 'zoom-in', display: 'block', borderRadius: 1, overflow: 'hidden' }}
+            >
+              <Box component="img" src={url} alt={`Foto ${rack.name}`} sx={{ width: '100%', display: 'block' }} />
+            </Box>
             {canEdit && (
               <Button size="small" color="error" startIcon={<DeleteIcon />} sx={{ mt: 1 }}
                 disabled={del.isPending} onClick={() => del.mutate()}>
                 Foto entfernen
               </Button>
             )}
-            <Dialog open={zoom} onClose={() => setZoom(false)} maxWidth="lg">
+            <Dialog open={zoom} onClose={() => setZoom(false)} maxWidth="lg" aria-label={`Foto ${rack.name}`}>
               <Box component="img" src={url} alt={`Foto ${rack.name}`}
                 sx={{ maxWidth: '90vw', maxHeight: '90vh', display: 'block' }} />
             </Dialog>
@@ -376,12 +441,12 @@ function Tray({ items, canEdit, onEditDevice }: {
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'tray', disabled: !canEdit });
   return (
-    <Card sx={{ minWidth: 240 }}>
+    <Card>
       <CardContent ref={setNodeRef} sx={{ bgcolor: isOver ? 'action.hover' : undefined, minHeight: 120 }}>
-        <Typography variant="subtitle2" sx={{ mb: 1 }}>Nicht montiert</Typography>
+        <Typography variant="subtitle2" component="h2" sx={{ mb: 1 }}>Nicht montiert</Typography>
         {items.length === 0 ? (
           <Typography variant="caption" color="text.secondary">
-            {canEdit ? 'Geräte hierher ziehen, um sie aus dem Rack zu nehmen.' : 'Alle Geräte sind montiert.'}
+            {canEdit ? 'Einbauten hierher ziehen, um sie aus dem Rack zu nehmen.' : 'Alle Einbauten sind montiert.'}
           </Typography>
         ) : (
           <Stack spacing={1}>
@@ -396,19 +461,26 @@ function Tray({ items, canEdit, onEditDevice }: {
 function TrayItem({ item, canEdit, onEditDevice }: {
   item: RackItem; canEdit: boolean; onEditDevice: (id: number) => void;
 }) {
+  const navigate = useNavigate();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: item.key, disabled: !canEdit,
   });
+  const fg = contrastText(item.color);
+  const openItem = () => { if (item.to) navigate(item.to); };
   return (
     <Box
       ref={setNodeRef}
       {...listeners}
       {...attributes}
+      aria-label={`${TYPE_LABEL[item.type]} ${item.label}, nicht montiert`}
+      onClick={openItem}
+      onKeyDown={(e) => { if (!canEdit && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openItem(); } }}
       sx={{
         display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1,
-        bgcolor: item.color, color: '#fff', cursor: canEdit ? 'grab' : 'default',
+        bgcolor: item.color, color: fg, cursor: canEdit ? 'grab' : item.to ? 'pointer' : 'default',
         userSelect: 'none', touchAction: 'manipulation',
         opacity: isDragging ? 0.4 : 1, transform: CSS.Translate.toString(transform),
+        '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.light', outlineOffset: 1 },
       }}
     >
       {iconFor(item.type)}
@@ -416,16 +488,17 @@ function TrayItem({ item, canEdit, onEditDevice }: {
         <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', lineHeight: 1.1 }}>{item.label}</Typography>
         <Typography variant="caption" sx={{ fontSize: 10, opacity: 0.85 }}>{item.sub}</Typography>
       </Box>
-      {canEdit && item.type === 'rackdevice' && (
-        <IconButton
-          size="small" sx={{ color: '#fff', p: 0.25, '@media (pointer: coarse)': { p: 0.75 } }}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => { e.stopPropagation(); onEditDevice(item.id); }}
-        >
-          <EditIcon sx={{ fontSize: 14, '@media (pointer: coarse)': { fontSize: 18 } }} />
-        </IconButton>
+      {item.to && (
+        <ItemAction label={`${TYPE_LABEL[item.type]} ${item.label} öffnen`} onClick={openItem} color={fg}>
+          <OpenInNewIcon sx={{ fontSize: 14, '@media (pointer: coarse)': { fontSize: 18 } }} />
+        </ItemAction>
       )}
-      <Chip size="small" label={`${item.rackUnits} HE`} sx={{ bgcolor: 'rgba(0,0,0,0.25)', color: '#fff', height: 18, fontSize: 10 }} />
+      {canEdit && item.type === 'rackdevice' && (
+        <ItemAction label={`${item.label} bearbeiten`} onClick={() => onEditDevice(item.id)} color={fg}>
+          <EditIcon sx={{ fontSize: 14, '@media (pointer: coarse)': { fontSize: 18 } }} />
+        </ItemAction>
+      )}
+      <Chip size="small" label={`${item.rackUnits} HE`} sx={{ bgcolor: 'rgba(0,0,0,0.25)', color: fg, height: 18, fontSize: 10 }} />
     </Box>
   );
 }

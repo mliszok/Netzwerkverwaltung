@@ -1,10 +1,7 @@
 import { PrismaClient, Role } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
-import {
-  isStrongPassword,
-  MIN_PASSWORD_LENGTH,
-} from './common/validators/strong-password.validator';
+import { isStrongPassword, MIN_PASSWORD_LENGTH } from './common/validators/strong-password.validator';
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -42,9 +39,7 @@ async function main() {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(1420001)::text AS locked`;
       const userCount = await tx.user.count();
       if (userCount > 0) {
-        throw new Error(
-          'Bootstrap abgebrochen: Es existiert bereits mindestens ein Benutzer.',
-        );
+        throw new Error('Bootstrap abgebrochen: Es existiert bereits mindestens ein Benutzer.');
       }
       const tenant = await tx.tenant.create({
         data: { name: tenantName, patchPlanningEnabled: true },

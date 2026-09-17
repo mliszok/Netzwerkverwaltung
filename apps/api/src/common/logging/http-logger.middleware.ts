@@ -51,7 +51,6 @@ export class HttpLoggerMiddleware implements NestMiddleware {
         userId: this.ctx.userId,
         tenantId: this.ctx.tenantId,
       };
-      // eslint-disable-next-line no-console
       console.log(JSON.stringify(line));
     });
 

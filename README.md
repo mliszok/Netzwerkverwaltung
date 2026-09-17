@@ -5,12 +5,14 @@ Verkabelung, VLANs, IP-Adressräumen und Patchverbindungen. Ein vollständiges
 Monorepo (NestJS + PostgreSQL + React) rund um die durchgängige Verbindungskette
 
 ```
-Switch-Port → Patchfeld → Datendose → Endgerät
+Switch-Port → Patchfeld-Port → Datendose → Endgerät
 ```
 
-inklusive grafischer Switch- und Rack-Ansicht, IPAM, globaler Suche, Dashboard
-mit Konsistenzprüfung, automatischer Topologieerkennung (LLDP via SNMP),
-Erreichbarkeitsprüfung, Backup und rollenbasierter Authentifizierung (JWT + RBAC).
+inklusive grafischer Port- und Rack-Ansicht, IPAM, globaler Suche, Dashboard
+mit Konsistenzprüfung, Patchplanung, automatischer Topologieerkennung (LLDP via
+SNMP), Erreichbarkeitsprüfung, Backup und rollenbasierter Authentifizierung
+(JWT + RBAC). Begriffe der Oberfläche (Netzwerkknoten, Datendose, Rack-Gerät …)
+erklärt das Glossar in der [Benutzeranleitung](BENUTZERANLEITUNG.md#16-begriffe-glossar).
 
 > 📘 **Entwicklung:** [INSTALL.md](INSTALL.md) ·
 > 🚀 **Produktivinstallation:** [docs/INSTALLATION.md](docs/INSTALLATION.md) ·
@@ -145,7 +147,34 @@ Verbindungskette bis zum „Telefon Empfang" verfolgen. Alternativ oben die
 
 ---
 
-## Tests
+## Tests und Code-Qualität
+
+### Unit-Tests (ohne Datenbank)
+
+Die reinen Helfer des Backends (IPv4/CIDR, CSV-Parser, Secret-Verschlüsselung,
+Port-Namensschema, Rack-Belegung, Netzwerk-Validatoren, Audit-Payload-Kürzung,
+ENV-Startprüfung) sind mit Jest getestet (`apps/api/src/**/*.spec.ts`). Sie
+brauchen weder Datenbank noch laufende API:
+
+```bash
+npm test                                 # = Unit-Tests der API
+npm run test:unit --workspace apps/api   # dasselbe direkt im Workspace
+```
+
+### Lint und Formatierung
+
+ESLint 9 (Flat Config in `eslint.config.mjs`, getrennte Blöcke für API und
+Web) und Prettier (`.prettierrc`). Das Backend kompiliert mit `strict: true`.
+
+```bash
+npm run lint           # API + Web
+npm run lint:api       # nur Backend (läuft in der CI)
+npm run lint:web       # nur Frontend (bekannte Altlasten, noch nicht in der CI)
+npm run format         # Prettier auf apps/api anwenden
+npm run format:check   # Prettier-Prüfung für apps/api
+```
+
+### End-to-end-Tests (mit Testdatenbank)
 
 End-to-end-Tests (Jest + Supertest) sichern die kritischen Mechanismen ab:
 Auth/RBAC, Mandanten-Isolation und die automatische Port-Status-Ableitung.
@@ -159,12 +188,16 @@ docker exec netzwerkverwaltung-db psql -U netadmin -d postgres -c "CREATE DATABA
 # 2) Migrationen auf die Testdatenbank anwenden
 npm run test:e2e:deploy --workspace apps/api
 
-# 3) Tests ausführen
+# 3) Tests ausführen (alternativ im Root: npm run test:e2e)
 npm run test:e2e --workspace apps/api
 ```
 
 Der Testlauf leert die Testdatenbank zu Beginn und bricht zur Sicherheit ab,
 falls `DATABASE_URL` nicht auf `netzwerkverwaltung_test` zeigt.
+
+Die CI (`.github/workflows/ci.yml`) führt `lint:api`, die Unit-Tests, den
+Prisma-Drift-Check, die e2e-Tests, `tsc` für API und Web sowie die
+Docker-Builds aus.
 
 ---
 
@@ -241,27 +274,36 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - ✅ Auth mit kurzlebigem JWT-Access-Token im Arbeitsspeicher, rotierendem
   HttpOnly-Refresh-Cookie und RBAC (3 Rollen)
 - ✅ Vollständiges Datenmodell (Standort-Hierarchie, Hardware, Verbindungskette)
-- ✅ Grafische Switchansicht mit farbcodierten Ports + Hover-Details
-- ✅ Verbindungskette in „3 Klicks" (anklickbar, bidirektional navigierbar)
-- ✅ Globale Suche (Switch, Port, VLAN, Raum, Dose, IP, MAC, Seriennummer)
-- ✅ Dashboard mit Kennzahlen + automatischer Konsistenzprüfung
+- ✅ Grafische Portansicht je Netzwerkknoten (Switch/SD-RED) mit farbcodierten Ports, Port-Drawer
+  (Bearbeiten, VLAN, Verkabelung), Mehrfachauswahl mit Sammelaktion, Namensschema + „Ports umbenennen"
+- ✅ Verbindungskette in „3 Klicks" (anklickbar, bidirektional navigierbar, inkl. Glasfaser-Strecken)
+- ✅ Globale Suche (Netzwerkknoten, Port, VLAN, Gebäude/Etage/Raum, Rack, Rack-Gerät, Datendose,
+  Patchfeld, Gerät, Subnetz, IP-Reservierung, IP, MAC, Seriennummer)
+- ✅ Dashboard mit Kennzahlen, Onboarding-Checkliste, „Zuletzt geöffnet" + automatischer Konsistenzprüfung
 - ✅ Änderungshistorie / Auditlog (zentral über alle CRUD, eigene „Änderungen"-Seite mit Filtern & Diff)
 - ✅ Datendosen als „defekt" markierbar (Status, Filter, Dashboard-KPI, Sperre für Neuzuordnung)
 - ✅ Dark/Light Mode, responsives Layout
-- ✅ Vollständige Verwaltungs-UIs (Anlegen/Bearbeiten/Löschen) für alle Stammdaten
+- ✅ Vollständige Verwaltungs-UIs (Anlegen/Bearbeiten/Löschen) für alle Stammdaten, Mehrfachanlage
+  von Etagen/Räumen/Datendosen, Raum direkt aus der Auswahl anlegen
 - ✅ Mandantenfähigkeit (Multi-Tenancy) inkl. Umschalter und Standard-Mandant
-- ✅ Port-Verkabelung + Direktanschluss von Geräten; automatischer Port-Status
-- ✅ Einstellungen: eigenes Konto, Benutzer- und Mandantenverwaltung
-- ✅ Dokumenten-Export (Portliste & Patchplan als CSV/Excel/PDF)
+- ✅ Port-Verkabelung (Patchfeld, Uplink) + Anschluss von Endgeräten an Datendose oder Switch-Port;
+  automatischer Port-Status; Patchen vom Patchfeld aus inkl. Bulk-Patch 1:1 und „Datendosen zuordnen"
+- ✅ Einstellungen: eigenes Konto, Benutzer- (mit Letzter-Administrator-Schutz) und Mandantenverwaltung,
+  SNMP-Standard, Sicherung mit Strukturprüfung, Audit-Aufbewahrung, Betrieb, Updates
+- ✅ Dokumenten-Export (Portliste & Verbindungsliste als CSV/Excel/PDF) und Druckansichten
 - ✅ e2e-Testsuite (Jest) + CI (GitHub Actions)
-- ✅ Grafische Rack-Editoransicht (Drag & Drop, mit Höheneinheiten)
-- ✅ Sonstige Rack-Geräte (Firewall/USV/…) mit farbigen Kategorien
-- ✅ QR-Code-Etiketten (Switches/Dosen/Geräte/Racks) mit Deep-Link & Druckansicht
-- ✅ Patchplanung (Entwurf → Genehmigt → Umgesetzt) – optionales Tool, pro Mandant aktivierbar
-- ✅ IPAM: Subnetze mit zur Laufzeit abgeleiteter IP-Belegung
-- ✅ TCP-Erreichbarkeitsprüfung (kein ICMP) für Geräte/Switches
-- ✅ CSV-Import (Endgeräte) und Mandanten-Backup als JSON (+ Voll-Backup via `pg_dump`, siehe [BACKUP.md](BACKUP.md))
-- ✅ SNMP-Konfiguration je Switch und als Mandanten-Standard (Secrets verschlüsselt)
+- ✅ Grafische Rack-Editoransicht (Drag & Drop oder Tastatur, Höheneinheiten, freie HE beim Anlegen, Rack-Foto)
+- ✅ Rack-Geräte (Firewall/USV/…) mit farbigen Kategorien
+- ✅ QR-Code-Etiketten (Netzwerkknoten/Datendosen/Geräte/Racks) mit Deep-Link, Druckansicht und QR-Scan
+- ✅ Patchplanung (Entwurf → Genehmigt → Umgesetzt) mit Planprüfung, „In Patchplan aufnehmen" aus dem
+  Port-Drawer und Druck-Arbeitsliste – optionales Tool, pro Mandant aktivierbar
+- ✅ IPAM: Subnetze mit zur Laufzeit abgeleiteter IP-Belegung, IP-Reservierungen, IP-Lookup und
+  „Nächste freie" im Geräteformular, Gerät aus Reservierung anlegen
+- ✅ TCP-Erreichbarkeitsprüfung (kein ICMP) für Geräte/Netzwerkknoten
+- ✅ CSV-Importe mit Probelauf (Endgeräte, Datendosen, Verbindungen) und Mandanten-Backup als JSON
+  (+ Voll-Backup via `pg_dump`, siehe [BACKUP.md](BACKUP.md))
+- ✅ SNMP-Konfiguration je Netzwerkknoten (mit „SNMP testen"/„Link-Status abrufen") und als
+  Mandanten-Standard (Secrets verschlüsselt)
 - ✅ Automatische Topologieerkennung über LLDP via SNMP (Uplink-Vorschläge mit Review)
 - ✅ Grafische React-Flow-Topologie und Soll/Ist-Abweichungsreport
 - ✅ DSGVO-Selbstauskunft und Benutzer-Anonymisierung
@@ -284,10 +326,62 @@ Ausführlicher Arbeits-Backlog: [BACKLOG.md](BACKLOG.md).
 
 ---
 
+## Upgrade-Hinweise
+
+### Upgrade-Hinweis: Migration `20260917100000_indexes_and_unique_constraints`
+
+Diese Migration legt Indizes an und erzwingt drei Eindeutigkeiten künftig auf
+Datenbankebene, die bisher nur in der Anwendung geprüft wurden: Switch-Hostname
+je Mandant, Dosen-Bezeichnung je Raum und Subnetz-CIDR je Mandant. Sie läuft
+automatisch beim ersten Start des neuen API-Images (`prisma migrate deploy`).
+
+- **Hostname- und Dosen-Duplikate** werden automatisch bereinigt: der älteste
+  Datensatz bleibt unverändert, alle weiteren erhalten das Suffix `-<id>`
+  (z. B. `sw-core` → `sw-core-17`). Jede Umbenennung wird als `NOTICE` im
+  Migrationslog ausgegeben (`docker compose logs api` bzw. `docker logs nv-api`). Bitte anschließend fachlich prüfen.
+- **Doppelte Subnetz-CIDRs blockieren die Migration** – sie lassen sich nicht
+  automatisch zusammenführen (unterschiedliche Namen/Gateways/VLANs möglich).
+  Der API-Container startet dann nicht. Deshalb **vor dem Update** prüfen
+  (Prüf-SQL aus dem Migrationskopf):
+
+  ```sql
+  SELECT "tenantId", cidr, count(*) FROM "Subnet" GROUP BY 1,2 HAVING count(*) > 1;
+  ```
+
+  z. B. `docker compose exec db psql -U netadmin -d netzwerkverwaltung -c "<SQL>"`. Liefert die Abfrage keine Zeile, läuft die Migration
+  durch; andernfalls die betroffenen Subnetze in der Oberfläche (IPAM)
+  zusammenführen oder löschen und erst dann updaten.
+- Wie vor jedem Update: vollständiges Datenbank-Backup (`pg_dump`, siehe
+  `BACKUP.md`) erstellen.
+
+### Neue Umgebungsvariablen (Seed)
+
+`npm run db:seed` bzw. `RUN_SEED=true` legen einen Demo-Admin und
+Beispieldaten an. In Produktion (`NODE_ENV=production`) ist der Seed gesperrt
+und läuft nur mit `SEED_ALLOW_PRODUCTION=true` **und** einem gesetzten, starken
+`SEED_ADMIN_PASSWORD` (mind. 12 Zeichen, kein triviales Passwort); optional
+`SEED_ADMIN_EMAIL` (Standard `admin@example.com`). Für die produktive
+Erstinstallation ist weiterhin `bootstrap-admin` der vorgesehene Weg.
+
+> **Strengere Startprüfungen:** Die API bricht den Start mit einer sammelnden
+> Fehlermeldung ab, wenn `API_PORT` keine ganze Zahl zwischen 1 und 65535 ist,
+> `JWT_ACCESS_TTL`/`JWT_REFRESH_TTL` nicht dem Format *Zahl + Einheit*
+> (`ms|s|m|h|d|w`, z. B. `15m`, `7d`) entsprechen – reine Zahlen wie `900`
+> werden abgelehnt – oder `AUDIT_RETENTION_DAYS` keine ganze Zahl ≥ 0 ist.
+> Fehlende Pflicht-Secrets (`JWT_*_SECRET`, `NV_SECRET_KEY`) und – produktiv –
+> Platzhalterwerte, zu kurze oder identische Secrets führen ebenfalls zum Abbruch.
+
+---
+
 ## Hinweise zur Weiterentwicklung
 
 - **Datenmodell ändern:** `apps/api/prisma/schema.prisma` anpassen, dann
   `npm run db:migrate` ausführen.
 - **Prisma Studio** (DB im Browser ansehen): `npm run db:studio`.
+- **Vor dem Commit:** `npm run lint:api`, `npm test` und
+  `npx tsc --noEmit -p apps/api/tsconfig.json` müssen grün sein (die CI prüft
+  dasselbe). Neue reine Helfer bitte mit einer `*.spec.ts` daneben absichern.
+- Das Backend ist auf `strict: true` umgestellt; DTO-Pflichtfelder werden mit
+  `!` (definite assignment) deklariert, da class-validator sie zur Laufzeit füllt.
 - Das Frontend liest die API-URL aus `VITE_API_URL` (in `.env`).
 ```

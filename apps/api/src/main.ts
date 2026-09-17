@@ -18,6 +18,10 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
 
+  // SIGTERM/SIGINT (Container-Stop) sauber behandeln: laufende Requests
+  // abschliessen, Prisma/pg-Pool ueber OnModuleDestroy schliessen.
+  app.enableShutdownHooks();
+
   // Body-Limit explizit auf 5 MB setzen (Express-Default waere 100 kb). Noetig
   // fuer den JSON-Backup-Import groesserer Mandanten und den CSV-Import; gleicht
   // dem Rack-Foto-Limit. Begrenzt zugleich den Missbrauch (zu grosse Payloads).
@@ -61,13 +65,23 @@ async function bootstrap() {
   // von assertSecureEnv abgelehnt.
   const webOrigin = config.get<string>('WEB_ORIGIN', 'http://localhost:5173').trim();
   app.enableCors({
-    origin: webOrigin === '*' ? true : webOrigin.split(',').map((o) => o.trim()).filter(Boolean),
+    origin:
+      webOrigin === '*'
+        ? true
+        : webOrigin
+            .split(',')
+            .map((o) => o.trim())
+            .filter(Boolean),
     credentials: true,
   });
 
   const port = config.get<number>('API_PORT', 3000);
   await app.listen(port);
-  // eslint-disable-next-line no-console
   console.log(`API läuft auf http://localhost:${port}/api`);
 }
-bootstrap();
+// Startfehler (z.B. ungültige ENV, DB nicht erreichbar) sichtbar machen und den
+// Prozess mit Fehlercode beenden, statt ein unbehandeltes Promise zu hinterlassen.
+bootstrap().catch((err: unknown) => {
+  console.error('API-Start fehlgeschlagen:', err);
+  process.exit(1);
+});

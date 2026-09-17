@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, type ComponentType } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { CssBaseline, ThemeProvider, CircularProgress, Box } from '@mui/material';
 import { buildTheme } from './theme';
 import { useUi } from './store/ui';
@@ -8,6 +8,7 @@ import { useTenant, useCurrentTenant } from './store/tenant';
 import { Layout } from './components/Layout';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ToastProvider';
+import { PageSkeleton } from './components/PageSkeleton';
 import { Login } from './pages/Login';
 
 // Seiten werden code-gesplittet (route-basiertes Lazy-Loading), damit der initiale
@@ -43,9 +44,9 @@ const QrScan = lazyPage(() => import('./pages/QrScan'), 'QrScan');
 const ReleaseNotes = lazyPage(() => import('./pages/ReleaseNotes'), 'ReleaseNotes');
 const NotFound = lazyPage(() => import('./pages/NotFound'), 'NotFound');
 
-function CenteredSpinner() {
+function FullscreenSpinner() {
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
+    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }} role="status" aria-label="Wird geladen">
       <CircularProgress />
     </Box>
   );
@@ -55,19 +56,15 @@ function ProtectedRoutes() {
   const user = useAuth((s) => s.user);
   const tenantReady = useTenant((s) => s.ready);
   const currentTenant = useCurrentTenant();
+  const location = useLocation();
   const patchPlanning = currentTenant?.patchPlanningEnabled ?? false;
   if (!user) return <Navigate to="/login" replace />;
-  if (!tenantReady) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
+  if (!tenantReady) return <FullscreenSpinner />;
   return (
     <Layout>
-      <ErrorBoundary>
-        <Suspense fallback={<CenteredSpinner />}>
+      {/* key = Pfad: Nach einem Render-Fehler setzt die nächste Navigation die Fehlerseite zurück. */}
+      <ErrorBoundary key={location.pathname}>
+        <Suspense fallback={<PageSkeleton />}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/sites" element={<Sites />} />
@@ -105,7 +102,9 @@ function ProtectedRoutes() {
 export default function App() {
   const mode = useUi((s) => s.mode);
   const theme = useMemo(() => buildTheme(mode), [mode]);
-  const { loadMe, loading, user } = useAuth();
+  const loadMe = useAuth((s) => s.loadMe);
+  const loading = useAuth((s) => s.loading);
+  const user = useAuth((s) => s.user);
   const loadTenants = useTenant((s) => s.load);
   const resetTenants = useTenant((s) => s.reset);
 
@@ -125,9 +124,7 @@ export default function App() {
       <CssBaseline />
       <ToastProvider>
         {loading ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-            <CircularProgress />
-          </Box>
+          <FullscreenSpinner />
         ) : (
           <Routes>
             <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />

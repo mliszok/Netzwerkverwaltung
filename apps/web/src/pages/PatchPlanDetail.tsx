@@ -1,250 +1,333 @@
-import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Divider, IconButton, LinearProgress, MenuItem,
-  Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Alert, AlertTitle, Box, Button, Card, CardContent, Checkbox, Chip, IconButton, Stack, TableBody, TableCell,
+  TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material';
-import { ScrollTable } from '../components/ScrollTable';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DeleteIcon from '@mui/icons-material/Delete';
-import AddIcon from '@mui/icons-material/Add';
 import CheckIcon from '@mui/icons-material/Check';
 import PublishIcon from '@mui/icons-material/Publish';
 import UndoIcon from '@mui/icons-material/Undo';
+import PrintIcon from '@mui/icons-material/Print';
+import FactCheckIcon from '@mui/icons-material/FactCheck';
+import AssignmentIcon from '@mui/icons-material/Assignment';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import { api } from '../api/client';
+import { queryKeys, useDetail } from '../api/queries';
 import { useRole } from '../lib/useRole';
-import { errorMessage } from '../lib/format';
-import { EntitySelect } from '../components/EntitySelect';
-import { STATUS_META } from './PatchPlans';
-import type { PatchPanel, PatchPlan, PatchPlanAction, Port, SwitchModel } from '../types';
+import { errorMessage, errorStatus, formatDateTime } from '../lib/format';
+import { portPath } from '../lib/chain';
+import { toast } from '../lib/toast';
+import { usePersistentState } from '../lib/usePersistentState';
+import { useRecentlyOpened } from '../lib/useRecentlyOpened';
+import { PATCH_PLAN_STATUS, patchPlanActionLabel } from '../lib/labels';
+import { ScrollTable } from '../components/ScrollTable';
+import { PageHeader } from '../components/PageHeader';
+import { QueryState } from '../components/QueryState';
+import { EmptyState } from '../components/EmptyState';
+import { EntityLink } from '../components/EntityLink';
+import { AddPlanItemForm } from '../components/patchplan/AddPlanItemForm';
+import type { PatchPlan, PatchPlanCheckResult, PatchPlanItem } from '../types';
+
+/** Aktuelle Gegenstelle des Switch-Ports einer Position (Ist-Zustand). */
+function switchPortCurrent(it: PatchPlanItem): string {
+  const sp = it.switchPort;
+  if (!sp) return '';
+  if (sp.patchPanelPort) return `aktuell: ${sp.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${sp.patchPanelPort.number}`;
+  if (sp.device) return `aktuell: Gerät ${sp.device.name} (direkt)`;
+  if (sp.linkedPort) return `aktuell: Uplink ${sp.linkedPort.switch?.hostname ?? ''} ${sp.linkedPort.name}`;
+  return 'aktuell: frei';
+}
+
+/** Aktuell am Ziel-Patchfeld-Port angeschlossener Switch-Port (Ist-Zustand). */
+function panelPortCurrent(it: PatchPlanItem): string {
+  const pp = it.patchPanelPort;
+  if (!pp) return '';
+  const sp = pp.switchPort;
+  if (sp) return `aktuell: ${sp.switch?.hostname ?? 'Netzwerkknoten'} ${sp.name}`;
+  return 'aktuell: frei';
+}
 
 export function PatchPlanDetail() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const { isAdmin, canWrite } = useRole();
   const [error, setError] = useState<string>();
+  const [check, setCheck] = useState<PatchPlanCheckResult | null>(null);
+  // Arbeitsliste: „erledigt" nur lokal (Browser), je Plan – nicht am Server.
+  const [doneIds, setDoneIds] = usePersistentState<number[]>(`nv_plandone_${id ?? 'x'}`, []);
+  const done = useMemo(() => new Set(doneIds), [doneIds]);
+  const toggleDone = (itemId: number) => setDoneIds(done.has(itemId) ? doneIds.filter((x) => x !== itemId) : [...doneIds, itemId]);
 
-  const { data: plan, isLoading } = useQuery({
-    queryKey: ['patchplan', id],
-    queryFn: async () => (await api.get<PatchPlan>(`/patchplans/${id}`)).data,
+  const q = useDetail<PatchPlan>(queryKeys.patchplans.detail(id), `/patchplans/${id}`);
+  const plan = q.data;
+  useRecentlyOpened(plan && { path: `/patchplans/${plan.id}`, label: plan.title, type: 'Patchplan', sub: PATCH_PLAN_STATUS[plan.status].label });
+
+  const refresh = () => Promise.all([
+    qc.invalidateQueries({ queryKey: queryKeys.patchplans.detail(id) }),
+    qc.invalidateQueries({ queryKey: queryKeys.patchplans.all }),
+  ]);
+
+  const action = useMutation({
+    mutationFn: async (path: 'approve' | 'reopen' | 'implement') => (await api.post(`/patchplans/${id}/${path}`)).data,
+    onSuccess: async (_res, path) => {
+      setError(undefined);
+      setCheck(null);
+      if (path === 'implement') {
+        toast.success('Patchplan umgesetzt – die Verbindungen sind jetzt dokumentiert.');
+        // Betroffene Ansichten (Ports, Patchfelder, Dosen) neu laden.
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: queryKeys.switches.details }),
+          qc.invalidateQueries({ queryKey: queryKeys.patchpanels.details }),
+          qc.invalidateQueries({ queryKey: queryKeys.outlets.all }),
+          qc.invalidateQueries({ queryKey: queryKeys.dashboard.stats }),
+        ]);
+      }
+      await refresh();
+    },
+    onError: (e, path) => {
+      // Umsetzen mit Konflikten: 409 mit conflicts[] → je Position anzeigen.
+      const body = (e as { response?: { data?: Partial<PatchPlanCheckResult> } }).response?.data;
+      if (path === 'implement' && errorStatus(e) === 409 && Array.isArray(body?.conflicts)) {
+        setCheck({ ok: false, conflicts: body!.conflicts! });
+      }
+      setError(errorMessage(e));
+    },
   });
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ['patchplan', id] });
-  const action = useMutation({
-    mutationFn: async (path: string) => (await api.post(`/patchplans/${id}/${path}`)).data,
-    onSuccess: () => { setError(undefined); refresh(); },
+  const runCheck = useMutation({
+    mutationFn: async () => (await api.post<PatchPlanCheckResult>(`/patchplans/${id}/check`)).data,
+    onSuccess: (res) => {
+      setError(undefined);
+      setCheck(res);
+      if (res.ok) toast.success('Keine Konflikte – der Plan kann umgesetzt werden.');
+    },
     onError: (e) => setError(errorMessage(e)),
   });
+
   const removeItem = useMutation({
     mutationFn: async (itemId: number) => { await api.delete(`/patchplans/items/${itemId}`); },
-    onSuccess: () => { setError(undefined); refresh(); },
+    onSuccess: () => { setError(undefined); setCheck(null); refresh(); },
     onError: (e) => setError(errorMessage(e)),
   });
 
-  if (isLoading || !plan) return <LinearProgress />;
-
-  const isDraft = plan.status === 'DRAFT';
-  const isApproved = plan.status === 'APPROVED';
-
-  return (
-    <Box>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
-        <Button startIcon={<ArrowBackIcon />} size="small" onClick={() => navigate('/patchplans')}>Patchplanung</Button>
-        <Typography variant="h5">{plan.title}</Typography>
-        <Chip size="small" label={STATUS_META[plan.status].label} color={STATUS_META[plan.status].color} />
-      </Stack>
-      {plan.description && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{plan.description}</Typography>}
-
-      {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>{error}</Alert>}
-
-      {/* Statusfluss-Aktionen */}
-      <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
-        {isDraft && isAdmin && (
-          <Button variant="contained" startIcon={<CheckIcon />} disabled={action.isPending || (plan.items?.length ?? 0) === 0}
-            onClick={() => action.mutate('approve')}>
-            Genehmigen
-          </Button>
-        )}
-        {isApproved && canWrite && (
-          <Button variant="contained" color="success" startIcon={<PublishIcon />} disabled={action.isPending}
-            onClick={() => action.mutate('implement')}>
-            Umsetzen
-          </Button>
-        )}
-        {isApproved && isAdmin && (
-          <Button startIcon={<UndoIcon />} disabled={action.isPending} onClick={() => action.mutate('reopen')}>
-            Zurück zu Entwurf
-          </Button>
-        )}
-      </Stack>
-
-      <Card sx={{ mb: 2 }}>
-        <CardContent>
-          <Typography variant="subtitle1" sx={{ mb: 1 }}>Geplante Änderungen</Typography>
-          {(plan.items?.length ?? 0) === 0 ? (
-            <Typography variant="body2" color="text.secondary">Noch keine Positionen.</Typography>
-          ) : (
-            <ScrollTable size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Aktion</TableCell>
-                  <TableCell>Switch-Port</TableCell>
-                  <TableCell>Patchfeld-Port</TableCell>
-                  <TableCell>Notiz</TableCell>
-                  {isDraft && canWrite && <TableCell align="right" />}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {plan.items?.map((it) => (
-                  <TableRow key={it.id}>
-                    <TableCell>
-                      <Chip size="small" color={it.action === 'CONNECT' ? 'success' : 'warning'}
-                        label={it.action === 'CONNECT' ? 'Verbinden' : 'Trennen'} />
-                    </TableCell>
-                    <TableCell>
-                      {it.switchPort?.switch?.hostname ?? '?'} · {it.switchPort?.name ?? `#${it.switchPortId}`}
-                    </TableCell>
-                    <TableCell>
-                      {it.patchPanelPort
-                        ? `${it.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${it.patchPanelPort.number}`
-                        : '-'}
-                    </TableCell>
-                    <TableCell>{it.note ?? ''}</TableCell>
-                    {isDraft && canWrite && (
-                      <TableCell align="right">
-                        <Tooltip title="Position entfernen">
-                          <IconButton size="small" color="error" disabled={removeItem.isPending}
-                            onClick={() => removeItem.mutate(it.id)}>
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </ScrollTable>
-          )}
-        </CardContent>
-      </Card>
-
-      {isDraft && canWrite && <AddItemForm planId={Number(id)} onAdded={refresh} onError={setError} />}
-    </Box>
-  );
-}
-
-function AddItemForm({ planId, onAdded, onError }: { planId: number; onAdded: () => void; onError: (m: string) => void }) {
-  const [action, setAction] = useState<PatchPlanAction>('CONNECT');
-  const [switchId, setSwitchId] = useState('');
-  const [switchPortId, setSwitchPortId] = useState('');
-  const [panelId, setPanelId] = useState('');
-  const [panelPortId, setPanelPortId] = useState('');
-  const [note, setNote] = useState('');
-
-  const { data: switches } = useQuery({
-    queryKey: ['switches'],
-    queryFn: async () => (await api.get<SwitchModel[]>('/switches')).data,
-  });
-  const { data: panels } = useQuery({
-    queryKey: ['patchpanels'],
-    queryFn: async () => (await api.get<PatchPanel[]>('/patchpanels')).data,
-  });
-  const { data: ports } = useQuery({
-    queryKey: ['ports', switchId],
-    queryFn: async () => (await api.get<Port[]>('/ports', { params: { switchId } })).data,
-    enabled: switchId !== '',
-  });
-  const { data: panel } = useQuery({
-    queryKey: ['patchpanel', panelId],
-    queryFn: async () => (await api.get<PatchPanel>(`/patchpanels/${panelId}`)).data,
-    enabled: panelId !== '',
-  });
-
-  const add = useMutation({
-    mutationFn: async () => {
-      await api.post(`/patchplans/${planId}/items`, {
-        action,
-        switchPortId: Number(switchPortId),
-        patchPanelPortId: action === 'CONNECT' ? Number(panelPortId) : undefined,
-        note: note.trim() || undefined,
-      });
-    },
-    onSuccess: () => {
-      setSwitchPortId(''); setPanelPortId(''); setNote('');
-      onAdded();
-    },
-    onError: (e) => onError(errorMessage(e)),
-  });
-
-  const canAdd = switchPortId !== '' && (action === 'DISCONNECT' || panelPortId !== '');
-  // Standort des gewählten Switches → Patchfeld-Auswahl darauf einschränken.
-  const switchSiteId = switches?.find((s) => String(s.id) === switchId)?.rack?.room?.floor?.building?.site?.id;
+  // Konflikte je Position (aus Prüfung oder 409-Antwort).
+  const conflictsByItem = useMemo(() => {
+    const m = new Map<number, string[]>();
+    for (const c of check?.conflicts ?? []) m.set(c.itemId, [...(m.get(c.itemId) ?? []), c.message]);
+    return m;
+  }, [check]);
 
   return (
-    <Card>
-      <CardContent>
-        <Typography variant="subtitle1" sx={{ mb: 2 }}>Position hinzufügen</Typography>
-        <Stack spacing={2}>
-          <TextField select label="Aktion" value={action} size="small" sx={{ maxWidth: 240 }}
-            onChange={(e) => setAction(e.target.value as PatchPlanAction)}>
-            <MenuItem value="CONNECT">Verbinden</MenuItem>
-            <MenuItem value="DISCONNECT">Trennen</MenuItem>
-          </TextField>
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <EntitySelect
-              label="Switch"
-              value={switchId === '' ? '' : Number(switchId)}
-              onChange={(id) => { setSwitchId(id === '' ? '' : String(id)); setSwitchPortId(''); }}
-              placeholder="suchen…"
-              options={(switches ?? []).map((s) => ({ id: s.id, label: s.hostname }))}
-            />
-            <EntitySelect
-              label="Switch-Port"
-              disabled={switchId === ''}
-              value={switchPortId === '' ? '' : Number(switchPortId)}
-              onChange={(id) => setSwitchPortId(id === '' ? '' : String(id))}
-              options={(ports ?? []).map((p) => ({ id: p.id, label: p.name }))}
-            />
-          </Stack>
-
-          {action === 'CONNECT' && (
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <EntitySelect
-                label="Patchfeld"
-                value={panelId === '' ? '' : Number(panelId)}
-                onChange={(id) => { setPanelId(id === '' ? '' : String(id)); setPanelPortId(''); }}
-                placeholder="suchen…"
-                options={(panels ?? [])
-                  .filter((p) => switchSiteId == null || p.rack?.room?.floor?.building?.site?.id === switchSiteId)
-                  .map((p) => ({
-                    id: p.id, label: p.name, sub: p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer',
-                  }))}
-              />
-              <EntitySelect
-                label="Patchfeld-Port"
-                disabled={panelId === ''}
-                value={panelPortId === '' ? '' : Number(panelPortId)}
-                onChange={(id) => setPanelPortId(id === '' ? '' : String(id))}
-                options={(panel?.ports ?? []).map((p) => ({ id: p.id, label: `Port ${p.number}` }))}
-              />
-            </Stack>
-          )}
-
-          <TextField label="Notiz (optional)" value={note} size="small" fullWidth
-            onChange={(e) => setNote(e.target.value)} />
-
-          <Divider />
+    <QueryState query={q} backTo="/patchplans" backLabel="Zurück zur Patchplanung" notFoundTitle="Patchplan nicht gefunden">
+      {(p) => {
+        const items = p.items ?? [];
+        const isDraft = p.status === 'DRAFT';
+        const isApproved = p.status === 'APPROVED';
+        const isImplemented = p.status === 'IMPLEMENTED';
+        const showActionsCol = isDraft && canWrite;
+        const doneCount = items.filter((it) => done.has(it.id)).length;
+        return (
           <Box>
-            <Button variant="contained" startIcon={<AddIcon />} disabled={!canAdd || add.isPending}
-              onClick={() => add.mutate()}>
-              Hinzufügen
-            </Button>
+            <PageHeader
+              title={p.title}
+              icon={<AssignmentIcon />}
+              breadcrumbs={[{ label: 'Patchplanung', to: '/patchplans' }, { label: p.title }]}
+              meta={<Chip size="small" label={PATCH_PLAN_STATUS[p.status].label} color={PATCH_PLAN_STATUS[p.status].color} />}
+              subtitle={(
+                <>
+                  {p.description && <Box component="span" sx={{ display: 'block' }}>{p.description}</Box>}
+                  <Box component="span">
+                    {p.createdBy?.name ? `Erstellt von ${p.createdBy.name}` : 'Erstellt'} am {formatDateTime(p.createdAt)}
+                    {p.approvedAt ? ` · genehmigt ${formatDateTime(p.approvedAt)}` : ''}
+                    {p.implementedAt ? ` · umgesetzt ${formatDateTime(p.implementedAt)}` : ''}
+                  </Box>
+                </>
+              )}
+              actions={(
+                <>
+                  <Button startIcon={<PrintIcon />} disabled={items.length === 0} onClick={() => window.print()}>
+                    Arbeitsliste drucken
+                  </Button>
+                  {!isImplemented && (
+                    <Button startIcon={<FactCheckIcon />} disabled={runCheck.isPending || items.length === 0}
+                      onClick={() => runCheck.mutate()}>
+                      {runCheck.isPending ? 'Prüfe …' : 'Plan prüfen'}
+                    </Button>
+                  )}
+                  {isApproved && isAdmin && (
+                    <Button startIcon={<UndoIcon />} disabled={action.isPending} onClick={() => action.mutate('reopen')}>
+                      Zurück zu Entwurf
+                    </Button>
+                  )}
+                  {isDraft && isAdmin && (
+                    <Button variant="contained" startIcon={<CheckIcon />} disabled={action.isPending || items.length === 0}
+                      onClick={() => action.mutate('approve')}>
+                      Genehmigen
+                    </Button>
+                  )}
+                  {isApproved && canWrite && (
+                    <Button variant="contained" color="success" startIcon={<PublishIcon />} disabled={action.isPending}
+                      onClick={() => action.mutate('implement')}>
+                      {action.isPending ? 'Setze um …' : 'Umsetzen'}
+                    </Button>
+                  )}
+                </>
+              )}
+            />
+
+            {/* Nur im Druck: Kopfzeile der Arbeitsliste. */}
+            <Box sx={{ display: 'none', displayPrint: 'block', mb: 2 }}>
+              <Typography variant="h5">Arbeitsliste – {p.title}</Typography>
+              <Typography variant="body2">
+                Status: {PATCH_PLAN_STATUS[p.status].label} · {items.length} Position(en) · gedruckt {formatDateTime(new Date())}
+              </Typography>
+              {p.description && <Typography variant="body2">{p.description}</Typography>}
+            </Box>
+
+            {error && (
+              <Alert severity="error" sx={{ mb: 2, displayPrint: 'none' }} onClose={() => setError(undefined)}>{error}</Alert>
+            )}
+            {check && !check.ok && (
+              <Alert severity="warning" sx={{ mb: 2, displayPrint: 'none' }} onClose={() => setCheck(null)}>
+                <AlertTitle>{check.conflicts.length} Konflikt(e) – der Plan kann so nicht umgesetzt werden</AlertTitle>
+                Die betroffenen Positionen sind unten markiert. Position anpassen oder entfernen und erneut prüfen.
+              </Alert>
+            )}
+            {check?.ok && (
+              <Alert severity="success" sx={{ mb: 2, displayPrint: 'none' }} onClose={() => setCheck(null)}>
+                Prüfung ohne Konflikte{isApproved ? ' – der Plan kann umgesetzt werden.' : '.'}
+              </Alert>
+            )}
+            {isImplemented && (
+              <Alert severity="info" sx={{ mb: 2, displayPrint: 'none' }}>
+                Dieser Plan wurde umgesetzt; die Positionen sind nur noch zur Dokumentation sichtbar.
+              </Alert>
+            )}
+
+            <Card sx={{ mb: 2, '@media print': { boxShadow: 'none' } }}>
+              <CardContent>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
+                  <Typography variant="subtitle1" component="h2">Geplante Änderungen</Typography>
+                  {items.length > 0 && (
+                    <Typography variant="body2" color="text.secondary">
+                      {doneCount} von {items.length} abgehakt
+                      <Box component="span" sx={{ displayPrint: 'none' }}> (nur lokal, für die Arbeit vor Ort)</Box>
+                    </Typography>
+                  )}
+                </Stack>
+                {items.length === 0 ? (
+                  <EmptyState
+                    compact
+                    title="Noch keine Positionen"
+                    description={isDraft && canWrite
+                      ? 'Unten eine Verbindung oder Trennung hinzufügen. Belegte Ports werden in der Auswahl angezeigt.'
+                      : 'Dieser Plan enthält keine Positionen.'}
+                  />
+                ) : (
+                  <ScrollTable size="small" aria-label="Positionen des Patchplans">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell padding="checkbox" aria-label="Erledigt" />
+                        <TableCell>Aktion</TableCell>
+                        <TableCell>Switch-Port</TableCell>
+                        <TableCell>Patchfeld-Port / Datendose</TableCell>
+                        <TableCell>Notiz</TableCell>
+                        <TableCell sx={{ displayPrint: 'none' }}>Prüfung</TableCell>
+                        {showActionsCol && <TableCell align="right" sx={{ displayPrint: 'none' }} />}
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {items.map((it) => {
+                        const conflicts = conflictsByItem.get(it.id) ?? [];
+                        const sp = it.switchPort;
+                        const pp = it.patchPanelPort;
+                        const isDone = done.has(it.id);
+                        return (
+                          <TableRow key={it.id} hover selected={conflicts.length > 0}
+                            sx={{ opacity: isDone ? 0.6 : 1, '@media print': { opacity: 1 } }}>
+                            <TableCell padding="checkbox">
+                              <Checkbox size="small" checked={isDone} onChange={() => toggleDone(it.id)}
+                                inputProps={{ 'aria-label': `Position ${it.id} als erledigt markieren` }}
+                                sx={{ '@media print': { '& svg': { color: 'black' } } }} />
+                            </TableCell>
+                            <TableCell>
+                              <Chip size="small" color={it.action === 'CONNECT' ? 'success' : 'warning'}
+                                label={patchPlanActionLabel[it.action]} />
+                            </TableCell>
+                            <TableCell>
+                              {sp?.switch
+                                ? <EntityLink to={portPath(sp.switch.id, sp.id)} fontWeight={600}>{sp.switch.hostname} · {sp.name}</EntityLink>
+                                : <>{sp?.name ?? `#${it.switchPortId}`}</>}
+                              <Typography variant="caption" color="text.secondary" display="block">{switchPortCurrent(it)}</Typography>
+                            </TableCell>
+                            <TableCell>
+                              {pp ? (
+                                <>
+                                  <EntityLink to={`/patchpanels/${pp.patchPanel?.id ?? pp.patchPanelId}`} fontWeight={600}>
+                                    {pp.patchPanel?.name ?? 'Patchfeld'} · Port {pp.number}
+                                  </EntityLink>
+                                  <Typography variant="caption" color="text.secondary" display="block">
+                                    {pp.outlet
+                                      ? <>Datendose <EntityLink to={`/outlets/${pp.outlet.id}`}>{pp.outlet.label}</EntityLink>{pp.outlet.room ? <> · Raum <EntityLink to={`/rooms/${pp.outlet.room.id}`}>{pp.outlet.room.name}</EntityLink></> : ''}</>
+                                      : 'ohne Datendose'}
+                                    {' · '}{panelPortCurrent(it)}
+                                  </Typography>
+                                </>
+                              ) : (
+                                <Typography variant="body2" color="text.secondary">
+                                  {it.action === 'DISCONNECT' ? 'Verbindung des Switch-Ports lösen' : '-'}
+                                </Typography>
+                              )}
+                            </TableCell>
+                            <TableCell>{it.note ?? ''}</TableCell>
+                            <TableCell sx={{ displayPrint: 'none' }}>
+                              {conflicts.length > 0 ? (
+                                <Stack spacing={0.25}>
+                                  {conflicts.map((m, i) => (
+                                    <Typography key={i} variant="caption" color="error.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                      <ErrorOutlineIcon fontSize="inherit" /> {m}
+                                    </Typography>
+                                  ))}
+                                </Stack>
+                              ) : check ? (
+                                <Typography variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                  <CheckCircleOutlineIcon fontSize="inherit" /> ok
+                                </Typography>
+                              ) : null}
+                            </TableCell>
+                            {showActionsCol && (
+                              <TableCell align="right" sx={{ displayPrint: 'none' }}>
+                                <Tooltip title="Position entfernen">
+                                  <IconButton size="small" color="error" disabled={removeItem.isPending}
+                                    aria-label={`Position ${it.id} entfernen`} onClick={() => removeItem.mutate(it.id)}>
+                                    <DeleteIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                              </TableCell>
+                            )}
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </ScrollTable>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Nur im Druck: Unterschriftszeile. */}
+            <Box sx={{ display: 'none', displayPrint: 'block', mt: 4 }}>
+              <Typography variant="body2">Ausgeführt von: ____________________________ &nbsp;&nbsp; Datum: ______________</Typography>
+            </Box>
+
+            {isDraft && canWrite && (
+              <AddPlanItemForm planId={p.id} items={items} onAdded={() => { setCheck(null); refresh(); }} />
+            )}
           </Box>
-        </Stack>
-      </CardContent>
-    </Card>
+        );
+      }}
+    </QueryState>
   );
 }

@@ -68,10 +68,16 @@ einspielen. Die Prisma-Migrationen sind im Dump enthalten; ein erneutes
 **Einstellungen → Sicherung** (nur Administrator).
 
 - **Exportieren:** Mandant wählen → *Exportieren* → lädt `backup-<mandant>-<datum>.json` herunter.
-  Enthält Standorte, Racks, VLANs, Subnetze, Switches/Ports, Patchfelder, Datendosen,
-  Geräte und Patchpläne des Mandanten.
+  Enthält Standorte, Racks (inkl. Rack-Geräte/Kategorien), VLANs, Subnetze, IP-Reservierungen,
+  Switches/Ports (inkl. Uplinks), Patchfelder (inkl. LWL-Strecken), Datendosen, Geräte (inkl.
+  Lifecycle-Feldern) und Patchpläne des Mandanten. Jeder Export wird im Änderungsprotokoll als
+  Aktion `EXPORT` festgehalten (DSGVO-Nachvollziehbarkeit).
 - **Importieren:** Backup-Datei wählen → es wird **immer ein neuer Mandant** angelegt
   (Name „… (Import)"). IDs werden neu vergeben, Verknüpfungen bleiben erhalten.
+  Die Datei wird **vor** dem Schreiben vollständig geprüft (Pflichtfelder, Typen, Enum-Werte,
+  Verweise zwischen den Listen, Eindeutigkeit); Fehler werden mit Pfad gemeldet
+  (z. B. `outlets[3].roomId: Verweist auf unbekannten Eintrag 17 in „rooms"`) und es wird
+  nichts importiert. Der Import selbst läuft in einer Transaktion (alles oder nichts).
 
 **Bewusst nicht enthalten:** Benutzer/Passwörter und das Änderungsprotokoll (Benutzer sind
 global, E-Mails eindeutig → würden beim Import kollidieren). Für eine vollständige Sicherung
@@ -126,16 +132,18 @@ ausschließlich im **Voll-Backup** (`pg_dump`, Ebene 1) enthalten.
 | PatchPanels | ✅ inkl. `medium` (Kupfer/LWL) | |
 | PatchPanelPorts | ✅ inkl. `note`/`color`/`foreignUse`, Dosen-Zuordnung | |
 | Outlets (Datendosen) | ✅ inkl. `defective` | |
-| Devices (Endgeräte) | ✅ | |
+| Devices (Endgeräte) | ✅ inkl. Lifecycle (`status`, `serialNumber`, `commissionedAt`, `decommissionedAt`, `warrantyUntil`, `replacedBy`) | |
 | PatchPlans / PatchPlanItems | ✅ | `createdBy` wird nicht gesetzt |
+| IpReservations (IP-Reservierungen) | ✅ | |
+| Topologie-Uplinks (`Port.linkedPortId` inkl. `linkDiscoverySource`/`linkLastSeenAt`) | ✅ | 1:1-Verknüpfung wird beim Import in einem zweiten Durchgang wiederhergestellt |
+| LWL-/Panel-Strecken (`PatchPanelPort.linkedPanelPortId`) | ✅ | zweiter Durchgang wie bei den Uplinks |
 | **Benutzer / Passwörter** | ❌ nur `pg_dump` | global, E-Mail eindeutig → Importkollision |
 | **Auditlog** | ❌ nur `pg_dump` | personenbezogen, mandantenspezifisch gefiltert |
-| **Rack-Fotos** (RackPhoto, binär) | ❌ nur `pg_dump` | Bilddaten nicht im JSON |
+| **Rack-Fotos** (RackPhoto, binär) | ❌ nur `pg_dump` | bewusst ausgenommen: Binärdaten (bis 5 MB je Foto) würden das 5-MB-Body-Limit des JSON-Imports sprengen |
 | **SNMP-Zugangsdaten** (Switch-Secrets, SnmpDefault) | ❌ bewusst | Sicherheit – nach Import **neu konfigurieren** |
-| **Topologie-Uplinks** (`Port.linkedPortId`, `PatchPanelPort.linkedPanelPortId`) | ❌ | nach Import per Topologie-Scan / manuell neu erfassen |
 | **Live-Link-Status** (`Port.linkActive`/`linkStatusAt`), TopologyScan/NeighborLink | ❌ | transient, per SNMP-Poll/Scan neu erhoben |
 
 > **Restore-Test:** Mandant exportieren → importieren (legt „… (Import)" an) →
 > Stichprobe prüfen (Switch-`kind`, Patchfeld-`medium`, Port↔Dose-Verkabelung).
-> Danach SNMP neu hinterlegen und einen Topologie-Scan starten, um die Uplinks
-> wiederherzustellen. Test-Mandant anschließend löschen.
+> Danach SNMP neu hinterlegen (Uplinks sind bereits enthalten; ein Topologie-Scan
+> aktualisiert nur den Live-Status). Test-Mandant anschließend löschen.

@@ -1,10 +1,13 @@
-import { Box, TableCell, TableRow } from '@mui/material';
+import { ButtonBase, TableCell, TableRow, Typography } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import PlaceIcon from '@mui/icons-material/Place';
+import LayersIcon from '@mui/icons-material/Layers';
 
 /**
  * Klappbare Gruppen-Kopfzeile für Tabellen-Listen (Standort/Etage).
- * level 0 = Standort (kräftiger, mit 🏢), level 1 = Etage (eingerückt).
+ * level 0 = Standort (kräftiger, mit Standort-Symbol), level 1 = Etage (eingerückt).
+ * Die Zeile ist eine echte Schaltfläche (Tastatur, `aria-expanded`).
  */
 export function GroupRow({
   colSpan, label, count, open, level, onToggle,
@@ -18,19 +21,30 @@ export function GroupRow({
 }) {
   const isSite = level === 0;
   return (
-    <TableRow hover sx={{ cursor: 'pointer' }} onClick={onToggle}>
+    <TableRow hover>
       <TableCell
         colSpan={colSpan}
-        sx={{
-          bgcolor: isSite ? 'action.selected' : 'action.hover',
-          fontWeight: isSite ? 700 : 600,
-          pl: isSite ? 2 : 5,
-        }}
+        sx={{ p: 0, bgcolor: isSite ? 'action.selected' : 'action.hover' }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+        <ButtonBase
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-label={`${isSite ? 'Standort' : 'Etage'} ${label}, ${count} Einträge, ${open ? 'einklappen' : 'ausklappen'}`}
+          sx={{
+            width: '100%', justifyContent: 'flex-start', gap: 0.5, py: 0.75, pr: 2,
+            pl: isSite ? 2 : 5, textAlign: 'left',
+            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 },
+          }}
+        >
           {open ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-          {isSite ? `🏢 ${label}` : label} ({count})
-        </Box>
+          {isSite
+            ? <PlaceIcon fontSize="small" color="action" aria-hidden />
+            : <LayersIcon fontSize="small" color="disabled" aria-hidden />}
+          <Typography component="span" variant="body2" sx={{ fontWeight: isSite ? 700 : 600 }}>
+            {label}
+          </Typography>
+          <Typography component="span" variant="body2" color="text.secondary">({count})</Typography>
+        </ButtonBase>
       </TableCell>
     </TableRow>
   );

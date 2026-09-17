@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -13,50 +14,88 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { DeviceStatus, DeviceType, Role } from '@prisma/client';
-import { IsDateString, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
+import { DeviceStatus, DeviceType, Prisma, Role } from '@prisma/client';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { IsIpv4OrEmpty, IsMacOrEmpty } from '../common/validators/network.validator';
 import { PortStatusService } from '../common/port-status/port-status.service';
+import { roomChainInclude, roomWithChainInclude } from '../locations/location-chain.include';
+
+const NAME_MAX = 100;
+const TEXT_MAX = 200;
+/** Obergrenze für Massenänderungen je Aufruf. */
+const BULK_MAX = 500;
 
 class CreateDeviceDto {
-  @IsString() name: string;
+  @IsString() @MaxLength(NAME_MAX) name!: string;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
   @IsOptional() @IsEnum(DeviceStatus) status?: DeviceStatus;
-  @IsOptional() @IsString() @IsIpv4OrEmpty() ipAddress?: string;
-  @IsOptional() @IsString() @IsMacOrEmpty() macAddress?: string;
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX) @IsIpv4OrEmpty() ipAddress?: string;
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX) @IsMacOrEmpty() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number;
   @IsOptional() @IsInt() portId?: number | null;
   // Lifecycle-/Inventar-Felder (alle optional)
-  @IsOptional() @IsString() serialNumber?: string;
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX) serialNumber?: string;
   @IsOptional() @IsDateString() commissionedAt?: string | null;
   @IsOptional() @IsDateString() decommissionedAt?: string | null;
   @IsOptional() @IsDateString() warrantyUntil?: string | null;
   @IsOptional() @IsInt() replacedById?: number | null;
 }
 class UpdateDeviceDto {
-  @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsString() @MaxLength(NAME_MAX) name?: string;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
   @IsOptional() @IsEnum(DeviceStatus) status?: DeviceStatus;
-  @IsOptional() @IsString() @IsIpv4OrEmpty() ipAddress?: string;
-  @IsOptional() @IsString() @IsMacOrEmpty() macAddress?: string;
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX) @IsIpv4OrEmpty() ipAddress?: string;
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX) @IsMacOrEmpty() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number | null;
   @IsOptional() @IsInt() portId?: number | null;
-  @IsOptional() @IsString() serialNumber?: string;
+  @IsOptional() @IsString() @MaxLength(TEXT_MAX) serialNumber?: string;
   @IsOptional() @IsDateString() commissionedAt?: string | null;
   @IsOptional() @IsDateString() decommissionedAt?: string | null;
   @IsOptional() @IsDateString() warrantyUntil?: string | null;
   @IsOptional() @IsInt() replacedById?: number | null;
 }
 
+/** Felder, die per Massenänderung auf mehrere Geräte gleichzeitig gesetzt werden können. */
+class BulkDeviceDataDto {
+  @IsOptional() @IsEnum(DeviceStatus) status?: DeviceStatus;
+  @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
+  @IsOptional() @IsInt() roomId?: number | null;
+  @IsOptional() @IsInt() outletId?: number | null;
+}
+class BulkUpdateDevicesDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(BULK_MAX) @IsInt({ each: true }) ids!: number[];
+  @ValidateNested() @Type(() => BulkDeviceDataDto) data!: BulkDeviceDataDto;
+}
+
+// Schlanke Darstellung des direkten Switch-Ports (Liste und Detail).
+const portSummarySelect = {
+  id: true,
+  name: true,
+  switch: { select: { id: true, hostname: true } },
+} satisfies Prisma.PortSelect;
+
 // Vollständige Verbindungskette ausgehend vom Endgerät.
 const deviceChainInclude = {
-  room: { include: { floor: { include: { building: { include: { site: true } } } } } },
+  ...roomWithChainInclude,
   outlet: {
     include: {
       patchPanelPort: {
@@ -86,8 +125,21 @@ const deviceChainInclude = {
   replaces: { select: { id: true, name: true, type: true, status: true }, orderBy: { name: 'asc' as const } },
 };
 
+/** Liefert `undefined` für leer/nicht gesetzt, sonst den geprüften Enum-Wert (400 bei Unbekanntem). */
+function parseEnumParam<T extends Record<string, string>>(
+  e: T,
+  value: string | undefined,
+  name: string,
+): T[keyof T] | undefined {
+  if (value == null || value === '') return undefined;
+  if (!Object.values(e).includes(value)) {
+    throw new BadRequestException(`Ungültiger Wert für „${name}": ${value}. Erlaubt: ${Object.values(e).join(', ')}.`);
+  }
+  return value as T[keyof T];
+}
+
 @Injectable()
-class DevicesService {
+export class DevicesService {
   constructor(
     private prisma: PrismaService,
     private tenant: TenantContext,
@@ -112,8 +164,10 @@ class DevicesService {
       },
       orderBy: { name: 'asc' },
       include: {
-        room: { include: { floor: { include: { building: { include: { site: true } } } } } },
+        room: { include: roomChainInclude },
         outlet: true,
+        // Direkter Switch-Port, damit direkt gepatchte Geräte in der Liste nicht „unverbunden" wirken.
+        port: { select: portSummarySelect },
         replacedBy: { select: { id: true, name: true, status: true } },
       },
     });
@@ -128,21 +182,53 @@ class DevicesService {
     return device;
   }
 
-  // Sicherstellen, dass ein direkt zugeordneter Switch-Port zum Mandanten gehört.
-  private async assertPort(portId: number | null | undefined, tenantId: number) {
+  /**
+   * Prüft einen direkt zuzuordnenden Switch-Port: Mandantenzugehörigkeit,
+   * keine bestehende Patchkette (Port ist über ein Patchfeld verkabelt) und
+   * kein anderes direkt angeschlossenes Gerät (Exklusivität, Analyse 3.9).
+   * `selfId` ist das gerade bearbeitete Gerät – es darf „seinen" Port behalten.
+   */
+  private async assertPortFree(portId: number | null | undefined, tenantId: number, selfId?: number) {
     if (portId == null) return;
-    const port = await this.prisma.port.findFirst({ where: { id: portId, switch: { tenantId } } });
+    const port = await this.prisma.port.findFirst({
+      where: { id: portId, switch: { tenantId } },
+      select: {
+        id: true,
+        name: true,
+        switch: { select: { hostname: true } },
+        patchPanelPort: { select: { number: true, patchPanel: { select: { name: true } } } },
+        device: { select: { id: true, name: true } },
+      },
+    });
     if (!port) throw new NotFoundException('Switch-Port nicht gefunden');
+    const label = `${port.switch.hostname} ${port.name}`;
+    if (port.patchPanelPort) {
+      throw new ConflictException(
+        `Der Switch-Port ${label} ist bereits über Patchfeld „${port.patchPanelPort.patchPanel.name}" ` +
+          `Port ${port.patchPanelPort.number} verkabelt. Ein direkt angeschlossenes Gerät ist dort nicht möglich.`,
+      );
+    }
+    if (port.device && port.device.id !== selfId) {
+      throw new ConflictException(`Am Switch-Port ${label} ist bereits das Gerät „${port.device.name}" angeschlossen.`);
+    }
   }
 
-  // Eine als defekt markierte Dose darf nicht neu belegt werden.
-  private async assertOutletUsable(outletId: number | null | undefined, tenantId: number) {
-    if (outletId == null) return;
-    const outlet = await this.prisma.outlet.findFirst({ where: { id: outletId, tenantId } });
+  /**
+   * Lädt eine Dose des Mandanten für eine Neu-Belegung. Eine als defekt
+   * markierte Dose darf nicht neu belegt werden. Liefert die Dose (mit Raum),
+   * damit der Geräte-Raum daraus übernommen werden kann.
+   */
+  private async loadUsableOutlet(outletId: number | null | undefined, tenantId: number) {
+    if (outletId == null) return null;
+    const outlet = await this.prisma.outlet.findFirst({
+      where: { id: outletId, tenantId },
+      select: { id: true, roomId: true, defective: true },
+    });
     if (!outlet) throw new NotFoundException('Datendose nicht gefunden');
     if (outlet.defective) {
       throw new BadRequestException('Die Datendose ist als defekt markiert und kann nicht belegt werden.');
     }
+    return outlet;
   }
 
   // Ein Gerät ist entweder über eine Dose ODER direkt am Switch-Port verbunden,
@@ -157,7 +243,11 @@ class DevicesService {
 
   // Das als Ersatz gewählte Nachfolgegerät muss zum Mandanten gehören und darf
   // nicht das Gerät selbst sein (Selbstreferenz).
-  private async assertReplacedBy(replacedById: number | null | undefined, selfId: number | undefined, tenantId: number) {
+  private async assertReplacedBy(
+    replacedById: number | null | undefined,
+    selfId: number | undefined,
+    tenantId: number,
+  ) {
     if (replacedById == null) return;
     if (selfId != null && replacedById === selfId) {
       throw new BadRequestException('Ein Gerät kann sich nicht selbst ersetzen.');
@@ -189,10 +279,17 @@ class DevicesService {
     const tenantId = this.tenant.requireTenantId();
     this.assertSingleConnection(dto.portId ?? null, dto.outletId ?? null);
     await this.fk.assertRoom(dto.roomId);
-    await this.assertPort(dto.portId, tenantId);
-    await this.assertOutletUsable(dto.outletId, tenantId);
+    await this.assertPortFree(dto.portId, tenantId);
+    const outlet = await this.loadUsableOutlet(dto.outletId, tenantId);
     await this.assertReplacedBy(dto.replacedById, undefined, tenantId);
-    const device = await this.prisma.device.create({ data: { ...this.toDeviceData(dto), tenantId } });
+    const device = await this.prisma.device.create({
+      data: {
+        ...this.toDeviceData(dto),
+        // Raum von der Dose übernehmen, damit Gerät und Dose nicht auseinanderdriften.
+        ...(outlet?.roomId != null ? { roomId: outlet.roomId } : {}),
+        tenantId,
+      },
+    });
     await this.refreshPorts(device);
     return device;
   }
@@ -205,15 +302,78 @@ class DevicesService {
     const effOutlet = dto.outletId !== undefined ? dto.outletId : before.outletId;
     this.assertSingleConnection(effPort, effOutlet);
     await this.fk.assertRoom(dto.roomId);
-    await this.assertPort(dto.portId, tenantId);
-    // Nur bei aktiver Neu-Zuordnung pruefen – bestehende Belegungen bleiben unberuehrt.
-    if (dto.outletId != null) await this.assertOutletUsable(dto.outletId, tenantId);
+    await this.assertPortFree(dto.portId, tenantId, id);
+    // Nur bei aktiver Neu-Zuordnung prüfen – bestehende Belegungen bleiben unberührt.
+    const outlet = dto.outletId != null ? await this.loadUsableOutlet(dto.outletId, tenantId) : null;
     await this.assertReplacedBy(dto.replacedById, id, tenantId);
-    const updated = await this.prisma.device.update({ where: { id }, data: this.toDeviceData(dto) });
+    const updated = await this.prisma.device.update({
+      where: { id },
+      data: {
+        ...this.toDeviceData(dto),
+        ...(outlet?.roomId != null ? { roomId: outlet.roomId } : {}),
+      },
+    });
     // alte und neue Anschlussstellen aktualisieren
     await this.refreshPorts(before);
     await this.refreshPorts(updated);
     return updated;
+  }
+
+  /**
+   * Massenänderung (Status/Typ/Raum/Dose) für bis zu BULK_MAX Geräte in einem
+   * Schritt – ersetzt N parallele PATCHes aus dem Frontend (Teilfehler =
+   * inkonsistenter Zustand). Alle IDs müssen zum Mandanten gehören.
+   */
+  async bulkUpdate(dto: BulkUpdateDevicesDto) {
+    const tenantId = this.tenant.requireTenantId();
+    const ids = [...new Set(dto.ids)];
+    const { status, type, roomId, outletId } = dto.data;
+    if (status === undefined && type === undefined && roomId === undefined && outletId === undefined) {
+      throw new BadRequestException('Keine Änderung angegeben.');
+    }
+
+    const devices = await this.prisma.device.findMany({
+      where: { id: { in: ids }, tenantId },
+      select: { id: true, name: true, portId: true, outletId: true },
+    });
+    if (devices.length !== ids.length) {
+      throw new NotFoundException('Mindestens ein Gerät wurde nicht gefunden.');
+    }
+
+    await this.fk.assertRoom(roomId);
+    const outlet = await this.loadUsableOutlet(outletId, tenantId);
+    if (outletId != null) {
+      // Dose und direkter Switch-Port schließen sich aus.
+      const direct = devices.filter((d) => d.portId != null);
+      if (direct.length) {
+        throw new BadRequestException(
+          `Direkt am Switch-Port angeschlossene Geräte können keiner Dose zugeordnet werden: ${direct.map((d) => d.name).join(', ')}.`,
+        );
+      }
+    }
+
+    const data: Prisma.DeviceUncheckedUpdateManyInput = {};
+    if (status !== undefined) data.status = status;
+    if (type !== undefined) data.type = type;
+    if (roomId !== undefined) data.roomId = roomId;
+    if (outletId !== undefined) data.outletId = outletId;
+    // Raum der Dose gewinnt (kein Auseinanderdriften von Gerät und Dose).
+    if (outlet?.roomId != null) data.roomId = outlet.roomId;
+
+    // Ein einzelnes updateMany ist atomar; die Transaktion hält den Rahmen für
+    // spätere Erweiterungen (z.B. Verlauf je Gerät) offen.
+    const res = await this.prisma.$transaction((tx) =>
+      tx.device.updateMany({ where: { id: { in: ids }, tenantId }, data }),
+    );
+
+    // Port-Status hinter alten und neuer Dose neu ableiten.
+    if (outletId !== undefined) {
+      const affected = new Set<number>();
+      for (const d of devices) if (d.outletId != null) affected.add(d.outletId);
+      if (outletId != null) affected.add(outletId);
+      for (const oid of affected) await this.portStatus.recomputeForOutlet(oid);
+    }
+    return { updated: res.count, ids };
   }
 
   async remove(id: number) {
@@ -229,20 +389,43 @@ class DevicesController {
   constructor(private readonly svc: DevicesService) {}
 
   @Get() findAll(
-    @Query('roomId') roomId?: string,
-    @Query('type') type?: DeviceType,
-    @Query('status') status?: DeviceStatus,
+    @Query('roomId', new ParseIntPipe({ optional: true })) roomId?: number,
+    @Query('type') type?: string,
+    @Query('status') status?: string,
   ) {
-    return this.svc.findAll(roomId ? Number(roomId) : undefined, type, status);
+    return this.svc.findAll(
+      roomId,
+      parseEnumParam(DeviceType, type, 'type'),
+      parseEnumParam(DeviceStatus, status, 'status'),
+    );
   }
-  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) { return this.svc.findOne(id); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateDeviceDto) { return this.svc.create(dto); }
-  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateDeviceDto) { return this.svc.update(id, dto); }
-  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.svc.remove(id); }
+  // Vor ':id' deklarieren, damit /devices/bulk nicht als ID interpretiert wird.
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch('bulk')
+  @AuditObject('Devices', { idFrom: (ctx) => (ctx.req.body as BulkUpdateDevicesDto | undefined)?.ids ?? [] })
+  bulkUpdate(@Body() dto: BulkUpdateDevicesDto) {
+    return this.svc.bulkUpdate(dto);
+  }
+  @Get(':id') findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.findOne(id);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post() create(@Body() dto: CreateDeviceDto) {
+    return this.svc.create(dto);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Patch(':id') update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateDeviceDto,
+  ) {
+    return this.svc.update(id, dto);
+  }
+  @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.remove(id);
+  }
 }
 
 @Module({
   controllers: [DevicesController],
   providers: [DevicesService],
+  exports: [DevicesService],
 })
 export class DevicesModule {}

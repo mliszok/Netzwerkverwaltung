@@ -1,6 +1,4 @@
-import {
-  BadRequestException, CanActivate, ExecutionContext, ForbiddenException, Injectable,
-} from '@nestjs/common';
+import { BadRequestException, CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';

@@ -113,7 +113,7 @@ class UpdaterClient {
     } catch {
       throw new ServiceUnavailableException('Der separate Update-Dienst ist nicht erreichbar.');
     }
-    const body = await response.json().catch(() => ({})) as Record<string, unknown>;
+    const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     if (!response.ok) {
       const detail = typeof body.message === 'string' ? body.message : `HTTP ${response.status}`;
       throw new BadGatewayException(`Update-Dienst: ${detail}`);
@@ -124,7 +124,7 @@ class UpdaterClient {
   async status(): Promise<UpdateStatus> {
     if (!this.connection()) return this.unavailable();
     try {
-      return await this.request('/v1/status') as UpdateStatus;
+      return (await this.request('/v1/status')) as UpdateStatus;
     } catch (error) {
       if (error instanceof ServiceUnavailableException) return this.unavailable(error.message);
       throw error;
@@ -132,7 +132,7 @@ class UpdaterClient {
   }
 
   async check(): Promise<UpdateStatus> {
-    return await this.request('/v1/check', { method: 'POST', body: '{}' }, 120_000) as UpdateStatus;
+    return (await this.request('/v1/check', { method: 'POST', body: '{}' }, 120_000)) as UpdateStatus;
   }
 
   async apply(userId: number, dto: ApplyUpdateDto): Promise<Record<string, unknown>> {
@@ -140,11 +140,11 @@ class UpdaterClient {
     if (!user || !(await bcrypt.compare(dto.currentPassword, user.passwordHash))) {
       throw new UnauthorizedException('Das aktuelle Passwort ist nicht korrekt.');
     }
-    const result = await this.request(
+    const result = (await this.request(
       '/v1/update',
       { method: 'POST', body: JSON.stringify({ version: dto.version }) },
       15_000,
-    ) as Record<string, unknown>;
+    )) as Record<string, unknown>;
     const job = result.job as { id?: unknown } | undefined;
     return { ...result, id: typeof job?.id === 'string' ? job.id : undefined };
   }

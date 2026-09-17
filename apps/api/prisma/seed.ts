@@ -4,10 +4,42 @@
  * Telefon), damit das System sofort mit realistischen Daten ausprobierbar ist.
  *
  * Ausfuehren:  npm run prisma:seed  (im Workspace apps/api)
+ *
+ * Produktionsschutz: Mit NODE_ENV=production wird der Seed verweigert, es sei
+ * denn SEED_ALLOW_PRODUCTION=true ist gesetzt. Das Admin-Passwort kommt aus
+ * SEED_ADMIN_PASSWORD (Pflicht in Produktion); ausserhalb der Produktion gilt
+ * als Fallback das Entwicklungs-Standardpasswort. Fuer die produktive
+ * Erstinstallation ist "bootstrap-admin" (docker-entrypoint.sh) vorgesehen.
  */
 import { PrismaClient, Role, PortMode, PortStatus, DeviceType } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
+import { isStrongPassword, MIN_PASSWORD_LENGTH } from '../src/common/validators/strong-password.validator';
+
+const DEV_DEFAULT_PASSWORD = 'admin123';
+
+/** Liefert das Admin-Passwort fuer den Seed oder wirft, wenn der Lauf unzulaessig ist. */
+function resolveSeedConfig(): { adminEmail: string; adminPassword: string; fromEnv: boolean } {
+  const isProd = process.env.NODE_ENV === 'production';
+  if (isProd && process.env.SEED_ALLOW_PRODUCTION !== 'true') {
+    throw new Error(
+      'Seed in Produktion verweigert (NODE_ENV=production). Fuer die Erstinstallation ' +
+        '"bootstrap-admin" verwenden oder den Lauf ausdruecklich mit SEED_ALLOW_PRODUCTION=true freigeben.',
+    );
+  }
+  const adminEmail = process.env.SEED_ADMIN_EMAIL?.trim() || 'admin@example.com';
+  const fromEnv = !!process.env.SEED_ADMIN_PASSWORD;
+  if (!fromEnv && isProd) {
+    throw new Error('SEED_ADMIN_PASSWORD muss in Produktion gesetzt sein (kein Standardpasswort).');
+  }
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD || DEV_DEFAULT_PASSWORD;
+  if (isProd && !isStrongPassword(adminPassword)) {
+    throw new Error(
+      `SEED_ADMIN_PASSWORD ist zu schwach (mindestens ${MIN_PASSWORD_LENGTH} Zeichen und kein triviales Passwort).`,
+    );
+  }
+  return { adminEmail, adminPassword, fromEnv };
+}
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg(
@@ -18,8 +50,12 @@ const prisma = new PrismaClient({
 
 async function main() {
   // --- Admin-Benutzer ---
-  const adminEmail = 'admin@example.com';
-  const adminPassword = 'admin123';
+  const { adminEmail, adminPassword, fromEnv } = resolveSeedConfig();
+  if (!fromEnv) {
+    console.warn(
+      `SEED_ADMIN_PASSWORD nicht gesetzt – verwende das Entwicklungs-Standardpasswort "${DEV_DEFAULT_PASSWORD}".`,
+    );
+  }
   const admin = await prisma.user.upsert({
     where: { email: adminEmail },
     update: {},
@@ -30,7 +66,10 @@ async function main() {
       role: Role.ADMIN,
     },
   });
-  console.log(`Admin-Benutzer: ${adminEmail} / ${adminPassword}`);
+  // Passwort nur ausgeben, wenn es der bekannte Entwicklungs-Standard ist.
+  console.log(
+    `Admin-Benutzer: ${adminEmail}${fromEnv ? ' (Passwort aus SEED_ADMIN_PASSWORD)' : ` / ${adminPassword}`}`,
+  );
 
   // --- Standard-Mandant + Admin-Zuordnung ---
   const tenant = await prisma.tenant.upsert({
@@ -62,10 +101,16 @@ async function main() {
   }
 
   // --- Standort-Hierarchie ---
-  const site = await prisma.site.create({ data: { name: 'Hamburg', address: 'Beispielstr. 1, 20095 Hamburg', tenantId } });
+  const site = await prisma.site.create({
+    data: { name: 'Hamburg', address: 'Beispielstr. 1, 20095 Hamburg', tenantId },
+  });
   const building = await prisma.building.create({ data: { name: 'Hauptgebaeude', siteId: site.id, tenantId } });
-  const floor = await prisma.floor.create({ data: { name: '2. Obergeschoss', level: 2, buildingId: building.id, tenantId } });
-  const room = await prisma.room.create({ data: { name: 'Raum 2.14', description: 'Empfang', floorId: floor.id, tenantId } });
+  const floor = await prisma.floor.create({
+    data: { name: '2. Obergeschoss', level: 2, buildingId: building.id, tenantId },
+  });
+  const room = await prisma.room.create({
+    data: { name: 'Raum 2.14', description: 'Empfang', floorId: floor.id, tenantId },
+  });
 
   // --- Rack ---
   const rack = await prisma.rack.create({ data: { name: 'Rack OG2-A', heightUnits: 42, roomId: room.id, tenantId } });

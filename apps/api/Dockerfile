@@ -10,6 +10,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/updater/package.json apps/updater/
 RUN --mount=type=cache,id=netzwerkverwaltung-npm,target=/root/.npm,sharing=locked \
     npm ci --prefer-offline \
       --fetch-retries=5 \
@@ -21,25 +22,50 @@ RUN --mount=type=cache,id=netzwerkverwaltung-npm,target=/root/.npm,sharing=locke
 COPY . .
 
 # Prisma-Client AUS DEM ROOT generieren – so wird prisma.config.ts nicht geladen
-# und es ist zur Build-Zeit keine DATABASE_URL noetig. Danach die API bauen.
+# und es ist zur Build-Zeit keine DATABASE_URL noetig. Danach die API bauen
+# (nest build nutzt tsconfig.build.json: ohne Unit-Tests/*.spec.ts).
 RUN npx prisma generate --schema apps/api/prisma/schema.prisma \
  && npm run build --workspace apps/api
 
 # ---------------------------------------------------------------------------
-# Runtime-Stage: nur das Noetige zum Ausfuehren
+# Runtime-Stage: nur produktive Abhaengigkeiten (keine devDependencies)
 # ---------------------------------------------------------------------------
+# Statt das komplette Build-node_modules zu kopieren und zu prunen, werden die
+# produktiven Abhaengigkeiten hier frisch aus dem Lockfile installiert
+# (`npm ci --omit=dev`): Nest-CLI, TypeScript-Toolchain, Jest, ESLint, Vite usw.
+# fehlen damit im Image. Die Prisma-CLI ist eine regulaere Abhaengigkeit der API
+# (Entrypoint: `prisma migrate deploy`) und braucht keine Sonderbehandlung mehr.
+# `-w apps/api --include-workspace-root` beschraenkt die Installation auf den
+# Baum des API-Workspaces (+ Root): ~490 MB statt ~685 MB node_modules. Einzelne
+# im Root gehoistete Web-Pakete (z.B. react) bleiben durch die Lockfile-Struktur
+# dennoch enthalten – harmlos, aber bekannt. Die Manifeste aller Workspaces
+# muessen fuer den Lockfile-Abgleich vorliegen.
 FROM node:20-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
-# Abhaengigkeiten (inkl. Prisma-CLI fuer Migrationen) + Build-Artefakte uebernehmen
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/package.json ./package.json
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY apps/updater/package.json apps/updater/
+RUN --mount=type=cache,id=netzwerkverwaltung-npm,target=/root/.npm,sharing=locked \
+    npm ci --omit=dev -w apps/api --include-workspace-root \
+      --no-audit --no-fund --prefer-offline \
+      --fetch-retries=5 \
+      --fetch-retry-mintimeout=5000 \
+      --fetch-retry-maxtimeout=30000 \
+      --fetch-timeout=60000
+
+# Build-Artefakte, Schema/Migrationen (fuer migrate deploy) und Prisma-Konfiguration
 COPY --from=build /app/apps/api/dist ./apps/api/dist
-COPY --from=build /app/apps/api/package.json ./apps/api/package.json
-COPY --from=build /app/apps/api/tsconfig.json ./apps/api/tsconfig.json
 COPY --from=build /app/apps/api/prisma ./apps/api/prisma
 COPY --from=build /app/apps/api/prisma.config.ts ./apps/api/prisma.config.ts
+
+# Prisma-Client gegen das frische node_modules generieren (Query-Engine wird
+# dabei geladen; Cache beschleunigt wiederholte Builds).
+RUN --mount=type=cache,id=netzwerkverwaltung-prisma,target=/root/.cache/prisma,sharing=locked \
+    npx prisma generate --schema apps/api/prisma/schema.prisma \
+ && npx prisma --version
 
 COPY apps/api/docker-entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh

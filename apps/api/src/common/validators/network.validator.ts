@@ -1,5 +1,5 @@
 import { registerDecorator, ValidationOptions } from 'class-validator';
-import { ipToInt } from '../ip/ipv4';
+import { ipToInt, isProbeableIpv4 } from '../ip/ipv4';
 
 // Validatoren fuer Netzwerk-Eingaben (IPv4, MAC). Ein leerer/whitespace-Wert gilt
 // als gueltig, damit optionale Felder weiter geleert werden koennen (= Angabe
@@ -55,6 +55,31 @@ export function IsMacOrEmpty(validationOptions?: ValidationOptions) {
         },
         defaultMessage() {
           return 'Ungueltige MAC-Adresse (erwartet z.B. 00:11:22:33:44:55).';
+        },
+      },
+    });
+  };
+}
+
+/**
+ * Pflicht-IPv4-Adresse, die als Ziel eines Erreichbarkeits-Tests zulässig ist
+ * (keine Loopback-, Link-Local-, Multicast- oder 0.0.0.0/8-Adresse, kein
+ * Hostname). Verhindert, dass der API-Container als Portscanner auf sich selbst
+ * oder das Docker-Netz missbraucht wird.
+ */
+export function IsProbeableIpv4(validationOptions?: ValidationOptions) {
+  return function (object: object, propertyName: string) {
+    registerDecorator({
+      name: 'isProbeableIpv4',
+      target: object.constructor,
+      propertyName,
+      options: validationOptions,
+      validator: {
+        validate(value: unknown) {
+          return typeof value === 'string' && isProbeableIpv4(value.trim());
+        },
+        defaultMessage() {
+          return 'Ungueltiges Ziel: erwartet eine IPv4-Adresse (kein Hostname, keine Loopback-/Link-Local-/Multicast-Adresse).';
         },
       },
     });

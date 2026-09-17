@@ -1,18 +1,17 @@
-import {
-  Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { IsArray, IsEmail, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { IsStrongPassword } from '../common/validators/strong-password.validator';
 import { UsersService } from './users.service';
 
 class CreateUserDto {
-  @IsString() name: string;
-  @IsEmail() email: string;
-  @IsString() @IsStrongPassword() password: string;
+  @IsString() name!: string;
+  @IsEmail() email!: string;
+  @IsString() @IsStrongPassword() password!: string;
   @IsOptional() @IsEnum(Role) role?: Role;
   @IsOptional() @IsArray() @IsInt({ each: true }) tenantIds?: number[];
 }
@@ -34,6 +33,10 @@ class UpdateSelfDto {
   @IsOptional() @IsInt() defaultTenantId?: number | null;
 }
 
+// Audit-Objekttyp explizit festgelegt: UsersService.anonymize redigiert die
+// Eintraege ueber objectType 'Users' – ein Umbenennen des Controllers darf das
+// nicht still brechen.
+@AuditObject('Users')
 @Controller('users')
 export class UsersController {
   constructor(private readonly users: UsersService) {}
@@ -74,14 +77,14 @@ export class UsersController {
 
   @Roles(Role.ADMIN)
   @Patch(':id')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateUserDto) {
-    return this.users.update(id, dto);
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateUserDto, @CurrentUser() actor: JwtUser) {
+    return this.users.update(id, dto, actor.id);
   }
 
   @Roles(Role.ADMIN)
   @Delete(':id')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.users.remove(id);
+  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() actor: JwtUser) {
+    return this.users.remove(id, actor.id);
   }
 
   // Auskunft nach Art. 15 DSGVO über eine Person (Admin).

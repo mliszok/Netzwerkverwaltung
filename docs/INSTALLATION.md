@@ -102,7 +102,10 @@ Die wichtigsten Werte in `.env`:
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | Signaturschluessel der Sitzungen |
 | `NV_SECRET_KEY` | Schluessel fuer gespeicherte SNMP-Zugangsdaten |
 | `WEB_BIND_ADDRESS` / `WEB_PORT` | Bind-Adresse und Port des Webdienstes |
-| `AUDIT_RETENTION_DAYS` | Aufbewahrungszeit des Auditlogs |
+| `AUDIT_RETENTION_DAYS` | Aufbewahrungszeit des Auditlogs in Tagen (ganze Zahl >= 0, `0` = unbegrenzt) |
+| `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` | Token-Laufzeiten als Zahl + Pflicht-Einheit (`ms\|s\|m\|h\|d\|w`), z. B. `15m` / `7d` |
+| `API_PORT` | Interner Port der API (Standard `3000`, ganze Zahl 1-65535); normalerweise nicht aendern |
+| `SEED_ALLOW_PRODUCTION` / `SEED_ADMIN_PASSWORD` / `SEED_ADMIN_EMAIL` | Nur fuer den Demo-Seed (`RUN_SEED=true`): produktiv gesperrt, ausser `SEED_ALLOW_PRODUCTION=true` **und** starkes `SEED_ADMIN_PASSWORD` (min. 12 Zeichen); Erstinstallation stattdessen per Bootstrap-Admin |
 | `UPDATER_ENABLED` | Aktiviert die Verbindung der API zum getrennten nv-updater |
 | `UPDATER_APP_NETWORK_NAME` | Externes Netzwerk der Hauptanwendung; wird automatisch ermittelt |
 | `UPDATER_HOST_UID` / `UPDATER_HOST_GID` | Besitzer der Installation; wird auf Linux/NAS automatisch ermittelt |
@@ -112,6 +115,13 @@ Die wichtigsten Werte in `.env`:
 Fuer mehrere Instanzen auf einem Host muessen mindestens
 `COMPOSE_PROJECT_NAME`, `POSTGRES_VOLUME_NAME` und `WEB_PORT` eindeutig sein.
 Feste Containernamen werden absichtlich nicht verwendet.
+
+Die API prueft die Konfiguration beim Start und bricht mit einer sammelnden
+Fehlermeldung ab (sichtbar in `docker compose logs api`), wenn Pflicht-Secrets
+fehlen, produktiv Platzhalter/zu kurze/identische Secrets stehen, `WEB_ORIGIN`
+produktiv `*` ist, `API_PORT` keine ganze Zahl 1-65535 ist, eine JWT-TTL ohne
+Einheit angegeben wurde (`900` statt `900s`) oder `AUDIT_RETENTION_DAYS` keine
+ganze Zahl >= 0 ist.
 
 Die vollstaendig aufgeloeste Konfiguration kann ohne Start geprueft werden:
 
@@ -215,6 +225,32 @@ Ein Image-Rollback macht bereits ausgefuehrte Datenbankmigrationen nicht
 automatisch rueckgaengig. Bei inkompatiblen Schemaaenderungen muss der vor dem
 Update erzeugte Dump nach dem dokumentierten Restore-Verfahren eingespielt
 werden. Deshalb werden Releases mit Migrationen gesondert gekennzeichnet.
+
+### Upgrade-Hinweis: Migration `20260917100000_indexes_and_unique_constraints`
+
+Diese Migration legt Indizes an und erzwingt drei Eindeutigkeiten künftig auf
+Datenbankebene, die bisher nur in der Anwendung geprüft wurden: Switch-Hostname
+je Mandant, Dosen-Bezeichnung je Raum und Subnetz-CIDR je Mandant. Sie läuft
+automatisch beim ersten Start des neuen API-Images (`prisma migrate deploy`).
+
+- **Hostname- und Dosen-Duplikate** werden automatisch bereinigt: der älteste
+  Datensatz bleibt unverändert, alle weiteren erhalten das Suffix `-<id>`
+  (z. B. `sw-core` → `sw-core-17`). Jede Umbenennung wird als `NOTICE` im
+  Migrationslog ausgegeben (`docker compose logs api`). Bitte anschließend fachlich prüfen.
+- **Doppelte Subnetz-CIDRs blockieren die Migration** – sie lassen sich nicht
+  automatisch zusammenführen (unterschiedliche Namen/Gateways/VLANs möglich).
+  Der API-Container startet dann nicht. Deshalb **vor dem Update** prüfen
+  (Prüf-SQL aus dem Migrationskopf):
+
+  ```sql
+  SELECT "tenantId", cidr, count(*) FROM "Subnet" GROUP BY 1,2 HAVING count(*) > 1;
+  ```
+
+  z. B. `docker compose exec db psql -U netadmin -d netzwerkverwaltung -c "<SQL>"`. Liefert die Abfrage keine Zeile, läuft die Migration
+  durch; andernfalls die betroffenen Subnetze in der Oberfläche (IPAM)
+  zusammenführen oder löschen und erst dann updaten.
+- Wie vor jedem Update: vollständiges Datenbank-Backup (`pg_dump`, siehe
+  `BACKUP.md`) erstellen.
 
 ## HTTPS und Reverse Proxy
 

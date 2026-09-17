@@ -16,7 +16,10 @@ import { TenantContext } from './tenant-context.service';
  */
 @Injectable()
 export class TenantFkService {
-  constructor(private prisma: PrismaService, private tenant: TenantContext) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenant: TenantContext,
+  ) {}
 
   /** Raum muss zum aktiven Mandanten gehoeren. */
   async assertRoom(roomId?: number | null): Promise<void> {
@@ -64,6 +67,25 @@ export class TenantFkService {
     const tenantId = this.tenant.requireTenantId();
     const hit = await this.prisma.port.findFirst({ where: { id: portId, switch: { tenantId } }, select: { id: true } });
     if (!hit) throw new NotFoundException('Port nicht gefunden');
+  }
+
+  /** Patchfeld muss zum aktiven Mandanten gehoeren. */
+  async assertPatchPanel(patchPanelId?: number | null): Promise<void> {
+    if (patchPanelId == null) return;
+    const tenantId = this.tenant.requireTenantId();
+    const hit = await this.prisma.patchPanel.findFirst({ where: { id: patchPanelId, tenantId }, select: { id: true } });
+    if (!hit) throw new NotFoundException('Patchfeld nicht gefunden');
+  }
+
+  /** Rack-Geraete-Kategorie muss zum aktiven Mandanten gehoeren. */
+  async assertRackDeviceCategory(categoryId?: number | null): Promise<void> {
+    if (categoryId == null) return;
+    const tenantId = this.tenant.requireTenantId();
+    const hit = await this.prisma.rackDeviceCategory.findFirst({
+      where: { id: categoryId, tenantId },
+      select: { id: true },
+    });
+    if (!hit) throw new NotFoundException('Kategorie nicht gefunden');
   }
 
   /** Patchfeld-Port muss (ueber sein Patchfeld) zum aktiven Mandanten gehoeren. */
