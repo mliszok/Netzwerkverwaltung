@@ -95,6 +95,19 @@ fi
 echo "Starte separaten nv-updater..."
 docker --config "$docker_config_path" compose --env-file "$ENV_FILE" -p "${project_name}-updater" -f "$UPDATER_COMPOSE_FILE" up -d --pull always --wait --wait-timeout 120
 
+# Gegenprobe IM Container: Der Host-Login oben beweist nur, dass die Datei auf
+# dem Host taugt. Stimmen Einbindung und DOCKER_CONFIG in der Compose-Datei
+# nicht ueberein, oder darf der Updater-Benutzer die Datei nicht lesen, findet
+# der Dienst spaeter keine Zugangsdaten und jedes Update scheitert mit einem
+# irrefuehrenden "unauthorized".
+updater_container=$(docker --config "$docker_config_path" compose --env-file "$ENV_FILE" -p "${project_name}-updater" -f "$UPDATER_COMPOSE_FILE" ps -q updater)
+if [ -n "$updater_container" ]; then
+  if ! docker exec "$updater_container" sh -c 'grep -q "$1" "${DOCKER_CONFIG:-/root/.docker}/config.json"' sh "$registry" >/dev/null 2>&1; then
+    container_config=$(docker exec "$updater_container" sh -c 'echo "${DOCKER_CONFIG:-/root/.docker}"' 2>/dev/null || echo "?")
+    die "Der Updater findet unter $container_config/config.json keine Anmeldung fuer $registry, obwohl sie auf dem Host unter $docker_config_path vorhanden ist. Meist passen in docker-compose.updater.yml die Einbindung (target:) und die Variable DOCKER_CONFIG nicht zusammen - beide muessen auf denselben Pfad zeigen. Aktuelle Datei aus dem Installationspaket der laufenden Version uebernehmen und dieses Skript erneut starten."
+  fi
+fi
+
 echo "Aktiviere die Verbindung in der API..."
 compose up -d --no-deps --force-recreate api
 compose up -d --wait --wait-timeout 240

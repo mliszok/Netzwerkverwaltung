@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.48.3",
+      "date": "2026-09-21",
+      "title": "Einrichtung prüft die Anmeldung jetzt im Container",
+      "added": [],
+      "changed": [
+        "Die Einrichtung des Update-Dienstes prüft zum Abschluss im Container selbst, ob dieser die hinterlegte Docker-Anmeldung findet. Bisher wurde das nur auf dem Server geprüft; eine veraltete oder von Hand geänderte Datei docker-compose.updater.yml konnte dazu führen, dass die Anmeldung an einer anderen Stelle eingebunden war als der Dienst sie sucht. Das zeigte sich erst später als „unauthorized“ beim Laden der Images."
+      ],
+      "fixed": [],
+      "security": []
+    },
+    {
       "version": "1.48.2",
       "date": "2026-09-21",
       "title": "Veraltete Update-Meldung zuverlässig ausblenden",

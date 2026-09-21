@@ -228,6 +228,27 @@ cid=$(docker ps -q --filter name=updater | head -1)
 docker exec "$cid" cat /docker-config/config.json
 ```
 
+Zeigt `ls` dort "No such file or directory", ist die Anmeldung gar nicht
+eingebunden. Dann stimmen in `docker-compose.updater.yml` die Einbindung
+(`target:`) und die Variable `DOCKER_CONFIG` nicht ueberein - beide muessen
+auf denselben Pfad zeigen. Das passiert mit einer veralteten oder von Hand
+geaenderten Datei, denn `update.sh` tauscht nur die Container aus, nicht die
+Deployment-Dateien. Die aktuelle Datei laesst sich aus dem Updater-Image der
+laufenden Version holen:
+
+```sh
+docker --config .docker-auth pull ghcr.io/mliszok/netzwerkverwaltung-updater:<version>
+tmp=$(docker create ghcr.io/mliszok/netzwerkverwaltung-updater:<version>)
+docker cp "$tmp:/opt/netzwerkverwaltung/release/." ./release-neu
+docker rm -f "$tmp"
+cp release-neu/docker-compose.updater.yml .
+cp release-neu/scripts/deploy/. scripts/deploy/ -r
+sh scripts/deploy/install-updater.sh
+```
+
+Ab v1.48.3 prueft `install-updater.sh` das selbst und bricht mit dieser
+Erklaerung ab, statt eine scheinbar erfolgreiche Einrichtung zu melden.
+
 `Permission denied` bestaetigt den Fall. `install-updater.sh` korrigiert den
 Besitzer ab v1.48 selbst und bricht mit einer Anleitung ab, wenn ihm dafuer die
 Rechte fehlen. Auf aelteren Staenden hilft ein Update ueber die Kommandozeile
