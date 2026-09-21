@@ -60,5 +60,53 @@ class UpdaterSecurityTests(unittest.TestCase):
         self.assertNotIn('12345678-1234-1234-1234-123456789abc', command)
 
 
+class UpdaterJobStateTests(unittest.TestCase):
+    """Ein laufender Auftrag darf nur beim Start als abgebrochen gelten.
+
+    Regressionsschutz: Die Bereinigung lag frueher in read_state() und lief
+    damit bei jedem Statusabruf. Ein gerade gestarteter Auftrag wurde sofort
+    als "abgebrochen" gemeldet, der Fortschritt war nie sichtbar und die echte
+    Fehlermeldung wurde ueberschrieben.
+    """
+
+    def tearDown(self):
+        if updater.STATE_FILE.exists():
+            updater.STATE_FILE.unlink()
+
+    def _write_job(self, state):
+        updater.write_state({
+            'latest': None,
+            'lastCheckedAt': None,
+            'job': {'id': 'job-1', 'state': state, 'stage': 'verify', 'message': 'laeuft'},
+        })
+
+    def test_read_state_leaves_a_running_job_untouched(self):
+        for state in ('queued', 'running'):
+            self._write_job(state)
+            for _ in range(3):
+                job = updater.read_state()['job']
+                self.assertEqual(job['state'], state)
+                self.assertEqual(job['message'], 'laeuft')
+
+    def test_recover_marks_a_leftover_job_as_interrupted(self):
+        self._write_job('running')
+        updater.recover_interrupted_job()
+        job = updater.read_state()['job']
+        self.assertEqual(job['state'], 'failed')
+        self.assertEqual(job['stage'], 'interrupted')
+        self.assertIn('neu gestartet', job['message'])
+
+    def test_recover_keeps_a_finished_job(self):
+        updater.write_state({
+            'latest': None,
+            'lastCheckedAt': None,
+            'job': {'id': 'job-1', 'state': 'success', 'stage': 'complete', 'message': 'fertig'},
+        })
+        updater.recover_interrupted_job()
+        job = updater.read_state()['job']
+        self.assertEqual(job['state'], 'success')
+        self.assertEqual(job['message'], 'fertig')
+
+
 if __name__ == '__main__':
     unittest.main()
