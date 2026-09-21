@@ -23,7 +23,9 @@ einem benannten Volume und bleiben von API-/Web-Updates getrennt.
 ## Neuinstallation
 
 1. Das Installationspaket `netzwerkverwaltung-VERSION.zip` oder `.tar.gz` aus
-   dem gewuenschten GitHub Release laden und entpacken.
+   dem gewuenschten GitHub Release laden und entpacken. Der entpackte Ordner heisst
+   ab v1.48 versionsneutral `netzwerkverwaltung` und bleibt ueber alle Updates
+   derselbe.
 2. Falls die GHCR-Pakete privat sind, einmalig mit einem klassischen Token
    anmelden, das nur `read:packages` besitzt. Ein eigener Konfigurationsordner
    stellt sicher, dass auch der isolierte Updater dieselbe Anmeldung lesen kann:
@@ -209,6 +211,28 @@ wartet nach dem Austausch auf alle Healthchecks. PostgreSQL und sein Volume
 werden nicht geloescht. Alte Images bleiben zunaechst als Rueckfalloption
 erhalten; eine Bereinigung sollte erst nach erfolgreicher Betriebsphase erfolgen.
 
+### Update-Dienst meldet "unauthorized", obwohl der Login funktioniert hat
+
+Der Updater laeuft bewusst ohne jede Linux-Capability (`cap_drop: ALL`). Ihm
+fehlt damit `CAP_DAC_OVERRIDE`, und er darf Dateirechte nicht uebergehen -
+auch nicht als root. Die Datei `.docker-auth/config.json` kann er deshalb nur
+lesen, wenn sie **ihm** gehoert. Gehoert sie einem anderen Benutzer (typisch:
+`docker login` wurde unter einem anderen Konto ausgefuehrt), schlaegt jeder
+Image-Download im Container mit `unauthorized` fehl, obwohl derselbe Befehl auf
+dem Host funktioniert.
+
+Pruefen, was der Container sieht:
+
+```sh
+cid=$(docker ps -q --filter name=updater | head -1)
+docker exec "$cid" cat /docker-config/config.json
+```
+
+`Permission denied` bestaetigt den Fall. `install-updater.sh` korrigiert den
+Besitzer ab v1.48 selbst und bricht mit einer Anleitung ab, wenn ihm dafuer die
+Rechte fehlen. Auf aelteren Staenden hilft ein Update ueber die Kommandozeile
+(siehe oben), weil es ganz ohne den Updater-Container auskommt.
+
 ## Rollback
 
 Ein kontrollierter Container-Rollback auf eine vorhandene Version:
@@ -289,6 +313,32 @@ Bei einer bestehenden Installation darf der Bootstrap-Admin nicht ausgefuehrt
 werden. Beim PowerShell-Installer deshalb `-SkipAdmin` angeben; beim Shell-
 Installer die Rueckfrage verneinen. Vor dem ersten produktiven Migrationsversuch
 wird ein Test mit einer Kopie des Datenbank-Dumps empfohlen.
+
+## Installationsordner umbenennen oder verschieben
+
+Aeltere Pakete wurden in einen Ordner mit Versionsnummer entpackt (z. B.
+`netzwerkverwaltung-1.43.0`). Der Ordner laesst sich gefahrlos umbenennen: Die
+Daten liegen im Docker-Volume (`POSTGRES_VOLUME_NAME`), und der Projektname
+steht fest in der `.env` (`COMPOSE_PROJECT_NAME`) – beides haengt nicht am
+Ordnernamen. Nur der Updater kennt den absoluten Pfad und muss neu eingerichtet
+werden:
+
+```sh
+cd /pfad/zu/netzwerkverwaltung-1.43.0
+docker compose --env-file .env -p "$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env)-updater"   -f docker-compose.updater.yml down
+cd ..
+mv netzwerkverwaltung-1.43.0 netzwerkverwaltung
+cd netzwerkverwaltung
+sh scripts/deploy/install-updater.sh
+```
+
+`install-updater.sh` schreibt `INSTALLATION_PATH` und
+`UPDATER_DOCKER_CONFIG_PATH` mit dem neuen Pfad in die `.env` und erstellt den
+Updater-Container neu. API, Web und Datenbank laufen dabei ungestoert weiter.
+Wer HTTPS mit eigenen Zertifikatsdateien aus dem Installationsordner nutzt,
+startet zusaetzlich die Anwendung neu (`docker compose --env-file .env -f
+docker-compose.prod.yml up -d`), damit der Web-Container den neuen Pfad
+einbindet.
 
 ## QNAP Container Station und andere GUIs
 

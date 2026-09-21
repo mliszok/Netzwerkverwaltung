@@ -40,6 +40,20 @@ if [ ! -f "$docker_config_path/config.json" ]; then
   echo "Hinweis: Keine Docker-Anmeldung in $docker_config_path/config.json gefunden."
 fi
 
+# Der Updater laeuft mit cap_drop: ALL und damit ohne CAP_DAC_OVERRIDE. Er kann
+# config.json deshalb nur lesen, wenn die Datei ihm selbst gehoert - auch dann,
+# wenn er als root laeuft. Passt der Besitzer nicht, scheitert jeder
+# Image-Download im Container mit "unauthorized", obwohl `docker login` auf dem
+# Host erfolgreich war.
+config_owner=$(stat -c '%u' "$docker_config_path/config.json" 2>/dev/null || stat -f '%u' "$docker_config_path/config.json" 2>/dev/null || echo "")
+if [ -n "$config_owner" ] && [ "$config_owner" != "$host_uid" ]; then
+  if chown "$host_uid:$host_gid" "$docker_config_path" "$docker_config_path/config.json" 2>/dev/null; then
+    echo "Besitzer der Docker-Anmeldung auf $host_uid:$host_gid korrigiert (Benutzer des Updaters)."
+  else
+    die "Die Docker-Anmeldung $docker_config_path/config.json gehoert UID $config_owner, der Updater laeuft als UID $host_uid und kann sie nicht lesen. Bitte ausfuehren: chown $host_uid:$host_gid '$docker_config_path' '$docker_config_path/config.json'"
+  fi
+fi
+
 updater_secret=$(env_get UPDATER_SHARED_SECRET)
 [ ${#updater_secret} -ge 32 ] || env_set UPDATER_SHARED_SECRET "$(random_hex 48)"
 env_set UPDATER_ENABLED true

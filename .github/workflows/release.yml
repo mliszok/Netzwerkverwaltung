@@ -35,12 +35,12 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.RELEASE_TAG }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - name: Tag, Paketversion und Release-Notizen vergleichen
         shell: bash
@@ -103,7 +103,7 @@ jobs:
             image: netzwerkverwaltung-updater
             dockerfile: apps/updater/Dockerfile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.RELEASE_TAG }}
       - name: QEMU einrichten
@@ -165,7 +165,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.RELEASE_TAG }}
       - uses: actions/download-artifact@v4
@@ -178,7 +178,10 @@ jobs:
         run: |
           set -euo pipefail
           version="${RELEASE_TAG#v}"
-          root="netzwerkverwaltung-${version}"
+          # Der entpackte Ordner heisst bewusst versionsneutral "netzwerkverwaltung":
+          # er bleibt ueber alle Updates derselbe; nur der Archivname traegt die Version.
+          root="netzwerkverwaltung"
+          archive="netzwerkverwaltung-${version}"
           mkdir -p "release/${root}/scripts/deploy"
           cp docker-compose.prod.yml docker-compose.cs.yml docker-compose.updater.yml "release/${root}/"
           cp .env.production.example "release/${root}/"
@@ -187,8 +190,8 @@ jobs:
           cp scripts/deploy/* "release/${root}/scripts/deploy/"
           node -e "const fs=require('fs');const names=['netzwerkverwaltung-api','netzwerkverwaltung-web','netzwerkverwaltung-updater'];const images=Object.fromEntries(names.map(n=>[n,fs.readFileSync('release-digests/'+n+'.digest','utf8').trim()]));fs.writeFileSync('release/image-digests.json',JSON.stringify({version:process.env.RELEASE_TAG.replace(/^v/,''),images},null,2)+'\\n')"
           node scripts/render-release-notes.mjs "$RELEASE_TAG" release/release-notes.md
-          (cd release && zip -r "${root}.zip" "${root}")
-          tar -C release -czf "release/${root}.tar.gz" "${root}"
+          (cd release && zip -r "${archive}.zip" "${root}")
+          tar -C release -czf "release/${archive}.tar.gz" "${root}"
       - name: GitHub Release erstellen oder aktualisieren
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

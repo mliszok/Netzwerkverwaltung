@@ -4,6 +4,7 @@ import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } f
 import { api } from '../api/client';
 import { queryKeys } from '../api/queries';
 import { useAuth } from '../store/auth';
+import { APP_VERSION_LABEL } from '../version';
 
 export function Login() {
   const login = useAuth((s) => s.login);
@@ -48,6 +49,7 @@ export function Login() {
       sx={{
         minHeight: '100vh',
         display: 'flex',
+        flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         p: 2,
@@ -97,6 +99,9 @@ export function Login() {
           </Stack>
         </CardContent>
       </Card>
+      <Typography variant="caption" color="text.secondary" sx={{ mt: 2 }}>
+        Version {APP_VERSION_LABEL}
+      </Typography>
     </Box>
   );
 }

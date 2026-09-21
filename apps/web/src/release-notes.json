@@ -2,6 +2,28 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.48.0",
+      "date": "2026-09-21",
+      "title": "Version auf der Anmeldeseite, neue Laufzeit und aktualisierte Pakete",
+      "added": [
+        "Die Anmeldeseite zeigt unter der Anmeldemaske die installierte Version."
+      ],
+      "changed": [
+        "Das Installationspaket entpackt sich in den Ordner „netzwerkverwaltung“ ohne Versionsnummer; der Ordner bleibt über alle Updates derselbe. Die Installationsanleitung beschreibt, wie ein bestehender Ordner umbenannt wird.",
+        "Die Container laufen auf Node.js 24 statt 20. Node 20 wird seit April 2026 nicht mehr mit Sicherheitsfixes versorgt.",
+        "Der Update-Dienst nutzt die Docker-Kommandozeile 29 statt 27.5, der Webdienst ein fest gewähltes nginx 1.31 statt einer wandernden Version.",
+        "Aktualisierte Bausteine: NestJS 11.2.5, Prisma 7.10, PostgreSQL-Treiber 8.23, SNMP-Bibliothek 3.29, axios 1.20 und weitere kleinere Stände."
+      ],
+      "fixed": [
+        "Der Update-Dienst konnte die hinterlegte Docker-Anmeldung nicht lesen, wenn sie einem anderen Benutzer gehörte; Image-Downloads schlugen dann mit „unauthorized“ fehl, obwohl die Anmeldung auf dem Server funktionierte. Das Installationsskript korrigiert den Besitzer jetzt selbst.",
+        "Im Reiter „Updates“ blieb die Fehlermeldung eines abgebrochenen Laufs dauerhaft stehen, auch wenn die betreffende Version längst installiert war. Sie wird jetzt ausgeblendet.",
+        "Die Schaltfläche „Jetzt prüfen“ im Reiter „Updates“ war unnötig groß und brach die Beschriftung um."
+      ],
+      "security": [
+        "Zwei Schwachstellen in mitgelieferten Hilfsbibliotheken (URL-Verarbeitung und Parameter-Auswertung) sind behoben. Die verbleibenden, bewusst akzeptierten Befunde stehen mit Begründung in der Abhängigkeitsprüfung."
+      ]
+    },
+    {
       "version": "1.47.0",
       "date": "2026-09-21",
       "title": "Portliste als Tabelle, gemeinsame Patchplan-Häkchen und VLAN-Sammelbearbeitung",
