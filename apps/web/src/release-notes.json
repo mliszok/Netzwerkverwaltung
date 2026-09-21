@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.48.2",
+      "date": "2026-09-21",
+      "title": "Veraltete Update-Meldung zuverlässig ausblenden",
+      "added": [],
+      "changed": [],
+      "fixed": [
+        "Die Fehlermeldung eines abgebrochenen Update-Laufs blieb stehen, wenn die Anwendung inzwischen eine neuere Version als die damals angestrebte erreicht hatte. Verglichen wird jetzt die Versionsnummer statt auf exakte Gleichheit zu prüfen."
+      ],
+      "security": []
+    },
+    {
       "version": "1.48.1",
       "date": "2026-09-21",
       "title": "Update über die Oberfläche funktioniert wieder",
