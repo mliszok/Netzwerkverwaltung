@@ -7,7 +7,7 @@ import {
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import { api } from '../../api/client';
 import { errorMessage, formatDateTime } from '../../lib/format';
-import { systemUpdateQueryKey, useSystemUpdateStatus } from '../../lib/systemUpdate';
+import { systemUpdateQueryKey, isObsoleteFailure, useSystemUpdateStatus } from '../../lib/systemUpdate';
 
 /** Tab „Updates" (Admin): Prüfung und Installation über den internen Dienst nv-updater. */
 export default function SystemUpdateTab() {
@@ -44,11 +44,8 @@ export default function SystemUpdateTab() {
   const data = status.data;
   const running = data?.job?.state === 'queued' || data?.job?.state === 'running';
   // Ein fehlgeschlagener Auftrag bleibt dauerhaft in der Statusdatei des
-  // Updaters stehen. Laeuft die damals angestrebte Version inzwischen (etwa
-  // nach einem Update ueber die Kommandozeile), ist die Meldung gegenstandslos
-  // und wuerde sonst bis zum naechsten Update-Lauf stehen bleiben.
-  const obsoleteFailure = data?.job?.toVersion !== undefined && data.job.toVersion === data.currentVersion;
-  const failed = data?.job?.state === 'failed' && !obsoleteFailure;
+  // Updaters stehen; siehe isObsoleteFailure.
+  const failed = data?.job?.state === 'failed' && !isObsoleteFailure(data.job, data.currentVersion);
   const success = data?.job?.state === 'success';
   const lastChecked = data?.lastCheckedAt ? formatDateTime(data.lastCheckedAt) : 'noch nicht geprüft';
 

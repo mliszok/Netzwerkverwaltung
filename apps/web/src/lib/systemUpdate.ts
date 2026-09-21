@@ -32,6 +32,32 @@ export interface UpdateStatus {
   message?: string;
 }
 
+/**
+ * Ist die Meldung eines fehlgeschlagenen Laufs gegenstandslos?
+ *
+ * Der Updater haelt den letzten Auftrag dauerhaft in seiner Statusdatei. Zielte
+ * er auf eine Version, die inzwischen laeuft oder sogar schon ueberholt ist
+ * (etwa nach einem Update ueber die Kommandozeile), waere die Fehlermeldung
+ * irrefuehrend: Sie stuende neben "Die Installation ist auf dem neuesten Stand".
+ */
+export function isObsoleteFailure(job: UpdateJob | null | undefined, currentVersion: string | undefined): boolean {
+  const target = parseVersion(job?.toVersion);
+  const current = parseVersion(currentVersion);
+  if (!target || !current) return false;
+  for (let i = 0; i < 3; i += 1) {
+    if (target[i] !== current[i]) return target[i] < current[i];
+  }
+  return true;
+}
+
+function parseVersion(value: string | undefined): [number, number, number] | undefined {
+  const parts = (value ?? '').split('.');
+  if (parts.length !== 3) return undefined;
+  const numbers = parts.map((part) => (/^[0-9]+$/.test(part) ? Number(part) : NaN));
+  if (numbers.some(Number.isNaN)) return undefined;
+  return [numbers[0], numbers[1], numbers[2]];
+}
+
 export const systemUpdateQueryKey = ['system-update'] as const;
 
 export function useSystemUpdateStatus(enabled = true) {
