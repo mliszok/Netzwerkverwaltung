@@ -2,6 +2,19 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.48.4",
+      "date": "2026-09-21",
+      "title": "Update auf NAS-Systemen mit älterem Kernel",
+      "added": [],
+      "changed": [
+        "Der Update-Dienst nutzt wieder die Docker-Kommandozeile 27.5 statt 29. Die neuere Reihe verwendet beim Entpacken einen Systemaufruf, den ältere NAS-Kernel nicht kennen."
+      ],
+      "fixed": [
+        "Ein Update über die Oberfläche brach mit „fchmodat2 .env.production.example: bad address\" ab, sobald die Deployment-Dateien entpackt wurden. Zusätzlich zur zurückgenommenen Version gibt es jetzt einen Ausweichweg, der die Dateien als Archivstrom holt und selbst entpackt."
+      ],
+      "security": []
+    },
+    {
       "version": "1.48.3",
       "date": "2026-09-21",
       "title": "Einrichtung prüft die Anmeldung jetzt im Container",

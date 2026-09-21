@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import threading
 import time
@@ -267,6 +269,41 @@ def verify_checksums(root: Path) -> None:
             raise RuntimeError(f"Prüfsumme stimmt nicht: {relative}")
 
 
+RELEASE_DIR_IN_IMAGE = "/opt/netzwerkverwaltung/release/."
+
+
+def copy_from_container(container_id: str, destination: Path) -> None:
+    """Deployment-Dateien aus dem Pruefcontainer holen.
+
+    Bevorzugt `docker cp`. Auf Systemen mit aelterem Kernel scheitert das beim
+    Setzen der Dateirechte ("fchmodat2 ...: bad address"), weil neuere
+    Docker-CLIs einen Systemaufruf ab Linux 6.6 verwenden. Dann wird derselbe
+    Inhalt als tar-Strom geholt und in Python entpackt - das kommt ohne die
+    Rechtelogik der CLI aus. Der Filter "data" weist absolute Pfade, "..",
+    Links nach aussen und Sonderdateien ab; die Inhalte werden anschliessend
+    ohnehin gegen SHA256SUMS geprueft.
+    """
+    try:
+        run(["docker", "cp", f"{container_id}:{RELEASE_DIR_IN_IMAGE}", str(destination)], timeout=60)
+        return
+    except RuntimeError as error:
+        print(f"[update] docker cp fehlgeschlagen, weiche auf tar-Strom aus: {error}", flush=True)
+
+    completed = subprocess.run(
+        ["docker", "cp", f"{container_id}:{RELEASE_DIR_IN_IMAGE}", "-"],
+        cwd=INSTALL_DIR,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=60,
+        check=False,
+    )
+    if completed.returncode != 0 or not completed.stdout:
+        detail = completed.stderr.decode("utf-8", "replace")[-2000:].strip()
+        raise RuntimeError(f"Deployment-Dateien konnten nicht entpackt werden: {detail}")
+    with tarfile.open(fileobj=io.BytesIO(completed.stdout), mode="r|") as archive:
+        archive.extractall(destination, filter="data")
+
+
 def extract_release_bundle(version: str, destination: Path, expected_digest: str) -> None:
     updater_image = image("netzwerkverwaltung-updater", version)
     run(["docker", "pull", updater_image], timeout=300)
@@ -276,7 +313,7 @@ def extract_release_bundle(version: str, destination: Path, expected_digest: str
     if not re.fullmatch(r"[a-f0-9]{12,64}", container_id):
         raise RuntimeError("Temporärer Prüfcontainer konnte nicht erstellt werden.")
     try:
-        run(["docker", "cp", f"{container_id}:/opt/netzwerkverwaltung/release/.", str(destination)], timeout=60)
+        copy_from_container(container_id, destination)
     finally:
         subprocess.run(["docker", "rm", "-f", container_id], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     verify_checksums(destination)
