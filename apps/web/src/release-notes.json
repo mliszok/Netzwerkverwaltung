@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.48.1",
+      "date": "2026-09-21",
+      "title": "Update über die Oberfläche funktioniert wieder",
+      "added": [],
+      "changed": [],
+      "fixed": [
+        "Ein über die Oberfläche gestartetes Update meldete sofort „Der Update-Dienst wurde während des Vorgangs neu gestartet\", obwohl der Dienst durchgehend lief und der Auftrag angenommen war. Ursache war eine Aufräumroutine, die bei jedem Statusabruf lief statt nur beim Start des Dienstes; sie hat jeden gerade gestarteten Auftrag sofort als abgebrochen markiert. Fortschritt und die tatsächliche Fehlermeldung sind damit wieder sichtbar."
+      ],
+      "security": []
+    },
+    {
       "version": "1.48.0",
       "date": "2026-09-21",
       "title": "Version auf der Anmeldeseite, neue Laufzeit und aktualisierte Pakete",

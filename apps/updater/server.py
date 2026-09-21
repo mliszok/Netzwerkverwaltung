@@ -48,14 +48,34 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def read_state_unlocked() -> dict[str, Any]:
+    if not STATE_FILE.exists():
+        return {"latest": None, "lastCheckedAt": None, "job": None}
+    try:
+        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"latest": None, "lastCheckedAt": None, "job": None}
+
+
 def read_state() -> dict[str, Any]:
     with state_lock:
-        if not STATE_FILE.exists():
-            return {"latest": None, "lastCheckedAt": None, "job": None}
-        try:
-            state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return {"latest": None, "lastCheckedAt": None, "job": None}
+        return read_state_unlocked()
+
+
+def recover_interrupted_job() -> None:
+    """Genau einmal beim Start aufrufen.
+
+    Steht beim Start noch ein Auftrag auf "queued" oder "running", kann er nur
+    von einem vorherigen Prozess stammen und wird nie zu Ende laufen.
+
+    Diese Bereinigung darf ausdruecklich NICHT in read_state() stehen: Dort lief
+    sie bei jedem Lesezugriff und damit auch waehrend eines voellig gesunden
+    Laufs - der erste Statusabruf der Oberflaeche hat den gerade gestarteten
+    Auftrag sofort als "abgebrochen" markiert. Der Fortschritt war nie sichtbar
+    und die tatsaechliche Fehlermeldung wurde ueberschrieben.
+    """
+    with state_lock:
+        state = read_state_unlocked()
         job = state.get("job")
         if isinstance(job, dict) and job.get("state") in {"queued", "running"}:
             job.update({
@@ -65,7 +85,6 @@ def read_state() -> dict[str, Any]:
                 "finishedAt": now(),
             })
             write_state_unlocked(state)
-        return state
 
 
 def write_state_unlocked(state: dict[str, Any]) -> None:
@@ -540,8 +559,8 @@ def main() -> None:
         raise SystemExit("UPDATER_SHARED_SECRET muss mindestens 32 Zeichen lang sein.")
     if not INSTALL_DIR.is_dir() or not (INSTALL_DIR / ".env").is_file():
         raise SystemExit("Installationsverzeichnis oder .env fehlt.")
-    state = read_state()
-    write_state(state)
+    recover_interrupted_job()
+    write_state(read_state())
     threading.Thread(target=scheduled_checks, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
     print(f"nv-updater {UPDATER_VERSION} bereit", flush=True)
