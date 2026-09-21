@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.49.1",
+      "date": "2026-09-21",
+      "title": "Schlankere Abhängigkeiten für den Excel-Export",
+      "added": [],
+      "changed": [
+        "Der Excel-Export nutzt eine deutlich schlankere Bibliothek. Die bisherige brachte 84 zusätzliche Pakete mit, darunter mehrere seit Jahren nicht mehr gepflegte. Format, Spaltenbreiten und die fette Kopfzeile bleiben unverändert; das Ergebnis wurde gegen die alte Fassung gegengeprüft."
+      ],
+      "fixed": [],
+      "security": [
+        "Die Installationsskripte der Abhängigkeiten sind jetzt namentlich und versionsgenau freigegeben. Damit bleibt die Einrichtung auch mit der nächsten npm-Hauptversion funktionsfähig, die nicht freigegebene Skripte gar nicht mehr ausführt.",
+        "Ein weiterer Abhängigkeitsbefund ist entfallen; produktiv sind es noch sechs, alle in der Abhängigkeitsprüfung bewertet."
+      ]
+    },
+    {
       "version": "1.49.0",
       "date": "2026-09-21",
       "title": "Manuelles Update erneuert die Deployment-Dateien, NestJS 12",

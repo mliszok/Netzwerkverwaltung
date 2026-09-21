@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-09-21 (v1.49)
+Stand: 2026-09-21 (v1.49.1)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -125,8 +125,8 @@ Audit-Befund im Backend (`multer`) geschlossen. Offen bleiben:
   bewusst auf der 11er-Reihe festgehalten; die Laufzeitpakete sind auf 12.
 - **React 18 → 19, MUI 5 → 9, Vite 5 → 8**: zusammen als eigenes Vorhaben;
   MUI ueberspringt dabei vier Hauptversionen.
-- **Ersatz fuer `exceljs`** (zieht veraltete Unterpakete mit) und fuer
-  `reactflow` (wird nur noch als `@xyflow/react` gepflegt).
+- **Ersatz fuer `reactflow`** (wird nur noch als `@xyflow/react` gepflegt).
+  `exceljs` ist mit v1.49.1 ersetzt.
 - **GitHub Actions**: `upload-artifact`, `download-artifact`,
   `attest-build-provenance` und die `docker/*`-Actions stehen noch auf der
   vorigen Hauptversion. Sie laufen ausschliesslich im Release-Workflow und

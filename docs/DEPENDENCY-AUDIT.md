@@ -1,6 +1,6 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
-Stand: 2026-09-21 (v1.49, nach NestJS-12-Upgrade)
+Stand: 2026-09-21 (v1.49.1, nach NestJS 12 und exceljs-Ersatz)
 
 Grundlage: `npm audit --omit=dev` (nur produktive Abhaengigkeiten – Dev-Tools
 wie Jest/ts-node sind nicht Teil des ausgelieferten Containers).
@@ -151,6 +151,37 @@ Stand danach: `npm audit --omit=dev` meldet **8 Findings (4 High)** statt 12 (8)
 | mysql2 | prisma (CLI) | High | unveraendert nicht erreichbar (PostgreSQL-Adapter). |
 | deepmerge-ts | @prisma/config -> prisma | High | unveraendert nur beim Laden der eigenen `prisma.config.ts`. |
 | uuid 8.3.2 | exceljs 4.4.0 | Moderate | unveraendert: exceljs nutzt v4 ohne `buf`. |
+
+## Nachtrag 2026-09-21 (v1.49.1): exceljs ersetzt, Installationsskripte freigegeben
+
+**exceljs ist raus.** Der XLSX-Export laeuft jetzt ueber `write-excel-file`
+(eine Abhaengigkeit: `fflate`). Beim Wechsel sind **84 Pakete entfallen**,
+darunter saemtliche verbliebenen Deprecation-Warnungen des Builds:
+`rimraf@2`, `lodash.isequal`, `inflight`, `fstream` und `glob@7`. Ebenfalls
+erledigt: der `uuid`-Befund, der nur ueber exceljs im Baum hing.
+
+Gegengeprueft wurde das Ergebnis, indem beide Fassungen dieselbe Datei
+erzeugen und wieder eingelesen werden: gleiches Arbeitsblatt, gleiche
+Spaltenbreiten, fette Kopfzeile, Zahlen bleiben Zahlen, Umlaute intakt. Der
+einzige Unterschied: ein leerer Wert wird als leere Zelle geschrieben statt
+als Zelle mit Leertext - in Excel nicht unterscheidbar. Fuenf neue Unit-Tests
+in `export.formatters.spec.ts` packen die erzeugte Datei aus und pruefen
+Aufbau, Breiten, Zahlentypen und die XML-Maskierung von `<`, `>` und `&`.
+
+**Installationsskripte sind freigegeben.** npm fuehrt ab Version 12 keine
+nicht freigegebenen Installationsskripte mehr aus. Ohne Freigabe wuerde
+Prisma seine Engine nicht mehr einrichten und das API-Image still kaputtgehen.
+Das Feld `allowScripts` in der `package.json` listet die fuenf betroffenen
+Pakete versionsgenau: `esbuild`, `@parcel/watcher` (Vite), `unrs-resolver`
+(ESLint), `prisma` und `@prisma/engines`. Erzeugt mit `npm approve-scripts`.
+
+> **Bei jedem Versionssprung dieser fuenf Pakete muss die Freigabe erneuert
+> werden** (`npm approve-scripts --all`, npm >= 11.16). Das ist gewollt: genau
+> dort greift der Schutz gegen untergeschobene Installationsskripte.
+
+Stand danach: `npm audit --omit=dev` meldet **6 Findings (4 High)**:
+unveraendert `mysql2` und `deepmerge-ts` (Prisma-CLI, im Betrieb nie geladen)
+sowie `react-router` (Fix erst mit react-router-dom 7).
 
 ## Restbehebung (Backlog)
 
