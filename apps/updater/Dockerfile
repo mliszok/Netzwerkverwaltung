@@ -1,6 +1,16 @@
 # syntax=docker/dockerfile:1
 
-FROM docker:29-cli
+# Bewusst auf der 27er-Reihe festgehalten, NICHT versehentlich veraltet.
+#
+# Die 29er-Reihe nutzt beim Entpacken (docker cp) den erst mit Linux 6.6
+# eingefuehrten Systemaufruf fchmodat2. Auf NAS-Systemen mit aelterem Kernel -
+# etwa QNAP - scheitert das Ausrollen dann mit
+#   "fchmodat2 .env.production.example: bad address".
+# Die CLI ist hier reiner Client des Host-Daemons und nicht von aussen
+# erreichbar; der Sicherheitsgewinn einer neueren Reihe ist gering, der
+# Kompatibilitaetsverlust dagegen konkret. Vor einem Upgrade auf einem alten
+# Kernel gegenpruefen.
+FROM docker:27.5-cli
 
 RUN apk add --no-cache python3 github-cli
 

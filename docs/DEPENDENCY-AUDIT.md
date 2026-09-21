@@ -89,8 +89,12 @@ Behoben in diesem Release:
 - **Node.js 20 -> 24 (LTS)** in beiden Dockerfiles, in der CI und in `engines`.
   Node 20 hat seit dem 30.04.2026 keinen Support mehr und erhielt keine
   Sicherheitsfixes; das betraf die Laufzeit aller ausgelieferten Container.
-- **Docker-CLI 27.5 -> 29** im Updater-Image (Reihe 27 seit Mai 2025, Reihe 28
-  seit Mai 2026 ohne Support).
+- **Docker-CLI 27.5 -> 29** im Updater-Image - **mit v1.48.4 zurueckgenommen**.
+  Die 29er-Reihe nutzt beim Entpacken (docker cp) den erst mit Linux 6.6
+  eingefuehrten Systemaufruf fchmodat2; auf NAS-Systemen mit aelterem Kernel
+  bricht das Ausrollen damit ab. Die CLI ist dort reiner Client des
+  Host-Daemons und nicht von aussen erreichbar, der Sicherheitsgewinn also
+  gering. Begruendung steht als Kommentar in apps/updater/Dockerfile.
 - **nginx** im Web-Image auf `1.31-alpine` festgelegt statt des wandernden
   `alpine`-Tags, damit ein Build reproduzierbar bleibt.
 - `npm audit fix` (ohne `--force`): **fast-uri** und **qs** sind damit erledigt.
