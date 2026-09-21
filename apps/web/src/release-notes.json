@@ -2,6 +2,23 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.49.0",
+      "date": "2026-09-21",
+      "title": "Manuelles Update erneuert die Deployment-Dateien, NestJS 12",
+      "added": [
+        "Ein Update über die Kommandozeile erneuert jetzt auch die Deployment-Dateien (Compose-Dateien, Installationsskripte, Anleitung, Beispielkonfiguration) aus dem geprüften Paket der Zielversion. Bisher tauschte es nur die Container aus, wodurch mit der Zeit Mischstände entstehen konnten – eine davon war die Ursache dafür, dass der Update-Dienst seine Anmeldung nicht mehr fand.",
+        "Die bisherigen Dateien werden vorher unter „.update-rollback\" gesichert und bei einem Abbruch zurückgespielt. Wer eigene Anpassungen an den Compose-Dateien pflegt, schaltet das Erneuern mit NV_SKIP_DEPLOY_FILES=1 ab."
+      ],
+      "changed": [
+        "Das Backend läuft auf NestJS 12, dazu aktualisierte Bausteine: Verschlüsselung der Passwörter, Sicherheits-Header, PDF-Erzeugung, Eingabeprüfung, Testwerkzeug und Zustandsverwaltung der Oberfläche jeweils eine Hauptversion weiter.",
+        "Vorhandene Passwörter bleiben gültig; das geänderte Verfahren wurde gegen bestehende Hashes geprüft."
+      ],
+      "fixed": [],
+      "security": [
+        "Die letzte verbleibende Schwachstelle mit hoher Einstufung im ausgelieferten Backend (Upload-Verarbeitung) ist mit NestJS 12 behoben. Die noch offenen Befunde betreffen Bestandteile, die im Betrieb nicht geladen werden; Bewertung und Begründung stehen in der Abhängigkeitsprüfung."
+      ]
+    },
+    {
       "version": "1.48.4",
       "date": "2026-09-21",
       "title": "Update auf NAS-Systemen mit älterem Kernel",

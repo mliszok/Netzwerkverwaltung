@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-09-21 (v1.48)
+Stand: 2026-09-21 (v1.49)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -113,25 +113,26 @@ genannten Größen; Begründung in `docs/ENTSCHEIDUNG-2026-09-21.md`.
 
 ### Abhaengigkeiten: geplante Major-Upgrades
 
-Laufzeit und Pakete sind mit v1.48 aktuell (Node 24, Docker-CLI 29, nginx 1.31).
-Offen sind nur Sprünge über eine Hauptversion; Stand und Begründung in
-[`docs/DEPENDENCY-AUDIT.md`](docs/DEPENDENCY-AUDIT.md):
+Mit v1.49 sind NestJS 12, Jest 30, zustand 5, helmet 8, pdfkit 0.20,
+bcryptjs 3 und class-validator 0.15 erledigt; damit ist auch der letzte hohe
+Audit-Befund im Backend (`multer`) geschlossen. Offen bleiben:
 
-- **NestJS 11 → 12**: schließt das verbleibende `multer`-Finding.
-- **react-router-dom 6 → 7**: schließt das `react-router`-Finding und bringt
-  den Data-Router (damit wäre die Warnung bei ungespeicherten Änderungen im
-  Port-Tabellenmodus auch bei Navigation innerhalb der Anwendung möglich).
-- **Jest 29 → 30**, **zustand 4 → 5**, **helmet 7 → 8**, **pdfkit 0.19 → 0.20**,
-  **bcryptjs 2 → 3** (vorhandene Hashes vorher gegenprüfen), **class-validator
-  0.14 → 0.15**.
-- **React 18 → 19, MUI 5 → 9, Vite 5 → 8, TypeScript 5 → 7**: zusammen als
-  eigenes Vorhaben; MUI überspringt dabei vier Hauptversionen.
-- **Ersatz für `exceljs`** (zieht veraltete Unterpakete mit) und für
+- **react-router-dom 6 → 7**: schliesst den `react-router`-Befund und bringt
+  den Data-Router (damit waere die Warnung bei ungespeicherten Aenderungen im
+  Port-Tabellenmodus auch bei Navigation innerhalb der Anwendung moeglich).
+- **TypeScript 5 → 7**: Voraussetzung fuer `@nestjs/cli` und
+  `@nestjs/schematics` 12, die TypeScript ≥ 6 verlangen. Beide sind deshalb
+  bewusst auf der 11er-Reihe festgehalten; die Laufzeitpakete sind auf 12.
+- **React 18 → 19, MUI 5 → 9, Vite 5 → 8**: zusammen als eigenes Vorhaben;
+  MUI ueberspringt dabei vier Hauptversionen.
+- **Ersatz fuer `exceljs`** (zieht veraltete Unterpakete mit) und fuer
   `reactflow` (wird nur noch als `@xyflow/react` gepflegt).
 - **GitHub Actions**: `upload-artifact`, `download-artifact`,
   `attest-build-provenance` und die `docker/*`-Actions stehen noch auf der
-  vorigen Hauptversion. Sie laufen ausschließlich im Release-Workflow und
-  lassen sich deshalb erst beim Setzen eines Tags prüfen.
+  vorigen Hauptversion. Sie laufen ausschliesslich im Release-Workflow und
+  lassen sich deshalb erst beim Setzen eines Tags pruefen.
+- **Docker-CLI im Updater-Image** bleibt bewusst auf der 27er-Reihe, siehe
+  Kommentar in `apps/updater/Dockerfile`.
 
 ### Automatisierung
 
@@ -139,6 +140,46 @@ Offen sind nur Sprünge über eine Hauptversion; Stand und Begründung in
   Benachrichtigung bei Soll/Ist-Abweichungen.
 
 ## P3 - Erweiterungen
+
+### Updates aus einer eigenen Quelle (geplant, noch ohne Zeitplan)
+
+Das GitHub-Repository soll künftig öffentlich werden; die Updates laufen dann
+von dort. Anwender sollen das Repository aber auch klonen und ihre **eigenen**
+Updates einspielen können. Dafür braucht die Oberfläche einen Umschalter
+zwischen „offizielle Quelle" und „eigene Quelle" samt eigenem Token.
+
+Was dazugehört:
+
+- **Umschalter und Felder** in den Einstellungen (nur für Administratoren):
+  Repository (`besitzer/name`), Registry und Namensraum sowie ein Token.
+  Der Namensraum muss mitschaltbar sein: Die Images eines Klons liegen unter
+  dem GHCR-Konto des Klons, nicht unter dem Original.
+- **Speicherung des Tokens.** Heute stehen `GITHUB_REPOSITORY` und
+  `GITHUB_RELEASE_TOKEN` in der `.env` und werden von nv-updater **beim Start**
+  gelesen. Für eine Umstellung zur Laufzeit braucht es eine änderbare Quelle,
+  etwa eine eigene Konfigurationsdatei neben der Statusdatei. Der Token gehört
+  verschlüsselt abgelegt (wie die SNMP-Zugangsdaten über `NV_SECRET_KEY`), das
+  Feld nur beschreibbar, nie zurückgeliefert, jede Änderung ins Audit-Log.
+  Achtung: Damit wandert ein Zugang, der bisher nur auf dem Server lag, in die
+  Anwendung. Ein übernommenes Administratorkonto könnte ihn setzen. Deshalb
+  eng führen: Rolle ADMIN, erneute Passwortabfrage wie beim Update-Start.
+- **Docker-Anmeldung.** Für private Images eines Klons muss auch der
+  Registry-Login passen. Der liegt in `.docker-auth/config.json` auf dem
+  Server und lässt sich aus der Oberfläche heraus nicht setzen. Entweder
+  dokumentieren, dass dieser Schritt am Server bleibt, oder den Updater die
+  Anmeldung aus dem hinterlegten Token selbst herstellen lassen.
+- **Prüfungen anpassen.** `image-digests.json`, die Digest-Prüfung und die
+  optionale Attestierung beziehen sich auf das jeweilige Repository. Bei einer
+  eigenen Quelle greift die Attestierung des Originals nicht mehr; das muss
+  entweder mitschalten oder klar abschaltbar sein.
+- **Nach dem Öffentlichmachen:** Sind Repository und GHCR-Pakete öffentlich,
+  braucht die offizielle Quelle weder Release-Token noch Docker-Login. Der
+  Ablauf für Neuinstallationen wird dadurch deutlich kürzer; die Anleitung ist
+  entsprechend zu straffen.
+- **Absicherung gegen Fehlbedienung:** Beim Wechsel der Quelle vorher prüfen,
+  ob dort überhaupt ein passender Release liegt, und deutlich anzeigen, aus
+  welcher Quelle die Installation gerade versorgt wird.
+
 
 ### Netzwerk und Monitoring
 

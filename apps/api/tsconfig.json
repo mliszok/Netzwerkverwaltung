@@ -1,4 +1,5 @@
 {
+  "// types": "Global sichtbare Typpakete werden ausdruecklich benannt. Ohne die Angabe verliess sich der Build auf die automatische Einbindung aller @types-Pakete; die griff nach der Umstellung auf NestJS 12 nicht mehr, und saemtliche *.spec.ts kannten describe/it/expect nicht. Paketeigene Typen (express, pg, pdfkit, ...) kommen weiterhin ueber die Importe.",
   "compilerOptions": {
     "module": "commonjs",
     "target": "ES2021",
@@ -16,7 +17,8 @@
     "strict": true,
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": false,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "types": ["node", "jest"]
   },
   "include": ["src/**/*", "prisma/**/*"],
   "exclude": ["node_modules", "dist"]

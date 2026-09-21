@@ -1,6 +1,6 @@
 {
   "name": "@netzwerkverwaltung/web",
-  "version": "1.48.4",
+  "version": "1.49.0",
   "private": true,
   "type": "module",
   "description": "React-Frontend fuer das Netzwerkverwaltungssystem",
@@ -25,7 +25,7 @@
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.30.6",
     "reactflow": "^11.11.4",
-    "zustand": "^4.5.5"
+    "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@types/react": "^18.3.5",
