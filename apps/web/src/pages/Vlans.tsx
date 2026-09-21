@@ -1,9 +1,10 @@
-import { useDeferredValue, useMemo } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardContent, Chip, IconButton, Stack, TableBody, TableCell, TableHead, TableRow,
+  Box, Button, Card, CardContent, Checkbox, Chip, IconButton, Stack, TableBody, TableCell, TableHead, TableRow,
   TextField, Tooltip, Typography,
 } from '@mui/material';
+import DoneAllIcon from '@mui/icons-material/DoneAll';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -21,6 +22,7 @@ import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
+import { BulkVlanDialog } from '../components/vlan/BulkVlanDialog';
 import type { Vlan } from '../types';
 
 interface VlanForm {
@@ -53,6 +55,25 @@ export function Vlans() {
     [q.data, deferredSearch],
   );
 
+  // Sammelbearbeitung: Auswahl per Checkbox, Farbe/Beschreibung in einem Rutsch setzen.
+  const [bulkIds, setBulkIds] = useState<Set<number>>(new Set());
+  // `key` des Dialogs: jedes Öffnen beginnt wieder bei „unverändert".
+  const [bulkDialog, setBulkDialog] = useState({ open: false, key: 0 });
+  // Nur noch vorhandene VLANs zählen (ein zwischenzeitlich gelöschtes VLAN ließe den Sammelaufruf mit 404 scheitern).
+  const selectedIds = useMemo(
+    () => (q.data ?? []).filter((v) => bulkIds.has(v.id)).map((v) => v.id),
+    [q.data, bulkIds],
+  );
+  // Aktuell sichtbare (gefilterte) VLANs – Bezugsmenge für „alle auswählen".
+  const allChecked = filtered.length > 0 && filtered.every((v) => bulkIds.has(v.id));
+  const someChecked = filtered.some((v) => bulkIds.has(v.id));
+  const toggleBulk = (vlanDbId: number) => setBulkIds((prev) => {
+    const next = new Set(prev);
+    if (next.has(vlanDbId)) next.delete(vlanDbId); else next.add(vlanDbId);
+    return next;
+  });
+  const toggleBulkAll = () => setBulkIds(allChecked ? new Set() : new Set(filtered.map((v) => v.id)));
+
   const crud = useCrudDialog<Vlan, VlanForm>({
     endpoint: '/vlans',
     invalidate: [queryKeys.vlans.all, queryKeys.vlans.details],
@@ -83,9 +104,20 @@ export function Vlans() {
           </>
         )}
         actions={canWrite && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
-            Neues VLAN
-          </Button>
+          <>
+            {selectedIds.length > 0 && (
+              <>
+                <Button variant="contained" color="secondary" startIcon={<DoneAllIcon />}
+                  onClick={() => setBulkDialog((d) => ({ open: true, key: d.key + 1 }))}>
+                  Sammelbearbeitung ({selectedIds.length})
+                </Button>
+                <Button onClick={() => setBulkIds(new Set())}>Auswahl aufheben</Button>
+              </>
+            )}
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
+              Neues VLAN
+            </Button>
+          </>
         )}
       />
       <Card>
@@ -104,6 +136,17 @@ export function Vlans() {
               <ScrollTable size="small" aria-label="VLANs">
                 <TableHead>
                   <TableRow>
+                    {canWrite && (
+                      <TableCell padding="checkbox">
+                        <Checkbox
+                          size="small"
+                          checked={allChecked}
+                          indeterminate={someChecked && !allChecked}
+                          onChange={toggleBulkAll}
+                          inputProps={{ 'aria-label': 'Alle sichtbaren VLANs auswählen' }}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>Farbe</TableCell>
                     <TableCell>VLAN-ID</TableCell>
                     <TableCell>Name</TableCell>
@@ -116,6 +159,16 @@ export function Vlans() {
                   {filtered.map((v) => (
                     <TableRow key={v.id} hover sx={{ cursor: 'pointer' }}
                       onClick={() => navigate(`/vlans/${v.id}`)}>
+                      {canWrite && (
+                        <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            size="small"
+                            checked={bulkIds.has(v.id)}
+                            onChange={() => toggleBulk(v.id)}
+                            inputProps={{ 'aria-label': `VLAN ${v.vlanId} (${v.name}) auswählen` }}
+                          />
+                        </TableCell>
+                      )}
                       <TableCell>
                         <Box sx={{ width: 20, height: 20, borderRadius: '50%', bgcolor: v.color }} aria-hidden />
                       </TableCell>
@@ -192,6 +245,14 @@ export function Vlans() {
           />
         </Stack>
       </FormDialog>
+
+      <BulkVlanDialog
+        key={bulkDialog.key}
+        open={bulkDialog.open}
+        onClose={() => setBulkDialog((d) => ({ ...d, open: false }))}
+        ids={selectedIds}
+        onDone={() => setBulkIds(new Set())}
+      />
 
       <ConfirmDialog
         {...crud.confirmProps}

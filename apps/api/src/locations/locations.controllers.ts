@@ -23,6 +23,8 @@ const WRITE = [Role.ADMIN, Role.TECHNICIAN];
 const idsFromResult = (ctx: { result: unknown }) =>
   Array.isArray(ctx.result) ? (ctx.result as { id: number }[]).map((r) => r.id) : [];
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Sites')
 @Controller('sites')
 export class SitesController {
   constructor(private readonly svc: LocationsService) {}
@@ -52,6 +54,8 @@ export class SitesController {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Buildings')
 @Controller('buildings')
 export class BuildingsController {
   constructor(private readonly svc: LocationsService) {}
@@ -73,6 +77,8 @@ export class BuildingsController {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Floors')
 @Controller('floors')
 export class FloorsController {
   constructor(private readonly svc: LocationsService) {}
@@ -100,6 +106,8 @@ export class FloorsController {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Rooms')
 @Controller('rooms')
 export class RoomsController {
   constructor(private readonly svc: LocationsService) {}

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Box, Button, Card, CardContent, Chip, Grid, Typography } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
@@ -7,12 +7,14 @@ import EditIcon from '@mui/icons-material/Edit';
 import CableIcon from '@mui/icons-material/Cable';
 import SettingsInputHdmiIcon from '@mui/icons-material/SettingsInputHdmi';
 import EjectIcon from '@mui/icons-material/Eject';
+import QrCode2Icon from '@mui/icons-material/QrCode2';
 import { api } from '../api/client';
 import { queryKeys, useDetail, useOutlets, useRacks, useRooms } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { useCrudDialog } from '../lib/useCrudDialog';
 import { useRecentlyOpened } from '../lib/useRecentlyOpened';
 import { errorMessage } from '../lib/format';
+import { panelPortPath } from '../lib/chain';
 import { toast } from '../lib/toast';
 import { patchPanelMediumLabel } from '../lib/labels';
 import { PageHeader } from '../components/PageHeader';
@@ -22,6 +24,7 @@ import { EntityLink } from '../components/EntityLink';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { HistoryPanel } from '../components/HistoryPanel';
+import { QrLabelsDialog } from '../components/QrLabelsDialog';
 import { PanelPortCell, PanelPortLegend } from '../components/patchpanel/PanelPortCell';
 import { PanelPortDrawer } from '../components/patchpanel/PanelPortDrawer';
 import { BulkPatchDialog } from '../components/patchpanel/BulkPatchDialog';
@@ -30,6 +33,10 @@ import {
   EMPTY_PANEL_FORM, PatchPanelFormFields, panelToForm, panelToPayload, validatePanelForm, type PanelForm,
 } from '../components/patchpanel/PatchPanelFormFields';
 import type { PatchPanel, Rack } from '../types';
+
+// ACHTUNG: `?port=` trägt hier die PORTNUMMER (steht auf dem Etikett), nicht die
+// Port-ID wie auf der Switch-Detailseite – siehe `panelPortPath` in lib/chain.ts.
+const PORT_PARAM = 'port';
 
 export function PatchPanelDetail() {
   const { id } = useParams();
@@ -44,7 +51,8 @@ export function PatchPanelDetail() {
 function PanelView({ panel }: { panel: PatchPanel }) {
   const qc = useQueryClient();
   const { canWrite } = useRole();
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [qrOpen, setQrOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [confirmEject, setConfirmEject] = useState(false);
@@ -68,10 +76,30 @@ function PanelView({ panel }: { panel: PatchPanel }) {
   });
 
   const ports = useMemo(() => [...(panel.ports ?? [])].sort((a, b) => a.number - b.number), [panel.ports]);
-  const selected = ports.find((p) => p.id === selectedId) ?? null;
+  // Der geöffnete Port steht in der URL (`?port=<Nummer>`), damit Deep-Links aus Kette,
+  // Patchplan und QR-Etikett funktionieren und Zurück/Vor des Browsers den Drawer mitführen.
+  // Ungültige Werte (kein solcher Port) werden still ignoriert.
+  const portParam = searchParams.get(PORT_PARAM);
+  const selectedNumber = portParam != null && /^\d+$/.test(portParam) ? Number(portParam) : null;
+  const selected = selectedNumber == null ? null : (ports.find((p) => p.number === selectedNumber) ?? null);
+  const setPort = useCallback((portNumber: number | null) => {
+    setSearchParams((p) => {
+      if (portNumber == null) p.delete(PORT_PARAM); else p.set(PORT_PARAM, String(portNumber));
+      return p;
+    }, { replace: true });
+  }, [setSearchParams]);
+  const closeDrawer = useCallback(() => setPort(null), [setPort]);
   const fiber = panel.medium === 'FIBER';
   const connected = ports.filter((p) => p.switchPort && (p.outlet || p.linkedPanelPort)).length;
   const free = ports.filter((p) => !p.switchPort && !p.outlet && !p.linkedPanelPort).length;
+
+  // Ein Etikett je Port; der QR-Code öffnet direkt den Port-Bereich.
+  const qrLabels = useMemo(() => ports.map((p) => ({
+    id: p.id,
+    title: `${panel.name} · Port ${p.number}`,
+    sub: p.outlet?.label ?? p.note ?? undefined,
+    path: panelPortPath(panel.id, p.number),
+  })), [ports, panel.id, panel.name]);
 
   const refresh = useCallback(() => {
     void qc.invalidateQueries({ queryKey: queryKeys.patchpanels.detail(panel.id) });
@@ -124,6 +152,9 @@ function PanelView({ panel }: { panel: PatchPanel }) {
         actions={(
           <>
             <Button startIcon={<PrintIcon />} onClick={() => window.print()}>Drucken</Button>
+            <Button startIcon={<QrCode2Icon />} disabled={ports.length === 0} onClick={() => setQrOpen(true)}>
+              QR-Etiketten je Port
+            </Button>
             {canWrite && panel.rackId != null && (
               <Button startIcon={<EjectIcon />} onClick={() => setConfirmEject(true)}>Aus Rack entfernen</Button>
             )}
@@ -148,7 +179,7 @@ function PanelView({ panel }: { panel: PatchPanel }) {
           <Box role="group" aria-label={`Ports des Patchfelds ${panel.name}`}
             sx={(t) => ({ display: 'flex', flexWrap: 'wrap', gap: 0.7, p: 1, bgcolor: t.palette.surfaces.portGrid, borderRadius: 2 })}>
             {ports.map((p) => (
-              <PanelPortCell key={p.id} port={p} fiber={fiber} selected={p.id === selectedId} onClick={() => setSelectedId(p.id)} />
+              <PanelPortCell key={p.id} port={p} fiber={fiber} selected={p.id === selected?.id} onClick={() => setPort(p.number)} />
             ))}
           </Box>
           <PanelPortLegend />
@@ -167,7 +198,14 @@ function PanelView({ panel }: { panel: PatchPanel }) {
       </Grid>
 
       <PanelPortDrawer panel={panel} port={selected} siteId={siteId} canEdit={canWrite}
-        onClose={() => setSelectedId(null)} onChanged={refresh} />
+        onClose={closeDrawer} onChanged={refresh} />
+
+      <QrLabelsDialog
+        open={qrOpen}
+        title={`QR-Etiketten – ${panel.name} (Ports)`}
+        labels={qrLabels}
+        onClose={() => setQrOpen(false)}
+      />
 
       {canWrite && (
         <>

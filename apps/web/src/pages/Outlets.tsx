@@ -21,6 +21,7 @@ import { useRole } from '../lib/useRole';
 import { useCrudDialog } from '../lib/useCrudDialog';
 import { errorMessage } from '../lib/format';
 import { toast } from '../lib/toast';
+import { panelPortPath } from '../lib/chain';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { useCollapse } from '../lib/useCollapse';
 import { usePersistentState } from '../lib/usePersistentState';
@@ -238,7 +239,7 @@ export function Outlets() {
                               </TableCell>
                               <TableCell>
                                 {o.patchPanelPort ? (
-                                  <EntityLink to={`/patchpanels/${o.patchPanelPort.patchPanel?.id ?? o.patchPanelPort.patchPanelId}`}>
+                                  <EntityLink to={panelPortPath(o.patchPanelPort.patchPanel?.id ?? o.patchPanelPort.patchPanelId, o.patchPanelPort.number)}>
                                     {o.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port {o.patchPanelPort.number}
                                   </EntityLink>
                                 ) : '-'}

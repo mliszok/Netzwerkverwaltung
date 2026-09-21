@@ -171,6 +171,8 @@ export class VlansService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Vlans')
 @Controller('vlans')
 class VlansController {
   constructor(private readonly svc: VlansService) {}

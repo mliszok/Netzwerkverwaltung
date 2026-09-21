@@ -21,6 +21,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, type JwtUser } from '../common/decorators/current-user.decorator';
 import { NoAudit } from '../common/decorators/no-audit.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 export interface ReleaseSummary {
   version: string;
@@ -150,6 +151,8 @@ class UpdaterClient {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('SystemUpdate')
 @Roles(Role.ADMIN)
 @Controller('system/update')
 class SystemUpdateController {

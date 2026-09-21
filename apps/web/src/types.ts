@@ -354,8 +354,13 @@ export interface Outlet {
   description?: string | null;
   defective: boolean;
   roomId?: number | null;
-  room?: Room;
+  // Standortkette: in der Liste GET /outlets schlank (Raum/Etage/Gebäude/Standort nur mit
+  // id, name, Fremdschlüssel, level bzw. sortOrder), in GET /outlets/:id vollständig.
+  room?: Room | null;
+  // Liste: Kurzreferenz { id, name, type, status, ipAddress, macAddress }; Detail: vollständig.
   devices?: Device[];
+  // Liste: nur { id, number, patchPanelId, patchPanel: { id, name } } – ohne switchPort,
+  // linkedPanelPort und weitere Patchfeld-Felder. Die volle Kette liefert GET /outlets/:id.
   patchPanelPort?: PatchPanelPort | null;
 }
 
@@ -381,8 +386,11 @@ export interface Device {
   ipAddress?: string | null;
   macAddress?: string | null;
   roomId?: number | null;
-  room?: Room;
+  // Standortkette: in der Liste GET /devices schlank (nur id, name, Fremdschlüssel,
+  // level bzw. sortOrder), in GET /devices/:id vollständig.
+  room?: Room | null;
   outletId?: number | null;
+  // Liste: Kurzreferenz { id, label, defective, roomId }; Detail: inkl. Patchfeld-Kette.
   outlet?: Outlet | null;
   portId?: number | null;
   // Direkter Switch-Port-Anschluss. In GET /devices/:id vollständig (inkl. VLANs),
@@ -473,6 +481,9 @@ export interface PatchPlanItem {
   patchPanelPortId?: number | null;
   patchPanelPort?: (PatchPanelPort & { patchPanel?: { id: number; name: string } }) | null;
   note?: string | null;
+  // „Erledigt"-Häkchen der Arbeitsliste (serverseitig, nur bei genehmigten Plänen setzbar).
+  doneAt?: string | null;
+  doneBy?: { id: number; name: string } | null;
 }
 
 // Konflikt einer Position (POST /patchplans/:id/check bzw. 409-Antwort von …/implement).

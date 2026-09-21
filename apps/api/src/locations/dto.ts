@@ -1,4 +1,14 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 // Einheitliche Längenbegrenzungen (Analyse 1.4: kein MaxLength bei 5-MB-Body-Limit).
 const NAME_MAX = 100;
@@ -6,6 +16,12 @@ const TEXT_MAX = 200;
 const DESC_MAX = 1000;
 /** Obergrenze für Massen-Anlagen (Etagen/Räume je Aufruf). */
 export const LOCATION_BULK_MAX = 100;
+
+/**
+ * Etagen-/Raumnamen werden getrimmt gespeichert: Sie sind je Gebäude bzw. Etage
+ * eindeutig (Unique-Index), „EG" und „EG " wären sonst zwei verschiedene Namen.
+ */
+const Trim = () => Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value));
 
 export class CreateSiteDto {
   @IsString() @MaxLength(NAME_MAX) name!: string;
@@ -29,12 +45,12 @@ export class UpdateBuildingDto {
 }
 
 export class CreateFloorDto {
-  @IsString() @MaxLength(NAME_MAX) name!: string;
+  @Trim() @IsString() @IsNotEmpty() @MaxLength(NAME_MAX) name!: string;
   @IsOptional() @IsInt() level?: number;
   @IsInt() buildingId!: number;
 }
 export class UpdateFloorDto {
-  @IsOptional() @IsString() @MaxLength(NAME_MAX) name?: string;
+  @IsOptional() @Trim() @IsString() @IsNotEmpty() @MaxLength(NAME_MAX) name?: string;
   @IsOptional() @IsInt() level?: number;
   @IsOptional() @IsInt() buildingId?: number;
 }
@@ -56,12 +72,12 @@ export class BulkCreateFloorsDto {
 }
 
 export class CreateRoomDto {
-  @IsString() @MaxLength(NAME_MAX) name!: string;
+  @Trim() @IsString() @IsNotEmpty() @MaxLength(NAME_MAX) name!: string;
   @IsOptional() @IsString() @MaxLength(DESC_MAX) description?: string;
   @IsInt() floorId!: number;
 }
 export class UpdateRoomDto {
-  @IsOptional() @IsString() @MaxLength(NAME_MAX) name?: string;
+  @IsOptional() @Trim() @IsString() @IsNotEmpty() @MaxLength(NAME_MAX) name?: string;
   @IsOptional() @IsString() @MaxLength(DESC_MAX) description?: string;
   @IsOptional() @IsInt() floorId?: number;
 }

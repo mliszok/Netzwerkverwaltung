@@ -49,6 +49,7 @@ import {
   type RackItemType,
   type RackPlacement,
 } from './rack-layout';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 // Maximale Bildgroesse fuer Rack-Fotos (auch hart im FileInterceptor begrenzt).
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -290,6 +291,8 @@ export class RacksService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Racks')
 @Controller('racks')
 class RacksController {
   constructor(private readonly svc: RacksService) {}

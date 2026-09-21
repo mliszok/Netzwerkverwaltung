@@ -17,11 +17,12 @@ import {
   Post,
 } from '@nestjs/common';
 import { PatchPlanAction, PatchPlanStatus, Role } from '@prisma/client';
-import { IsEnum, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { NoAudit } from '../common/decorators/no-audit.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
@@ -41,6 +42,9 @@ export class AddItemDto {
   @IsOptional() @IsInt() patchPanelPortId?: number;
   @IsOptional() @IsString() @MaxLength(1000) note?: string;
 }
+export class SetItemDoneDto {
+  @IsBoolean() done!: boolean;
+}
 
 /** Ergebnis der Konfliktpruefung eines Plans (auch Antwort von POST :id/check). */
 export interface PlanCheckResult {
@@ -50,8 +54,9 @@ export interface PlanCheckResult {
 
 // Positionen mit allem, was der Techniker vor Ort braucht: Switch, aktuelle
 // Belegung des Switch-Ports, Ziel-Patchfeld-Port samt Dose/Raum und dessen
-// aktueller Gegenstelle.
+// aktueller Gegenstelle. `doneBy`: wer die Position vor Ort abgehakt hat.
 const itemInclude = {
+  doneBy: { select: { id: true, name: true } },
   switchPort: {
     include: {
       switch: { select: { id: true, hostname: true } },
@@ -197,6 +202,33 @@ export class PatchPlansService {
     return this.findOne(item.plan.id);
   }
 
+  /**
+   * „Erledigt"-Häkchen einer Position setzen oder entfernen (Arbeitsliste vor Ort,
+   * teamweit sichtbar). Nur bei genehmigten Plänen: im Entwurf sind die Positionen
+   * noch änderbar, nach dem Umsetzen ist der Stand eingefroren.
+   */
+  async setItemDone(planId: number, itemId: number, done: boolean, userId?: number) {
+    const tenantId = await this.ensureEnabled();
+    const item = await this.prisma.patchPlanItem.findFirst({
+      where: { id: itemId, planId, plan: { tenantId } },
+      include: { plan: { select: { id: true, status: true } } },
+    });
+    if (!item) throw new NotFoundException('Position nicht gefunden');
+    const notApproved = 'Positionen können nur in genehmigten Plänen abgehakt werden.';
+    if (item.plan.status !== PatchPlanStatus.APPROVED) throw new BadRequestException(notApproved);
+    // Bereits abgehakt (z. B. zeitgleich vom Kollegen): ersten Haken mit Name/Zeit behalten.
+    if (done && item.doneAt) return this.findOne(planId);
+
+    // Status in der Bedingung wiederholen, damit ein zeitgleiches „Zurück zu Entwurf"
+    // kein Häkchen in einem Entwurf hinterlässt.
+    const res = await this.prisma.patchPlanItem.updateMany({
+      where: { id: itemId, planId, plan: { tenantId, status: PatchPlanStatus.APPROVED } },
+      data: done ? { doneAt: new Date(), doneById: userId ?? null } : { doneAt: null, doneById: null },
+    });
+    if (res.count === 0) throw new BadRequestException(notApproved);
+    return this.findOne(planId);
+  }
+
   async approve(id: number) {
     const plan = await this.findOne(id);
     if (plan.status !== PatchPlanStatus.DRAFT) {
@@ -218,10 +250,18 @@ export class PatchPlansService {
     if (plan.status !== PatchPlanStatus.APPROVED) {
       throw new BadRequestException('Nur genehmigte Pläne können zurückgesetzt werden.');
     }
-    await this.prisma.patchPlan.update({
-      where: { id },
-      data: { status: PatchPlanStatus.DRAFT, approvedAt: null },
-    });
+    // Im Entwurf sind die Positionen wieder änderbar – die „erledigt"-Häkchen
+    // verlieren damit ihre Grundlage und werden in derselben Transaktion gelöscht.
+    await this.prisma.$transaction([
+      this.prisma.patchPlan.update({
+        where: { id },
+        data: { status: PatchPlanStatus.DRAFT, approvedAt: null },
+      }),
+      this.prisma.patchPlanItem.updateMany({
+        where: { planId: id },
+        data: { doneAt: null, doneById: null },
+      }),
+    ]);
     return this.findOne(id);
   }
 
@@ -371,6 +411,9 @@ export class PatchPlansService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (entspricht dem bisher aus dem Klassennamen
+// abgeleiteten Wert) – nicht umbenennen, sonst verwaist die Historie bestehender Pläne.
+@AuditObject('PatchPlans')
 @Controller('patchplans')
 class PatchPlansController {
   constructor(private readonly svc: PatchPlansService) {}
@@ -414,6 +457,20 @@ class PatchPlansController {
   @Delete('items/:itemId')
   removeItem(@Param('itemId', ParseIntPipe) itemId: number) {
     return this.svc.removeItem(itemId);
+  }
+
+  // „Erledigt"-Häkchen der Arbeitsliste: bewusst NICHT im Audit – 24 Häkchen sollen
+  // keine 24 Audit-Zeilen erzeugen; wer wann abgehakt hat, steht an der Position.
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @NoAudit()
+  @Patch(':id/items/:itemId/done')
+  setItemDone(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('itemId', ParseIntPipe) itemId: number,
+    @Body() dto: SetItemDoneDto,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.svc.setItemDone(id, itemId, dto.done, user.id);
   }
 
   // Statuswechsel = UPDATE des Plans (nicht CREATE).

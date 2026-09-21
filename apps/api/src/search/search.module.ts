@@ -2,6 +2,8 @@ import { Controller, Get, Injectable, Module, Query } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { roomChainInclude } from '../locations/location-chain.include';
+import { looksLikeMac, macPrefilterVariants, normalizeMac } from './mac-match';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 export type SearchResultType =
   | 'switch'
@@ -34,15 +36,11 @@ const TAKE = 10;
 const MIN_Q = 2;
 const MAX_Q = 100;
 
-/** MAC-Adresse auf reine Hex-Ziffern in Kleinschreibung reduzieren („00:1A-2b.3c" -> „001a2b3c"). */
-function normalizeMac(value: string): string {
-  return value.replace(/[^0-9a-fA-F]/g, '').toLowerCase();
-}
-
-/** Sieht der Suchbegriff wie (ein Teil) einer MAC-Adresse aus? Nur Hex-Zeichen und übliche Trenner. */
-function looksLikeMac(term: string): boolean {
-  return /^[0-9a-fA-F:.\-\s]+$/.test(term) && normalizeMac(term).length >= 4;
-}
+/**
+ * Obergrenze der MAC-Kandidatenzeilen (Ports bzw. Geräte), die für den normalisierten
+ * Vergleich in JS geladen werden. Schützt vor unbegrenzten Abfragen bei großen Beständen.
+ */
+const MAC_CANDIDATES_MAX = 2000;
 
 @Injectable()
 export class SearchService {
@@ -163,10 +161,13 @@ export class SearchService {
         take: TAKE,
       }),
       // MAC-Suche: Port-MACs sind ein String[] in beliebiger Schreibweise; der
-      // Vergleich erfolgt normalisiert in JS über schlanke Kandidatenzeilen.
+      // Vergleich erfolgt normalisiert in JS über schlanke Kandidatenzeilen. Auf
+      // String[] bietet Prisma kein „contains" -> kein Vorfilter, nur die Obergrenze.
       macTerm
         ? this.prisma.port.findMany({
             where: { switch: { tenantId }, NOT: { macAddresses: { isEmpty: true } } },
+            orderBy: { id: 'asc' },
+            take: MAC_CANDIDATES_MAX,
             select: {
               id: true,
               name: true,
@@ -178,7 +179,15 @@ export class SearchService {
         : Promise.resolve([]),
       macTerm
         ? this.prisma.device.findMany({
-            where: { tenantId, NOT: { macAddress: null } },
+            // Vorfilter in der DB (notwendige Bedingung, s. macPrefilterVariants), Rest in JS.
+            where: {
+              tenantId,
+              OR: macPrefilterVariants(macTerm).map((v) => ({
+                macAddress: { contains: v, mode: 'insensitive' as const },
+              })),
+            },
+            orderBy: { id: 'asc' },
+            take: MAC_CANDIDATES_MAX,
             select: { id: true, name: true, ipAddress: true, macAddress: true, room: { select: { name: true } } },
           })
         : Promise.resolve([]),
@@ -348,6 +357,8 @@ export class SearchService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Search')
 @Controller('search')
 class SearchController {
   constructor(private readonly svc: SearchService) {}

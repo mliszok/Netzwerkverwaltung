@@ -95,6 +95,7 @@ const SPECS: ListSpec[] = [
     strings: ['name'],
     optionalInts: ['level'],
     refs: { buildingId: { list: 'buildings', required: true } },
+    unique: [['buildingId', 'name']],
   },
   {
     key: 'rooms',
@@ -103,6 +104,7 @@ const SPECS: ListSpec[] = [
     strings: ['name'],
     optionalStrings: ['description'],
     refs: { floorId: { list: 'floors', required: true } },
+    unique: [['floorId', 'name']],
   },
   {
     key: 'racks',
@@ -238,6 +240,8 @@ const SPECS: ListSpec[] = [
     key: 'patchPlanItems',
     label: 'Patchplan-Position',
     optionalStrings: ['note'],
+    // doneById wird bewusst nicht geprüft: Benutzer sind nicht Teil des Backups, der Import setzt null.
+    dates: ['doneAt'],
     enums: { action: Object.values(PatchPlanAction) },
     refs: {
       planId: { list: 'patchPlans', required: true },

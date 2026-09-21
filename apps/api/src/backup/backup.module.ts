@@ -66,7 +66,7 @@ function formatIssue(i: BackupIssue): string {
 }
 
 @Injectable()
-class BackupService {
+export class BackupService {
   private readonly logger = new Logger(BackupService.name);
 
   constructor(private prisma: PrismaService) {}
@@ -112,7 +112,8 @@ class BackupService {
       this.prisma.outlet.findMany({ where: { tenantId } }),
       this.prisma.device.findMany({ where: { tenantId } }),
       this.prisma.patchPlan.findMany({ where: { tenantId } }),
-      this.prisma.patchPlanItem.findMany({ where: { plan: { tenantId } } }),
+      // doneById bleibt draußen: Benutzer sind nicht Teil des Mandanten-Backups (doneAt reicht als Häkchen).
+      this.prisma.patchPlanItem.findMany({ where: { plan: { tenantId } }, omit: { doneById: true } }),
       this.prisma.rackDeviceCategory.findMany({ where: { tenantId } }),
       this.prisma.rackDevice.findMany({ where: { tenantId } }),
       this.prisma.ipReservation.findMany({ where: { tenantId } }),
@@ -461,6 +462,10 @@ class BackupService {
           action: it.action ?? 'CONNECT',
           switchPortId: port[it.switchPortId],
           patchPanelPortId: it.patchPanelPortId != null ? panelPort[it.patchPanelPortId] : null,
+          // „Erledigt"-Häkchen: Zeitpunkt wird übernommen (alte Dateien: null), der Benutzer
+          // nie – Benutzer sind nicht im Backup, eine fremde ID würde ins Leere zeigen.
+          doneAt: it.doneAt ?? null,
+          doneById: null,
           note: it.note ?? null,
         },
       });
@@ -481,6 +486,8 @@ class BackupService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Backup')
 @Controller('backup')
 class BackupController {
   constructor(
@@ -528,5 +535,6 @@ class BackupController {
 @Module({
   controllers: [BackupController],
   providers: [BackupService],
+  exports: [BackupService],
 })
 export class BackupModule {}

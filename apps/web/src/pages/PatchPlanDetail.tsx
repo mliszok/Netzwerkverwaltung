@@ -18,9 +18,9 @@ import { api } from '../api/client';
 import { queryKeys, useDetail } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { errorMessage, errorStatus, formatDateTime } from '../lib/format';
-import { portPath } from '../lib/chain';
+import { panelPortPath, portPath } from '../lib/chain';
 import { toast } from '../lib/toast';
-import { usePersistentState } from '../lib/usePersistentState';
+import { useAuth } from '../store/auth';
 import { useRecentlyOpened } from '../lib/useRecentlyOpened';
 import { PATCH_PLAN_STATUS, patchPlanActionLabel } from '../lib/labels';
 import { ScrollTable } from '../components/ScrollTable';
@@ -56,10 +56,7 @@ export function PatchPlanDetail() {
   const { isAdmin, canWrite } = useRole();
   const [error, setError] = useState<string>();
   const [check, setCheck] = useState<PatchPlanCheckResult | null>(null);
-  // Arbeitsliste: „erledigt" nur lokal (Browser), je Plan – nicht am Server.
-  const [doneIds, setDoneIds] = usePersistentState<number[]>(`nv_plandone_${id ?? 'x'}`, []);
-  const done = useMemo(() => new Set(doneIds), [doneIds]);
-  const toggleDone = (itemId: number) => setDoneIds(done.has(itemId) ? doneIds.filter((x) => x !== itemId) : [...doneIds, itemId]);
+  const me = useAuth((s) => s.user);
 
   const q = useDetail<PatchPlan>(queryKeys.patchplans.detail(id), `/patchplans/${id}`);
   const plan = q.data;
@@ -113,6 +110,34 @@ export function PatchPlanDetail() {
     onError: (e) => setError(errorMessage(e)),
   });
 
+  // Arbeitsliste: „erledigt"-Häkchen liegen am Server (teamweit, mit Name und Zeitpunkt).
+  // Optimistisch setzen, damit das Abhaken vor Ort auch bei träger Verbindung sofort reagiert.
+  const planKey = queryKeys.patchplans.detail(id);
+  const setDone = useMutation({
+    mutationFn: async ({ itemId, done }: { itemId: number; done: boolean }) =>
+      (await api.patch<PatchPlan>(`/patchplans/${id}/items/${itemId}/done`, { done })).data,
+    onMutate: async ({ itemId, done }) => {
+      await qc.cancelQueries({ queryKey: planKey });
+      const previous = qc.getQueryData<PatchPlan>(planKey);
+      qc.setQueryData<PatchPlan>(planKey, (old) => old && {
+        ...old,
+        items: old.items?.map((it) => (it.id !== itemId ? it : {
+          ...it,
+          doneAt: done ? new Date().toISOString() : null,
+          doneBy: done && me ? { id: me.id, name: me.name } : null,
+        })),
+      });
+      return { previous };
+    },
+    onSuccess: () => setError(undefined),
+    onError: (e, _vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(planKey, ctx.previous);
+      setError(errorMessage(e));
+    },
+    // Immer neu laden: der Kollege kann zeitgleich andere Positionen abgehakt haben.
+    onSettled: () => qc.invalidateQueries({ queryKey: planKey }),
+  });
+
   // Konflikte je Position (aus Prüfung oder 409-Antwort).
   const conflictsByItem = useMemo(() => {
     const m = new Map<number, string[]>();
@@ -128,7 +153,13 @@ export function PatchPlanDetail() {
         const isApproved = p.status === 'APPROVED';
         const isImplemented = p.status === 'IMPLEMENTED';
         const showActionsCol = isDraft && canWrite;
-        const doneCount = items.filter((it) => done.has(it.id)).length;
+        const doneCount = items.filter((it) => it.doneAt != null).length;
+        const canTick = canWrite && isApproved;
+        // Begründung, warum die Häkchen gesperrt sind (Tooltip); bei umgesetzten Plänen reine Anzeige.
+        const tickHint = canTick ? ''
+          : isImplemented ? 'Plan ist umgesetzt – die Häkchen sind nur noch Dokumentation.'
+            : !isApproved ? 'Abhaken ist erst nach der Genehmigung des Plans möglich.'
+              : 'Abhaken dürfen nur Administratoren und Techniker.';
         return (
           <Box>
             <PageHeader
@@ -213,8 +244,7 @@ export function PatchPlanDetail() {
                   <Typography variant="subtitle1" component="h2">Geplante Änderungen</Typography>
                   {items.length > 0 && (
                     <Typography variant="body2" color="text.secondary">
-                      {doneCount} von {items.length} abgehakt
-                      <Box component="span" sx={{ displayPrint: 'none' }}> (nur lokal, für die Arbeit vor Ort)</Box>
+                      {doneCount} von {items.length} erledigt
                     </Typography>
                   )}
                 </Stack>
@@ -235,6 +265,7 @@ export function PatchPlanDetail() {
                         <TableCell>Switch-Port</TableCell>
                         <TableCell>Patchfeld-Port / Datendose</TableCell>
                         <TableCell>Notiz</TableCell>
+                        <TableCell>Erledigt von / am</TableCell>
                         <TableCell sx={{ displayPrint: 'none' }}>Prüfung</TableCell>
                         {showActionsCol && <TableCell align="right" sx={{ displayPrint: 'none' }} />}
                       </TableRow>
@@ -244,14 +275,20 @@ export function PatchPlanDetail() {
                         const conflicts = conflictsByItem.get(it.id) ?? [];
                         const sp = it.switchPort;
                         const pp = it.patchPanelPort;
-                        const isDone = done.has(it.id);
+                        const isDone = it.doneAt != null;
                         return (
                           <TableRow key={it.id} hover selected={conflicts.length > 0}
                             sx={{ opacity: isDone ? 0.6 : 1, '@media print': { opacity: 1 } }}>
                             <TableCell padding="checkbox">
-                              <Checkbox size="small" checked={isDone} onChange={() => toggleDone(it.id)}
-                                inputProps={{ 'aria-label': `Position ${it.id} als erledigt markieren` }}
-                                sx={{ '@media print': { '& svg': { color: 'black' } } }} />
+                              {/* span: ein deaktiviertes Element löst selbst keinen Tooltip aus. */}
+                              <Tooltip title={tickHint}>
+                                <span>
+                                  <Checkbox size="small" checked={isDone} disabled={!canTick}
+                                    onChange={(e) => setDone.mutate({ itemId: it.id, done: e.target.checked })}
+                                    inputProps={{ 'aria-label': `Position ${it.id} als erledigt markieren` }}
+                                    sx={{ '@media print': { '& svg': { color: 'black' } } }} />
+                                </span>
+                              </Tooltip>
                             </TableCell>
                             <TableCell>
                               <Chip size="small" color={it.action === 'CONNECT' ? 'success' : 'warning'}
@@ -266,7 +303,7 @@ export function PatchPlanDetail() {
                             <TableCell>
                               {pp ? (
                                 <>
-                                  <EntityLink to={`/patchpanels/${pp.patchPanel?.id ?? pp.patchPanelId}`} fontWeight={600}>
+                                  <EntityLink to={panelPortPath(pp.patchPanel?.id ?? pp.patchPanelId, pp.number)} fontWeight={600}>
                                     {pp.patchPanel?.name ?? 'Patchfeld'} · Port {pp.number}
                                   </EntityLink>
                                   <Typography variant="caption" color="text.secondary" display="block">
@@ -283,6 +320,14 @@ export function PatchPlanDetail() {
                               )}
                             </TableCell>
                             <TableCell>{it.note ?? ''}</TableCell>
+                            <TableCell>
+                              {it.doneAt && (
+                                <>
+                                  {it.doneBy?.name ?? 'unbekannt'}
+                                  <Typography variant="caption" color="text.secondary" display="block">{formatDateTime(it.doneAt)}</Typography>
+                                </>
+                              )}
+                            </TableCell>
                             <TableCell sx={{ displayPrint: 'none' }}>
                               {conflicts.length > 0 ? (
                                 <Stack spacing={0.25}>

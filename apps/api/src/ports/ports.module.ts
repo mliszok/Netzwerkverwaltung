@@ -389,6 +389,7 @@ export class PortsService {
   }
 }
 
+@AuditObject('Ports')
 @Controller('ports')
 class PortsController {
   constructor(private readonly svc: PortsService) {}

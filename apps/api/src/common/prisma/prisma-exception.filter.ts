@@ -17,6 +17,8 @@ import type { Response } from 'express';
 // eine generische Meldung mit den Feldnamen.
 const UNIQUE_MESSAGES: Record<string, string> = {
   'hostname,tenantId': 'Ein Netzwerkknoten mit diesem Hostnamen existiert in diesem Mandanten bereits.',
+  'buildingId,name': 'Eine Etage mit diesem Namen existiert in diesem Gebäude bereits.',
+  'floorId,name': 'Ein Raum mit diesem Namen existiert auf dieser Etage bereits.',
   'label,roomId': 'Eine Datendose mit dieser Bezeichnung existiert in diesem Raum bereits.',
   'cidr,tenantId': 'Ein Subnetz mit diesem CIDR existiert in diesem Mandanten bereits.',
   'tenantId,vlanId': 'Diese VLAN-ID ist in diesem Mandanten bereits vergeben.',

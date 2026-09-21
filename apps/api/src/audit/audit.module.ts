@@ -158,6 +158,8 @@ export class AuditService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Audit')
 @Controller('audit')
 class AuditController {
   constructor(private readonly svc: AuditService) {}

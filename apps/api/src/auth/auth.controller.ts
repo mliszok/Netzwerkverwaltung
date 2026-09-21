@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { LoginDto, RegisterDto } from './dto/auth.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 const REFRESH_COOKIE = 'nv_refresh';
 const REFRESH_COOKIE_PATH = '/api/auth';
@@ -24,6 +25,8 @@ function durationMs(value: string): number | undefined {
   return Number(match[1]) * factors[match[2].toLowerCase()];
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(
