@@ -206,10 +206,57 @@ sh scripts/deploy/update.sh 1.44.0
 powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Update.ps1 1.44.0
 ```
 
-Der Ablauf erstellt ein Backup, setzt `APP_VERSION`, laedt nur API und Web und
-wartet nach dem Austausch auf alle Healthchecks. PostgreSQL und sein Volume
-werden nicht geloescht. Alte Images bleiben zunaechst als Rueckfalloption
-erhalten; eine Bereinigung sollte erst nach erfolgreicher Betriebsphase erfolgen.
+Der Ablauf erstellt ein Backup, erneuert die Deployment-Dateien, setzt
+`APP_VERSION`, laedt nur API und Web und wartet nach dem Austausch auf alle
+Healthchecks. PostgreSQL und sein Volume werden nicht geloescht. Alte Images
+bleiben zunaechst als Rueckfalloption erhalten; eine Bereinigung sollte erst
+nach erfolgreicher Betriebsphase erfolgen.
+
+#### Deployment-Dateien beim manuellen Update
+
+Das Skript erneuert neben den Containern auch die Dateien der Installation
+selbst, damit kein Mischstand aus neuen Images und alten Compose-Dateien
+entsteht. Erneuert werden:
+
+- `docker-compose.prod.yml`
+- `docker-compose.cs.yml`
+- `docker-compose.updater.yml`
+- `.env.production.example`
+- `INSTALLATION.md`
+- `release-notes.json`
+- alle Dateien unter `scripts/deploy/`
+
+Die Dateien stammen aus dem Updater-Image der Zielversion - derselben Quelle,
+die auch der Dienst nv-updater verwendet. Das Paket wird vor dem Kopieren
+vollstaendig gegen die mitgelieferte `SHA256SUMS` geprueft; schlaegt die
+Pruefung fehl, bricht das Update ab, ohne eine Datei zu veraendern.
+
+Die eigene `.env` wird nie ersetzt. Das Skript aendert dort ausschliesslich die
+Zeile `APP_VERSION`; `.env.production.example` ist nur die Vorlage.
+
+Der vorherige Stand wird vor dem Austausch nach
+`.update-rollback/<zeitstempel>/vorher/` gesichert. Scheitert das Update,
+spielt das Skript die gesicherten Dateien zurueck, bevor es den
+Container-Rollback versucht. Die Sicherungen bleiben liegen und koennen nach
+einer erfolgreichen Betriebsphase entfernt werden.
+
+Die Skripte unter `scripts/deploy/` werden bewusst erst nach dem bestandenen
+Healthcheck ersetzt: bis dahin wird der Rollback-Pfad des gerade laufenden
+Skripts noch gebraucht.
+
+Wer `docker-compose.prod.yml` oder eine der anderen Dateien bewusst angepasst
+hat, kann das Erneuern abschalten:
+
+```sh
+NV_SKIP_DEPLOY_FILES=1 sh scripts/deploy/update.sh 1.44.0
+```
+
+```powershell
+$env:NV_SKIP_DEPLOY_FILES = '1'; powershell -ExecutionPolicy Bypass -File .\scripts\deploy\Update.ps1 1.44.0
+```
+
+Dann bleiben alle Deployment-Dateien unveraendert, und Anpassungen an der
+Compose-Datei muessen nach jedem Release von Hand nachgezogen werden.
 
 ### Update-Dienst meldet "unauthorized", obwohl der Login funktioniert hat
 
@@ -231,9 +278,10 @@ docker exec "$cid" cat /docker-config/config.json
 Zeigt `ls` dort "No such file or directory", ist die Anmeldung gar nicht
 eingebunden. Dann stimmen in `docker-compose.updater.yml` die Einbindung
 (`target:`) und die Variable `DOCKER_CONFIG` nicht ueberein - beide muessen
-auf denselben Pfad zeigen. Das passiert mit einer veralteten oder von Hand
-geaenderten Datei, denn `update.sh` tauscht nur die Container aus, nicht die
-Deployment-Dateien. Die aktuelle Datei laesst sich aus dem Updater-Image der
+auf denselben Pfad zeigen. Das passiert mit einer von Hand geaenderten Datei
+oder auf Staenden, deren `update.sh` nur die Container ausgetauscht hat. Ein
+erneutes `update.sh` zieht die Datei inzwischen selbst nach (siehe oben); ohne
+Versionswechsel laesst sie sich auch direkt aus dem Updater-Image der
 laufenden Version holen:
 
 ```sh

@@ -1,6 +1,6 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
-Stand: 2026-09-21 (v1.48, nach Node-24- und Paket-Update)
+Stand: 2026-09-21 (v1.49, nach NestJS-12-Upgrade)
 
 Grundlage: `npm audit --omit=dev` (nur produktive Abhaengigkeiten – Dev-Tools
 wie Jest/ts-node sind nicht Teil des ausgelieferten Containers).
@@ -120,6 +120,37 @@ downgraden und ist deshalb weiterhin keine Option.
 NestJS 12 (loest multer), react-router-dom 7 (loest react-router), Jest 30,
 Vite 8, React 19, MUI 9, TypeScript 7 sowie der Ersatz von `exceljs` und
 `reactflow` (letzteres nur noch als `@xyflow/react` gepflegt).
+
+## Nachtrag 2026-09-21 (v1.49): NestJS 12 und kleinere Major-Upgrades
+
+**multer ist erledigt.** `@nestjs/platform-express@12` bringt multer 2.4.0; der
+seit Monaten offene High-Befund faellt damit weg. Ebenfalls angehoben: Jest 30,
+zustand 5, helmet 8, pdfkit 0.20, bcryptjs 3, class-validator 0.15.
+
+Zu bcryptjs 2 -> 3: Vorhandene `$2a$`-Hashes werden weiterhin korrekt geprueft
+(gegen mit Version 2 erzeugte Hashes nachgemessen), neue Hashes tragen den
+Praefix `$2b$`. Beides ist Standard-bcrypt, Anmeldungen bleiben intakt.
+
+Zwei Nebenwirkungen des Upgrades, beide im Code dokumentiert:
+
+- NestJS 12 liefert **reines ESM** aus. Die Anwendung bleibt CommonJS und laedt
+  es ueber `require(esm)` (Node >= 22.12, wir fordern 24). Jest braucht dafuer
+  `node --experimental-vm-modules`; das steht jetzt in den Testskripten.
+  Ausserdem benennt `apps/api/tsconfig.json` die global sichtbaren Typpakete
+  jetzt ausdruecklich (`types: [node, jest]`), weil die automatische
+  Einbindung nach der Umstellung nicht mehr griff.
+- `@nestjs/cli` und `@nestjs/schematics` bleiben auf **11**, weil ihre
+  12er-Reihe TypeScript >= 6 verlangt. Der TypeScript-Sprung ist ein eigenes
+  Vorhaben (BACKLOG).
+
+Stand danach: `npm audit --omit=dev` meldet **8 Findings (4 High)** statt 12 (8):
+
+| Paket | Ueber | Schwere | Status |
+|-------|-------|---------|--------|
+| react-router 6.30.6 | react-router-dom@6 | Moderate | Fix erst mit react-router-dom 7 (Major). Ziele werden ausschliesslich aus eigenen, festen Pfaden gebaut. |
+| mysql2 | prisma (CLI) | High | unveraendert nicht erreichbar (PostgreSQL-Adapter). |
+| deepmerge-ts | @prisma/config -> prisma | High | unveraendert nur beim Laden der eigenen `prisma.config.ts`. |
+| uuid 8.3.2 | exceljs 4.4.0 | Moderate | unveraendert: exceljs nutzt v4 ohne `buf`. |
 
 ## Restbehebung (Backlog)
 
