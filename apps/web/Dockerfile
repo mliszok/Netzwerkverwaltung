@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------------------
 # Build-Stage: Frontend mit Vite bauen
 # ---------------------------------------------------------------------------
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -27,7 +27,7 @@ RUN npm run build --workspace apps/web
 # ---------------------------------------------------------------------------
 # Runtime-Stage: statisch via nginx ausliefern + /api weiterleiten
 # ---------------------------------------------------------------------------
-FROM nginx:alpine AS runtime
+FROM nginx:1.31-alpine AS runtime
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 80

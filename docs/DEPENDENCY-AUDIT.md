@@ -1,6 +1,6 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
-Stand: 2026-06-30 (nach Nest-11-Upgrade)
+Stand: 2026-09-21 (v1.48, nach Node-24- und Paket-Update)
 
 Grundlage: `npm audit --omit=dev` (nur produktive Abhaengigkeiten – Dev-Tools
 wie Jest/ts-node sind nicht Teil des ausgelieferten Containers).
@@ -81,6 +81,41 @@ Damit meldet `npm audit --omit=dev --audit-level=high` derzeit 9 High-Eintraege
 angefasst, weil parallel am Frontend gearbeitet wird; beim naechsten
 Dependency-Update zuerst `npm audit fix` (ohne `--force`) ausfuehren und die
 e2e-/Build-Pruefung laufen lassen.
+
+## Nachtrag 2026-09-21 (v1.48): Laufzeit- und Paket-Update
+
+Behoben in diesem Release:
+
+- **Node.js 20 -> 24 (LTS)** in beiden Dockerfiles, in der CI und in `engines`.
+  Node 20 hat seit dem 30.04.2026 keinen Support mehr und erhielt keine
+  Sicherheitsfixes; das betraf die Laufzeit aller ausgelieferten Container.
+- **Docker-CLI 27.5 -> 29** im Updater-Image (Reihe 27 seit Mai 2025, Reihe 28
+  seit Mai 2026 ohne Support).
+- **nginx** im Web-Image auf `1.31-alpine` festgelegt statt des wandernden
+  `alpine`-Tags, damit ein Build reproduzierbar bleibt.
+- `npm audit fix` (ohne `--force`): **fast-uri** und **qs** sind damit erledigt.
+- Kleinere Paketstaende: Nest 11.2.5, Prisma 7.10.0, pg 8.23, net-snmp 3.29.1,
+  axios 1.20, react-query 5.103.2, react-router-dom 6.30.6, ts-jest 29.4.12,
+  `@nestjs/throttler` 6.7.0.
+
+Offen, Stand danach (`npm audit --omit=dev`: 12 Findings, 8 High):
+
+| Paket | Ueber | Schwere | Status |
+|-------|-------|---------|--------|
+| multer 2.2.0 | @nestjs/platform-express@11 | High | Fix erst mit **NestJS 12** (Major). Mitigation wie oben: genau ein Upload-Feld, 5 MB, rollengeschuetzt, hinter nginx. |
+| react-router 6.30.6 | react-router-dom@6 | Moderate | Offener Redirect ueber Backslash in `<Link>`/`useNavigate`. Fix erst mit **react-router-dom 7** (Major). Die Anwendung baut Ziele ausschliesslich aus eigenen, festen Pfaden; es wird kein Ziel aus Benutzer- oder URL-Eingaben uebernommen. |
+| mysql2 3.15.3 | prisma (CLI) | High | unveraendert **nicht erreichbar** (PostgreSQL-Adapter, mysql2 wird nie geladen). |
+| deepmerge-ts 7.1.5 | @prisma/config -> prisma | High | unveraendert nur beim Laden der eigenen `prisma.config.ts`. |
+| uuid 8.3.2 | exceljs 4.4.0 | Moderate | unveraendert: exceljs nutzt v4 ohne `buf`. |
+
+`npm audit fix --force` wuerde hier auf `prisma@6` und `@nestjs/core@7`
+downgraden und ist deshalb weiterhin keine Option.
+
+### Geplante Major-Upgrades (BACKLOG)
+
+NestJS 12 (loest multer), react-router-dom 7 (loest react-router), Jest 30,
+Vite 8, React 19, MUI 9, TypeScript 7 sowie der Ersatz von `exceljs` und
+`reactflow` (letzteres nur noch als `@xyflow/react` gepflegt).
 
 ## Restbehebung (Backlog)
 

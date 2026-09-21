@@ -43,7 +43,12 @@ export default function SystemUpdateTab() {
 
   const data = status.data;
   const running = data?.job?.state === 'queued' || data?.job?.state === 'running';
-  const failed = data?.job?.state === 'failed';
+  // Ein fehlgeschlagener Auftrag bleibt dauerhaft in der Statusdatei des
+  // Updaters stehen. Laeuft die damals angestrebte Version inzwischen (etwa
+  // nach einem Update ueber die Kommandozeile), ist die Meldung gegenstandslos
+  // und wuerde sonst bis zum naechsten Update-Lauf stehen bleiben.
+  const obsoleteFailure = data?.job?.toVersion !== undefined && data.job.toVersion === data.currentVersion;
+  const failed = data?.job?.state === 'failed' && !obsoleteFailure;
   const success = data?.job?.state === 'success';
   const lastChecked = data?.lastCheckedAt ? formatDateTime(data.lastCheckedAt) : 'noch nicht geprüft';
 
@@ -51,7 +56,12 @@ export default function SystemUpdateTab() {
     <Stack spacing={2} sx={{ maxWidth: 720 }}>
       <Card>
         <CardContent>
-          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            justifyContent="space-between"
+            alignItems={{ xs: 'stretch', sm: 'flex-start' }}
+            spacing={2}
+          >
             <Box>
               <Typography variant="h6">Anwendungsupdates</Typography>
               <Typography variant="body2" color="text.secondary">
@@ -63,6 +73,7 @@ export default function SystemUpdateTab() {
               startIcon={<SystemUpdateAltIcon />}
               disabled={!data?.configured || check.isPending || running}
               onClick={() => check.mutate()}
+              sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
             >
               Jetzt prüfen
             </Button>

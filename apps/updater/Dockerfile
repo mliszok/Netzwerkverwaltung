@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM docker:27.5-cli
+FROM docker:29-cli
 
 RUN apk add --no-cache python3 github-cli
 

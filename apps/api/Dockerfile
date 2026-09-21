@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------------------
 # Build-Stage: Abhaengigkeiten installieren, Prisma-Client generieren, API bauen
 # ---------------------------------------------------------------------------
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 
 # Manifeste zuerst kopieren (besseres Layer-Caching)
@@ -40,7 +40,7 @@ RUN npx prisma generate --schema apps/api/prisma/schema.prisma \
 # im Root gehoistete Web-Pakete (z.B. react) bleiben durch die Lockfile-Struktur
 # dennoch enthalten – harmlos, aber bekannt. Die Manifeste aller Workspaces
 # muessen fuer den Lockfile-Abgleich vorliegen.
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
