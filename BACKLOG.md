@@ -49,6 +49,7 @@ Offen:
 - `uuid` über `exceljs`: nur mit einem Ersatz für `exceljs` zu lösen.
 - `npm audit --omit=dev` regelmäßig nachhalten; der Schritt läuft in der CI
   und ist dort bewusst nicht blockierend.
+
 ## P1 - Sicherheit und Betrieb
 
 ### Datenintegrität
