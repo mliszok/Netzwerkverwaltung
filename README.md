@@ -328,6 +328,37 @@ Ausführlicher Arbeits-Backlog: [BACKLOG.md](BACKLOG.md).
 
 ## Upgrade-Hinweise
 
+### Upgrade-Hinweis: Migration `20260921100000_unique_location_names_patchplan_done`
+
+Diese Migration erzwingt zwei weitere Eindeutigkeiten auf Datenbankebene –
+**Etagenname je Gebäude** und **Raumname je Etage** – und ergänzt die
+Patchplan-Positionen um das serverseitige „Erledigt"-Häkchen (`doneAt`/`doneById`,
+rein additiv). Sie läuft automatisch beim ersten Start des neuen API-Images
+(`prisma migrate deploy`) und **bricht nie wegen vorhandener Dubletten ab**.
+
+- **Vorab prüfen, ob der Bestand betroffen ist** (Prüf-SQL aus dem Migrationskopf):
+
+  ```sql
+  SELECT "buildingId", name, count(*) FROM "Floor" GROUP BY 1,2 HAVING count(*) > 1;
+  SELECT "floorId",    name, count(*) FROM "Room"  GROUP BY 1,2 HAVING count(*) > 1;
+  ```
+
+  z. B. `docker compose exec db psql -U netadmin -d netzwerkverwaltung -c "<SQL>"`.
+  Leeres Ergebnis heißt: Es wird nichts umbenannt.
+- **Gleichnamige Etagen/Räume werden automatisch umbenannt:** der älteste
+  Datensatz behält seinen Namen, alle weiteren erhalten das Suffix `-<id>`
+  (z. B. `Büro` → `Büro-42`; ist auch dieser Name vergeben: `Büro-42-2`, …).
+  Alle Verweise (Racks, Dosen, Geräte) hängen an der ID – es geht nichts verloren.
+  Jede Umbenennung erscheint als `NOTICE` im Containerlog der API
+  (`docker compose logs api` bzw. `docker logs nv-api`). Wer die Namen lieber
+  selbst vergibt, benennt die Dubletten **vor** dem Update in der Oberfläche um.
+- **Verhalten danach:** Anlegen, Umbenennen und Verschieben von Etagen/Räumen
+  liefert bei einem bereits vergebenen Namen (ohne Groß-/Kleinschreibung) einen
+  Konflikt (409) mit sprechender Meldung. Mandanten-Backups mit gleichnamigen
+  Etagen/Räumen werden in Vorschau und Import mit Pfadangabe abgelehnt.
+- Wie vor jedem Update: vollständiges Datenbank-Backup (`pg_dump`, siehe
+  `BACKUP.md`) erstellen.
+
 ### Upgrade-Hinweis: Migration `20260917100000_indexes_and_unique_constraints`
 
 Diese Migration legt Indizes an und erzwingt drei Eindeutigkeiten künftig auf

@@ -213,7 +213,9 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
     onSuccess: async (result) => {
       const touchedSwitches = new Set<number>();
       if (form.switchId) touchedSwitches.add(Number(form.switchId));
-      if (device?.port?.switchId) touchedSwitches.add(device.port.switchId);
+      // Die Liste liefert den Port nur als Kurzreferenz { id, name, switch } – ohne switchId.
+      const prevSwitchId = device?.port?.switch?.id ?? device?.port?.switchId;
+      if (prevSwitchId) touchedSwitches.add(prevSwitchId);
       await Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.devices.all }),
         qc.invalidateQueries({ queryKey: queryKeys.devices.details }),

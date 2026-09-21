@@ -35,7 +35,7 @@ import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { IsIpv4OrEmpty, IsMacOrEmpty } from '../common/validators/network.validator';
 import { PortStatusService } from '../common/port-status/port-status.service';
-import { roomChainInclude, roomWithChainInclude } from '../locations/location-chain.include';
+import { roomWithChainInclude } from '../locations/location-chain.include';
 
 const NAME_MAX = 100;
 const TEXT_MAX = 200;
@@ -92,6 +92,63 @@ const portSummarySelect = {
   name: true,
   switch: { select: { id: true, hostname: true } },
 } satisfies Prisma.PortSelect;
+
+/**
+ * Schlanke Standortkette für die LISTE (Raum -> Etage -> Gebäude -> Standort).
+ * Gleiche Verschachtelung wie `roomChainInclude`, aber nur die Felder, die die
+ * Oberfläche aus der Liste liest: Namen für Anzeige/Suche, `level` und
+ * `sortOrder` für die Gruppensortierung (lib/location.ts), dazu die winzigen
+ * Fremdschlüssel, damit die Frontend-Typen Room/Floor/Building stimmen.
+ * Bewusst lokal definiert (Geräteliste); die Detailansicht lädt weiter vollständig.
+ */
+const roomListSelect = {
+  id: true,
+  name: true,
+  floorId: true,
+  floor: {
+    select: {
+      id: true,
+      name: true,
+      level: true,
+      buildingId: true,
+      building: {
+        select: {
+          id: true,
+          name: true,
+          siteId: true,
+          site: { select: { id: true, name: true, sortOrder: true } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.RoomSelect;
+
+/**
+ * Feldset der Geräteliste (GET /devices). Enthält alle Skalare, die Liste,
+ * Suche, Sammelbearbeitung, QR-Etiketten, Bearbeiten-Dialog und die
+ * Auswahlfelder (Verkabelung, Nachfolgegerät) lesen – aber weder Zeitstempel
+ * noch Mandant noch vollständige Nachbar-Datensätze.
+ */
+const deviceListSelect = {
+  id: true,
+  name: true,
+  type: true,
+  status: true,
+  ipAddress: true,
+  macAddress: true,
+  roomId: true,
+  outletId: true,
+  portId: true,
+  serialNumber: true,
+  commissionedAt: true,
+  decommissionedAt: true,
+  warrantyUntil: true,
+  replacedById: true,
+  room: { select: roomListSelect },
+  outlet: { select: { id: true, label: true, defective: true, roomId: true } },
+  // Direkter Switch-Port, damit direkt gepatchte Geräte in der Liste nicht „unverbunden" wirken.
+  port: { select: portSummarySelect },
+} satisfies Prisma.DeviceSelect;
 
 // Vollständige Verbindungskette ausgehend vom Endgerät.
 const deviceChainInclude = {
@@ -163,13 +220,7 @@ export class DevicesService {
         status: status ?? undefined,
       },
       orderBy: { name: 'asc' },
-      include: {
-        room: { include: roomChainInclude },
-        outlet: true,
-        // Direkter Switch-Port, damit direkt gepatchte Geräte in der Liste nicht „unverbunden" wirken.
-        port: { select: portSummarySelect },
-        replacedBy: { select: { id: true, name: true, status: true } },
-      },
+      select: deviceListSelect,
     });
   }
 
@@ -385,6 +436,7 @@ export class DevicesService {
 }
 
 @Controller('devices')
+@AuditObject('Devices')
 class DevicesController {
   constructor(private readonly svc: DevicesService) {}
 

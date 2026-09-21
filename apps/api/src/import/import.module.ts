@@ -630,6 +630,8 @@ const importAuditId = (kind: string) => (ctx: AuditIdContext) => {
   return r && !r.dryRun && r.auditIds.length ? `${kind}:${r.auditIds.length}` : [];
 };
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Import')
 @Controller('import')
 class ImportController {
   constructor(private readonly svc: ImportService) {}

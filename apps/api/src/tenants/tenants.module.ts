@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { DEFAULT_RACK_DEVICE_CATEGORIES } from '../common/rack/default-categories';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 class CreateTenantDto {
   @IsString() @MinLength(1) name!: string;
@@ -53,7 +54,7 @@ const tenantCountSelect = {
 };
 
 @Injectable()
-class TenantsService {
+export class TenantsService {
   constructor(private prisma: PrismaService) {}
 
   /** Mandanten, auf die der Benutzer Zugriff hat (Admin: alle). */
@@ -127,6 +128,8 @@ class TenantsService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Tenants')
 @Controller('tenants')
 class TenantsController {
   constructor(private readonly svc: TenantsService) {}
@@ -148,5 +151,6 @@ class TenantsController {
 @Module({
   controllers: [TenantsController],
   providers: [TenantsService],
+  exports: [TenantsService],
 })
 export class TenantsModule {}

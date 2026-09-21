@@ -133,7 +133,8 @@ ausschließlich im **Voll-Backup** (`pg_dump`, Ebene 1) enthalten.
 | PatchPanelPorts | ✅ inkl. `note`/`color`/`foreignUse`, Dosen-Zuordnung | |
 | Outlets (Datendosen) | ✅ inkl. `defective` | |
 | Devices (Endgeräte) | ✅ inkl. Lifecycle (`status`, `serialNumber`, `commissionedAt`, `decommissionedAt`, `warrantyUntil`, `replacedBy`) | |
-| PatchPlans / PatchPlanItems | ✅ | `createdBy` wird nicht gesetzt |
+| PatchPlans / PatchPlanItems | ✅ inkl. „Erledigt"-Häkchen (`doneAt`) | `createdBy` und `doneBy` werden nicht gesetzt (Benutzer sind nicht im Backup); Dateien ohne `doneAt` bleiben importierbar |
+| Eindeutige Namen (Etage je Gebäude, Raum je Etage) | ✅ geprüft | Dateien mit gleichnamigen Etagen/Räumen werden seit der Migration `20260921100000` in Vorschau/Import mit Pfadangabe abgelehnt |
 | IpReservations (IP-Reservierungen) | ✅ | |
 | Topologie-Uplinks (`Port.linkedPortId` inkl. `linkDiscoverySource`/`linkLastSeenAt`) | ✅ | 1:1-Verknüpfung wird beim Import in einem zweiten Durchgang wiederhergestellt |
 | LWL-/Panel-Strecken (`PatchPanelPort.linkedPanelPortId`) | ✅ | zweiter Durchgang wie bei den Uplinks |

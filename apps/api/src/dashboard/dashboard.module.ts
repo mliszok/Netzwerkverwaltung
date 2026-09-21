@@ -2,9 +2,10 @@ import { Controller, Get, Injectable, Module } from '@nestjs/common';
 import { PortMedium, PortStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 @Injectable()
-class DashboardService {
+export class DashboardService {
   constructor(
     private prisma: PrismaService,
     private tenant: TenantContext,
@@ -137,7 +138,7 @@ class DashboardService {
         message: `Aktiver Port ${p.switch.hostname} ${p.name} hat keine dokumentierte Patchfeld-Gegenstelle`,
         objectType: 'Port',
         objectId: p.id,
-        link: `/switches/${p.switchId}`,
+        link: `/switches/${p.switchId}?port=${p.id}`,
       });
     }
 
@@ -152,7 +153,7 @@ class DashboardService {
         message: `Port ${p.switch.hostname} ${p.name}: Endgerät „${endpoint.name}" dokumentiert, aber SNMP meldet keinen Link (down)`,
         objectType: 'Port',
         objectId: p.id,
-        link: `/switches/${p.switchId}`,
+        link: `/switches/${p.switchId}?port=${p.id}`,
       });
     }
 
@@ -164,7 +165,7 @@ class DashboardService {
         message: `Aktiver Port ${p.switch.hostname} ${p.name} hat kein VLAN zugeordnet`,
         objectType: 'Port',
         objectId: p.id,
-        link: `/switches/${p.switchId}`,
+        link: `/switches/${p.switchId}?port=${p.id}`,
       });
     }
 
@@ -256,6 +257,8 @@ class DashboardService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Dashboard')
 @Controller('dashboard')
 class DashboardController {
   constructor(private readonly svc: DashboardService) {}
@@ -271,5 +274,6 @@ class DashboardController {
 @Module({
   controllers: [DashboardController],
   providers: [DashboardService],
+  exports: [DashboardService],
 })
 export class DashboardModule {}

@@ -54,6 +54,19 @@ export function previewPortNames(pattern: string, startIndex: number, count = 3)
 }
 
 // ---------------------------------------------------------------------------
+// Auswahlwerte (Port-Editor und Tabellenmodus)
+// ---------------------------------------------------------------------------
+
+/** Häufige Port-Geschwindigkeiten als Vorschläge (Freitext bleibt möglich). */
+export const SPEED_OPTIONS = ['10M', '100M', '1G', '2.5G', '5G', '10G', '25G', '40G', '100G'];
+export const DUPLEX_OPTIONS: { value: string; label: string }[] = [
+  { value: '', label: '– nicht gesetzt –' },
+  { value: 'auto', label: 'Auto' },
+  { value: 'full', label: 'Vollduplex' },
+  { value: 'half', label: 'Halbduplex' },
+];
+
+// ---------------------------------------------------------------------------
 // Port-Klassifikation
 // ---------------------------------------------------------------------------
 

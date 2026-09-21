@@ -8,6 +8,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { ipToInt, isProbeableIpv4 } from '../common/ip/ipv4';
 import { IsProbeableIpv4 } from '../common/validators/network.validator';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 // Hinweis: Es handelt sich um einen TCP-Connect-Test, kein ICMP-Ping. ICMP
 // erfordert im Container Sonderrechte (CAP_NET_RAW) und ist oft nicht verfügbar.
@@ -32,7 +33,7 @@ interface ProbeResult {
 }
 
 @Injectable()
-class ReachabilityService {
+export class ReachabilityService {
   constructor(
     private prisma: PrismaService,
     private tenant: TenantContext,
@@ -99,6 +100,8 @@ class ReachabilityService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Reachability')
 @Controller('reachability')
 class ReachabilityController {
   constructor(private readonly svc: ReachabilityService) {}
@@ -119,5 +122,6 @@ class ReachabilityController {
 @Module({
   controllers: [ReachabilityController],
   providers: [ReachabilityService],
+  exports: [ReachabilityService],
 })
 export class ReachabilityModule {}

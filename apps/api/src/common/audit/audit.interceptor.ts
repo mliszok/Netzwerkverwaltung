@@ -15,8 +15,10 @@ const METHOD_ACTION: Record<string, AuditActionType> = {
 };
 
 // Controller, deren Mutationen bereits an anderer Stelle (detaillierter)
-// protokolliert werden bzw. nie geloggt werden duerfen. Ein explizites
-// @AuditObject am Handler/Controller hat Vorrang (z.B. PATCH /ports/bulk).
+// protokolliert werden bzw. nie geloggt werden duerfen. Nur ein explizites
+// @AuditObject am HANDLER hat Vorrang (z.B. PATCH /ports/bulk). Ein @AuditObject
+// auf KLASSEN-Ebene schreibt lediglich den Objekttyp fest und hebt das
+// Ueberspringen NICHT auf – sonst wuerden Login/Refresh (AuthController) geloggt.
 const SKIP_CONTROLLERS = new Set(['PortsController', 'AuthController']);
 
 // Deny-by-default: Schlüssel, deren Name (case-insensitive) eines dieser Muster
@@ -124,7 +126,8 @@ export class AuditInterceptor implements NestInterceptor {
     // Objekttyp: expliziter Decorator (Handler gewinnt vor Klasse), sonst
     // Controller-Name ohne Suffix – bestehende Werte bleiben damit stabil.
     const meta = this.reflector.getAllAndOverride<AuditObjectMeta | undefined>(AUDIT_OBJECT_KEY, targets);
-    if (!action || (SKIP_CONTROLLERS.has(controller) && !meta)) return next.handle();
+    const handlerMeta = this.reflector.get<AuditObjectMeta | undefined>(AUDIT_OBJECT_KEY, context.getHandler());
+    if (!action || (SKIP_CONTROLLERS.has(controller) && !handlerMeta)) return next.handle();
 
     const objectType = meta?.objectType ?? controller.replace(/Controller$/, '');
     const userId: number | undefined = req.user?.id;

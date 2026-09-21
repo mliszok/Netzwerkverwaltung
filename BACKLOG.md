@@ -1,12 +1,14 @@
 # Backlog
 
-Stand: 2026-09-18 (v1.45)
+Stand: 2026-09-21 (v1.47)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
 [`docs/BACKLOG-2026-06-29.md`](docs/BACKLOG-2026-06-29.md) erhalten; die
 Projektanalyse vom 2026-09-17 (Technik, Oberfläche, Abläufe) mit den
-Paketen 0–3 steht in [`docs/ANALYSE-2026-09-17.md`](docs/ANALYSE-2026-09-17.md).
+Paketen 0–3 steht in [`docs/ANALYSE-2026-09-17.md`](docs/ANALYSE-2026-09-17.md),
+die Entscheidungsvorlage zu den Restpunkten (mit Schwellenwerten) in
+[`docs/ENTSCHEIDUNG-2026-09-21.md`](docs/ENTSCHEIDUNG-2026-09-21.md).
 
 ## Prioritäten
 
@@ -43,21 +45,13 @@ Offen:
 
 ## P1 - Sicherheit und Betrieb
 
-### Qualitätssicherung in der CI
+### Datenintegrität
 
-- **Web-Lint in der CI:** `npm run lint:web` läuft seit v1.45 lokal fehlerfrei
-  (0 Fehler, 0 Warnungen); der Schritt fehlt noch in
-  `.github/workflows/ci.yml` (dort ist er bewusst auskommentiert).
-- Prisma-Drift-Check (`prisma migrate diff`) als CI-Schritt.
-
-### Datenintegrität (Rest aus der Analyse 2026-09-17, Abschnitt 1.2)
-
-- **Unique-Constraints für Etagen- und Raumnamen** je Gebäude bzw. Etage
-  (bisher nur applikativ; die Mehrfachanlage erzeugt sonst still Dubletten).
 - **Rack-Fotos im Mandanten-Backup** (Export/Import von `rackPhoto`, aktuell
   ausdrücklich ausgenommen, siehe Hinweis im Sicherung-Reiter und `BACKUP.md`).
-- Zeitgesteuerter Aufräumer für hängende Topologie-Scans (`RUNNING` nach
-  Prozessabbruch).
+  Bewusst zurückgestellt: Das Voll-Backup per `pg_dump` enthält die Fotos
+  bereits; im JSON-Backup würden sie die Datei vervielfachen und das
+  Upload-Limit sprengen. Erst sinnvoll mit einem ZIP-Format für das Backup.
 
 ### Erweiterte Kontosicherheit
 
@@ -65,9 +59,6 @@ Offen:
 - Optional MFA, Passkeys oder LDAP/AD/SSO.
 - Optional eine Sitzungsliste mit "alle Sitzungen abmelden". Das aktuelle
   Datenmodell verwaltet bewusst genau ein rotierendes Refresh-Token je Benutzer.
-- Rolle/Existenz des Benutzers bei jedem Request prüfen (gecachter DB-Lookup
-  oder `tokenVersion`-Claim), damit degradierte Benutzer nicht bis zu 15 min
-  alte Rechte behalten.
 
 ### Betriebsnachweise
 
@@ -82,36 +73,36 @@ Offen:
 
 ### Oberfläche (Rest aus Paket 3)
 
-- **Tabellenmodus „Portliste bearbeiten"** auf der Netzwerkknoten-Seite: alle
-  Ports als editierbare Tabelle (Name, Beschreibung, VLAN, Speed) statt nur
-  Einzel-Drawer und Sammelaktion.
-- **Server-seitige „erledigt"-Häkchen im Patchplan** (Arbeitsliste): heute nur
-  lokal im Browser (`localStorage`), damit weder teamweit noch geräteübergreifend.
-- **Deep-Link auf einen Patchfeld-Port** (`/patchpanels/:id?port=n`, analog zum
-  Switch-Port `?port=`), inkl. Ziel aus Suche, Kette und Konsistenzprüfung.
 - URL-State für weitere Filter (Status-/Typ-Filter in Listen), reactflow-
   Dark-Mode-Feinschliff.
-- Sammelbearbeitung für weitere Stammdaten, insbesondere VLANs.
+- Sammelbearbeitung für weitere Stammdaten (VLANs seit v1.47 erledigt).
 - Druckoptimierte Raum- und Übersichtsansichten weiter vervollständigen.
 - Benannte, serverseitig gespeicherte Filter und Ansichten pro Benutzer.
 
-### Performance bei Wachstum (Analyse 1.3)
+### Performance bei Wachstum (Analyse 1.3) – bewusst zurückgestellt
 
-- **Cursor-Pagination bzw. Virtualisierung** für große Listen (Ports, Geräte,
-  Datendosen, Audit-Log); Listen-Endpunkte mit schlankem `select`.
-- **Volltextsuche mit `pg_trgm`** (GIN-Index) statt sieben paralleler
-  `ILIKE '%…%'`-Abfragen.
-- TTL-Cache für den Mandanten-Lookup im `TenantGuard`.
+Seit v1.47 sind die Antworten komprimiert (gzip) und die Listen für Endgeräte
+und Datendosen schlank (`select`). Die folgenden Punkte lohnen sich erst ab den
+genannten Größen; Begründung in `docs/ENTSCHEIDUNG-2026-09-21.md`.
+
+- **Cursor-Pagination bzw. Virtualisierung** für große Listen: ab etwa
+  50.000 Zeilen je Liste. Wäre eine inkompatible Änderung der Listen-Endpunkte.
+- **Volltextsuche mit `pg_trgm`** (GIN-Index): ab etwa 200.000 Zeilen je
+  durchsuchter Tabelle.
+- **TTL-Cache für den Mandanten-Lookup im `TenantGuard`:** der Lookup läuft
+  über den Primärschlüssel und kostet unter einer Millisekunde; ein Cache
+  würde das Sperren eines Mandanten verzögern.
 
 ### Wartbarkeit (Analyse 1.4)
 
 - **Nest-Standardlayout der Module**: Controller, Service und DTOs je Modul in
-  eigene Dateien trennen (heute liegen viele Module als eine `*.module.ts`
-  mit Controller + Service + DTOs vor).
-- `strict: true` in der API vollständig einschalten und verbleibende
-  `any`-Stellen (Lint-Warnungen) abbauen.
-- Audit-Vollständigkeit prüfen (Import, Bulk-Endpunkte, Topologie-Confirm,
-  Export als Lesezugriff).
+  eigene Dateien trennen. Die Voraussetzung ist seit v1.47 geschaffen (jeder
+  Controller trägt `@AuditObject` ausdrücklich, alle Services sind exportiert);
+  die Aufteilung selbst am besten modulweise, wenn ein Modul ohnehin größer
+  angefasst wird.
+- Verbleibende `any`-Stellen (Lint-Warnungen) abbauen.
+- `roomListSelect` aus `devices.module.ts` und `outlets.module.ts` nach
+  `locations/location-chain.include.ts` zusammenführen.
 
 ### Automatisierung
 
@@ -137,6 +128,24 @@ Offen:
 - API-Tokens mit Scopes für Automatisierungen.
 
 ## Seit der Vollanalyse abgeschlossen
+
+### Restpunkte aus der Entscheidungsvorlage 2026-09-21 (v1.47)
+
+- Sammelbearbeitung für VLANs (Farbe, Beschreibung) in der Oberfläche.
+- Tabellenmodus „Portliste bearbeiten" mit Probelauf
+  (`PATCH /switches/:id/ports`, Werte je Port).
+- Serverseitige „erledigt"-Häkchen in der Patchplan-Arbeitsliste (nur
+  genehmigte Pläne, mit Name und Zeitpunkt).
+- Deep-Link auf einen Patchfeld-Port (`/patchpanels/:id?port=<Portnummer>`),
+  QR-Etiketten je Port.
+- Eindeutige Etagen- und Raumnamen je Gebäude bzw. Etage (Migration benennt
+  vorhandene Dubletten mit `-<id>` um).
+- gzip im nginx, MAC-Erkennung der Suche (IP-Adressen lösen keine MAC-Suche
+  mehr aus, MAC-Abfragen begrenzt), schlanke Listen für Endgeräte und
+  Datendosen, Verkabelungsfeld lädt Listen erst bei Bedarf.
+- Bereits mit v1.46 erledigt und hier nur nachgetragen: Web-Lint und
+  Prisma-Drift-Check in der CI, `strict: true` in der API, Aufräumer für
+  hängende Topologie-Scans, Rollenprüfung gegen die Datenbank je Request.
 
 ### Analyse 2026-09-17, Pakete 0–3 (v1.44–v1.45)
 

@@ -45,6 +45,43 @@ export class LocationsService {
     }
   }
 
+  /**
+   * Einzelprüfung für Anlegen, Umbenennen und Verschieben: Der Name darf im Ziel
+   * (Gebäude bzw. Etage) noch nicht vorkommen – ohne Groß-/Kleinschreibung und
+   * getrimmt, also strenger als der Unique-Index der Datenbank. `exceptId` nimmt
+   * den bearbeiteten Datensatz selbst aus. Der Unique-Index fängt zusätzlich
+   * gleichzeitige Anfragen ab (P2002 -> 409 im PrismaExceptionFilter).
+   */
+  private async assertFloorNameFree(buildingId: number, name: string, exceptId?: number) {
+    const clash = await this.prisma.floor.findFirst({
+      where: {
+        buildingId,
+        tenantId: this.tid,
+        name: { equals: name.trim(), mode: 'insensitive' },
+        ...(exceptId !== undefined ? { id: { not: exceptId } } : {}),
+      },
+      select: { name: true },
+    });
+    if (clash) {
+      throw new ConflictException(`Eine Etage mit dem Namen „${clash.name}" existiert in diesem Gebäude bereits.`);
+    }
+  }
+
+  private async assertRoomNameFree(floorId: number, name: string, exceptId?: number) {
+    const clash = await this.prisma.room.findFirst({
+      where: {
+        floorId,
+        tenantId: this.tid,
+        name: { equals: name.trim(), mode: 'insensitive' },
+        ...(exceptId !== undefined ? { id: { not: exceptId } } : {}),
+      },
+      select: { name: true },
+    });
+    if (clash) {
+      throw new ConflictException(`Ein Raum mit dem Namen „${clash.name}" existiert auf dieser Etage bereits.`);
+    }
+  }
+
   // ---- Sites ----
   sites() {
     return this.prisma.site.findMany({
@@ -167,7 +204,9 @@ export class LocationsService {
 
   async createFloor(data: { name: string; level?: number; buildingId: number }) {
     await this.building(data.buildingId);
-    return this.prisma.floor.create({ data: { ...data, tenantId: this.tid } });
+    const name = data.name.trim();
+    await this.assertFloorNameFree(data.buildingId, name);
+    return this.prisma.floor.create({ data: { ...data, name, tenantId: this.tid } });
   }
 
   /**
@@ -202,9 +241,14 @@ export class LocationsService {
   }
 
   async updateFloor(id: number, data: { name?: string; level?: number; buildingId?: number }) {
-    await this.floor(id);
+    const current = await this.floor(id);
     if (data.buildingId !== undefined) await this.building(data.buildingId);
-    return this.prisma.floor.update({ where: { id }, data });
+    const name = data.name?.trim();
+    // Umbenennen ODER Verschieben in ein anderes Gebäude: Name muss im Ziel frei sein.
+    if (name !== undefined || (data.buildingId !== undefined && data.buildingId !== current.buildingId)) {
+      await this.assertFloorNameFree(data.buildingId ?? current.buildingId, name ?? current.name, id);
+    }
+    return this.prisma.floor.update({ where: { id }, data: { ...data, ...(name !== undefined ? { name } : {}) } });
   }
 
   async deleteFloor(id: number) {
@@ -248,7 +292,9 @@ export class LocationsService {
 
   async createRoom(data: { name: string; description?: string; floorId: number }) {
     await this.floor(data.floorId);
-    return this.prisma.room.create({ data: { ...data, tenantId: this.tid } });
+    const name = data.name.trim();
+    await this.assertRoomNameFree(data.floorId, name);
+    return this.prisma.room.create({ data: { ...data, name, tenantId: this.tid } });
   }
 
   /** Mehrere Räume auf einer Etage anlegen; alles oder nichts. */
@@ -267,9 +313,14 @@ export class LocationsService {
   }
 
   async updateRoom(id: number, data: { name?: string; description?: string; floorId?: number }) {
-    await this.room(id);
+    const current = await this.room(id);
     if (data.floorId !== undefined) await this.floor(data.floorId);
-    return this.prisma.room.update({ where: { id }, data });
+    const name = data.name?.trim();
+    // Umbenennen ODER Verschieben auf eine andere Etage: Name muss im Ziel frei sein.
+    if (name !== undefined || (data.floorId !== undefined && data.floorId !== current.floorId)) {
+      await this.assertRoomNameFree(data.floorId ?? current.floorId, name ?? current.name, id);
+    }
+    return this.prisma.room.update({ where: { id }, data: { ...data, ...(name !== undefined ? { name } : {}) } });
   }
 
   async deleteRoom(id: number) {

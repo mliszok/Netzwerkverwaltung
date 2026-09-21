@@ -16,7 +16,7 @@ import type { Device, Outlet, PatchPanelPort, Port } from '../types';
  * - listen ALLE Geräte einer Dose,
  * - zeigen getaggte VLANs (über `vlanText`),
  * - enthalten eine Patchfeld-Strecke (`linkedPanelPort`, z. B. LWL) und
- * - verlinken jeden Schritt (`to`), auch den Patchfeld-Schritt (`/patchpanels/:id`).
+ * - verlinken jeden Schritt (`to`), auch den Patchfeld-Schritt (direkt auf den Port, `panelPortPath`).
  *
  * Icons sind MUI-Icons (themebar, für Screenreader neutral) statt Emoji.
  */
@@ -50,6 +50,13 @@ type PanelRef = { id: number; name: string; medium?: string | null } | null | un
 /** Route eines Switch-Ports (öffnet den Port-Drawer über `?port=`). */
 export const portPath = (switchId: number, portId: number) => `/switches/${switchId}?port=${portId}`;
 
+/**
+ * Deep-Link auf einen Patchfeld-Port. ACHTUNG, bewusst anders als beim Switch:
+ * `?port=` meint hier die PORTNUMMER (steht auf dem Etikett, je Patchfeld
+ * eindeutig), beim Switch dagegen die Port-ID (siehe `portPath`).
+ */
+export const panelPortPath = (panelId: number, portNumber: number) => `/patchpanels/${panelId}?port=${portNumber}`;
+
 function portStep(port: Pick<Port, 'id' | 'name' | 'status' | 'vlan' | 'taggedVlans' | 'switchId'>, sw: SwitchRef, opts?: { direct?: boolean; current?: boolean }): ChainStep {
   const vlanTxt = vlanText(port);
   const switchId = sw?.id ?? port.switchId;
@@ -72,18 +79,19 @@ function panelStep(pp: Pick<PatchPanelPort, 'number' | 'patchPanelId'> & { patch
     label: 'Patchfeld',
     value: `${panel?.name ?? 'Patchfeld'} · Port ${pp.number}`,
     sub: panel?.medium === 'FIBER' ? 'Glasfaser' : undefined,
-    to: panelId != null ? `/patchpanels/${panelId}` : undefined,
+    to: panelId != null ? panelPortPath(panelId, pp.number) : undefined,
     current,
   };
 }
 
 function linkStep(lp: NonNullable<PatchPanelPort['linkedPanelPort']>): ChainStep {
+  const panelId = lp.patchPanel?.id ?? lp.patchPanelId;
   return {
     icon: chainIcons.link,
     label: 'Strecke (Patchfeld)',
     value: `${lp.patchPanel?.name ?? 'Patchfeld'} · Port ${lp.number}`,
     sub: lp.patchPanel?.medium === 'FIBER' ? 'Glasfaser' : undefined,
-    to: (lp.patchPanel?.id ?? lp.patchPanelId) != null ? `/patchpanels/${lp.patchPanel?.id ?? lp.patchPanelId}` : undefined,
+    to: panelId != null ? panelPortPath(panelId, lp.number) : undefined,
   };
 }
 

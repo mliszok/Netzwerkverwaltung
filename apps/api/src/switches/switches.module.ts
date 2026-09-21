@@ -17,15 +17,33 @@ import {
   Query,
 } from '@nestjs/common';
 import { NodeKind, PortMedium, PortMode, PortStatus, Prisma, Role } from '@prisma/client';
-import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
 import { NoAudit } from '../common/decorators/no-audit.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
+import { AuditIdContext, AuditObject } from '../common/decorators/audit-object.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
+import { PortStatusService } from '../common/port-status/port-status.service';
 import { IsIpv4OrEmpty } from '../common/validators/network.validator';
 import { buildSnmpData, snmpStatus, snmpTargetFrom, SNMP_CLEARED } from '../common/snmp/snmp-credentials';
 import { rackLocationInclude } from '../locations/location-chain.include';
@@ -42,6 +60,7 @@ import {
   PORT_PATTERN_MAX_LENGTH,
   wanPortName,
 } from './port-naming';
+import { planPortRows, PORT_NAME_MAX_LENGTH, PORT_TEMP_NAME_PREFIX, PortRowResult } from './port-rows';
 
 // Namensschema fuer Ports: Platzhalter {n} ist Pflicht (siehe port-naming.ts).
 const PORT_PATTERN_MESSAGE = 'Das Port-Namensschema muss den Platzhalter {n} enthalten (z.B. „Gi1/0/{n}").';
@@ -99,6 +118,45 @@ export class RenamePortsDto {
   @IsOptional() @IsInt() @Min(0) startIndex?: number;
 }
 
+/** Eine Zeile der Portliste: nur uebergebene Felder werden geaendert (MaxLength wie UpdatePortDto). */
+export class PortRowDto {
+  @IsInt() id!: number;
+  @IsOptional() @IsString() @MaxLength(PORT_NAME_MAX_LENGTH) name?: string;
+  @IsOptional() @IsString() @MaxLength(1000) description?: string | null;
+  @IsOptional() @IsString() @MaxLength(200) speed?: string | null;
+  @IsOptional() @IsString() @MaxLength(200) duplex?: string | null;
+  @IsOptional() @IsInt() vlanId?: number | null;
+  @IsOptional() @IsEnum(PortMode) mode?: PortMode;
+  @IsOptional() @IsEnum(PortMedium) medium?: PortMedium;
+}
+/** Tabellenmodus: viele Ports mit je eigenen Werten in einem Durchgang (optional als Probelauf). */
+export class UpdatePortRowsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(512)
+  @ValidateNested({ each: true })
+  @Type(() => PortRowDto)
+  items!: PortRowDto[];
+  @IsOptional() @IsBoolean() dryRun?: boolean;
+}
+export interface UpdatePortRowsResult {
+  applied: number;
+  items: PortRowResult[];
+}
+
+/** Audit fuer PATCH /switches/:id/ports: ein Eintrag je tatsaechlich geschriebenem Port, keiner beim Probelauf. */
+function appliedPortIds(ctx: AuditIdContext): number[] | undefined {
+  const result = ctx.result as UpdatePortRowsResult | undefined;
+  if (!result?.applied) return undefined;
+  return result.items.filter((i) => i.status === 'ok').map((i) => i.id);
+}
+/** Audit-Wert: nur die geschriebenen Zeilen des Requests (statt des gesamten Bodys). */
+function appliedPortRows(ctx: AuditIdContext) {
+  const ids = new Set(appliedPortIds(ctx) ?? []);
+  const body = ctx.req.body as UpdatePortRowsDto | undefined;
+  return { viaSwitchId: Number(ctx.req.params?.id), items: (body?.items ?? []).filter((i) => ids.has(i.id)) };
+}
+
 // Standard-Portanzahl je Knotenart, falls im Anlegen-Dialog nichts gesetzt wird.
 const DEFAULT_PORT_COUNT: Record<NodeKind, number> = { SWITCH: 48, SD_RED: 4 };
 
@@ -119,6 +177,7 @@ export class SwitchesService {
     private tenant: TenantContext,
     private fk: TenantFkService,
     private audit: AuditService,
+    private portStatus: PortStatusService,
   ) {}
 
   /** Hostname muss je Mandant eindeutig sein (Datenqualitaet). */
@@ -413,6 +472,60 @@ export class SwitchesService {
     return { renamed: changed.length, ports: renames };
   }
 
+  /**
+   * Tabellenmodus: aendert viele Ports mit JE EIGENEN Werten. Je Zeile ok/conflict/
+   * skipped; bei mindestens einem Konflikt wird NICHTS geschrieben (alles oder nichts),
+   * beim Probelauf (dryRun) ohnehin nicht. Namen werden gegen die Zielmenge geprueft,
+   * ein Namenstausch (Port 1 <-> 2) ist dank Zweiphasen-Update moeglich.
+   * Audit: je geschriebenem Port ein Eintrag ueber @AuditObject am Handler.
+   */
+  async updatePortRows(id: number, dto: UpdatePortRowsDto): Promise<UpdatePortRowsResult> {
+    const tenantId = this.tenant.requireTenantId();
+    await this.own(id);
+    const ports = await this.prisma.port.findMany({
+      where: { switchId: id },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        speed: true,
+        duplex: true,
+        vlanId: true,
+        mode: true,
+        medium: true,
+      },
+    });
+    // Alle Ports muessen zu diesem Knoten (und damit zum Mandanten) gehoeren.
+    const known = new Set(ports.map((p) => p.id));
+    if (dto.items.some((i) => !known.has(i.id))) {
+      throw new NotFoundException('Mindestens ein Port gehört nicht zu diesem Netzwerkknoten.');
+    }
+    // VLANs muessen zum aktiven Mandanten gehoeren.
+    const vlanIds = [...new Set(dto.items.map((i) => i.vlanId).filter((v): v is number => v != null))];
+    if (vlanIds.length) {
+      const count = await this.prisma.vlan.count({ where: { id: { in: vlanIds }, tenantId } });
+      if (count !== vlanIds.length) throw new NotFoundException('VLAN nicht gefunden');
+    }
+
+    const { rows, changes } = planPortRows(ports, dto.items);
+    const hasConflict = rows.some((r) => r.status === 'conflict');
+    if (dto.dryRun || hasConflict || !changes.length) return { applied: 0, items: rows };
+
+    await this.prisma.$transaction(async (tx) => {
+      // Zwei Phasen wie in renamePorts: der Unique-Index (switchId, name) greift je
+      // Statement, beim Tauschen ueberlappen sich die Namen.
+      const renamed = changes.filter((c) => c.data.name !== undefined);
+      for (const c of renamed) {
+        await tx.port.update({ where: { id: c.id }, data: { name: `${PORT_TEMP_NAME_PREFIX}${c.id}` } });
+      }
+      for (const c of changes) await tx.port.update({ where: { id: c.id }, data: c.data });
+    });
+    // Status neu ableiten (z.B. Moduswechsel ACCESS <-> TRUNK).
+    for (const c of changes) await this.portStatus.recompute(c.id);
+    return { applied: changes.length, items: rows };
+  }
+
   /** Entnimmt den Switch vollständig aus dem Rack (Rack + Position freigeben). */
   async removeFromRack(id: number) {
     await this.own(id);
@@ -548,6 +661,8 @@ export class SwitchesService {
   }
 }
 
+// Audit-Objekttyp explizit festgeschrieben (nicht aus dem Klassennamen abgeleitet).
+@AuditObject('Switches')
 @Controller('switches')
 class SwitchesController {
   constructor(private readonly svc: SwitchesService) {}
@@ -566,6 +681,14 @@ class SwitchesController {
     @Body() dto: UpdateSwitchDto,
   ) {
     return this.svc.update(id, dto);
+  }
+  // Tabellenmodus: je Port eigene Werte, mit Probelauf und Konfliktliste. Audit je
+  // geschriebenem Port (Objekttyp „Ports" wie PATCH /ports/bulk); Probelauf/Konflikt -> kein Eintrag.
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch(':id/ports')
+  @AuditObject('Ports', { idFrom: appliedPortIds, newValueFrom: appliedPortRows })
+  updatePortRows(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePortRowsDto) {
+    return this.svc.updatePortRows(id, dto);
   }
   // Alle Daten-Ports nach Namensschema umbenennen (Port-Verlauf wird je Port geschrieben).
   @Roles(Role.ADMIN, Role.TECHNICIAN)

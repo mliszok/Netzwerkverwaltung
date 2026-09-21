@@ -6,16 +6,7 @@ import { api } from '../../api/client';
 import { errorMessage, errorStatus } from '../../lib/format';
 import { toast } from '../../lib/toast';
 import type { Port } from '../../types';
-import { switchInvalidationKeys } from './portUtils';
-
-/** Häufige Port-Geschwindigkeiten als Vorschläge (Freitext bleibt möglich). */
-const SPEED_OPTIONS = ['10M', '100M', '1G', '2.5G', '5G', '10G', '25G', '40G', '100G'];
-const DUPLEX_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: '– nicht gesetzt –' },
-  { value: 'auto', label: 'Auto' },
-  { value: 'full', label: 'Vollduplex' },
-  { value: 'half', label: 'Halbduplex' },
-];
+import { DUPLEX_OPTIONS, SPEED_OPTIONS, switchInvalidationKeys } from './portUtils';
 
 interface PortEditForm {
   name: string;

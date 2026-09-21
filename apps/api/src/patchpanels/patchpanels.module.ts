@@ -46,6 +46,7 @@ import { PortStatusService } from '../common/port-status/port-status.service';
 import { rackLocationInclude } from '../locations/location-chain.include';
 import { assertRackPositionFree } from '../racks/rack-layout';
 import { isWanPortName } from '../switches/port-naming';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const HEX_COLOR_MESSAGE = 'Farbe muss als Hex-Wert angegeben werden (z.B. #ff9800).';
@@ -840,6 +841,8 @@ export class PatchPanelsService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('PatchPanels')
 @Controller('patchpanels')
 class PatchPanelsController {
   constructor(private readonly svc: PatchPanelsService) {}

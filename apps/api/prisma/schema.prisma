@@ -21,21 +21,22 @@ enum Role {
 }
 
 model User {
-  id              Int          @id @default(autoincrement())
-  email           String       @unique
-  name            String
-  passwordHash    String
-  role            Role         @default(READER)
-  refreshToken    String? // gehashter aktueller Refresh-Token
-  lastLoginAt     DateTime? // Zeitpunkt des letzten erfolgreichen Logins (null = noch nie)
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  auditLogs       AuditLog[]
-  tenants         UserTenant[]
-  patchPlans      PatchPlan[]
+  id                 Int             @id @default(autoincrement())
+  email              String          @unique
+  name               String
+  passwordHash       String
+  role               Role            @default(READER)
+  refreshToken       String? // gehashter aktueller Refresh-Token
+  lastLoginAt        DateTime? // Zeitpunkt des letzten erfolgreichen Logins (null = noch nie)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  auditLogs          AuditLog[]
+  tenants            UserTenant[]
+  patchPlans         PatchPlan[]
+  patchPlanItemsDone PatchPlanItem[] // als erledigt abgehakte Patchplan-Positionen
   // Bevorzugter Mandant, der beim Anmelden geladen wird (optional)
-  defaultTenant   Tenant?      @relation(fields: [defaultTenantId], references: [id], onDelete: SetNull)
-  defaultTenantId Int?
+  defaultTenant      Tenant?         @relation(fields: [defaultTenantId], references: [id], onDelete: SetNull)
+  defaultTenantId    Int?
 
   @@index([defaultTenantId])
 }
@@ -129,8 +130,8 @@ model Floor {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  @@unique([buildingId, name]) // Etagenname je Gebaeude eindeutig (deckt auch den buildingId-Zugriff ab)
   @@index([tenantId])
-  @@index([buildingId])
 }
 
 model Room {
@@ -147,8 +148,8 @@ model Room {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@unique([floorId, name]) // Raumname je Etage eindeutig (deckt auch den floorId-Zugriff ab)
   @@index([tenantId])
-  @@index([floorId])
 }
 
 // ---------------------------------------------------------------------------
@@ -655,6 +656,11 @@ model PatchPlanItem {
   patchPanelPort   PatchPanelPort? @relation(fields: [patchPanelPortId], references: [id], onDelete: SetNull)
   patchPanelPortId Int?
 
+  // "Erledigt"-Haekchen der Arbeitsliste: Zeitpunkt und Benutzer (teamweit sichtbar).
+  doneAt   DateTime?
+  doneBy   User?     @relation(fields: [doneById], references: [id], onDelete: SetNull)
+  doneById Int?
+
   note      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -662,6 +668,7 @@ model PatchPlanItem {
   @@index([planId])
   @@index([switchPortId])
   @@index([patchPanelPortId])
+  @@index([doneById])
 }
 
 // ---------------------------------------------------------------------------

@@ -17,9 +17,9 @@ export interface AuditObjectOptions {
    * `undefined`/null/leer -> KEIN Eintrag, einzelne ID -> ein Eintrag, Array ->
    * ein Eintrag je ID. Noetig fuer Endpunkte ohne `:id`/`result.id` (Bulk-
    * Aktionen, Importe, Mandanten-Standardwerte, Reihenfolge-Aenderungen).
-   * Ein explizites @AuditObject hebt zudem die SKIP_CONTROLLERS-Ausnahme des
-   * Interceptors auf (z.B. PATCH /ports/bulk im sonst uebersprungenen
-   * PortsController).
+   * Ein explizites @AuditObject am HANDLER hebt zudem die SKIP_CONTROLLERS-
+   * Ausnahme des Interceptors auf (z.B. PATCH /ports/bulk im sonst uebersprungenen
+   * PortsController). Auf Klassen-Ebene legt es nur den Objekttyp fest.
    */
   idFrom?: (ctx: AuditIdContext) => string | number | Array<string | number> | null | undefined;
   /**

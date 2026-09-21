@@ -21,6 +21,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { intToIp, ipInCidr, ipToInt, parseCidr } from '../common/ip/ipv4';
 import { IsIpv4OrEmpty } from '../common/validators/network.validator';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 const NAME_MAX = 100;
 const TEXT_MAX = 200;
@@ -286,6 +287,8 @@ export class IpamService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Ipam')
 @Controller('subnets')
 class IpamController {
   constructor(private readonly svc: IpamService) {}
@@ -314,6 +317,8 @@ class IpamController {
 }
 
 /** Adressbezogene Abfragen (Subnetz-Zuordnung + Konflikte einer einzelnen IP). */
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('IpamLookup')
 @Controller('ipam')
 class IpamLookupController {
   constructor(private readonly svc: IpamService) {}
@@ -425,6 +430,8 @@ export class IpReservationsService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('IpReservations')
 @Controller('ip-reservations')
 class IpReservationsController {
   constructor(private readonly svc: IpReservationsService) {}

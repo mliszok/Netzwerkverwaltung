@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { rackLocationInclude } from '../locations/location-chain.include';
 import { contentType, ExportFormat, ExportReport, render } from './export.formatters';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 const statusLabel: Record<PortStatus, string> = {
   ACTIVE: 'Aktiv',
@@ -190,6 +191,8 @@ export class ExportService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Export')
 @Controller('export')
 class ExportController {
   constructor(private readonly svc: ExportService) {}

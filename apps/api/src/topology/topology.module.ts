@@ -665,6 +665,8 @@ const portIdFromDismiss = (ctx: { result: unknown }) =>
   (ctx.result as { localPortId?: number | null } | undefined)?.localPortId ?? undefined;
 const tenantIdFromResult = (ctx: { result: unknown }) => (ctx.result as { tenantId?: number } | undefined)?.tenantId;
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Topology')
 @Controller('topology')
 class TopologyController {
   constructor(private readonly svc: TopologyService) {}

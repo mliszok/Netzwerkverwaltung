@@ -172,6 +172,9 @@ Standorte lassen sich mit den Pfeilen sortieren.
 - Die **Raum-Detailseite** listet Racks, Netzwerkknoten, Patchfelder,
   Datendosen und Endgeräte des Raums und bietet Schnellaktionen
   („Datendose/Gerät/Rack anlegen" mit vorbelegtem Raum).
+- **Namen sind eindeutig**: je Gebäude darf ein Etagenname, je Etage ein
+  Raumname nur einmal vorkommen. Ein doppelter Name wird beim Speichern
+  abgelehnt; die Mehrfachanlage meldet die betroffene Zeile.
 
 ### 5.2 Netzwerkknoten
 
@@ -206,7 +209,12 @@ alle Datenports mit Vorschau), **Drucken**, **Portliste exportieren** sowie die
 - Ein Klick auf einen Patchfeld-Port öffnet den **Port-Drawer**: Switch-Port
   **verbinden/trennen**, Datendose verbinden/trennen, Glasfaser-Strecke zu
   einem anderen Patchfeld, Markierung/Notiz für Fremdports. Datendose und
-  Strecke schließen sich gegenseitig aus.
+  Strecke schließen sich gegenseitig aus. Der geöffnete Port steht in der
+  Adresse (`?port=<Portnummer>`, also die Nummer vom Etikett) – Links darauf
+  sind teilbar; Verbindungskette, Datendosen und Patchpläne springen direkt
+  auf den richtigen Port.
+- **„QR-Etiketten je Port"** erzeugt ein Etikett pro Patchfeld-Port; der Scan
+  öffnet das Patchfeld mit genau diesem Port.
 
 ### 5.4 Datendosen
 
@@ -236,6 +244,10 @@ alle Datenports mit Vorschau), **Drucken**, **Portliste exportieren** sowie die
   importieren"** (Switch-Port ↔ Patchfeld-Port ↔ Datendose, mit Probelauf).
 - Detailseite: **Bearbeiten**, Stammdaten, Lebenszyklus-Daten, Verbindungskette
   bis zum Switch-Port, Verlauf.
+
+**VLANs** haben dieselbe **Sammelbearbeitung**: Häkchen in der Liste setzen,
+dann **Farbe** und/oder **Beschreibung** für alle gewählten VLANs in einem
+Schritt ändern. Nicht angehakte Felder bleiben unverändert.
 
 ### 5.6 IP-Adressen (IPAM)
 
@@ -295,6 +307,15 @@ die Schnellansicht), um die **grafische Portansicht** zu öffnen:
   Ports; alternativ Bereich als Text (`1-24, 30`), „Alle", „Alle SFP",
   „Auswahl umkehren". Die **Sammelaktion** setzt VLAN, getaggte VLANs, Modus,
   Beschreibung oder Medium für alle gewählten Ports.
+- **Tabellenmodus**: der Umschalter **„Raster / Tabelle"** zeigt alle Ports als
+  editierbare Tabelle (Name, Beschreibung, VLAN, Geschwindigkeit, Duplex,
+  Modus, Medium). Geänderte Zellen sind farbig hinterlegt; **Enter** springt in
+  die nächste Zeile, Umschalt+Enter zurück. **„Prüfen"** ist ein Probelauf und
+  markiert Konflikte (z. B. doppelte Namen) an der Zeile, **„Speichern"**
+  schreibt alle Änderungen gemeinsam – oder bei einem Konflikt gar nichts.
+  Das Tauschen zweier Portnamen ist in einem Schritt möglich. Die Ansicht steht
+  in der Adresse (`?view=table`); ungespeicherte Änderungen werden beim
+  Wechsel zurück zum Raster nachgefragt.
 - **Ports umbenennen** wendet ein neues Namensschema auf alle Datenports an
   (Vorschau der ersten Namen, Startnummer wählbar).
 - Techniker/Administratoren dürfen ändern; jede Änderung wird im
@@ -349,8 +370,8 @@ Datendosen-Treffer nennen den verbundenen Switch-Port.
 
 ## 10. QR-Etiketten
 
-Für **Netzwerkknoten, Datendosen, Geräte und Racks** lassen sich
-**QR-Etiketten** erzeugen:
+Für **Netzwerkknoten, Datendosen, Geräte, Racks und einzelne
+Patchfeld-Ports** lassen sich **QR-Etiketten** erzeugen:
 
 - In der jeweiligen Liste auf **„Etiketten drucken"** klicken (erzeugt
   Etiketten für alle angezeigten Objekte, einzelne lassen sich abwählen) oder
@@ -390,8 +411,13 @@ Positionen entstehen auf zwei Wegen:
 
 **„Plan prüfen"** meldet Konflikte je Position vorab. **„Arbeitsliste
 drucken"** erzeugt eine Druckansicht mit Kopf, Positionen (inkl. Datendose und
-Raum) und Unterschriftszeile; die Häkchen „erledigt" werden nur lokal im
-Browser gespeichert.
+Raum) und Unterschriftszeile.
+
+**„Erledigt"-Häkchen**: In einem **genehmigten** Plan haken Techniker und
+Administratoren die Positionen ab. Die Häkchen liegen auf dem Server – alle
+Beteiligten sehen denselben Stand, auch auf dem Smartphone am Schrank, samt
+**Name und Zeitpunkt**. „Zurück zu Entwurf" setzt alle Häkchen zurück; nach
+„Umsetzen" bleiben sie als Nachweis stehen.
 
 ---
 

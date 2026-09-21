@@ -16,7 +16,7 @@ import { queryKeys, useDetail, usePatchPanels, useRooms } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { useCrudDialog } from '../lib/useCrudDialog';
 import { useRecentlyOpened } from '../lib/useRecentlyOpened';
-import { chainFromOutlet } from '../lib/chain';
+import { chainFromOutlet, panelPortPath } from '../lib/chain';
 import { errorMessage } from '../lib/format';
 import { labelDeviceStatus, labelDeviceType, patchPanelMediumLabel } from '../lib/labels';
 import { deviceStatusColor } from '../theme';
@@ -206,7 +206,7 @@ function PatchAssignmentCard({ outlet, onError }: { outlet: Outlet; onError: (m?
         {current ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Typography variant="body2" sx={{ flex: 1 }}>
-              <EntityLink to={`/patchpanels/${current.patchPanel?.id ?? current.patchPanelId}`}>
+              <EntityLink to={panelPortPath(current.patchPanel?.id ?? current.patchPanelId, current.number)}>
                 {current.patchPanel?.name ?? 'Patchfeld'}
               </EntityLink>
               {' '}· Port {current.number}

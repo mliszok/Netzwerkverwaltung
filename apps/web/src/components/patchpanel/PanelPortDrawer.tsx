@@ -10,7 +10,7 @@ import LinkIcon from '@mui/icons-material/Link';
 import { api } from '../../api/client';
 import { queryKeys, useOutlets, usePatchPanels, useSwitches } from '../../api/queries';
 import { errorMessage } from '../../lib/format';
-import { chainFromPanelPort, portPath } from '../../lib/chain';
+import { chainFromPanelPort, panelPortPath, portPath } from '../../lib/chain';
 import { toast } from '../../lib/toast';
 import { patchPanelMediumLabel } from '../../lib/labels';
 import { ConnectionChain } from '../ConnectionChain';
@@ -358,9 +358,8 @@ function PanelLinkSection({ port, siteId, disabled, onError, onDone }: {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Typography variant="body2" sx={{ flex: 1 }}>
             {lp.patchPanel
-              ? <EntityLink to={`/patchpanels/${lp.patchPanel.id}`}>{lp.patchPanel.name}</EntityLink>
-              : 'Patchfeld'}
-            {' '}· Port {lp.number}
+              ? <EntityLink to={panelPortPath(lp.patchPanel.id, lp.number)}>{lp.patchPanel.name} · Port {lp.number}</EntityLink>
+              : `Patchfeld · Port ${lp.number}`}
           </Typography>
           <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={link.isPending}
             onClick={() => link.mutate(null)}>

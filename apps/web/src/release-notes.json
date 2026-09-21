@@ -2,6 +2,30 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.47.0",
+      "date": "2026-09-21",
+      "title": "Portliste als Tabelle, gemeinsame Patchplan-Häkchen und VLAN-Sammelbearbeitung",
+      "added": [
+        "Tabellenmodus für die Portliste eines Netzwerkknotens: Name, Beschreibung, VLAN, Geschwindigkeit, Duplex, Modus und Medium aller Ports in einer Tabelle bearbeiten, mit „Prüfen“ (Probelauf) und gemeinsamem Speichern; Enter springt in die nächste Zeile.",
+        "Sammelbearbeitung für VLANs: Farbe und Beschreibung für mehrere VLANs in einem Schritt setzen.",
+        "„Erledigt“-Häkchen in der Patchplan-Arbeitsliste liegen jetzt auf dem Server: alle sehen denselben Stand samt Name und Zeitpunkt. Abhaken geht nur in genehmigten Plänen; „Zurück zu Entwurf“ setzt die Häkchen zurück.",
+        "Patchfeld-Ports sind direkt verlinkbar (Adresse mit „?port=<Portnummer>“); Verbindungskette, Datendosen, Patchpläne und Port-Drawer springen auf den richtigen Port. Neu: QR-Etiketten je Patchfeld-Port."
+      ],
+      "changed": [
+        "Etagennamen sind je Gebäude, Raumnamen je Etage eindeutig. Beim Update werden vorhandene Dubletten automatisch mit dem Zusatz „-<Nummer>“ umbenannt; nichts wird gelöscht (siehe Upgrade-Hinweis im README).",
+        "Die Oberfläche lädt spürbar weniger Daten: Antworten werden komprimiert übertragen, die Listen für Endgeräte und Datendosen sind schlanker, und der Port-Drawer lädt Auswahllisten erst, wenn sie gebraucht werden.",
+        "Die Suche nach Teilen einer MAC-Adresse greift ab sechs Zeichen (bisher vier).",
+        "Hinweise der Konsistenzprüfung zu Ports öffnen direkt den betroffenen Port."
+      ],
+      "fixed": [
+        "Die Suche nach einer IP-Adresse oder einer reinen Zahl löst keine unnötige MAC-Suche über alle Geräte und Ports mehr aus.",
+        "Nach dem Bearbeiten eines Geräts aus der Liste wird die Portansicht des bisherigen Netzwerkknotens zuverlässig aktualisiert."
+      ],
+      "security": [
+        "Die Zuordnung der Audit-Einträge zu Objekttypen ist an jedem Controller ausdrücklich festgeschrieben und hängt nicht mehr von Klassennamen ab."
+      ]
+    },
+    {
       "version": "1.46.0",
       "date": "2026-09-18",
       "title": "Einheitliche Begriffe, Codequalität und Dokumentation",

@@ -1,11 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Divider, Stack, Typography } from '@mui/material';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import { api } from '../../api/client';
 import { queryKeys, useDetail, useDevices, useOutlets, usePatchPanels, useSwitches } from '../../api/queries';
-import { chainIcons } from '../../lib/chain';
+import { chainIcons, panelPortPath } from '../../lib/chain';
 import { errorMessage } from '../../lib/format';
 import { useCurrentTenant } from '../../store/tenant';
 import { EntitySelect } from '../EntitySelect';
@@ -44,6 +44,22 @@ function Connected({ icon, children, onDisconnect, disabled, label }: {
   );
 }
 
+type LazyList = 'panels' | 'outlets' | 'devices' | 'switches';
+
+/**
+ * Hülle um ein Auswahlfeld, dessen Volliste erst bei Bedarf geladen wird: Zeigen
+ * (Vorladen) oder Fokus auf das Feld aktiviert die zugehörige Abfrage.
+ */
+function LazyField({ list, onActivate, children }: {
+  list: LazyList; onActivate: (list: LazyList) => void; children: ReactNode;
+}) {
+  return (
+    <Box onPointerEnter={() => onActivate(list)} onFocusCapture={() => onActivate(list)}>
+      {children}
+    </Box>
+  );
+}
+
 /**
  * Verkabelung eines Switch-Ports: direkte Port-Verbindung (Uplink), Patchfeld
  * (→ Datendose) und direkt angeschlossenes Endgerät. Patchfeld und direktes Endgerät
@@ -51,6 +67,10 @@ function Connected({ icon, children, onDisconnect, disabled, label }: {
  * Abschnitt ist dann deaktiviert und erklärt warum.
  *
  * Verben: Patchfeld/Datendose/Uplink „Verbinden"/„Trennen", Endgerät „Anschließen"/„Trennen".
+ *
+ * Die vier Volllisten (Patchfelder, Datendosen, Geräte, Netzwerkknoten) werden NICHT
+ * beim Öffnen des Ports geladen, sondern erst, wenn der jeweilige Abschnitt ein
+ * Auswahlfeld zeigt UND der Benutzer es ansteuert (Zeigen/Fokus, siehe LazyField).
  */
 export function PortCabling({ port, sw }: PortCablingProps) {
   const qc = useQueryClient();
@@ -66,10 +86,32 @@ export function PortCabling({ port, sw }: PortCablingProps) {
   const [planOpen, setPlanOpen] = useState(false);
   const [error, setError] = useState<string>();
 
-  const { data: switches } = useSwitches();
-  const { data: panels } = usePatchPanels();
-  const { data: outlets } = useOutlets();
-  const { data: devices } = useDevices();
+  const pp = port.patchPanelPort;
+  // Exklusivität: Patchfeld ↔ direktes Endgerät ↔ direkte Port-Verbindung.
+  const directBlocked = !!pp || !!port.device;
+  const panelBlockedBy = port.device ? 'Endgerät' : port.linkedPort ? 'Uplink' : null;
+  const deviceBlockedBy = pp ? 'Patchfeld' : port.linkedPort ? 'Uplink' : null;
+
+  // Welche Auswahlfelder sind überhaupt sichtbar? Nur dann darf ihre Liste geladen werden.
+  const needs: Record<LazyList, boolean> = {
+    panels: !pp && !panelBlockedBy,
+    outlets: !!pp && !pp.linkedPanelPort && !pp.outlet,
+    devices: !port.device && !deviceBlockedBy,
+    switches: !port.linkedPort && !directBlocked,
+  };
+  // … und erst laden, wenn der Benutzer das Feld ansteuert.
+  const [activated, setActivated] = useState<ReadonlySet<LazyList>>(new Set());
+  const activate = useCallback((list: LazyList) => {
+    setActivated((prev) => (prev.has(list) ? prev : new Set([...prev, list])));
+  }, []);
+  const wants = (list: LazyList) => needs[list] && activated.has(list);
+
+  const { data: switches } = useSwitches({ enabled: wants('switches') });
+  const { data: panels } = usePatchPanels({ enabled: wants('panels') });
+  // Dosen sind raumübergreifend wählbar – ein Filter wie /outlets?roomId= passt hier
+  // fachlich nicht (das Patchfeld steht im Technikraum, die Dose im Büro).
+  const { data: outlets } = useOutlets({ enabled: wants('outlets') });
+  const { data: devices } = useDevices({ enabled: wants('devices') });
   const { data: targetSwitch } = useDetail<SwitchModel>(
     queryKeys.switches.detail(targetSwitchId), `/switches/${targetSwitchId}`, { enabled: targetSwitchId !== '' },
   );
@@ -115,13 +157,7 @@ export function PortCabling({ port, sw }: PortCablingProps) {
     onError: (e) => setError(errorMessage(e)),
   });
 
-  const pp = port.patchPanelPort;
   const busy = linkDirect.isPending || linkPanel.isPending || linkOutlet.isPending || linkDevice.isPending;
-
-  // Exklusivität: Patchfeld ↔ direktes Endgerät ↔ direkte Port-Verbindung.
-  const directBlocked = !!pp || !!port.device;
-  const panelBlockedBy = port.device ? 'Endgerät' : port.linkedPort ? 'Uplink' : null;
-  const deviceBlockedBy = pp ? 'Patchfeld' : port.linkedPort ? 'Uplink' : null;
 
   // Freie Patchfeld-Ports des gewählten Patchfelds (ohne Switch-Port und ohne Strecke).
   const freePanelPorts = (panel?.ports ?? []).filter((p) => !p.switchPort && !p.linkedPanelPortId);
@@ -148,7 +184,7 @@ export function PortCabling({ port, sw }: PortCablingProps) {
       {pp ? (
         <>
           <Connected icon={chainIcons.panel} disabled={busy} label="Patchfeld trennen" onDisconnect={() => linkPanel.mutate(null)}>
-            <EntityLink to={`/patchpanels/${pp.patchPanel?.id ?? pp.patchPanelId}`}>{pp.patchPanel?.name ?? 'Patchfeld'}</EntityLink>
+            <EntityLink to={panelPortPath(pp.patchPanel?.id ?? pp.patchPanelId, pp.number)}>{pp.patchPanel?.name ?? 'Patchfeld'}</EntityLink>
             {' · '}Port {pp.number}
           </Connected>
           {pp.linkedPanelPort ? (
@@ -156,7 +192,7 @@ export function PortCabling({ port, sw }: PortCablingProps) {
               <Box sx={{ display: 'flex', color: 'text.secondary' }} aria-hidden>{chainIcons.link}</Box>
               <Typography variant="body2" component="div">
                 Strecke →{' '}
-                <EntityLink to={`/patchpanels/${pp.linkedPanelPort.patchPanel?.id ?? pp.linkedPanelPort.patchPanelId}`}>
+                <EntityLink to={panelPortPath(pp.linkedPanelPort.patchPanel?.id ?? pp.linkedPanelPort.patchPanelId, pp.linkedPanelPort.number)}>
                   {pp.linkedPanelPort.patchPanel?.name ?? 'Patchfeld'}
                 </EntityLink>
                 {' · '}Port {pp.linkedPanelPort.number}
@@ -176,15 +212,17 @@ export function PortCabling({ port, sw }: PortCablingProps) {
               <Typography variant="caption" color="text.secondary">Datendose am Patchfeld-Port {pp.number} verbinden:</Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Box sx={{ flex: 1 }}>
-                  <EntitySelect
-                    label="Datendose"
-                    value={outletId}
-                    onChange={setOutletId}
-                    placeholder="suchen …"
-                    options={(outlets ?? [])
-                      .filter((o) => !o.patchPanelPort)
-                      .map((o) => ({ id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum' }))}
-                  />
+                  <LazyField list="outlets" onActivate={activate}>
+                    <EntitySelect
+                      label="Datendose"
+                      value={outletId}
+                      onChange={setOutletId}
+                      placeholder="suchen …"
+                      options={(outlets ?? [])
+                        .filter((o) => !o.patchPanelPort)
+                        .map((o) => ({ id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum' }))}
+                    />
+                  </LazyField>
                 </Box>
                 <Button size="small" variant="contained" disabled={busy || outletId === ''}
                   onClick={() => linkOutlet.mutate({ panelPortId: pp.id, outlet: Number(outletId) })}>
@@ -202,19 +240,21 @@ export function PortCabling({ port, sw }: PortCablingProps) {
         </Alert>
       ) : (
         <>
-          <EntitySelect
-            label="Patchfeld"
-            value={panelId}
-            onChange={(id) => { setPanelId(id); setPpPortId(''); }}
-            placeholder="suchen …"
-            options={(panels ?? [])
-              // Nur Patchfelder am Standort des Switches anbieten (sofern bekannt).
-              .filter((p) => siteId == null || p.rack?.room?.floor?.building?.site?.id === siteId)
-              .map((p) => ({
-                id: p.id, label: p.name,
-                sub: [p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer', p.rack?.name].filter(Boolean).join(' · '),
-              }))}
-          />
+          <LazyField list="panels" onActivate={activate}>
+            <EntitySelect
+              label="Patchfeld"
+              value={panelId}
+              onChange={(id) => { setPanelId(id); setPpPortId(''); }}
+              placeholder="suchen …"
+              options={(panels ?? [])
+                // Nur Patchfelder am Standort des Switches anbieten (sofern bekannt).
+                .filter((p) => siteId == null || p.rack?.room?.floor?.building?.site?.id === siteId)
+                .map((p) => ({
+                  id: p.id, label: p.name,
+                  sub: [p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer', p.rack?.name].filter(Boolean).join(' · '),
+                }))}
+            />
+          </LazyField>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box sx={{ flex: 1 }}>
               <EntitySelect
@@ -267,15 +307,17 @@ export function PortCabling({ port, sw }: PortCablingProps) {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Box sx={{ flex: 1 }}>
             {/* Geräte an einer Datendose sind bereits strukturiert verbunden und stehen für den Direktanschluss nicht zur Verfügung. */}
-            <EntitySelect
-              label="Gerät"
-              value={deviceId}
-              onChange={setDeviceId}
-              placeholder="suchen …"
-              options={(devices ?? [])
-                .filter((d) => d.outletId == null && (d.portId == null || d.portId === port.id))
-                .map((d) => ({ id: d.id, label: d.name, sub: d.ipAddress ?? undefined, group: d.room?.name ?? 'Ohne Raum' }))}
-            />
+            <LazyField list="devices" onActivate={activate}>
+              <EntitySelect
+                label="Gerät"
+                value={deviceId}
+                onChange={setDeviceId}
+                placeholder="suchen …"
+                options={(devices ?? [])
+                  .filter((d) => d.outletId == null && (d.portId == null || d.portId === port.id))
+                  .map((d) => ({ id: d.id, label: d.name, sub: d.ipAddress ?? undefined, group: d.room?.name ?? 'Ohne Raum' }))}
+              />
+            </LazyField>
           </Box>
           <Button size="small" variant="contained" disabled={busy || deviceId === ''}
             onClick={() => linkDevice.mutate({ devId: Number(deviceId), portId: port.id })}>
@@ -302,13 +344,15 @@ export function PortCabling({ port, sw }: PortCablingProps) {
         </Typography>
       ) : (
         <>
-          <EntitySelect
-            label="Netzwerkknoten"
-            value={targetSwitchId}
-            onChange={(sid) => { setTargetSwitchId(sid); setTargetPortId(''); }}
-            placeholder="suchen …"
-            options={directTargetSwitches}
-          />
+          <LazyField list="switches" onActivate={activate}>
+            <EntitySelect
+              label="Netzwerkknoten"
+              value={targetSwitchId}
+              onChange={(sid) => { setTargetSwitchId(sid); setTargetPortId(''); }}
+              placeholder="suchen …"
+              options={directTargetSwitches}
+            />
+          </LazyField>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box sx={{ flex: 1 }}>
               <EntitySelect

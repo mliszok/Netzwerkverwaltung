@@ -20,6 +20,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { assertRackPositionFree } from '../racks/rack-layout';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const HEX_COLOR_MESSAGE = 'Farbe muss als Hex-Wert angegeben werden (z.B. #607d8b).';
@@ -180,6 +181,8 @@ export class RackDevicesService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('RackDeviceCategories')
 @Controller('rack-device-categories')
 class RackDeviceCategoriesController {
   constructor(private readonly svc: RackDeviceCategoriesService) {}
@@ -200,6 +203,8 @@ class RackDeviceCategoriesController {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('RackDevices')
 @Controller('rack-devices')
 class RackDevicesController {
   constructor(private readonly svc: RackDevicesService) {}

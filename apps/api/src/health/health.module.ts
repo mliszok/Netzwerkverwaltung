@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { MetricsService, type MetricsSnapshot } from '../common/metrics/metrics.service';
+import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 interface HealthResult {
   status: 'ok' | 'degraded';
@@ -14,7 +15,7 @@ interface HealthResult {
 }
 
 @Injectable()
-class HealthService {
+export class HealthService {
   constructor(private prisma: PrismaService) {}
 
   async check(): Promise<HealthResult> {
@@ -36,6 +37,8 @@ class HealthService {
   }
 }
 
+// Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
+@AuditObject('Health')
 @Controller('health')
 class HealthController {
   constructor(
@@ -63,5 +66,6 @@ class HealthController {
 @Module({
   controllers: [HealthController],
   providers: [HealthService],
+  exports: [HealthService],
 })
 export class HealthModule {}

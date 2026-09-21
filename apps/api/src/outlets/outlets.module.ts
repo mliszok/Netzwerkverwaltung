@@ -14,7 +14,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -57,6 +57,63 @@ export class BulkCreateOutletDto {
   @IsOptional() @IsInt() roomId?: number;
 }
 
+/**
+ * Schlanke Standortkette für die LISTE (Raum -> Etage -> Gebäude -> Standort).
+ * Gleiche Verschachtelung wie `roomChainInclude`, aber nur die Felder, die die
+ * Oberfläche aus der Liste liest: Namen für Anzeige/Suche, `level` und
+ * `sortOrder` für die Gruppensortierung (lib/location.ts), dazu die winzigen
+ * Fremdschlüssel, damit die Frontend-Typen Room/Floor/Building stimmen.
+ * Bewusst lokal definiert (Dosenliste); die Detailansicht lädt weiter vollständig.
+ */
+const roomListSelect = {
+  id: true,
+  name: true,
+  floorId: true,
+  floor: {
+    select: {
+      id: true,
+      name: true,
+      level: true,
+      buildingId: true,
+      building: {
+        select: {
+          id: true,
+          name: true,
+          siteId: true,
+          site: { select: { id: true, name: true, sortOrder: true } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.RoomSelect;
+
+/**
+ * Feldset der Dosenliste (GET /outlets): Stammdaten, schlanke Standortkette,
+ * Geräte als Kurzreferenz (Zähler, Suche nach Name/IP/MAC, „bereits belegt"-
+ * Hinweis im Geräteformular) und der Patchfeld-Port als Kurzreferenz (Anzeige,
+ * Deep-Link, „frei/belegt"-Filter der Auswahlfelder).
+ */
+const outletListSelect = {
+  id: true,
+  label: true,
+  description: true,
+  defective: true,
+  roomId: true,
+  room: { select: roomListSelect },
+  devices: {
+    select: { id: true, name: true, type: true, status: true, ipAddress: true, macAddress: true },
+  },
+  patchPanelPort: {
+    select: {
+      id: true,
+      number: true,
+      patchPanelId: true,
+      patchPanel: { select: { id: true, name: true } },
+    },
+  },
+} satisfies Prisma.OutletSelect;
+
+// Vollständige Kette für die Detailansicht (GET /outlets/:id).
 const outletInclude = {
   ...roomWithChainInclude,
   devices: true,
@@ -96,11 +153,7 @@ export class OutletsService {
       where: { tenantId: this.tenant.requireTenantId(), roomId: roomId ?? undefined },
       // Nach Raum sortieren (innerhalb eines Raums weiter nach Bezeichnung).
       orderBy: [{ room: { name: 'asc' } }, { label: 'asc' }],
-      include: {
-        ...roomWithChainInclude,
-        devices: true,
-        patchPanelPort: { include: { patchPanel: true } },
-      },
+      select: outletListSelect,
     });
   }
 
@@ -217,6 +270,7 @@ export class OutletsService {
 }
 
 @Controller('outlets')
+@AuditObject('Outlets')
 class OutletsController {
   constructor(private readonly svc: OutletsService) {}
 
