@@ -1,4 +1,4 @@
-import { Workbook } from 'exceljs';
+import writeXlsxFile, { type CellObject } from 'write-excel-file/node';
 import PDFDocument from 'pdfkit';
 
 export interface ExportColumn {
@@ -32,13 +32,26 @@ export function toCsv(report: ExportReport): Buffer {
   return Buffer.from('﻿' + [head, ...body].join('\r\n'), 'utf8');
 }
 
+/**
+ * Leere Werte werden als leere Zelle geschrieben (nicht als Zelle mit
+ * Leertext). In Excel sieht beides gleich aus.
+ */
+function toCell(value: string | number | undefined): CellObject {
+  if (value === undefined || value === null || value === '') return { value: undefined };
+  if (typeof value === 'number') return { value, type: Number };
+  return { value: String(value), type: String };
+}
+
 export async function toXlsx(report: ExportReport): Promise<Buffer> {
-  const wb = new Workbook();
-  const ws = wb.addWorksheet('Export');
-  ws.columns = report.columns.map((c) => ({ header: c.header, key: c.key, width: c.width ?? 22 }));
-  report.rows.forEach((r) => ws.addRow(r));
-  ws.getRow(1).font = { bold: true };
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  const rows: CellObject[][] = [
+    report.columns.map((c) => ({ value: c.header, type: String, fontWeight: 'bold' })),
+    ...report.rows.map((r) => report.columns.map((c) => toCell(r[c.key]))),
+  ];
+  const result = await writeXlsxFile(rows, {
+    sheet: 'Export',
+    columns: report.columns.map((c) => ({ width: c.width ?? 22 })),
+  });
+  return result.toBuffer();
 }
 
 export function toPdf(report: ExportReport): Promise<Buffer> {

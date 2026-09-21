@@ -1,6 +1,6 @@
 {
   "name": "netzwerkverwaltung",
-  "version": "1.49.0",
+  "version": "1.49.1",
   "private": true,
   "description": "Netzwerkdokumentations- und Patchmanagement-System",
   "workspaces": [
@@ -40,5 +40,12 @@
   },
   "engines": {
     "node": ">=24.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.21.5": true,
+    "prisma@7.10.0": true,
+    "unrs-resolver@1.12.2": true,
+    "@parcel/watcher@2.6.0": true,
+    "@prisma/engines@7.10.0": true
   }
 }
