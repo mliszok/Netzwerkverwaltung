@@ -34,15 +34,21 @@ Offen:
 
 ### Verbleibende Dependency-Findings beobachten
 
-Die aktuell nicht ohne Regression behebbaren Findings sind in
-[`docs/DEPENDENCY-AUDIT.md`](docs/DEPENDENCY-AUDIT.md) dokumentiert.
+Laufzeit und Pakete sind mit v1.48 aktuell. Die verbliebenen Befunde aus
+`npm audit --omit=dev` sind einzeln bewertet und akzeptiert; Begründung und
+Mitigation stehen in [`docs/DEPENDENCY-AUDIT.md`](docs/DEPENDENCY-AUDIT.md).
+Keiner davon hat einen Fix innerhalb der aktuellen Hauptversion.
 
 Offen:
 
-- `multer`-Fix über `@nestjs/platform-express` übernehmen, sobald verfügbar.
-- `exceljs` mit aktualisiertem `uuid` übernehmen, sobald verfügbar.
-- `npm audit --omit=dev` regelmäßig und in der CI nachhalten.
-
+- `multer` (über `@nestjs/platform-express`) und `react-router` brauchen die
+  nächste Hauptversion; siehe „Geplante Major-Upgrades" unter P2.
+- `mysql2` und `deepmerge-ts` kommen über die Prisma-CLI und sind im Betrieb
+  nicht erreichbar; auf ein Prisma-Release mit aktualisierten Unterpaketen
+  warten.
+- `uuid` über `exceljs`: nur mit einem Ersatz für `exceljs` zu lösen.
+- `npm audit --omit=dev` regelmäßig nachhalten; der Schritt läuft in der CI
+  und ist dort bewusst nicht blockierend.
 ## P1 - Sicherheit und Betrieb
 
 ### Datenintegrität
