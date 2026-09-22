@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Box, Button, CircularProgress, InputAdornment, ListItemText, Menu, MenuItem, TextField, Typography,
+  Box,
+  Button,
+  CircularProgress,
+  InputAdornment,
+  ListItemText,
+  Menu,
+  MenuItem,
+  TextField,
+  Typography,
 } from '@mui/material';
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import { api } from '../../api/client';
@@ -47,7 +55,13 @@ export interface IpAddressFieldProps {
  * `GET /subnets/:id/next-free`.
  */
 export function IpAddressField({
-  value, onChange, excludeDeviceId, label = 'IP-Adresse', disabled = false, fullWidth = true, error,
+  value,
+  onChange,
+  excludeDeviceId,
+  label = 'IP-Adresse',
+  disabled = false,
+  fullWidth = true,
+  error,
 }: IpAddressFieldProps) {
   const trimmed = value.trim();
   const debounced = useDebounced(trimmed, 400);
@@ -58,9 +72,12 @@ export function IpAddressField({
 
   const lookup = useQuery({
     queryKey: queryKeys.ipam.lookup(debounced, excludeDeviceId),
-    queryFn: async () => (await api.get<IpamLookup>('/ipam/lookup', {
-      params: { ip: debounced, excludeDeviceId: excludeDeviceId ?? undefined },
-    })).data,
+    queryFn: async () =>
+      (
+        await api.get<IpamLookup>('/ipam/lookup', {
+          params: { ip: debounced, excludeDeviceId: excludeDeviceId ?? undefined },
+        })
+      ).data,
     enabled: valid && !disabled,
     staleTime: 10_000,
   });
@@ -75,19 +92,27 @@ export function IpAddressField({
     if (trimmed === '') return { text: 'Optional. IPv4, z. B. 192.168.10.50', severity: 'info' as const };
     if (!pending && !valid) return { text: 'Keine gültige IPv4-Adresse.', severity: 'error' as const };
     if (pending || lookup.isFetching) return { text: 'Prüfe …', severity: 'info' as const };
-    if (lookup.isError) return { text: `Prüfung nicht möglich: ${errorMessage(lookup.error)}`, severity: 'info' as const };
+    if (lookup.isError)
+      return { text: `Prüfung nicht möglich: ${errorMessage(lookup.error)}`, severity: 'info' as const };
     if (!result) return { text: ' ', severity: 'info' as const };
     const parts: string[] = [];
-    parts.push(result.subnet ? `Subnetz: ${result.subnet.name} (${result.subnet.cidr})` : 'Kein Subnetz im IPAM erkannt');
+    parts.push(
+      result.subnet ? `Subnetz: ${result.subnet.name} (${result.subnet.cidr})` : 'Kein Subnetz im IPAM erkannt',
+    );
     if (conflicts.length > 0) {
       parts.push(`Bereits vergeben: ${conflicts.map((c) => `${c.name} (${conflictKindLabel[c.kind]})`).join(', ')}`);
     }
     return { text: parts.join(' · '), severity: conflicts.length > 0 ? ('warning' as const) : ('success' as const) };
   }, [error, trimmed, pending, valid, lookup.isFetching, lookup.isError, lookup.error, result, conflicts]);
 
-  const helperColor = helper.severity === 'error' ? 'error.main'
-    : helper.severity === 'warning' ? 'warning.main'
-      : helper.severity === 'success' ? 'success.main' : 'text.secondary';
+  const helperColor =
+    helper.severity === 'error'
+      ? 'error.main'
+      : helper.severity === 'warning'
+        ? 'warning.main'
+        : helper.severity === 'success'
+          ? 'success.main'
+          : 'text.secondary';
 
   const detectedId = result?.subnet?.id ?? null;
   const sortedSubnets = useMemo(() => {
@@ -113,8 +138,14 @@ export function IpAddressField({
 
   const openPicker = (anchor: HTMLElement) => {
     // Erkanntes Subnetz → direkt holen; sonst Auswahl anbieten.
-    if (detectedId != null) { void fetchNextFree(detectedId); return; }
-    if ((subnets?.length ?? 0) === 0) { toast.info('Noch keine Subnetze im IPAM angelegt.'); return; }
+    if (detectedId != null) {
+      void fetchNextFree(detectedId);
+      return;
+    }
+    if ((subnets?.length ?? 0) === 0) {
+      toast.info('Noch keine Subnetze im IPAM angelegt.');
+      return;
+    }
     setMenuAnchor(anchor);
   };
 
@@ -148,10 +179,15 @@ export function IpAddressField({
             ),
           },
 
-          htmlInput: { inputMode: 'decimal', autoComplete: 'off', spellCheck: false }
-        }} />
-      <Typography variant="caption" component="div" sx={{ mt: 0.5, ml: 1.75, color: helperColor, minHeight: 18 }}
-        role={helper.severity === 'warning' || helper.severity === 'error' ? 'alert' : undefined}>
+          htmlInput: { inputMode: 'decimal', autoComplete: 'off', spellCheck: false },
+        }}
+      />
+      <Typography
+        variant="caption"
+        component="div"
+        sx={{ mt: 0.5, ml: 1.75, color: helperColor, minHeight: 18 }}
+        role={helper.severity === 'warning' || helper.severity === 'error' ? 'alert' : undefined}
+      >
         {helper.text}
       </Typography>
       <Menu open={menuAnchor != null} anchorEl={menuAnchor} onClose={() => setMenuAnchor(null)}>

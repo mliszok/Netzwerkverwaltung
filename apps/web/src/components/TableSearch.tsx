@@ -8,7 +8,14 @@ import ClearIcon from '@mui/icons-material/Clear';
  * Aufrufer sollten den Wert mit `useDeferredValue` filtern, damit das Tippen
  * bei großen Tabellen flüssig bleibt.
  */
-export function TableSearch({ value, onChange, placeholder, label = 'Suche', autoFocus, sx }: {
+export function TableSearch({
+  value,
+  onChange,
+  placeholder,
+  label = 'Suche',
+  autoFocus,
+  sx,
+}: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
@@ -30,7 +37,9 @@ export function TableSearch({ value, onChange, placeholder, label = 'Suche', aut
       slotProps={{
         input: {
           startAdornment: (
-            <InputAdornment position="start"><SearchIcon fontSize="small" color="disabled" /></InputAdornment>
+            <InputAdornment position="start">
+              <SearchIcon fontSize="small" color="disabled" />
+            </InputAdornment>
           ),
           endAdornment: value ? (
             <InputAdornment position="end">
@@ -41,8 +50,9 @@ export function TableSearch({ value, onChange, placeholder, label = 'Suche', aut
           ) : null,
         },
 
-        htmlInput: { 'aria-label': label, autoComplete: 'off' }
-      }} />
+        htmlInput: { 'aria-label': label, autoComplete: 'off' },
+      }}
+    />
   );
 }
 

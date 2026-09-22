@@ -43,7 +43,10 @@ export function PortTable({ sw, ports, vlans, canEdit, draft }: PortTableProps) 
   // Browser-Warnung beim Schließen/Neuladen mit ungespeicherten Änderungen.
   useEffect(() => {
     if (!dirty) return undefined;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
@@ -56,7 +59,9 @@ export function PortTable({ sw, ports, vlans, canEdit, draft }: PortTableProps) 
       setConflicts(res.items);
       const conflictCount = res.items.filter((i) => i.status === 'conflict').length;
       if (conflictCount > 0) {
-        toast.error(`${plural(conflictCount, 'Konflikt', 'Konflikte')} – ${dryRun ? 'bitte korrigieren.' : 'es wurde nichts gespeichert.'}`);
+        toast.error(
+          `${plural(conflictCount, 'Konflikt', 'Konflikte')} – ${dryRun ? 'bitte korrigieren.' : 'es wurde nichts gespeichert.'}`,
+        );
         return;
       }
       if (dryRun) {
@@ -93,14 +98,17 @@ export function PortTable({ sw, ports, vlans, canEdit, draft }: PortTableProps) 
           direction="row"
           spacing={1}
           sx={{
-            alignItems: "center",
+            alignItems: 'center',
             mb: 1,
             flexWrap: 'wrap',
             rowGap: 1,
-            displayPrint: 'none'
-          }}>
+            displayPrint: 'none',
+          }}
+        >
           <Chip
-            size="small" color={dirty ? 'warning' : 'default'} variant={dirty ? 'filled' : 'outlined'}
+            size="small"
+            color={dirty ? 'warning' : 'default'}
+            variant={dirty ? 'filled' : 'outlined'}
             label={dirty ? plural(items.length, 'Änderung', 'Änderungen') : 'Keine Änderungen'}
             aria-live="polite"
           />
@@ -110,26 +118,49 @@ export function PortTable({ sw, ports, vlans, canEdit, draft }: PortTableProps) 
           <Typography
             variant="caption"
             sx={{
-              color: "text.secondary",
+              color: 'text.secondary',
               flex: 1,
-              minWidth: 200
-            }}>
+              minWidth: 200,
+            }}
+          >
             Tab: nächste Zelle · Enter: gleiche Spalte, nächste Zeile
           </Typography>
-          <Button size="small" startIcon={<UndoIcon />} disabled={!dirty || busy} onClick={() => { reset(); setError(undefined); }}>
+          <Button
+            size="small"
+            startIcon={<UndoIcon />}
+            disabled={!dirty || busy}
+            onClick={() => {
+              reset();
+              setError(undefined);
+            }}
+          >
             Verwerfen
           </Button>
-          <Button size="small" variant="outlined" startIcon={<FactCheckIcon />} disabled={!dirty || busy}
-            onClick={() => send.mutate(true)}>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<FactCheckIcon />}
+            disabled={!dirty || busy}
+            onClick={() => send.mutate(true)}
+          >
             Prüfen
           </Button>
-          <Button size="small" variant="contained" startIcon={<SaveIcon />} disabled={!dirty || busy}
-            onClick={() => send.mutate(false)}>
+          <Button
+            size="small"
+            variant="contained"
+            startIcon={<SaveIcon />}
+            disabled={!dirty || busy}
+            onClick={() => send.mutate(false)}
+          >
             {busy && send.variables === false ? 'Speichere …' : 'Speichern'}
           </Button>
         </Stack>
       )}
-      {error && <Alert severity="error" sx={{ mb: 1 }} onClose={() => setError(undefined)}>{error}</Alert>}
+      {error && (
+        <Alert severity="error" sx={{ mb: 1 }} onClose={() => setError(undefined)}>
+          {error}
+        </Alert>
+      )}
 
       <ScrollTable size="small" aria-label="Portliste">
         <TableHead>
@@ -162,7 +193,9 @@ export function PortTable({ sw, ports, vlans, canEdit, draft }: PortTableProps) 
         </TableBody>
       </ScrollTable>
       <datalist id={speedListId}>
-        {SPEED_OPTIONS.map((s) => <option key={s} value={s} />)}
+        {SPEED_OPTIONS.map((s) => (
+          <option key={s} value={s} />
+        ))}
       </datalist>
     </Box>
   );

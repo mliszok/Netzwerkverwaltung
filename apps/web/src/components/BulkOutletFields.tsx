@@ -24,7 +24,12 @@ function generateLabels(prefix: string, start: number, count: number, padding: n
  * Generator (Präfix/Start/Anzahl/Stellen) mit live erzeugter, aber frei
  * editierbarer Bezeichnungsliste. Meldet den aktuellen Stand über `onChange`.
  */
-export function BulkOutletFields({ rooms, onChange, allowCreateRoom = false, initialRoomId = '' }: {
+export function BulkOutletFields({
+  rooms,
+  onChange,
+  allowCreateRoom = false,
+  initialRoomId = '',
+}: {
   rooms: Room[];
   onChange: (data: BulkOutletData) => void;
   /** „Raum anlegen" im RoomPicker anbieten (Rollen mit Schreibrecht). */
@@ -49,40 +54,95 @@ export function BulkOutletFields({ rooms, onChange, allowCreateRoom = false, ini
 
   const text = manual ? manualText : generated.join('\n');
 
-  const labels = useMemo(() => text.split('\n').map((l) => l.trim()).filter(Boolean), [text]);
+  const labels = useMemo(
+    () =>
+      text
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean),
+    [text],
+  );
 
   useEffect(() => {
     onChange({ roomId, description, labels });
   }, [roomId, description, labels, onChange]);
 
-  const fromPattern = () => { setManual(false); };
+  const fromPattern = () => {
+    setManual(false);
+  };
 
   return (
     <Stack spacing={2}>
       <RoomPicker rooms={rooms} value={roomId} onChange={setRoomId} allowCreate={allowCreateRoom} required />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-        <TextField label="Präfix" value={prefix} placeholder="z. B. D-214-" fullWidth
-          onChange={(e) => { setManual(false); setPrefix(e.target.value); }} />
-        <TextField label="Start" type="number" value={start} sx={{ maxWidth: { sm: 110 } }}
-          onChange={(e) => { setManual(false); setStart(e.target.value); }} />
-        <TextField label="Anzahl" type="number" value={count} sx={{ maxWidth: { sm: 110 } }}
-          onChange={(e) => { setManual(false); setCount(e.target.value); }} />
-        <TextField label="Stellen" type="number" value={padding} sx={{ maxWidth: { sm: 110 } }}
-          onChange={(e) => { setManual(false); setPadding(e.target.value); }} />
+        <TextField
+          label="Präfix"
+          value={prefix}
+          placeholder="z. B. D-214-"
+          fullWidth
+          onChange={(e) => {
+            setManual(false);
+            setPrefix(e.target.value);
+          }}
+        />
+        <TextField
+          label="Start"
+          type="number"
+          value={start}
+          sx={{ maxWidth: { sm: 110 } }}
+          onChange={(e) => {
+            setManual(false);
+            setStart(e.target.value);
+          }}
+        />
+        <TextField
+          label="Anzahl"
+          type="number"
+          value={count}
+          sx={{ maxWidth: { sm: 110 } }}
+          onChange={(e) => {
+            setManual(false);
+            setCount(e.target.value);
+          }}
+        />
+        <TextField
+          label="Stellen"
+          type="number"
+          value={padding}
+          sx={{ maxWidth: { sm: 110 } }}
+          onChange={(e) => {
+            setManual(false);
+            setPadding(e.target.value);
+          }}
+        />
       </Stack>
-      <TextField label="Beschreibung (für alle, optional)" value={description} fullWidth
-        onChange={(e) => setDescription(e.target.value)} />
+      <TextField
+        label="Beschreibung (für alle, optional)"
+        value={description}
+        fullWidth
+        onChange={(e) => setDescription(e.target.value)}
+      />
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Typography variant="subtitle2">Bezeichnungen ({labels.length})</Typography>
-        {manual && <Button size="small" onClick={fromPattern}>Neu aus Muster</Button>}
+        {manual && (
+          <Button size="small" onClick={fromPattern}>
+            Neu aus Muster
+          </Button>
+        )}
       </Box>
       <TextField
         value={text}
-        onChange={(e) => { setManual(true); setManualText(e.target.value); }}
-        multiline minRows={4} maxRows={12} fullWidth
+        onChange={(e) => {
+          setManual(true);
+          setManualText(e.target.value);
+        }}
+        multiline
+        minRows={4}
+        maxRows={12}
+        fullWidth
         helperText="Eine Bezeichnung pro Zeile – aus dem Muster erzeugt und frei editierbar"
         slotProps={{
-          htmlInput: { 'aria-label': 'Bezeichnungen, eine je Zeile' }
+          htmlInput: { 'aria-label': 'Bezeichnungen, eine je Zeile' },
         }}
       />
     </Stack>

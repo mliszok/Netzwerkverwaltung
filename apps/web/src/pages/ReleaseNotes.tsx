@@ -40,19 +40,28 @@ export function ReleaseNotes() {
           return (
             <Accordion key={release.version} defaultExpanded={current} disableGutters>
               <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls={`release-${release.version}`}>
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{
-                  alignItems: { sm: 'center' }
-                }}>
-                  <Typography sx={{
-                    fontWeight: 700
-                  }}>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1}
+                  sx={{
+                    alignItems: { sm: 'center' },
+                  }}
+                >
+                  <Typography
+                    sx={{
+                      fontWeight: 700,
+                    }}
+                  >
                     {historic ? release.title : `Version ${release.version}`}
                   </Typography>
                   {current && <Chip size="small" color="primary" label="Installiert" />}
                   {!historic && (
-                    <Typography variant="body2" sx={{
-                      color: "text.secondary"
-                    }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
                       {release.title} · {formatDate(`${release.date}T00:00:00`)}
                     </Typography>
                   )}
@@ -66,7 +75,11 @@ export function ReleaseNotes() {
                     <Box key={key} sx={{ mb: 2, '&:last-child': { mb: 0 } }}>
                       <Typography variant="subtitle2">{label}</Typography>
                       <Box component="ul" sx={{ mt: 0.5, mb: 0, pl: 2.5 }}>
-                        {items.map((item) => <li key={item}><Typography variant="body2">{item}</Typography></li>)}
+                        {items.map((item) => (
+                          <li key={item}>
+                            <Typography variant="body2">{item}</Typography>
+                          </li>
+                        ))}
                       </Box>
                     </Box>
                   );

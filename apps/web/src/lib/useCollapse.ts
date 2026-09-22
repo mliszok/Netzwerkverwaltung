@@ -37,7 +37,8 @@ export function useCollapse(storageKey: string) {
   const isOpen = (key: string) => (isFloorKey(key) ? !toggled.has(key) : toggled.has(key));
   const toggle = (key: string) => {
     const next = new Set(toggled);
-    if (next.has(key)) next.delete(key); else next.add(key);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
     persist(next);
   };
   /** True, sobald mindestens ein Standort aufgeklappt ist (steuert die Button-Beschriftung). */

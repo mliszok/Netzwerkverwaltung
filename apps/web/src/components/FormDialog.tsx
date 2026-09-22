@@ -1,7 +1,17 @@
 import type { FormEvent, ReactNode } from 'react';
 import {
-  Dialog, DialogTitle, DialogContent, DialogActions, Button, Alert, CircularProgress, Box,
-  useMediaQuery, useTheme, type Breakpoint, type DialogProps,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Button,
+  Alert,
+  CircularProgress,
+  Box,
+  useMediaQuery,
+  useTheme,
+  type Breakpoint,
+  type DialogProps,
 } from '@mui/material';
 
 interface FormDialogProps {
@@ -32,8 +42,18 @@ interface FormDialogProps {
  * (z. B. „+ Raum anlegen" im RoomPicker) stoppen die Ereignis-Weitergabe selbst.
  */
 export function FormDialog({
-  open, title, onSubmit, onCancel, loading = false, error, children,
-  submitLabel = 'Speichern', cancelLabel = 'Abbrechen', maxWidth = 'sm', secondaryActions, hideSubmit = false,
+  open,
+  title,
+  onSubmit,
+  onCancel,
+  loading = false,
+  error,
+  children,
+  submitLabel = 'Speichern',
+  cancelLabel = 'Abbrechen',
+  maxWidth = 'sm',
+  secondaryActions,
+  hideSubmit = false,
 }: FormDialogProps) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
@@ -71,13 +91,19 @@ export function FormDialog({
     >
       <DialogTitle id="form-dialog-title">{title}</DialogTitle>
       <DialogContent sx={{ pt: 2 }}>
-        {error && <Alert severity="error" sx={{ mb: 2 }} role="alert">{error}</Alert>}
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }} role="alert">
+            {error}
+          </Alert>
+        )}
         {children}
       </DialogContent>
       <DialogActions sx={{ gap: 1, px: 3, pb: 2 }}>
         {secondaryActions}
         <Box sx={{ flex: 1 }} />
-        <Button type="button" onClick={onCancel} disabled={loading}>{cancelLabel}</Button>
+        <Button type="button" onClick={onCancel} disabled={loading}>
+          {cancelLabel}
+        </Button>
         {!hideSubmit && (
           <Box sx={{ position: 'relative', display: 'inline-block' }}>
             <Button type="submit" variant="contained" disabled={loading}>

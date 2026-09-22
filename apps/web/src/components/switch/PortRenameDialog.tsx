@@ -7,8 +7,13 @@ import { toast } from '../../lib/toast';
 import { FormDialog } from '../FormDialog';
 import type { SwitchModel } from '../../types';
 import {
-  DEFAULT_PORT_PATTERN, PORT_PATTERN_MAX_LENGTH, PORT_PATTERN_PRESETS, applyPortPattern, isDataPort,
-  isValidPortPattern, switchInvalidationKeys,
+  DEFAULT_PORT_PATTERN,
+  PORT_PATTERN_MAX_LENGTH,
+  PORT_PATTERN_PRESETS,
+  applyPortPattern,
+  isDataPort,
+  isValidPortPattern,
+  switchInvalidationKeys,
 } from './portUtils';
 
 /** Antwort von PATCH /switches/:id/ports/rename. */
@@ -53,33 +58,58 @@ export function PortRenameDialog({ open, onClose, sw }: PortRenameDialogProps) {
   const start = Number(startIndex);
   const validStart = Number.isInteger(start) && start >= 0;
   const validPattern = isValidPortPattern(pattern);
-  const preview = validPattern && validStart
-    ? dataPorts.slice(0, 3).map((p, i) => ({ from: p.name, to: applyPortPattern(pattern, start + i) }))
-    : [];
-  const unchanged = validPattern && validStart
-    && dataPorts.every((p, i) => p.name === applyPortPattern(pattern, start + i));
+  const preview =
+    validPattern && validStart
+      ? dataPorts.slice(0, 3).map((p, i) => ({ from: p.name, to: applyPortPattern(pattern, start + i) }))
+      : [];
+  const unchanged =
+    validPattern && validStart && dataPorts.every((p, i) => p.name === applyPortPattern(pattern, start + i));
 
   const rename = useMutation({
     mutationFn: async () =>
-      (await api.patch<RenamePortsResult>(`/switches/${sw.id}/ports/rename`, { pattern: pattern.trim(), startIndex: start })).data,
+      (
+        await api.patch<RenamePortsResult>(`/switches/${sw.id}/ports/rename`, {
+          pattern: pattern.trim(),
+          startIndex: start,
+        })
+      ).data,
     onSuccess: async (r) => {
       await Promise.all(switchInvalidationKeys(sw.id).map((k) => qc.invalidateQueries({ queryKey: k })));
-      toast.success(r.renamed === 0 ? 'Alle Ports hießen bereits so.' : `${r.renamed} ${r.renamed === 1 ? 'Port' : 'Ports'} umbenannt.`);
+      toast.success(
+        r.renamed === 0
+          ? 'Alle Ports hießen bereits so.'
+          : `${r.renamed} ${r.renamed === 1 ? 'Port' : 'Ports'} umbenannt.`,
+      );
       onClose();
     },
     onError: (e) => {
-      setError(errorStatus(e) === 409
-        ? `Umbenennen nicht möglich – es entstünden doppelte Portnamen: ${errorMessage(e)}`
-        : errorMessage(e));
+      setError(
+        errorStatus(e) === 409
+          ? `Umbenennen nicht möglich – es entstünden doppelte Portnamen: ${errorMessage(e)}`
+          : errorMessage(e),
+      );
     },
   });
 
   const submit = async () => {
     setError(undefined);
-    if (!validPattern) { setError(`Das Namensschema muss den Platzhalter {n} enthalten (max. ${PORT_PATTERN_MAX_LENGTH} Zeichen).`); return; }
-    if (!validStart) { setError('Die Startnummer muss eine ganze Zahl ≥ 0 sein.'); return; }
-    if (dataPorts.length === 0) { setError('Dieser Netzwerkknoten hat keine Daten-Ports.'); return; }
-    try { await rename.mutateAsync(); } catch { /* Meldung steht in error */ }
+    if (!validPattern) {
+      setError(`Das Namensschema muss den Platzhalter {n} enthalten (max. ${PORT_PATTERN_MAX_LENGTH} Zeichen).`);
+      return;
+    }
+    if (!validStart) {
+      setError('Die Startnummer muss eine ganze Zahl ≥ 0 sein.');
+      return;
+    }
+    if (dataPorts.length === 0) {
+      setError('Dieser Netzwerkknoten hat keine Daten-Ports.');
+      return;
+    }
+    try {
+      await rename.mutateAsync();
+    } catch {
+      /* Meldung steht in error */
+    }
   };
 
   return (
@@ -93,17 +123,23 @@ export function PortRenameDialog({ open, onClose, sw }: PortRenameDialogProps) {
       submitLabel={`${dataPorts.length} Ports umbenennen`}
     >
       <Stack spacing={2} sx={{ mt: 1 }}>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           Alle {dataPorts.length} Daten-Ports werden in der bestehenden Reihenfolge neu benannt
-          {sw.kind === 'SD_RED' ? ' (WAN-Ports bleiben unverändert)' : ''}. Verbindungen, VLANs und
-          Beschreibungen bleiben erhalten. Hinweis: Die Topologieerkennung (LLDP) ordnet Nachbarn über
-          den Portnamen zu – das Schema sollte den Namen auf dem Gerät entsprechen.
+          {sw.kind === 'SD_RED' ? ' (WAN-Ports bleiben unverändert)' : ''}. Verbindungen, VLANs und Beschreibungen
+          bleiben erhalten. Hinweis: Die Topologieerkennung (LLDP) ordnet Nachbarn über den Portnamen zu – das Schema
+          sollte den Namen auf dem Gerät entsprechen.
         </Typography>
 
         <TextField
-          select fullWidth label="Vorlage" value={preset}
+          select
+          fullWidth
+          label="Vorlage"
+          value={preset}
           onChange={(e) => {
             const key = e.target.value;
             setPreset(key);
@@ -111,29 +147,42 @@ export function PortRenameDialog({ open, onClose, sw }: PortRenameDialogProps) {
             if (p) setPattern(p.pattern);
           }}
         >
-          {PORT_PATTERN_PRESETS.map((p) => <MenuItem key={p.key} value={p.key}>{p.label}</MenuItem>)}
+          {PORT_PATTERN_PRESETS.map((p) => (
+            <MenuItem key={p.key} value={p.key}>
+              {p.label}
+            </MenuItem>
+          ))}
           <MenuItem value={CUSTOM}>Frei (eigenes Muster)</MenuItem>
         </TextField>
 
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField
-            fullWidth label="Namensschema" value={pattern} required
+            fullWidth
+            label="Namensschema"
+            value={pattern}
+            required
             // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
             autoFocus={preset === CUSTOM}
             error={pattern !== '' && !validPattern}
             helperText={'Platzhalter {n} = Portnummer, z. B. „Gi1/0/{n}" oder „1/1/{n}"'}
-            onChange={(e) => { setPattern(e.target.value); setPreset(CUSTOM); }}
+            onChange={(e) => {
+              setPattern(e.target.value);
+              setPreset(CUSTOM);
+            }}
             slotProps={{
-              htmlInput: { maxLength: PORT_PATTERN_MAX_LENGTH, spellCheck: false }
+              htmlInput: { maxLength: PORT_PATTERN_MAX_LENGTH, spellCheck: false },
             }}
           />
           <TextField
-            label="Startnummer" type="number" value={startIndex} sx={{ width: { sm: 160 } }}
+            label="Startnummer"
+            type="number"
+            value={startIndex}
+            sx={{ width: { sm: 160 } }}
             error={!validStart}
             helperText="Erste Portnummer (meist 1)"
             onChange={(e) => setStartIndex(e.target.value)}
             slotProps={{
-              htmlInput: { min: 0 }
+              htmlInput: { min: 0 },
             }}
           />
         </Stack>
@@ -143,20 +192,32 @@ export function PortRenameDialog({ open, onClose, sw }: PortRenameDialogProps) {
             <Typography
               variant="caption"
               sx={{
-                color: "text.secondary",
-                display: "block"
-              }}>Vorschau</Typography>
+                color: 'text.secondary',
+                display: 'block',
+              }}
+            >
+              Vorschau
+            </Typography>
             {preview.map((p) => (
               <Typography key={p.from} variant="body2" component="div">
                 <span style={{ opacity: 0.7 }}>{p.from}</span> → <strong>{p.to}</strong>
               </Typography>
             ))}
             {dataPorts.length > 3 && (
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>… bis {applyPortPattern(pattern, start + dataPorts.length - 1)}</Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                … bis {applyPortPattern(pattern, start + dataPorts.length - 1)}
+              </Typography>
             )}
-            {unchanged && <Typography variant="body2" sx={{ mt: 0.5 }}>Die Ports heißen bereits so.</Typography>}
+            {unchanged && (
+              <Typography variant="body2" sx={{ mt: 0.5 }}>
+                Die Ports heißen bereits so.
+              </Typography>
+            )}
           </Alert>
         )}
       </Stack>

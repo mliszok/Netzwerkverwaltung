@@ -61,17 +61,25 @@ export interface QueryStateProps<T> {
  * - Fehler → Alert mit `errorMessage(error)` und „Erneut versuchen"
  */
 export function QueryState<T>({
-  query, isLoading, isError, error, onRetry, backTo, backLabel, notFoundTitle, notFoundDescription,
-  skeleton, inline = false, children,
+  query,
+  isLoading,
+  isError,
+  error,
+  onRetry,
+  backTo,
+  backLabel,
+  notFoundTitle,
+  notFoundDescription,
+  skeleton,
+  inline = false,
+  children,
 }: QueryStateProps<T>) {
   const renderFn = typeof children === 'function';
   const failed = query ? query.isError : !!isError;
   const err = query ? query.error : error;
   // Render-Funktionen brauchen Daten: solange keine da sind (auch bei `enabled: false`
   // oder isPending ohne isFetching), weiter das Skelett zeigen.
-  const loading = query
-    ? (query.isLoading ?? false) || (renderFn && !failed && query.data === undefined)
-    : !!isLoading;
+  const loading = query ? (query.isLoading ?? false) || (renderFn && !failed && query.data === undefined) : !!isLoading;
   const retry = onRetry ?? query?.refetch;
 
   if (loading) {
@@ -85,11 +93,21 @@ export function QueryState<T>({
         <EmptyState
           icon={<SearchOffIcon fontSize="inherit" />}
           title={notFoundTitle ?? 'Nicht gefunden'}
-          description={notFoundDescription
-            ?? 'Das Objekt existiert nicht (mehr), gehört zu einem anderen Mandanten oder der Link ist fehlerhaft.'}
-          action={backTo
-            ? <Button variant="contained" component={RouterLink} to={backTo}>{backLabel ?? 'Zurück zur Liste'}</Button>
-            : <Button variant="contained" component={RouterLink} to="/">Zum Dashboard</Button>}
+          description={
+            notFoundDescription ??
+            'Das Objekt existiert nicht (mehr), gehört zu einem anderen Mandanten oder der Link ist fehlerhaft.'
+          }
+          action={
+            backTo ? (
+              <Button variant="contained" component={RouterLink} to={backTo}>
+                {backLabel ?? 'Zurück zur Liste'}
+              </Button>
+            ) : (
+              <Button variant="contained" component={RouterLink} to="/">
+                Zum Dashboard
+              </Button>
+            )
+          }
         />
       );
     }
@@ -97,7 +115,7 @@ export function QueryState<T>({
       <Alert
         severity="error"
         sx={{ my: inline ? 1 : 2 }}
-        action={(
+        action={
           <Stack direction="row" spacing={1}>
             {retry && (
               <Button color="inherit" size="small" startIcon={<RefreshIcon />} onClick={() => retry()}>
@@ -110,7 +128,7 @@ export function QueryState<T>({
               </Button>
             )}
           </Stack>
-        )}
+        }
       >
         <AlertTitle>Daten konnten nicht geladen werden</AlertTitle>
         {errorMessage(err)}

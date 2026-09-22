@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-09-22 (v1.50)
+Stand: 2026-09-22 (v1.50.2)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -122,20 +122,8 @@ React Router 7, @xyflow/react) sind die grossen Spruenge erledigt. Offen:
   und unsere Lint-Pruefung ist Pflicht in der CI. Fruehestens mit 7.1.
   Solange bleiben auch `@nestjs/cli` und `@nestjs/schematics` auf 11, deren
   12er-Reihe TypeScript >= 6 verlangt.
-- **GitHub Actions**: `upload-artifact`, `download-artifact`,
-  `attest-build-provenance` und die `docker/*`-Actions stehen noch auf der
-  vorigen Hauptversion. Sie laufen ausschliesslich im Release-Workflow und
-  lassen sich deshalb erst beim Setzen eines Tags pruefen.
 - **Docker-CLI im Updater-Image** bleibt bewusst auf der 27er-Reihe, siehe
   Kommentar in `apps/updater/Dockerfile`.
-
-### Codeformatierung des Frontends
-
-`apps/web` war nie mit Prettier formatiert (121 Dateien weichen ab); geprueft
-und formatiert wird bisher nur `apps/api`. Die MUI-9-Codemods haben zusaetzlich
-doppelte Anfuehrungszeichen eingebracht. Eine einmalige Formatierung samt
-Aufnahme in `format:check` waere sinnvoll - bewusst **nicht** zusammen mit der
-Migration gemacht, weil der Diff sonst nicht mehr pruefbar gewesen waere.
 
 ### Automatisierung
 

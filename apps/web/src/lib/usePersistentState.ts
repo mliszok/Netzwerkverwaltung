@@ -11,9 +11,7 @@ const PERSISTENT_KEYS = new Set(['nv_tenant', 'nv_mode']);
 const PERSISTENT_PREFIXES = ['nv_recent_'];
 
 const isSessionKey = (key: string) =>
-  key.startsWith(APP_PREFIX)
-  && !PERSISTENT_KEYS.has(key)
-  && !PERSISTENT_PREFIXES.some((p) => key.startsWith(p));
+  key.startsWith(APP_PREFIX) && !PERSISTENT_KEYS.has(key) && !PERSISTENT_PREFIXES.some((p) => key.startsWith(p));
 
 /**
  * Beim (erneuten) Login aufrufen: setzt alle gemerkten Filter und Klapp-Zustände
@@ -59,9 +57,12 @@ export function writePersistent<T>(key: string, value: T) {
  */
 export function usePersistentState<T>(key: string, initial: T) {
   const [value, setValueState] = useState<T>(() => readPersistent(key, initial));
-  const setValue = useCallback((v: T) => {
-    setValueState(v);
-    writePersistent(key, v);
-  }, [key]);
+  const setValue = useCallback(
+    (v: T) => {
+      setValueState(v);
+      writePersistent(key, v);
+    },
+    [key],
+  );
   return [value, setValue] as const;
 }

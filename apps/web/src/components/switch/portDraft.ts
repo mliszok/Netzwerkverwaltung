@@ -117,9 +117,7 @@ export function usePortDraft(ports: Port[]): PortDraftApi {
   }, []);
 
   const setConflicts = useCallback((results: PortRowResult[]) => {
-    setConflictMap(new Map(
-      results.filter((r) => r.status === 'conflict').map((r) => [r.id, r.reason ?? 'Konflikt']),
-    ));
+    setConflictMap(new Map(results.filter((r) => r.status === 'conflict').map((r) => [r.id, r.reason ?? 'Konflikt'])));
   }, []);
 
   const reset = useCallback(() => {

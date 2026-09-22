@@ -28,10 +28,14 @@ export function DeviceDetail() {
   const device = q.data;
   const [editOpen, setEditOpen] = useState(false);
 
-  useRecentlyOpened(device && {
-    path: `/devices/${device.id}`, label: device.name, type: 'Gerät',
-    sub: [labelDeviceType(device.type), device.room?.name].filter(Boolean).join(' · ') || undefined,
-  });
+  useRecentlyOpened(
+    device && {
+      path: `/devices/${device.id}`,
+      label: device.name,
+      type: 'Gerät',
+      sub: [labelDeviceType(device.type), device.room?.name].filter(Boolean).join(' · ') || undefined,
+    },
+  );
 
   return (
     <QueryState query={q} backTo="/devices" backLabel="Zurück zu den Geräten" notFoundTitle="Gerät nicht gefunden">
@@ -43,28 +47,45 @@ export function DeviceDetail() {
             breadcrumbs={[...roomCrumbs(d.room), { label: d.name }]}
             meta={<StatusChip label={deviceStatusLabel[d.status]} color={deviceStatusColor[d.status]} />}
             subtitle={[labelDeviceType(d.type), d.ipAddress, d.macAddress].filter(Boolean).join(' · ')}
-            actions={canWrite && (
-              <Button variant="contained" startIcon={<EditIcon />} onClick={() => setEditOpen(true)}>Bearbeiten</Button>
-            )}
+            actions={
+              canWrite && (
+                <Button variant="contained" startIcon={<EditIcon />} onClick={() => setEditOpen(true)}>
+                  Bearbeiten
+                </Button>
+              )
+            }
           />
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, md: 5 }}>
               <Stack spacing={2}>
                 <Card>
                   <CardContent>
-                    <Typography variant="h6" gutterBottom>Stammdaten</Typography>
+                    <Typography variant="h6" gutterBottom>
+                      Stammdaten
+                    </Typography>
                     <KeyValueRow label="Typ" value={labelDeviceType(d.type)} />
-                    <KeyValueRow label="Status" value={<StatusChip label={deviceStatusLabel[d.status]} color={deviceStatusColor[d.status]} />} />
+                    <KeyValueRow
+                      label="Status"
+                      value={<StatusChip label={deviceStatusLabel[d.status]} color={deviceStatusColor[d.status]} />}
+                    />
                     <KeyValueRow label="IP-Adresse" value={d.ipAddress} mono />
                     <KeyValueRow label="MAC-Adresse" value={d.macAddress} mono />
-                    <KeyValueRow label="Raum" value={d.room ? <EntityLink to={`/rooms/${d.room.id}`}>{d.room.name}</EntityLink> : null} />
-                    <KeyValueRow label="Anschluss" value={
-                      d.port
-                        ? `Switch-Port (direkt): ${d.port.switch?.hostname ?? ''} ${d.port.name}`
-                        : d.outlet
-                          ? <EntityLink to={`/outlets/${d.outlet.id}`}>Datendose {d.outlet.label}</EntityLink>
-                          : 'nicht angeschlossen'
-                    } />
+                    <KeyValueRow
+                      label="Raum"
+                      value={d.room ? <EntityLink to={`/rooms/${d.room.id}`}>{d.room.name}</EntityLink> : null}
+                    />
+                    <KeyValueRow
+                      label="Anschluss"
+                      value={
+                        d.port ? (
+                          `Switch-Port (direkt): ${d.port.switch?.hostname ?? ''} ${d.port.name}`
+                        ) : d.outlet ? (
+                          <EntityLink to={`/outlets/${d.outlet.id}`}>Datendose {d.outlet.label}</EntityLink>
+                        ) : (
+                          'nicht angeschlossen'
+                        )
+                      }
+                    />
                     <KeyValueRow label="Seriennummer" value={d.serialNumber} />
                     <KeyValueRow label="In Betrieb seit" value={formatDate(d.commissionedAt, '')} />
                     <KeyValueRow label="Außer Betrieb am" value={formatDate(d.decommissionedAt, '')} />
@@ -74,24 +95,37 @@ export function DeviceDetail() {
                 {(d.replacedBy || (d.replaces?.length ?? 0) > 0) && (
                   <Card>
                     <CardContent>
-                      <Typography variant="h6" gutterBottom>Lebenszyklus</Typography>
+                      <Typography variant="h6" gutterBottom>
+                        Lebenszyklus
+                      </Typography>
                       {d.replacedBy && (
-                        <KeyValueRow label="Ersetzt durch" value={
-                          <EntityLink to={`/devices/${d.replacedBy.id}`}>{d.replacedBy.name}</EntityLink>
-                        } />
+                        <KeyValueRow
+                          label="Ersetzt durch"
+                          value={<EntityLink to={`/devices/${d.replacedBy.id}`}>{d.replacedBy.name}</EntityLink>}
+                        />
                       )}
                       {(d.replaces?.length ?? 0) > 0 && (
                         <Box sx={{ py: 0.5 }}>
                           <Typography
                             variant="body2"
                             sx={{
-                              color: "text.secondary",
-                              mb: 0.5
-                            }}>Ersetzt folgende Geräte</Typography>
+                              color: 'text.secondary',
+                              mb: 0.5,
+                            }}
+                          >
+                            Ersetzt folgende Geräte
+                          </Typography>
                           <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
                             {d.replaces!.map((r) => (
-                              <Chip key={r.id} size="small" variant="outlined" clickable label={r.name}
-                                component={EntityLink} to={`/devices/${r.id}`} />
+                              <Chip
+                                key={r.id}
+                                size="small"
+                                variant="outlined"
+                                clickable
+                                label={r.name}
+                                component={EntityLink}
+                                to={`/devices/${r.id}`}
+                              />
                             ))}
                           </Stack>
                         </Box>
@@ -101,22 +135,27 @@ export function DeviceDetail() {
                 )}
                 <Card>
                   <CardContent>
-                    <Typography variant="h6" gutterBottom>Verlauf</Typography>
+                    <Typography variant="h6" gutterBottom>
+                      Verlauf
+                    </Typography>
                     <HistoryPanel objectType="Devices" objectId={d.id} />
                   </CardContent>
                 </Card>
               </Stack>
             </Grid>
             <Grid size={{ xs: 12, md: 7 }}>
-              <Typography variant="h6" sx={{ mb: 1 }}>Verbindungskette</Typography>
+              <Typography variant="h6" sx={{ mb: 1 }}>
+                Verbindungskette
+              </Typography>
               <ConnectionChain steps={chainFromDevice(d)} />
               {!d.port && !d.outlet && (
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.secondary",
-                    mt: 1
-                  }}>
+                    color: 'text.secondary',
+                    mt: 1,
+                  }}
+                >
                   Das Gerät ist weder an einer Datendose noch direkt an einem Switch-Port angeschlossen.
                   {canWrite ? ' Über „Bearbeiten" lässt sich der Anschluss festlegen.' : ''}
                 </Typography>

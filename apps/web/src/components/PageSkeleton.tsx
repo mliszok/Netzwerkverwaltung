@@ -12,7 +12,11 @@ import { Box, Card, CardContent, Skeleton, Stack } from '@mui/material';
  * - `columns` Karten nebeneinander (Grid) statt untereinander
  */
 export function PageSkeleton({
-  cards = 1, rows = 6, filters = false, columns = false, breadcrumbs = false,
+  cards = 1,
+  rows = 6,
+  filters = false,
+  columns = false,
+  breadcrumbs = false,
 }: {
   cards?: number;
   rows?: number;
@@ -27,9 +31,10 @@ export function PageSkeleton({
         direction="row"
         spacing={2}
         sx={{
-          alignItems: "center",
-          mb: filters ? 1 : 2
-        }}>
+          alignItems: 'center',
+          mb: filters ? 1 : 2,
+        }}
+      >
         <Skeleton variant="text" width={220} height={40} />
         <Box sx={{ flex: 1 }} />
         <Skeleton variant="rounded" width={140} height={36} sx={{ display: { xs: 'none', sm: 'block' } }} />
@@ -40,9 +45,13 @@ export function PageSkeleton({
           <Skeleton variant="rounded" width={180} height={40} sx={{ display: { xs: 'none', sm: 'block' } }} />
         </Stack>
       )}
-      <Box sx={columns
-        ? { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: `repeat(${Math.min(cards, 2)}, 1fr)` } }
-        : { display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <Box
+        sx={
+          columns
+            ? { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: `repeat(${Math.min(cards, 2)}, 1fr)` } }
+            : { display: 'flex', flexDirection: 'column', gap: 2 }
+        }
+      >
         {Array.from({ length: cards }, (_, i) => (
           <Card key={i}>
             <CardContent>

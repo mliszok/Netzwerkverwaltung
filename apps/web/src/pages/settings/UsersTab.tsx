@@ -1,8 +1,22 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, IconButton, MenuItem, Stack, TableBody, TableCell, TableHead,
-  TableRow, TextField, Tooltip, Typography,
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  IconButton,
+  MenuItem,
+  Stack,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Tooltip,
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -23,7 +37,13 @@ import { EmptyState } from '../../components/EmptyState';
 import { PASSWORD_RULE_TEXT, downloadJson, passwordRuleError, today } from './password';
 import type { Role, User } from '../../types';
 
-interface UserForm { name: string; email: string; role: Role; password: string; tenantIds: number[] }
+interface UserForm {
+  name: string;
+  email: string;
+  role: Role;
+  password: string;
+  tenantIds: number[];
+}
 const EMPTY_USER: UserForm = { name: '', email: '', role: 'READER', password: '', tenantIds: [] };
 
 /**
@@ -45,10 +65,20 @@ export default function UsersTab() {
     endpoint: '/users',
     invalidate: [queryKeys.users.all],
     empty: EMPTY_USER,
-    toForm: (u) => ({ name: u.name, email: u.email, role: u.role, password: '', tenantIds: u.tenants?.map((t) => t.id) ?? [] }),
+    toForm: (u) => ({
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      password: '',
+      tenantIds: u.tenants?.map((t) => t.id) ?? [],
+    }),
     // Leeres Passwort beim Bearbeiten = unverändert (undefined lässt das Feld weg).
     toPayload: (f) => ({
-      name: f.name, email: f.email, role: f.role, tenantIds: f.tenantIds, password: emptyToUndefined(f.password),
+      name: f.name,
+      email: f.email,
+      role: f.role,
+      tenantIds: f.tenantIds,
+      password: emptyToUndefined(f.password),
     }),
     validate: (f, { editing }) => {
       if (!f.name.trim() || !f.email.trim()) return 'Name und E-Mail sind erforderlich.';
@@ -73,8 +103,13 @@ export default function UsersTab() {
 
   // Recht auf Löschung (Art. 17): Personenbezug entfernen, Zugang sperren.
   const anon = useMutation({
-    mutationFn: async (id: number) => { await api.post(`/users/${id}/anonymize`); },
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: queryKeys.users.all }); setToAnon(null); },
+    mutationFn: async (id: number) => {
+      await api.post(`/users/${id}/anonymize`);
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: queryKeys.users.all });
+      setToAnon(null);
+    },
     onError: (e) => setAnonError(errorMessage(e)),
   });
 
@@ -83,102 +118,183 @@ export default function UsersTab() {
       <Stack
         direction="row"
         sx={{
-          alignItems: "center",
-          mb: 2
-        }}>
-        <Typography variant="h6" component="h2">Benutzer</Typography>
+          alignItems: 'center',
+          mb: 2,
+        }}
+      >
+        <Typography variant="h6" component="h2">
+          Benutzer
+        </Typography>
         <Box sx={{ flex: 1 }} />
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>Neuer Benutzer</Button>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
+          Neuer Benutzer
+        </Button>
       </Stack>
-      {rowError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setRowError(undefined)}>{rowError}</Alert>}
+      {rowError && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setRowError(undefined)}>
+          {rowError}
+        </Alert>
+      )}
       <Card>
         <CardContent>
           <QueryState query={q} inline>
-            {(users) => users.length === 0 ? (
-              <EmptyState compact title="Keine Benutzer" />
-            ) : (
-              <ScrollTable size="small" aria-label="Benutzer">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Name</TableCell>
-                    <TableCell>E-Mail</TableCell>
-                    <TableCell>Rolle</TableCell>
-                    <TableCell>Mandanten</TableCell>
-                    <TableCell align="right">Aktionen</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {users.map((u) => {
-                    const isMe = u.id === me?.id;
-                    return (
-                      <TableRow key={u.id} hover>
-                        <TableCell>{u.name}{isMe && <Chip size="small" label="Sie" sx={{ ml: 1 }} />}</TableCell>
-                        <TableCell>{u.email}</TableCell>
-                        <TableCell><Chip size="small" label={roleLabel[u.role] ?? u.role} color={u.role === 'ADMIN' ? 'primary' : 'default'} /></TableCell>
-                        <TableCell>
-                          {u.role === 'ADMIN'
-                            ? <Chip size="small" variant="outlined" label="alle" />
-                            : (u.tenants?.length
-                                ? u.tenants.map((t) => <Chip key={t.id} size="small" label={t.name} sx={{ mr: 0.5 }} />)
-                                : <Typography variant="caption" sx={{
-                            color: "text.secondary"
-                          }}>—</Typography>)}
-                        </TableCell>
-                        <TableCell align="right">
-                          <Tooltip title="Bearbeiten">
-                            <IconButton size="small" aria-label={`Benutzer ${u.name} bearbeiten`} onClick={() => crud.openEdit(u)}>
-                              <EditIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Personendaten exportieren (Art. 15 DSGVO)">
-                            <IconButton size="small" aria-label={`Personendaten von ${u.name} exportieren`} onClick={() => exportUser(u)}>
-                              <DownloadIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title={isMe ? 'Eigenes Konto kann nicht anonymisiert werden' : 'Anonymisieren (Recht auf Löschung, Art. 17)'}>
-                            <span>
-                              <IconButton size="small" color="warning" disabled={isMe} aria-label={`Benutzer ${u.name} anonymisieren`}
-                                onClick={() => { setAnonError(undefined); setToAnon(u); }}>
-                                <PersonOffIcon fontSize="small" />
+            {(users) =>
+              users.length === 0 ? (
+                <EmptyState compact title="Keine Benutzer" />
+              ) : (
+                <ScrollTable size="small" aria-label="Benutzer">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Name</TableCell>
+                      <TableCell>E-Mail</TableCell>
+                      <TableCell>Rolle</TableCell>
+                      <TableCell>Mandanten</TableCell>
+                      <TableCell align="right">Aktionen</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {users.map((u) => {
+                      const isMe = u.id === me?.id;
+                      return (
+                        <TableRow key={u.id} hover>
+                          <TableCell>
+                            {u.name}
+                            {isMe && <Chip size="small" label="Sie" sx={{ ml: 1 }} />}
+                          </TableCell>
+                          <TableCell>{u.email}</TableCell>
+                          <TableCell>
+                            <Chip
+                              size="small"
+                              label={roleLabel[u.role] ?? u.role}
+                              color={u.role === 'ADMIN' ? 'primary' : 'default'}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            {u.role === 'ADMIN' ? (
+                              <Chip size="small" variant="outlined" label="alle" />
+                            ) : u.tenants?.length ? (
+                              u.tenants.map((t) => <Chip key={t.id} size="small" label={t.name} sx={{ mr: 0.5 }} />)
+                            ) : (
+                              <Typography
+                                variant="caption"
+                                sx={{
+                                  color: 'text.secondary',
+                                }}
+                              >
+                                —
+                              </Typography>
+                            )}
+                          </TableCell>
+                          <TableCell align="right">
+                            <Tooltip title="Bearbeiten">
+                              <IconButton
+                                size="small"
+                                aria-label={`Benutzer ${u.name} bearbeiten`}
+                                onClick={() => crud.openEdit(u)}
+                              >
+                                <EditIcon fontSize="small" />
                               </IconButton>
-                            </span>
-                          </Tooltip>
-                          <Tooltip title={isMe ? 'Eigenes Konto kann hier nicht gelöscht werden' : 'Löschen'}>
-                            <span>
-                              <IconButton size="small" color="error" disabled={isMe} aria-label={`Benutzer ${u.name} löschen`}
-                                onClick={() => crud.askRemove(u)}>
-                                <DeleteIcon fontSize="small" />
+                            </Tooltip>
+                            <Tooltip title="Personendaten exportieren (Art. 15 DSGVO)">
+                              <IconButton
+                                size="small"
+                                aria-label={`Personendaten von ${u.name} exportieren`}
+                                onClick={() => exportUser(u)}
+                              >
+                                <DownloadIcon fontSize="small" />
                               </IconButton>
-                            </span>
-                          </Tooltip>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </ScrollTable>
-            )}
+                            </Tooltip>
+                            <Tooltip
+                              title={
+                                isMe
+                                  ? 'Eigenes Konto kann nicht anonymisiert werden'
+                                  : 'Anonymisieren (Recht auf Löschung, Art. 17)'
+                              }
+                            >
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  color="warning"
+                                  disabled={isMe}
+                                  aria-label={`Benutzer ${u.name} anonymisieren`}
+                                  onClick={() => {
+                                    setAnonError(undefined);
+                                    setToAnon(u);
+                                  }}
+                                >
+                                  <PersonOffIcon fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                            <Tooltip title={isMe ? 'Eigenes Konto kann hier nicht gelöscht werden' : 'Löschen'}>
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  color="error"
+                                  disabled={isMe}
+                                  aria-label={`Benutzer ${u.name} löschen`}
+                                  onClick={() => crud.askRemove(u)}
+                                >
+                                  <DeleteIcon fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </ScrollTable>
+              )
+            }
           </QueryState>
         </CardContent>
       </Card>
 
       <FormDialog {...crud.dialogProps} title={crud.isEdit ? 'Benutzer bearbeiten' : 'Neuer Benutzer'}>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField label="Name" value={form.name} required fullWidth
+          <TextField
+            label="Name"
+            value={form.name}
+            required
+            fullWidth
             // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
             autoFocus
-            onChange={(e) => patch({ name: e.target.value })} />
-          <TextField label="E-Mail" type="email" value={form.email} required fullWidth
-            onChange={(e) => patch({ email: e.target.value })} />
-          <TextField select label="Rolle" value={form.role} fullWidth
-            helperText={crud.editing?.id === me?.id && form.role !== 'ADMIN' ? 'Die eigene Administrator-Rolle kann nicht abgegeben werden.' : undefined}
-            onChange={(e) => patch({ role: e.target.value as Role })}>
-            {ROLES.map((r) => <MenuItem key={r.value} value={r.value}>{r.label}</MenuItem>)}
+            onChange={(e) => patch({ name: e.target.value })}
+          />
+          <TextField
+            label="E-Mail"
+            type="email"
+            value={form.email}
+            required
+            fullWidth
+            onChange={(e) => patch({ email: e.target.value })}
+          />
+          <TextField
+            select
+            label="Rolle"
+            value={form.role}
+            fullWidth
+            helperText={
+              crud.editing?.id === me?.id && form.role !== 'ADMIN'
+                ? 'Die eigene Administrator-Rolle kann nicht abgegeben werden.'
+                : undefined
+            }
+            onChange={(e) => patch({ role: e.target.value as Role })}
+          >
+            {ROLES.map((r) => (
+              <MenuItem key={r.value} value={r.value}>
+                {r.label}
+              </MenuItem>
+            ))}
           </TextField>
           {form.role === 'ADMIN' ? (
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Administratoren haben Zugriff auf alle Mandanten.
             </Typography>
           ) : (
@@ -196,17 +312,26 @@ export default function UsersTab() {
                 select: {
                   multiple: true,
                   renderValue: (sel) => (sel as string[]).map((id) => tenantName(Number(id))).join(', ') || '—',
-                }
+                },
               }}
             >
-              {tenants?.map((t) => <MenuItem key={t.id} value={String(t.id)}>{t.name}</MenuItem>)}
+              {tenants?.map((t) => (
+                <MenuItem key={t.id} value={String(t.id)}>
+                  {t.name}
+                </MenuItem>
+              ))}
             </TextField>
           )}
-          <TextField label={crud.isEdit ? 'Neues Passwort (optional)' : 'Passwort'} type="password"
-            value={form.password} fullWidth autoComplete="new-password"
+          <TextField
+            label={crud.isEdit ? 'Neues Passwort (optional)' : 'Passwort'}
+            type="password"
+            value={form.password}
+            fullWidth
+            autoComplete="new-password"
             required={!crud.isEdit}
             helperText={PASSWORD_RULE_TEXT}
-            onChange={(e) => patch({ password: e.target.value })} />
+            onChange={(e) => patch({ password: e.target.value })}
+          />
         </Stack>
       </FormDialog>
 
@@ -220,17 +345,27 @@ export default function UsersTab() {
       <ConfirmDialog
         open={toAnon !== null}
         title="Benutzer anonymisieren"
-        message={toAnon
-          ? `„${toAnon.name}" (${toAnon.email}) anonymisieren? Name und E-Mail werden entfernt, `
-            + 'der Zugang gesperrt und die Mandantenzugriffe entzogen. Personenbezogene Angaben in der '
-            + 'Historie zu diesem Konto werden redigiert; die Protokolleinträge selbst bleiben zur '
-            + 'Nachvollziehbarkeit erhalten. Das lässt sich nicht rückgängig machen.'
-          : ''}
+        message={
+          toAnon
+            ? `„${toAnon.name}" (${toAnon.email}) anonymisieren? Name und E-Mail werden entfernt, ` +
+              'der Zugang gesperrt und die Mandantenzugriffe entzogen. Personenbezogene Angaben in der ' +
+              'Historie zu diesem Konto werden redigiert; die Protokolleinträge selbst bleiben zur ' +
+              'Nachvollziehbarkeit erhalten. Das lässt sich nicht rückgängig machen.'
+            : ''
+        }
         destructive
         confirmLabel="Anonymisieren"
         loading={anon.isPending}
         error={anonError}
-        onConfirm={async () => { if (toAnon) { try { await anon.mutateAsync(toAnon.id); } catch { /* Meldung in anonError */ } } }}
+        onConfirm={async () => {
+          if (toAnon) {
+            try {
+              await anon.mutateAsync(toAnon.id);
+            } catch {
+              /* Meldung in anonError */
+            }
+          }
+        }}
         onCancel={() => setToAnon(null)}
       />
     </Box>

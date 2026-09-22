@@ -1,9 +1,31 @@
 import { useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
-  Alert, Box, Card, CardActionArea, CardContent, Chip, Divider, Grid, LinearProgress, Link, List,
-  ListItemButton, ListItemIcon, ListItemText, MenuItem, Skeleton, Stack, Table, TableBody, TableCell,
-  TableContainer, TableHead, TableRow, TextField, Typography,
+  Alert,
+  Box,
+  Card,
+  CardActionArea,
+  CardContent,
+  Chip,
+  Divider,
+  Grid,
+  LinearProgress,
+  Link,
+  List,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  MenuItem,
+  Skeleton,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
 } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
@@ -25,10 +47,17 @@ import type { DashboardStats } from '../types';
 function StatRow({ label, value, color }: { label: string; value: number; color?: string }) {
   return (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{label}</Typography>
-      <Typography variant="body1" sx={{ fontWeight: 700, color }}>{value}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
+        {label}
+      </Typography>
+      <Typography variant="body1" sx={{ fontWeight: 700, color }}>
+        {value}
+      </Typography>
     </Box>
   );
 }
@@ -38,10 +67,17 @@ function Kpi({ label, value, color, to }: { label: string; value: number; color?
     <Card sx={{ height: '100%' }}>
       <CardActionArea component={RouterLink} to={to} sx={{ height: '100%' }}>
         <CardContent sx={{ py: 2 }}>
-          <Typography variant="h4" sx={{ fontWeight: 700, color }}>{value}</Typography>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{label}</Typography>
+          <Typography variant="h4" sx={{ fontWeight: 700, color }}>
+            {value}
+          </Typography>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
+            {label}
+          </Typography>
         </CardContent>
       </CardActionArea>
     </Card>
@@ -57,8 +93,18 @@ function GettingStarted({ stats, roomCount }: { stats: DashboardStats; roomCount
     { label: 'Standort anlegen', done: stats.sites > 0, to: '/sites', hint: 'Standort → Gebäude → Etage → Raum' },
     { label: 'Raum anlegen', done: (roomCount ?? 0) > 0, to: '/sites', hint: 'Räume liegen unter Standorte › Etage' },
     { label: 'Rack anlegen', done: stats.racks > 0, to: '/racks', hint: 'Verteilerschrank im Raum' },
-    { label: 'Netzwerkknoten anlegen', done: stats.switches + stats.sdReds > 0, to: '/switches', hint: 'Switch oder SD-RED mit Ports' },
-    { label: 'Patchfeld anlegen', done: stats.patchPanels > 0, to: '/patchpanels', hint: 'Optional gleich mit Datendosen' },
+    {
+      label: 'Netzwerkknoten anlegen',
+      done: stats.switches + stats.sdReds > 0,
+      to: '/switches',
+      hint: 'Switch oder SD-RED mit Ports',
+    },
+    {
+      label: 'Patchfeld anlegen',
+      done: stats.patchPanels > 0,
+      to: '/patchpanels',
+      hint: 'Optional gleich mit Datendosen',
+    },
     { label: 'VLAN anlegen', done: stats.vlans > 0, to: '/vlans', hint: 'Für die Port-Zuordnung' },
   ];
   const open = steps.filter((s) => !s.done).length;
@@ -70,9 +116,10 @@ function GettingStarted({ stats, roomCount }: { stats: DashboardStats; roomCount
           direction="row"
           spacing={1}
           sx={{
-            alignItems: "center",
-            mb: 0.5
-          }}>
+            alignItems: 'center',
+            mb: 0.5,
+          }}
+        >
           <RocketLaunchIcon color="primary" />
           <Typography variant="h6">Erste Schritte</Typography>
           <Chip size="small" label={`${steps.length - open} von ${steps.length} erledigt`} />
@@ -80,25 +127,37 @@ function GettingStarted({ stats, roomCount }: { stats: DashboardStats; roomCount
         <Typography
           variant="body2"
           sx={{
-            color: "text.secondary",
-            mb: 1
-          }}>
+            color: 'text.secondary',
+            mb: 1,
+          }}
+        >
           Empfohlene Reihenfolge für einen neuen Mandanten. Jeder Punkt führt direkt zur passenden Seite.
         </Typography>
-        <List dense disablePadding sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, columnGap: 2 }}>
+        <List
+          dense
+          disablePadding
+          sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, columnGap: 2 }}
+        >
           {steps.map((s) => (
-            <ListItemButton key={s.label} component={RouterLink} to={s.to} sx={{ borderRadius: 1 }}
-              aria-label={`${s.label}${s.done ? ' (erledigt)' : ''}`}>
+            <ListItemButton
+              key={s.label}
+              component={RouterLink}
+              to={s.to}
+              sx={{ borderRadius: 1 }}
+              aria-label={`${s.label}${s.done ? ' (erledigt)' : ''}`}
+            >
               <ListItemIcon sx={{ minWidth: 36 }}>
-                {s.done
-                  ? <CheckCircleIcon color="success" fontSize="small" />
-                  : <RadioButtonUncheckedIcon color="disabled" fontSize="small" />}
+                {s.done ? (
+                  <CheckCircleIcon color="success" fontSize="small" />
+                ) : (
+                  <RadioButtonUncheckedIcon color="disabled" fontSize="small" />
+                )}
               </ListItemIcon>
               <ListItemText
                 primary={s.label}
                 secondary={s.hint}
                 slotProps={{
-                  primary: s.done ? { sx: { textDecoration: 'line-through', color: 'text.disabled' } } : undefined
+                  primary: s.done ? { sx: { textDecoration: 'line-through', color: 'text.disabled' } } : undefined,
                 }}
               />
             </ListItemButton>
@@ -121,29 +180,34 @@ function ConnectionExportCard() {
   );
 
   // Export-Pfad/-Dateiname je nach Eingrenzung (Etage hat Vorrang vor Standort).
-  const exportPath = exportFloorId != null
-    ? `/export/connections?floorId=${exportFloorId}`
-    : exportSiteId != null
-      ? `/export/connections?siteId=${exportSiteId}`
-      : '/export/connections';
-  const exportName = exportFloorId != null
-    ? `verbindungsliste-etage-${exportFloorId}`
-    : exportSiteId != null
-      ? `verbindungsliste-standort-${exportSiteId}`
-      : 'verbindungsliste';
+  const exportPath =
+    exportFloorId != null
+      ? `/export/connections?floorId=${exportFloorId}`
+      : exportSiteId != null
+        ? `/export/connections?siteId=${exportSiteId}`
+        : '/export/connections';
+  const exportName =
+    exportFloorId != null
+      ? `verbindungsliste-etage-${exportFloorId}`
+      : exportSiteId != null
+        ? `verbindungsliste-standort-${exportSiteId}`
+        : 'verbindungsliste';
 
   return (
     <Card>
       <CardContent>
-        <Typography variant="h6" gutterBottom>Verbindungsliste exportieren</Typography>
+        <Typography variant="h6" gutterBottom>
+          Verbindungsliste exportieren
+        </Typography>
         <Typography
           variant="body2"
           sx={{
-            color: "text.secondary",
-            mb: 1.5
-          }}>
-          Switch-Port → Patchfeld → Datendose je Verteiler als CSV, Excel oder PDF.
-          Die Eingrenzung gilt nur für den Export, nicht für die Kennzahlen oben.
+            color: 'text.secondary',
+            mb: 1.5,
+          }}
+        >
+          Switch-Port → Patchfeld → Datendose je Verteiler als CSV, Excel oder PDF. Die Eingrenzung gilt nur für den
+          Export, nicht für die Kennzahlen oben.
         </Typography>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
@@ -151,12 +215,16 @@ function ConnectionExportCard() {
           useFlexGap
           sx={{
             alignItems: { sm: 'center' },
-            flexWrap: "wrap"
-          }}>
+            flexWrap: 'wrap',
+          }}
+        >
           <LocationFilter
             label="Standort (Export)"
             siteId={exportSiteId}
-            onChange={(v) => { setExportSiteId(v); setExportFloorId(null); }}
+            onChange={(v) => {
+              setExportSiteId(v);
+              setExportFloorId(null);
+            }}
             includeAll={false}
           />
           <TextField
@@ -169,11 +237,14 @@ function ConnectionExportCard() {
             sx={{ minWidth: 180 }}
             slotProps={{
               select: { displayEmpty: true },
-              inputLabel: { shrink: true }
-            }}>
+              inputLabel: { shrink: true },
+            }}
+          >
             <MenuItem value="">Alle Etagen</MenuItem>
             {siteFloors.map((f) => (
-              <MenuItem key={f.id} value={String(f.id)}>{f.name}</MenuItem>
+              <MenuItem key={f.id} value={String(f.id)}>
+                {f.name}
+              </MenuItem>
             ))}
           </TextField>
           <ExportMenu
@@ -198,16 +269,20 @@ function RecentlyOpenedCard() {
           direction="row"
           spacing={1}
           sx={{
-            alignItems: "center",
-            mb: 1
-          }}>
+            alignItems: 'center',
+            mb: 1,
+          }}
+        >
           <HistoryIcon color="action" />
           <Typography variant="h6">Zuletzt geöffnet</Typography>
         </Stack>
         {recent.length === 0 ? (
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Detailseiten (Racks, Netzwerkknoten, Räume …), die Sie öffnen, erscheinen hier.
           </Typography>
         ) : (
@@ -219,8 +294,9 @@ function RecentlyOpenedCard() {
                   secondary={[r.type, r.sub].filter(Boolean).join(' · ')}
                   slotProps={{
                     primary: { sx: { fontWeight: 600 }, noWrap: true },
-                    secondary: { noWrap: true }
-                  }} />
+                    secondary: { noWrap: true },
+                  }}
+                />
               </ListItemButton>
             ))}
           </List>
@@ -242,12 +318,28 @@ export function Dashboard() {
     <Box>
       <PageHeader title="Dashboard" subtitle={tenant ? `Mandant ${tenant.name}` : undefined} />
 
-      <QueryState query={statsQ} skeleton={
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)', lg: 'repeat(4, 1fr)', xl: 'repeat(7, 1fr)' }, gap: 2 }}
-          aria-busy="true">
-          {Array.from({ length: 7 }, (_, i) => <Skeleton key={i} variant="rounded" height={92} />)}
-        </Box>
-      }>
+      <QueryState
+        query={statsQ}
+        skeleton={
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: {
+                xs: 'repeat(2, 1fr)',
+                sm: 'repeat(3, 1fr)',
+                lg: 'repeat(4, 1fr)',
+                xl: 'repeat(7, 1fr)',
+              },
+              gap: 2,
+            }}
+            aria-busy="true"
+          >
+            {Array.from({ length: 7 }, (_, i) => (
+              <Skeleton key={i} variant="rounded" height={92} />
+            ))}
+          </Box>
+        }
+      >
         {(stats) => {
           const usage = stats.ports ? Math.round((stats.usedPorts / stats.ports) * 100) : 0;
           const errorCount = stats.errors + stats.defectiveOutlets;
@@ -258,17 +350,29 @@ export function Dashboard() {
             { label: 'Ports', value: stats.ports, path: '/switches' },
             { label: 'Belegte Ports', value: stats.usedPorts, color: statusColors.kpi.used, path: '/switches' },
             { label: 'Freie Ports', value: stats.freePorts, color: statusColors.kpi.free, path: '/switches' },
-            { label: 'Hinweise', value: errorCount, color: errorCount ? statusColors.kpi.error : undefined, path: '/consistency' },
+            {
+              label: 'Hinweise',
+              value: errorCount,
+              color: errorCount ? statusColors.kpi.error : undefined,
+              path: '/consistency',
+            },
           ];
           return (
             <>
               <GettingStarted stats={stats} roomCount={roomCount} />
 
-              <Box sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))', xl: 'repeat(7, minmax(0, 1fr))' },
-                gap: 2,
-              }}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: {
+                    xs: 'repeat(2, minmax(0, 1fr))',
+                    sm: 'repeat(3, minmax(0, 1fr))',
+                    lg: 'repeat(4, minmax(0, 1fr))',
+                    xl: 'repeat(7, minmax(0, 1fr))',
+                  },
+                  gap: 2,
+                }}
+              >
                 {kpis.map((k) => (
                   <Kpi key={k.label} label={k.label} value={k.value} color={k.color} to={k.path} />
                 ))}
@@ -278,13 +382,24 @@ export function Dashboard() {
                 <Grid size={{ xs: 12, lg: 6 }}>
                   <Card sx={{ height: '100%' }}>
                     <CardContent>
-                      <Typography variant="h6" gutterBottom>Portauslastung</Typography>
-                      <Typography variant="h3" sx={{ fontWeight: 700 }}>{usage}%</Typography>
-                      <LinearProgress variant="determinate" value={usage} sx={{ height: 10, borderRadius: 5, my: 1 }}
-                        aria-label={`Portauslastung ${usage} Prozent`} />
-                      <Typography variant="body2" sx={{
-                        color: "text.secondary"
-                      }}>
+                      <Typography variant="h6" gutterBottom>
+                        Portauslastung
+                      </Typography>
+                      <Typography variant="h3" sx={{ fontWeight: 700 }}>
+                        {usage}%
+                      </Typography>
+                      <LinearProgress
+                        variant="determinate"
+                        value={usage}
+                        sx={{ height: 10, borderRadius: 5, my: 1 }}
+                        aria-label={`Portauslastung ${usage} Prozent`}
+                      />
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: 'text.secondary',
+                        }}
+                      >
                         {stats.usedPorts} von {stats.ports} Ports belegt
                       </Typography>
                     </CardContent>
@@ -294,21 +409,28 @@ export function Dashboard() {
                 <Grid size={{ xs: 12, lg: 6 }}>
                   <Card sx={{ height: '100%' }}>
                     <CardContent>
-                      <Typography variant="h6" gutterBottom>Verkabelung & Link-Status</Typography>
+                      <Typography variant="h6" gutterBottom>
+                        Verkabelung & Link-Status
+                      </Typography>
                       <Stack spacing={0.75}>
                         <StatRow label="Kupfer-Ports" value={stats.copperPorts} />
                         <StatRow label="SFP-/Glasfaser-Ports" value={stats.sfpPorts} />
                         <Divider sx={{ my: 0.5 }} />
                         <StatRow label="Link aktiv (SNMP)" value={stats.linkUp} color={statusColors.link.up} />
-                        <StatRow label="kein Link" value={stats.linkDown} color={stats.linkDown ? statusColors.link.down : undefined} />
+                        <StatRow
+                          label="kein Link"
+                          value={stats.linkDown}
+                          color={stats.linkDown ? statusColors.link.down : undefined}
+                        />
                       </Stack>
                       <Typography
                         variant="caption"
                         sx={{
-                          color: "text.secondary",
+                          color: 'text.secondary',
                           display: 'block',
-                          mt: 1
-                        }}>
+                          mt: 1,
+                        }}
+                      >
                         Link-Status je Switch über „Link-Status abrufen" aktualisieren.
                       </Typography>
                     </CardContent>
@@ -321,14 +443,23 @@ export function Dashboard() {
                       <Stack
                         direction="row"
                         sx={{
-                          alignItems: "baseline",
-                          justifyContent: "space-between"
-                        }}>
-                        <Typography variant="h6" gutterBottom>Letzte Änderungen</Typography>
-                        <Link component={RouterLink} to="/changes" variant="body2">Alle anzeigen</Link>
+                          alignItems: 'baseline',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <Typography variant="h6" gutterBottom>
+                          Letzte Änderungen
+                        </Typography>
+                        <Link component={RouterLink} to="/changes" variant="body2">
+                          Alle anzeigen
+                        </Link>
                       </Stack>
                       {stats.recentChanges.length === 0 ? (
-                        <EmptyState compact title="Noch keine Änderungen" description="Anlegen, Bearbeiten und Löschen werden hier protokolliert." />
+                        <EmptyState
+                          compact
+                          title="Noch keine Änderungen"
+                          description="Anlegen, Bearbeiten und Löschen werden hier protokolliert."
+                        />
                       ) : (
                         <TableContainer>
                           <Table size="small" aria-label="Letzte Änderungen">
@@ -343,12 +474,19 @@ export function Dashboard() {
                             <TableBody>
                               {stats.recentChanges.slice(0, 6).map((change) => (
                                 <TableRow key={change.id} hover>
-                                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(change.createdAt)}</TableCell>
+                                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                                    {formatDateTime(change.createdAt)}
+                                  </TableCell>
                                   <TableCell>{change.user?.name ?? 'System'}</TableCell>
-                                  <TableCell>{labelAuditObjectType(change.objectType)} #{change.objectId}</TableCell>
                                   <TableCell>
-                                    <Chip size="small" color={auditActionColor[change.action] ?? 'default'}
-                                      label={auditActionLabel[change.action] ?? change.action} />
+                                    {labelAuditObjectType(change.objectType)} #{change.objectId}
+                                  </TableCell>
+                                  <TableCell>
+                                    <Chip
+                                      size="small"
+                                      color={auditActionColor[change.action] ?? 'default'}
+                                      label={auditActionLabel[change.action] ?? change.action}
+                                    />
                                   </TableCell>
                                 </TableRow>
                               ))}
@@ -366,11 +504,16 @@ export function Dashboard() {
                       <Stack
                         direction="row"
                         sx={{
-                          alignItems: "baseline",
-                          justifyContent: "space-between"
-                        }}>
-                        <Typography variant="h6" gutterBottom>Konsistenzprüfung</Typography>
-                        <Link component={RouterLink} to="/consistency" variant="body2">Alle anzeigen</Link>
+                          alignItems: 'baseline',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <Typography variant="h6" gutterBottom>
+                          Konsistenzprüfung
+                        </Typography>
+                        <Link component={RouterLink} to="/consistency" variant="body2">
+                          Alle anzeigen
+                        </Link>
                       </Stack>
                       {consistencyQ.isLoading ? (
                         <Skeleton variant="rounded" height={48} />
@@ -383,9 +526,20 @@ export function Dashboard() {
                           <Alert severity="warning">{consistencyQ.data.count} Hinweise gefunden</Alert>
                           {consistencyQ.data.issues.slice(0, 4).map((issue, index) => (
                             <Box key={index} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-                              <Chip size="small" label={labelConsistencyType(issue.type)} color="warning" variant="outlined" />
+                              <Chip
+                                size="small"
+                                label={labelConsistencyType(issue.type)}
+                                color="warning"
+                                variant="outlined"
+                              />
                               <Typography variant="body2">
-                                {issue.link ? <Link component={RouterLink} to={issue.link} color="inherit">{issue.message}</Link> : issue.message}
+                                {issue.link ? (
+                                  <Link component={RouterLink} to={issue.link} color="inherit">
+                                    {issue.message}
+                                  </Link>
+                                ) : (
+                                  issue.message
+                                )}
                               </Typography>
                             </Box>
                           ))}

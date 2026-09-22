@@ -5,18 +5,24 @@ export type PortMode = 'ACCESS' | 'TRUNK';
 export type PortStatus = 'ACTIVE' | 'FREE' | 'RESERVED' | 'ERROR' | 'UPLINK';
 export type PortMedium = 'COPPER' | 'SFP';
 export type DeviceType =
-  | 'PC' | 'NOTEBOOK' | 'PRINTER' | 'PHONE' | 'ACCESS_POINT'
-  | 'CAMERA' | 'SERVER' | 'NAS' | 'IOT' | 'OTHER';
-export type DeviceStatus =
-  | 'PLANNED' | 'ACTIVE' | 'MAINTENANCE' | 'DEFECTIVE' | 'REPLACED' | 'RETIRED';
+  'PC' | 'NOTEBOOK' | 'PRINTER' | 'PHONE' | 'ACCESS_POINT' | 'CAMERA' | 'SERVER' | 'NAS' | 'IOT' | 'OTHER';
+export type DeviceStatus = 'PLANNED' | 'ACTIVE' | 'MAINTENANCE' | 'DEFECTIVE' | 'REPLACED' | 'RETIRED';
 
 export interface Tenant {
   id: number;
   name: string;
   patchPlanningEnabled: boolean;
   _count?: {
-    sites: number; buildings: number; floors: number; rooms: number; racks: number;
-    vlans: number; switches: number; patchPanels: number; outlets: number; devices: number;
+    sites: number;
+    buildings: number;
+    floors: number;
+    rooms: number;
+    racks: number;
+    vlans: number;
+    switches: number;
+    patchPanels: number;
+    outlets: number;
+    devices: number;
     users: number;
   };
 }
@@ -91,7 +97,10 @@ export interface ReachabilityResult {
 
 // CSV-Import-Ergebnis (alle Import-Endpunkte). `line` 0 = Meldung für den ganzen Lauf
 // (z. B. abgebrochene Transaktion).
-export interface ImportMessage { line: number; message: string }
+export interface ImportMessage {
+  line: number;
+  message: string;
+}
 export interface ImportResult {
   total: number;
   created: number;
@@ -111,7 +120,10 @@ export interface IpamLookup {
 }
 
 // Antwort der Sammel-Endpunkte (PATCH /devices/bulk, /ports/bulk, /vlans/bulk).
-export interface BulkUpdateResult { updated: number; ids: number[] }
+export interface BulkUpdateResult {
+  updated: number;
+  ids: number[];
+}
 
 export interface Site {
   id: number;
@@ -280,7 +292,11 @@ export interface TopologyScan {
   finishedAt: string | null;
   status: 'RUNNING' | 'DONE' | 'FAILED';
   source: string;
-  summary?: { switchesScanned: number; linksFound: number; errors: { switchId: number; hostname: string; error: string }[] } | null;
+  summary?: {
+    switchesScanned: number;
+    linksFound: number;
+    errors: { switchId: number; hostname: string; error: string }[];
+  } | null;
   links?: NeighborLink[];
 }
 export interface TopologyGraph {
@@ -300,20 +316,32 @@ export interface TopologyDrift {
   undocumented: {
     kind: 'MISSING_IN_DOC' | 'MISMATCH';
     neighborLinkId: number;
-    localSwitchId: number; localSwitch: string;
-    localPortId: number | null; localPortName: string | null;
-    remoteSwitchId: number; remoteSwitch: string;
+    localSwitchId: number;
+    localSwitch: string;
+    localPortId: number | null;
+    localPortName: string | null;
+    remoteSwitchId: number;
+    remoteSwitch: string;
     documentedRemoteSwitch: string | null;
   }[];
   missing: {
-    aSwitchId: number; aSwitch: string; aPortName: string; aScanned: boolean;
-    bSwitchId: number; bSwitch: string; bPortName: string; bScanned: boolean;
+    aSwitchId: number;
+    aSwitch: string;
+    aPortName: string;
+    aScanned: boolean;
+    bSwitchId: number;
+    bSwitch: string;
+    bPortName: string;
+    bScanned: boolean;
   }[];
   unknownNeighbors: {
     neighborLinkId: number;
-    localSwitchId: number; localSwitch: string;
+    localSwitchId: number;
+    localSwitch: string;
     localPortName: string | null;
-    remoteSysName: string | null; remoteMgmtIp: string | null; remotePortId: string | null;
+    remoteSysName: string | null;
+    remoteMgmtIp: string | null;
+    remotePortId: string | null;
   }[];
 }
 
@@ -417,8 +445,19 @@ export interface IpReservation {
 }
 
 export type SearchResultType =
-  | 'switch' | 'port' | 'vlan' | 'room' | 'outlet' | 'patchpanel' | 'device'
-  | 'rack' | 'subnet' | 'reservation' | 'rackdevice' | 'building' | 'floor';
+  | 'switch'
+  | 'port'
+  | 'vlan'
+  | 'room'
+  | 'outlet'
+  | 'patchpanel'
+  | 'device'
+  | 'rack'
+  | 'subnet'
+  | 'reservation'
+  | 'rackdevice'
+  | 'building'
+  | 'floor';
 export interface SearchResult {
   type: SearchResultType;
   id: number;
@@ -487,8 +526,14 @@ export interface PatchPlanItem {
 }
 
 // Konflikt einer Position (POST /patchplans/:id/check bzw. 409-Antwort von …/implement).
-export interface PatchPlanConflict { itemId: number; message: string }
-export interface PatchPlanCheckResult { ok: boolean; conflicts: PatchPlanConflict[] }
+export interface PatchPlanConflict {
+  itemId: number;
+  message: string;
+}
+export interface PatchPlanCheckResult {
+  ok: boolean;
+  conflicts: PatchPlanConflict[];
+}
 
 export interface PatchPlan {
   id: number;

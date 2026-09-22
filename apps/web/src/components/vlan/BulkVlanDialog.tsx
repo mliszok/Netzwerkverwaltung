@@ -50,14 +50,14 @@ export function BulkVlanDialog({ open, onClose, ids, onDone }: BulkVlanDialogPro
   const hasChange = withColor || withDescription;
 
   const apply = useMutation({
-    mutationFn: async () =>
-      (await api.patch<BulkUpdateResult>('/vlans/bulk', { ids, data: buildData() })).data,
+    mutationFn: async () => (await api.patch<BulkUpdateResult>('/vlans/bulk', { ids, data: buildData() })).data,
     onSuccess: async (result) => {
       // Die VLAN-Farbe steckt eingebettet in Switch-Antworten (Port-Kacheln) und im
       // Dashboard – deshalb nicht nur die VLAN-Schlüssel ungültig machen.
       await Promise.all(
-        [queryKeys.vlans.all, queryKeys.vlans.details, queryKeys.switches.details, queryKeys.dashboard.stats]
-          .map((k) => qc.invalidateQueries({ queryKey: k })),
+        [queryKeys.vlans.all, queryKeys.vlans.details, queryKeys.switches.details, queryKeys.dashboard.stats].map((k) =>
+          qc.invalidateQueries({ queryKey: k }),
+        ),
       );
       toast.success(`${result.updated} ${result.updated === 1 ? 'VLAN' : 'VLANs'} aktualisiert.`);
       onDone?.(result);
@@ -68,9 +68,19 @@ export function BulkVlanDialog({ open, onClose, ids, onDone }: BulkVlanDialogPro
 
   const submit = async () => {
     setError(undefined);
-    if (ids.length === 0) { setError('Keine VLANs ausgewählt.'); return; }
-    if (!hasChange) { setError('Bitte mindestens ein Feld ändern – alle Felder stehen auf „unverändert".'); return; }
-    try { await apply.mutateAsync(); } catch { /* Meldung steht in error */ }
+    if (ids.length === 0) {
+      setError('Keine VLANs ausgewählt.');
+      return;
+    }
+    if (!hasChange) {
+      setError('Bitte mindestens ein Feld ändern – alle Felder stehen auf „unverändert".');
+      return;
+    }
+    try {
+      await apply.mutateAsync();
+    } catch {
+      /* Meldung steht in error */
+    }
   };
 
   return (
@@ -84,11 +94,14 @@ export function BulkVlanDialog({ open, onClose, ids, onDone }: BulkVlanDialogPro
       submitLabel="Anwenden"
     >
       <Stack spacing={2} sx={{ mt: 1 }}>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
-          Die Änderungen werden in einem Schritt auf alle ausgewählten VLANs angewendet.
-          Nicht angehakte Felder bleiben unverändert.
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
+          Die Änderungen werden in einem Schritt auf alle ausgewählten VLANs angewendet. Nicht angehakte Felder bleiben
+          unverändert.
         </Typography>
 
         <FormControlLabel
@@ -104,9 +117,14 @@ export function BulkVlanDialog({ open, onClose, ids, onDone }: BulkVlanDialogPro
               onChange={(e) => setColor(e.target.value)}
               sx={{ width: 80 }}
             />
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>{color}</Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
+              {color}
+            </Typography>
           </Box>
         )}
 
@@ -116,7 +134,10 @@ export function BulkVlanDialog({ open, onClose, ids, onDone }: BulkVlanDialogPro
         />
         {withDescription && (
           <TextField
-            size="small" fullWidth label="Beschreibung" value={description}
+            size="small"
+            fullWidth
+            label="Beschreibung"
+            value={description}
             helperText="Leer lassen, um die Beschreibung aller ausgewählten VLANs zu löschen."
             onChange={(e) => setDescription(e.target.value)}
           />

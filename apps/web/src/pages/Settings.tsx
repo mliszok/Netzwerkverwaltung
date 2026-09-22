@@ -42,25 +42,39 @@ export function Settings() {
   const current = visible.find((t) => t.key === requested) ?? visible[0];
 
   const select = (key: SettingsTabKey) => {
-    setParams((p) => {
-      if (key === 'account') p.delete('tab'); else p.set('tab', key);
-      return p;
-    }, { replace: true });
+    setParams(
+      (p) => {
+        if (key === 'account') p.delete('tab');
+        else p.set('tab', key);
+        return p;
+      },
+      { replace: true },
+    );
   };
 
   return (
     <Box>
       <PageHeader title="Einstellungen" />
-      <Tabs value={current.key} onChange={(_, v: SettingsTabKey) => select(v)} variant="scrollable" scrollButtons="auto"
-        sx={{ mb: 3 }} aria-label="Einstellungsbereiche">
+      <Tabs
+        value={current.key}
+        onChange={(_, v: SettingsTabKey) => select(v)}
+        variant="scrollable"
+        scrollButtons="auto"
+        sx={{ mb: 3 }}
+        aria-label="Einstellungsbereiche"
+      >
         {visible.map((t) => (
-          <Tab key={t.key} value={t.key} label={t.label} id={`settings-tab-${t.key}`} aria-controls={`settings-panel-${t.key}`} />
+          <Tab
+            key={t.key}
+            value={t.key}
+            label={t.label}
+            id={`settings-tab-${t.key}`}
+            aria-controls={`settings-panel-${t.key}`}
+          />
         ))}
       </Tabs>
       <Box role="tabpanel" id={`settings-panel-${current.key}`} aria-labelledby={`settings-tab-${current.key}`}>
-        <Suspense fallback={<PageSkeleton cards={1} rows={4} />}>
-          {current.render()}
-        </Suspense>
+        <Suspense fallback={<PageSkeleton cards={1} rows={4} />}>{current.render()}</Suspense>
       </Box>
     </Box>
   );

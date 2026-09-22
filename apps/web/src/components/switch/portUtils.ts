@@ -37,9 +37,9 @@ export const DEFAULT_PORT_PATTERN: Record<NodeKind, string> = {
 };
 
 export function isValidPortPattern(pattern: string): boolean {
-  return pattern.trim().length > 0
-    && pattern.length <= PORT_PATTERN_MAX_LENGTH
-    && pattern.includes(PORT_PATTERN_PLACEHOLDER);
+  return (
+    pattern.trim().length > 0 && pattern.length <= PORT_PATTERN_MAX_LENGTH && pattern.includes(PORT_PATTERN_PLACEHOLDER)
+  );
 }
 
 /** Setzt die Portnummer in das Muster ein (alle Vorkommen von {n}). */
@@ -120,9 +120,10 @@ export function portColumns(sw: Pick<SwitchModel, 'kind' | 'ports'>): Port[][][]
     for (let i = 0; i < ps.length; i += 2) cols.push(ps.slice(i, i + 2));
     return cols;
   };
-  const [main, special] = sw.kind === 'SD_RED'
-    ? [ports.filter((p) => !isWanPort(p)), ports.filter(isWanPort)]
-    : [ports.filter((p) => !isSfpPort(p)), ports.filter(isSfpPort)];
+  const [main, special] =
+    sw.kind === 'SD_RED'
+      ? [ports.filter((p) => !isWanPort(p)), ports.filter(isWanPort)]
+      : [ports.filter((p) => !isSfpPort(p)), ports.filter(isSfpPort)];
   return [toColumns(main), toColumns(special)].filter((g) => g.length > 0);
 }
 

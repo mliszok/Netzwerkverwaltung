@@ -6,7 +6,12 @@ import { Box, Typography } from '@mui/material';
  * Leere Werte (null/undefined/'') werden als `empty` (Standard „–") gezeigt;
  * `mono` für IP-/MAC-Adressen und Seriennummern.
  */
-export function KeyValueRow({ label, value, mono = false, empty = '–' }: {
+export function KeyValueRow({
+  label,
+  value,
+  mono = false,
+  empty = '–',
+}: {
   label: string;
   value?: ReactNode | null;
   mono?: boolean;
@@ -18,9 +23,12 @@ export function KeyValueRow({ label, value, mono = false, empty = '–' }: {
       <Typography
         variant="body2"
         sx={{
-          color: "text.secondary",
-          flexShrink: 0
-        }}>{label}</Typography>
+          color: 'text.secondary',
+          flexShrink: 0,
+        }}
+      >
+        {label}
+      </Typography>
       <Typography
         variant="body2"
         component="div"

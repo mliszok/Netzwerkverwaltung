@@ -1,6 +1,6 @@
 {
   "name": "netzwerkverwaltung",
-  "version": "1.50.1",
+  "version": "1.50.2",
   "private": true,
   "description": "Netzwerkdokumentations- und Patchmanagement-System",
   "workspaces": [
@@ -14,8 +14,8 @@
     "lint": "eslint apps/api/src apps/web/src",
     "lint:api": "eslint apps/api/src apps/api/prisma apps/api/test",
     "lint:web": "eslint apps/web/src",
-    "format": "prettier --write apps/api",
-    "format:check": "prettier --check apps/api",
+    "format": "prettier --write apps/api apps/web",
+    "format:check": "prettier --check apps/api apps/web",
     "db:generate": "npm run prisma:generate --workspace apps/api",
     "db:migrate": "npm run prisma:migrate --workspace apps/api",
     "db:deploy": "npm run prisma:deploy --workspace apps/api",

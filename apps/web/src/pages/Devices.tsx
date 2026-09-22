@@ -2,8 +2,26 @@ import { Fragment, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Box, Button, Card, CardContent, Checkbox, Chip, IconButton, ListItemIcon, ListItemText, Menu, MenuItem,
-  Stack, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Checkbox,
+  Chip,
+  IconButton,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
+  Stack,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Tooltip,
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -46,7 +64,10 @@ import { DeviceFormDialog, type DeviceFormValues } from '../components/device/De
 import type { BulkUpdateResult, Device, DeviceStatus, DeviceType } from '../types';
 
 const deviceLabel = (d: Device): QrLabel => ({
-  id: d.id, title: d.name, sub: [labelDeviceType(d.type), d.ipAddress].filter(Boolean).join(' · '), path: `/devices/${d.id}`,
+  id: d.id,
+  title: d.name,
+  sub: [labelDeviceType(d.type), d.ipAddress].filter(Boolean).join(' · '),
+  path: `/devices/${d.id}`,
 });
 
 /** Anschluss eines Geräts: Datendose ODER direkter Switch-Port (als Link). */
@@ -54,17 +75,31 @@ function ConnectionCell({ d }: { d: Device }) {
   if (d.port) {
     const sw = d.port.switch;
     const label = `${sw?.hostname ?? 'Netzwerkknoten'} · ${d.port.name}`;
-    return sw
-      ? <EntityLink to={portPath(sw.id, d.port.id)} title="Direkt am Switch-Port">{label}</EntityLink>
-      : <>{label}</>;
+    return sw ? (
+      <EntityLink to={portPath(sw.id, d.port.id)} title="Direkt am Switch-Port">
+        {label}
+      </EntityLink>
+    ) : (
+      <>{label}</>
+    );
   }
   if (d.outlet) {
-    return <EntityLink to={`/outlets/${d.outlet.id}`} title="Datendose">{d.outlet.label}</EntityLink>;
+    return (
+      <EntityLink to={`/outlets/${d.outlet.id}`} title="Datendose">
+        {d.outlet.label}
+      </EntityLink>
+    );
   }
   return (
-    <Typography variant="body2" component="span" sx={{
-      color: "text.disabled"
-    }}>–</Typography>
+    <Typography
+      variant="body2"
+      component="span"
+      sx={{
+        color: 'text.disabled',
+      }}
+    >
+      –
+    </Typography>
   );
 }
 
@@ -89,14 +124,29 @@ export function Devices() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Device | null>(null);
   const [preset, setPreset] = useState<Partial<DeviceFormValues>>();
-  const openCreate = (initial?: Partial<DeviceFormValues>) => { setEditing(null); setPreset(initial); setFormOpen(true); };
-  const openEdit = (d: Device) => { setEditing(d); setPreset(undefined); setFormOpen(true); };
+  const openCreate = (initial?: Partial<DeviceFormValues>) => {
+    setEditing(null);
+    setPreset(initial);
+    setFormOpen(true);
+  };
+  const openEdit = (d: Device) => {
+    setEditing(d);
+    setPreset(undefined);
+    setFormOpen(true);
+  };
 
   // Löschen über das CRUD-Gerüst (nur Bestätigung + DELETE).
   const crud = useCrudDialog<Device, Record<string, never>>({
     endpoint: '/devices',
-    invalidate: [queryKeys.devices.all, queryKeys.devices.details, queryKeys.outlets.all, queryKeys.outlets.details,
-      queryKeys.switches.details, queryKeys.rooms.details, queryKeys.dashboard.stats],
+    invalidate: [
+      queryKeys.devices.all,
+      queryKeys.devices.details,
+      queryKeys.outlets.all,
+      queryKeys.outlets.details,
+      queryKeys.switches.details,
+      queryKeys.rooms.details,
+      queryKeys.dashboard.stats,
+    ],
     empty: {},
     toForm: () => ({}),
     toPayload: () => ({}),
@@ -113,39 +163,66 @@ export function Devices() {
     if (!presetRoomId || !canWrite) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Deep-Link ?roomId= öffnet den Dialog einmalig und räumt den Parameter ab
     openCreate({ roomId: presetRoomId });
-    setParams((p) => { p.delete('roomId'); return p; }, { replace: true });
+    setParams(
+      (p) => {
+        p.delete('roomId');
+        return p;
+      },
+      { replace: true },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetRoomId, canWrite]);
 
   // Sammelbearbeitung: Auswahl per Checkbox, gemeinsame Felder in einem Rutsch setzen.
   const [bulkIds, setBulkIds] = useState<Set<number>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
-  const [bulkForm, setBulkForm] = useState<{ status: DeviceStatus | ''; type: DeviceType | ''; roomId: string }>(
-    { status: '', type: '', roomId: '' },
-  );
+  const [bulkForm, setBulkForm] = useState<{ status: DeviceStatus | ''; type: DeviceType | ''; roomId: string }>({
+    status: '',
+    type: '',
+    roomId: '',
+  });
   const [bulkError, setBulkError] = useState<string>();
 
-  const filtered = useMemo(() => (q.data ?? [])
-    .filter((d) => matchesSite(d.room, siteId))
-    .filter((d) => statusFilter === '' || d.status === statusFilter)
-    .filter((d) => matchesSearch(deferredSearch, [
-      d.name, d.ipAddress, d.macAddress, d.serialNumber, d.room?.name, d.outlet?.label,
-      d.port?.switch?.hostname, d.port?.name, labelDeviceType(d.type),
-    ])), [q.data, siteId, statusFilter, deferredSearch]);
+  const filtered = useMemo(
+    () =>
+      (q.data ?? [])
+        .filter((d) => matchesSite(d.room, siteId))
+        .filter((d) => statusFilter === '' || d.status === statusFilter)
+        .filter((d) =>
+          matchesSearch(deferredSearch, [
+            d.name,
+            d.ipAddress,
+            d.macAddress,
+            d.serialNumber,
+            d.room?.name,
+            d.outlet?.label,
+            d.port?.switch?.hostname,
+            d.port?.name,
+            labelDeviceType(d.type),
+          ]),
+        ),
+    [q.data, siteId, statusFilter, deferredSearch],
+  );
   const groups = useMemo(() => groupBySiteThenFloor(filtered, (d) => d.room), [filtered]);
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_devices');
   const filterActive = siteId != null || statusFilter !== '' || deferredSearch.trim() !== '';
-  const resetFilters = () => { setSiteId(null); setStatusFilter(''); setSearch(''); };
+  const resetFilters = () => {
+    setSiteId(null);
+    setStatusFilter('');
+    setSearch('');
+  };
 
   // Aktuell sichtbare (gefilterte) Geräte – Bezugsmenge für „alle auswählen".
   const allChecked = filtered.length > 0 && filtered.every((d) => bulkIds.has(d.id));
   const someChecked = filtered.some((d) => bulkIds.has(d.id));
-  const toggleBulk = (devId: number) => setBulkIds((prev) => {
-    const next = new Set(prev);
-    if (next.has(devId)) next.delete(devId); else next.add(devId);
-    return next;
-  });
+  const toggleBulk = (devId: number) =>
+    setBulkIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(devId)) next.delete(devId);
+      else next.add(devId);
+      return next;
+    });
   const toggleBulkAll = () => setBulkIds(allChecked ? new Set() : new Set(filtered.map((d) => d.id)));
   // Checkbox-Spalte nur für Schreibrollen; Spaltenzahl für GroupRows.
   const colCount = canWrite ? 9 : 8;
@@ -157,7 +234,10 @@ export function Devices() {
       if (bulkForm.status !== '') data.status = bulkForm.status;
       if (bulkForm.type !== '') data.type = bulkForm.type;
       // Raumwechsel löst die Datendose (sie gehört zum alten Raum).
-      if (bulkForm.roomId !== '') { data.roomId = Number(bulkForm.roomId); data.outletId = null; }
+      if (bulkForm.roomId !== '') {
+        data.roomId = Number(bulkForm.roomId);
+        data.outletId = null;
+      }
       return (await api.patch<BulkUpdateResult>('/devices/bulk', { ids: [...bulkIds], data })).data;
     },
     onSuccess: async (res) => {
@@ -174,73 +254,125 @@ export function Devices() {
     onError: (e) => setBulkError(errorMessage(e)),
   });
 
-  const invalidateAfterImport = () => Promise.all([
-    qc.invalidateQueries({ queryKey: queryKeys.devices.all }),
-    qc.invalidateQueries({ queryKey: queryKeys.outlets.all }),
-    qc.invalidateQueries({ queryKey: queryKeys.patchpanels.details }),
-    qc.invalidateQueries({ queryKey: queryKeys.switches.details }),
-    qc.invalidateQueries({ queryKey: queryKeys.rooms.details }),
-    qc.invalidateQueries({ queryKey: queryKeys.dashboard.stats }),
-  ]);
+  const invalidateAfterImport = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: queryKeys.devices.all }),
+      qc.invalidateQueries({ queryKey: queryKeys.outlets.all }),
+      qc.invalidateQueries({ queryKey: queryKeys.patchpanels.details }),
+      qc.invalidateQueries({ queryKey: queryKeys.switches.details }),
+      qc.invalidateQueries({ queryKey: queryKeys.rooms.details }),
+      qc.invalidateQueries({ queryKey: queryKeys.dashboard.stats }),
+    ]);
 
   return (
     <Box>
       <PageHeader
         title="Geräte"
-        filters={(
+        filters={
           <>
-            <TableSearch value={search} onChange={setSearch} placeholder="Name, IP, MAC, Seriennummer, Raum, Anschluss …" label="Geräte durchsuchen" />
+            <TableSearch
+              value={search}
+              onChange={setSearch}
+              placeholder="Name, IP, MAC, Seriennummer, Raum, Anschluss …"
+              label="Geräte durchsuchen"
+            />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
             <TextField
-              select size="small" label="Status" value={statusFilter} sx={{ minWidth: 150 }}
+              select
+              size="small"
+              label="Status"
+              value={statusFilter}
+              sx={{ minWidth: 150 }}
               onChange={(e) => setStatusFilter(e.target.value as DeviceStatus | '')}
             >
               <MenuItem value="">Alle Status</MenuItem>
               {DEVICE_STATUSES.map((s) => (
-                <MenuItem key={s} value={s}>{deviceStatusLabel[s]}</MenuItem>
+                <MenuItem key={s} value={s}>
+                  {deviceStatusLabel[s]}
+                </MenuItem>
               ))}
             </TextField>
             {q.data && (
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>{filtered.length} von {q.data.length} Geräten</Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                {filtered.length} von {q.data.length} Geräten
+              </Typography>
             )}
           </>
-        )}
-        actions={(
+        }
+        actions={
           <>
             {canWrite && bulkIds.size > 0 && (
               <>
-                <Button variant="contained" color="secondary" startIcon={<DoneAllIcon />}
-                  onClick={() => { setBulkForm({ status: '', type: '', roomId: '' }); setBulkError(undefined); setBulkOpen(true); }}>
+                <Button
+                  variant="contained"
+                  color="secondary"
+                  startIcon={<DoneAllIcon />}
+                  onClick={() => {
+                    setBulkForm({ status: '', type: '', roomId: '' });
+                    setBulkError(undefined);
+                    setBulkOpen(true);
+                  }}
+                >
                   Sammelbearbeitung ({bulkIds.size})
                 </Button>
                 <Button onClick={() => setBulkIds(new Set())}>Auswahl aufheben</Button>
               </>
             )}
-            <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
-              disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
+            <Button
+              startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
+              disabled={groups.length === 0}
+              onClick={() => toggleAll(groupKeys)}
+            >
               {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
             </Button>
-            <Button startIcon={<QrCode2Icon />} disabled={!filtered.length}
-              onClick={() => setQr({ title: 'QR-Etiketten – Geräte', labels: filtered.map(deviceLabel) })}>
+            <Button
+              startIcon={<QrCode2Icon />}
+              disabled={!filtered.length}
+              onClick={() => setQr({ title: 'QR-Etiketten – Geräte', labels: filtered.map(deviceLabel) })}
+            >
               Etiketten drucken
             </Button>
             {canWrite && (
               <>
-                <Button startIcon={<UploadFileIcon />} endIcon={<ArrowDropDownIcon />}
-                  aria-haspopup="menu" aria-expanded={importMenu != null}
-                  onClick={(e) => setImportMenu(e.currentTarget)}>
+                <Button
+                  startIcon={<UploadFileIcon />}
+                  endIcon={<ArrowDropDownIcon />}
+                  aria-haspopup="menu"
+                  aria-expanded={importMenu != null}
+                  onClick={(e) => setImportMenu(e.currentTarget)}
+                >
                   CSV-Import
                 </Button>
                 <Menu open={importMenu != null} anchorEl={importMenu} onClose={() => setImportMenu(null)}>
-                  <MenuItem onClick={() => { setImportMenu(null); setImportKind('devices'); }}>
-                    <ListItemIcon><DevicesIcon fontSize="small" /></ListItemIcon>
+                  <MenuItem
+                    onClick={() => {
+                      setImportMenu(null);
+                      setImportKind('devices');
+                    }}
+                  >
+                    <ListItemIcon>
+                      <DevicesIcon fontSize="small" />
+                    </ListItemIcon>
                     <ListItemText primary="Geräte importieren" secondary="name, type, ipAddress, macAddress, room" />
                   </MenuItem>
-                  <MenuItem onClick={() => { setImportMenu(null); setImportKind('connections'); }}>
-                    <ListItemIcon><CableIcon fontSize="small" /></ListItemIcon>
-                    <ListItemText primary="Verbindungen importieren" secondary="Switch-Port ↔ Patchfeld-Port ↔ Datendose" />
+                  <MenuItem
+                    onClick={() => {
+                      setImportMenu(null);
+                      setImportKind('connections');
+                    }}
+                  >
+                    <ListItemIcon>
+                      <CableIcon fontSize="small" />
+                    </ListItemIcon>
+                    <ListItemText
+                      primary="Verbindungen importieren"
+                      secondary="Switch-Port ↔ Patchfeld-Port ↔ Datendose"
+                    />
                   </MenuItem>
                 </Menu>
               </>
@@ -251,138 +383,196 @@ export function Devices() {
               </Button>
             )}
           </>
-        )}
+        }
       />
       <Card>
         <CardContent>
           <QueryState query={q}>
-            {(devices) => devices.length === 0 ? (
-              <EmptyState
-                icon={<DevicesIcon fontSize="inherit" />}
-                title="Noch keine Geräte"
-                description="Endgeräte (PCs, Drucker, Telefone, Access Points …) mit IP/MAC, Raum und Anschluss an Datendose oder Switch-Port."
-                action={canWrite && (
-                  <>
-                    <Button variant="contained" startIcon={<AddIcon />} onClick={() => openCreate()}>Neues Gerät</Button>
-                    <Button startIcon={<UploadFileIcon />} onClick={() => setImportKind('devices')}>CSV-Import</Button>
-                  </>
-                )}
-              />
-            ) : groups.length === 0 ? (
-              <EmptyState variant="filtered" onResetFilter={resetFilters} />
-            ) : (
-              <ScrollTable size="small" aria-label="Geräte">
-                <TableHead>
-                  <TableRow>
-                    {canWrite && (
-                      <TableCell padding="checkbox">
-                        <Checkbox
-                          size="small"
-                          checked={allChecked}
-                          indeterminate={someChecked && !allChecked}
-                          onChange={toggleBulkAll}
-                          slotProps={{
-                            input: { 'aria-label': 'Alle sichtbaren Geräte auswählen' }
-                          }}
+            {(devices) =>
+              devices.length === 0 ? (
+                <EmptyState
+                  icon={<DevicesIcon fontSize="inherit" />}
+                  title="Noch keine Geräte"
+                  description="Endgeräte (PCs, Drucker, Telefone, Access Points …) mit IP/MAC, Raum und Anschluss an Datendose oder Switch-Port."
+                  action={
+                    canWrite && (
+                      <>
+                        <Button variant="contained" startIcon={<AddIcon />} onClick={() => openCreate()}>
+                          Neues Gerät
+                        </Button>
+                        <Button startIcon={<UploadFileIcon />} onClick={() => setImportKind('devices')}>
+                          CSV-Import
+                        </Button>
+                      </>
+                    )
+                  }
+                />
+              ) : groups.length === 0 ? (
+                <EmptyState variant="filtered" onResetFilter={resetFilters} />
+              ) : (
+                <ScrollTable size="small" aria-label="Geräte">
+                  <TableHead>
+                    <TableRow>
+                      {canWrite && (
+                        <TableCell padding="checkbox">
+                          <Checkbox
+                            size="small"
+                            checked={allChecked}
+                            indeterminate={someChecked && !allChecked}
+                            onChange={toggleBulkAll}
+                            slotProps={{
+                              input: { 'aria-label': 'Alle sichtbaren Geräte auswählen' },
+                            }}
+                          />
+                        </TableCell>
+                      )}
+                      <TableCell>Name</TableCell>
+                      <TableCell>Typ</TableCell>
+                      <TableCell>Status</TableCell>
+                      <TableCell>IP-Adresse</TableCell>
+                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>MAC-Adresse</TableCell>
+                      <TableCell>Raum</TableCell>
+                      <TableCell>Anschluss</TableCell>
+                      <TableCell align="right">Aktionen</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {groups.map((site) => (
+                      <Fragment key={site.key}>
+                        <GroupRow
+                          colSpan={colCount}
+                          label={site.siteName}
+                          count={site.count}
+                          open={isOpen(site.key)}
+                          level={0}
+                          onToggle={() => toggle(site.key)}
                         />
-                      </TableCell>
-                    )}
-                    <TableCell>Name</TableCell>
-                    <TableCell>Typ</TableCell>
-                    <TableCell>Status</TableCell>
-                    <TableCell>IP-Adresse</TableCell>
-                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>MAC-Adresse</TableCell>
-                    <TableCell>Raum</TableCell>
-                    <TableCell>Anschluss</TableCell>
-                    <TableCell align="right">Aktionen</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {groups.map((site) => (
-                    <Fragment key={site.key}>
-                      <GroupRow colSpan={colCount} label={site.siteName} count={site.count}
-                        open={isOpen(site.key)} level={0} onToggle={() => toggle(site.key)} />
-                      {isOpen(site.key) && site.floors.map((fl) => (
-                        <Fragment key={fl.key}>
-                          <GroupRow colSpan={colCount} label={fl.label} count={fl.items.length}
-                            open={isOpen(fl.key)} level={1} onToggle={() => toggle(fl.key)} />
-                          {isOpen(fl.key) && fl.items.map((d) => (
-                            <TableRow key={d.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/devices/${d.id}`)}>
-                              {canWrite && (
-                                <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
-                                  <Checkbox
-                                    size="small"
-                                    checked={bulkIds.has(d.id)}
-                                    onChange={() => toggleBulk(d.id)}
-                                    slotProps={{
-                                      input: { 'aria-label': `${d.name} auswählen` }
-                                    }}
-                                  />
-                                </TableCell>
-                              )}
-                              <TableCell>
-                                <EntityLink to={`/devices/${d.id}`} fontWeight={600}>{d.name}</EntityLink>
-                              </TableCell>
-                              <TableCell><Chip size="small" label={labelDeviceType(d.type)} /></TableCell>
-                              <TableCell><StatusChip label={deviceStatusLabel[d.status]} color={deviceStatusColor[d.status]} /></TableCell>
-                              <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>{d.ipAddress ?? '-'}</TableCell>
-                              <TableCell sx={{ display: { xs: 'none', md: 'table-cell' }, fontFamily: 'monospace', fontSize: 13 }}>{d.macAddress ?? '-'}</TableCell>
-                              <TableCell>
-                                {d.room ? <EntityLink to={`/rooms/${d.room.id}`}>{d.room.name}</EntityLink> : '-'}
-                              </TableCell>
-                              <TableCell><ConnectionCell d={d} /></TableCell>
-                              <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                                <Tooltip title="QR-Etikett">
-                                  <IconButton size="small" aria-label={`QR-Etikett für ${d.name}`}
-                                    onClick={() => setQr({ title: `QR-Etikett – ${d.name}`, labels: [deviceLabel(d)] })}>
-                                    <QrCode2Icon fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                                {canWrite && (
-                                  <Tooltip title="Bearbeiten">
-                                    <IconButton size="small" aria-label={`Gerät ${d.name} bearbeiten`} onClick={() => openEdit(d)}>
-                                      <EditIcon fontSize="small" />
-                                    </IconButton>
-                                  </Tooltip>
-                                )}
-                                {canDelete && (
-                                  <Tooltip title="Löschen">
-                                    <IconButton size="small" color="error" aria-label={`Gerät ${d.name} löschen`} onClick={() => crud.askRemove(d)}>
-                                      <DeleteIcon fontSize="small" />
-                                    </IconButton>
-                                  </Tooltip>
-                                )}
-                              </TableCell>
-                            </TableRow>
+                        {isOpen(site.key) &&
+                          site.floors.map((fl) => (
+                            <Fragment key={fl.key}>
+                              <GroupRow
+                                colSpan={colCount}
+                                label={fl.label}
+                                count={fl.items.length}
+                                open={isOpen(fl.key)}
+                                level={1}
+                                onToggle={() => toggle(fl.key)}
+                              />
+                              {isOpen(fl.key) &&
+                                fl.items.map((d) => (
+                                  <TableRow
+                                    key={d.id}
+                                    hover
+                                    sx={{ cursor: 'pointer' }}
+                                    onClick={() => navigate(`/devices/${d.id}`)}
+                                  >
+                                    {canWrite && (
+                                      <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
+                                        <Checkbox
+                                          size="small"
+                                          checked={bulkIds.has(d.id)}
+                                          onChange={() => toggleBulk(d.id)}
+                                          slotProps={{
+                                            input: { 'aria-label': `${d.name} auswählen` },
+                                          }}
+                                        />
+                                      </TableCell>
+                                    )}
+                                    <TableCell>
+                                      <EntityLink to={`/devices/${d.id}`} fontWeight={600}>
+                                        {d.name}
+                                      </EntityLink>
+                                    </TableCell>
+                                    <TableCell>
+                                      <Chip size="small" label={labelDeviceType(d.type)} />
+                                    </TableCell>
+                                    <TableCell>
+                                      <StatusChip
+                                        label={deviceStatusLabel[d.status]}
+                                        color={deviceStatusColor[d.status]}
+                                      />
+                                    </TableCell>
+                                    <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                                      {d.ipAddress ?? '-'}
+                                    </TableCell>
+                                    <TableCell
+                                      sx={{
+                                        display: { xs: 'none', md: 'table-cell' },
+                                        fontFamily: 'monospace',
+                                        fontSize: 13,
+                                      }}
+                                    >
+                                      {d.macAddress ?? '-'}
+                                    </TableCell>
+                                    <TableCell>
+                                      {d.room ? <EntityLink to={`/rooms/${d.room.id}`}>{d.room.name}</EntityLink> : '-'}
+                                    </TableCell>
+                                    <TableCell>
+                                      <ConnectionCell d={d} />
+                                    </TableCell>
+                                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                                      <Tooltip title="QR-Etikett">
+                                        <IconButton
+                                          size="small"
+                                          aria-label={`QR-Etikett für ${d.name}`}
+                                          onClick={() =>
+                                            setQr({ title: `QR-Etikett – ${d.name}`, labels: [deviceLabel(d)] })
+                                          }
+                                        >
+                                          <QrCode2Icon fontSize="small" />
+                                        </IconButton>
+                                      </Tooltip>
+                                      {canWrite && (
+                                        <Tooltip title="Bearbeiten">
+                                          <IconButton
+                                            size="small"
+                                            aria-label={`Gerät ${d.name} bearbeiten`}
+                                            onClick={() => openEdit(d)}
+                                          >
+                                            <EditIcon fontSize="small" />
+                                          </IconButton>
+                                        </Tooltip>
+                                      )}
+                                      {canDelete && (
+                                        <Tooltip title="Löschen">
+                                          <IconButton
+                                            size="small"
+                                            color="error"
+                                            aria-label={`Gerät ${d.name} löschen`}
+                                            onClick={() => crud.askRemove(d)}
+                                          >
+                                            <DeleteIcon fontSize="small" />
+                                          </IconButton>
+                                        </Tooltip>
+                                      )}
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                            </Fragment>
                           ))}
-                        </Fragment>
-                      ))}
-                    </Fragment>
-                  ))}
-                </TableBody>
-              </ScrollTable>
-            )}
+                      </Fragment>
+                    ))}
+                  </TableBody>
+                </ScrollTable>
+              )
+            }
           </QueryState>
           {filterActive && groups.length > 0 && (
             <Typography
               variant="caption"
               sx={{
-                color: "text.secondary",
+                color: 'text.secondary',
                 display: 'block',
-                mt: 1
-              }}>
+                mt: 1,
+              }}
+            >
               Filter aktiv – {filtered.length} Geräte angezeigt.
             </Typography>
           )}
         </CardContent>
       </Card>
 
-      <DeviceFormDialog
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        device={editing}
-        initial={preset}
-      />
+      <DeviceFormDialog open={formOpen} onClose={() => setFormOpen(false)} device={editing} initial={preset} />
 
       {/* Sammelbearbeitung: leere Felder bleiben unverändert. */}
       <FormDialog
@@ -395,35 +585,56 @@ export function Devices() {
             setBulkError('Bitte mindestens ein Feld zum Ändern wählen.');
             return;
           }
-          try { await bulkMutation.mutateAsync(); } catch { /* Meldung steht in bulkError */ }
+          try {
+            await bulkMutation.mutateAsync();
+          } catch {
+            /* Meldung steht in bulkError */
+          }
         }}
         onCancel={() => setBulkOpen(false)}
         loading={bulkMutation.isPending}
         error={bulkError}
       >
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
-            Die gewählten Werte werden auf alle ausgewählten Geräte angewendet – in einem Schritt
-            (alles oder nichts). Felder auf „unverändert" bleiben wie sie sind.
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
+            Die gewählten Werte werden auf alle ausgewählten Geräte angewendet – in einem Schritt (alles oder nichts).
+            Felder auf „unverändert" bleiben wie sie sind.
           </Typography>
           <TextField
-            select label="Status" fullWidth value={bulkForm.status}
+            select
+            label="Status"
+            fullWidth
+            value={bulkForm.status}
             onChange={(e) => setBulkForm((f) => ({ ...f, status: e.target.value as DeviceStatus | '' }))}
           >
-            <MenuItem value=""><em>unverändert</em></MenuItem>
+            <MenuItem value="">
+              <em>unverändert</em>
+            </MenuItem>
             {DEVICE_STATUSES.map((s) => (
-              <MenuItem key={s} value={s}>{deviceStatusLabel[s]}</MenuItem>
+              <MenuItem key={s} value={s}>
+                {deviceStatusLabel[s]}
+              </MenuItem>
             ))}
           </TextField>
           <TextField
-            select label="Typ" fullWidth value={bulkForm.type}
+            select
+            label="Typ"
+            fullWidth
+            value={bulkForm.type}
             onChange={(e) => setBulkForm((f) => ({ ...f, type: e.target.value as DeviceType | '' }))}
           >
-            <MenuItem value=""><em>unverändert</em></MenuItem>
+            <MenuItem value="">
+              <em>unverändert</em>
+            </MenuItem>
             {DEVICE_TYPES.map((t) => (
-              <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>
+              <MenuItem key={t.value} value={t.value}>
+                {t.label}
+              </MenuItem>
             ))}
           </TextField>
           <RoomPicker
@@ -434,8 +645,8 @@ export function Devices() {
           />
           {bulkForm.roomId !== '' && (
             <Alert severity="info">
-              Der Raumwechsel entfernt eine ggf. zugeordnete Datendose (sie gehört zum alten Raum).
-              Direkt am Switch-Port angeschlossene Geräte behalten ihren Port.
+              Der Raumwechsel entfernt eine ggf. zugeordnete Datendose (sie gehört zum alten Raum). Direkt am
+              Switch-Port angeschlossene Geräte behalten ihren Port.
             </Alert>
           )}
         </Stack>
@@ -471,14 +682,14 @@ export function Devices() {
         endpoint="/import/connections"
         templateEndpoint="/import/connections/template"
         columnsHint="switch;port;patchfeld;panelport;dose;raum"
-        description={(
+        description={
           <>
-            Je Zeile eine Patchverbindung: Switch-Port → Patchfeld-Port → Datendose (mit Raum).
-            Pflicht sind Patchfeld und Panel-Port; Switch und Port nur gemeinsam. Fehlende Datendosen
-            werden angelegt, wenn ein Raum angegeben ist. Gültige Zeilen werden in einer Transaktion
-            geschrieben – bei Fehlern wird nichts geändert. Zuerst den Probelauf nutzen.
+            Je Zeile eine Patchverbindung: Switch-Port → Patchfeld-Port → Datendose (mit Raum). Pflicht sind Patchfeld
+            und Panel-Port; Switch und Port nur gemeinsam. Fehlende Datendosen werden angelegt, wenn ein Raum angegeben
+            ist. Gültige Zeilen werden in einer Transaktion geschrieben – bei Fehlern wird nichts geändert. Zuerst den
+            Probelauf nutzen.
           </>
-        )}
+        }
         onImported={invalidateAfterImport}
       />
     </Box>

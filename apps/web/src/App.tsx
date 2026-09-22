@@ -46,7 +46,11 @@ const NotFound = lazyPage(() => import('./pages/NotFound'), 'NotFound');
 
 function FullscreenSpinner() {
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }} role="status" aria-label="Wird geladen">
+    <Box
+      sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}
+      role="status"
+      aria-label="Wird geladen"
+    >
       <CircularProgress />
     </Box>
   );

@@ -15,8 +15,9 @@ function formatValue(v: unknown): string {
 /** Geänderte Felder eines Eintrags kompakt darstellen (newValue, ohne interne Felder). */
 function ChangedFields({ value }: { value: unknown }) {
   if (!value || typeof value !== 'object') return null;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([k]) => !['id', 'createdAt', 'updatedAt', 'tenantId'].includes(k));
+  const entries = Object.entries(value as Record<string, unknown>).filter(
+    ([k]) => !['id', 'createdAt', 'updatedAt', 'tenantId'].includes(k),
+  );
   if (entries.length === 0) return null;
   return (
     <Box sx={{ pl: 1, mt: 0.25 }}>
@@ -25,9 +26,10 @@ function ChangedFields({ value }: { value: unknown }) {
           key={k}
           variant="caption"
           sx={{
-            color: "text.secondary",
-            display: "block"
-          }}>
+            color: 'text.secondary',
+            display: 'block',
+          }}
+        >
           {k}: {formatValue(v)}
         </Typography>
       ))}
@@ -42,14 +44,15 @@ function ChangedFields({ value }: { value: unknown }) {
 export function HistoryPanel({ objectType, objectId }: { objectType: string; objectId: number | string }) {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: queryKeys.audit.object(objectType, objectId),
-    queryFn: async () =>
-      (await api.get<AuditEntry[]>('/audit/object', { params: { objectType, objectId } })).data,
+    queryFn: async () => (await api.get<AuditEntry[]>('/audit/object', { params: { objectType, objectId } })).data,
   });
 
   if (isLoading) {
     return (
       <Stack spacing={1} aria-busy="true">
-        {[0, 1, 2].map((i) => <Skeleton key={i} variant="text" height={28} width={`${90 - i * 15}%`} />)}
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} variant="text" height={28} width={`${90 - i * 15}%`} />
+        ))}
       </Stack>
     );
   }
@@ -58,9 +61,14 @@ export function HistoryPanel({ objectType, objectId }: { objectType: string; obj
   }
   if (!data || data.length === 0) {
     return (
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Keine Änderungen protokolliert.</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
+        Keine Änderungen protokolliert.
+      </Typography>
     );
   }
 
@@ -72,14 +80,24 @@ export function HistoryPanel({ objectType, objectId }: { objectType: string; obj
             direction="row"
             spacing={1}
             sx={{
-              alignItems: "center",
-              flexWrap: "wrap"
-            }}>
-            <Chip size="small" color={auditActionColor[e.action] ?? 'default'} label={auditActionLabel[e.action] ?? e.action} />
+              alignItems: 'center',
+              flexWrap: 'wrap',
+            }}
+          >
+            <Chip
+              size="small"
+              color={auditActionColor[e.action] ?? 'default'}
+              label={auditActionLabel[e.action] ?? e.action}
+            />
             <Typography variant="caption">{formatDateTime(e.createdAt)}</Typography>
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>· {e.user?.name ?? 'System'}</Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
+              · {e.user?.name ?? 'System'}
+            </Typography>
           </Stack>
           {e.action !== 'DELETE' && <ChangedFields value={e.newValue} />}
         </Box>

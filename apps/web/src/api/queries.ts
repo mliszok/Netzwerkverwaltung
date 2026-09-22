@@ -17,8 +17,24 @@
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
 import { api } from './client';
 import type {
-  AuditEntry, ConsistencyReport, DashboardStats, Device, Floor, IpReservation, Outlet, PatchPanel,
-  PatchPlan, Rack, RackDeviceCategory, Room, Site, Subnet, SwitchModel, Tenant, User, Vlan,
+  AuditEntry,
+  ConsistencyReport,
+  DashboardStats,
+  Device,
+  Floor,
+  IpReservation,
+  Outlet,
+  PatchPanel,
+  PatchPlan,
+  Rack,
+  RackDeviceCategory,
+  Room,
+  Site,
+  Subnet,
+  SwitchModel,
+  Tenant,
+  User,
+  Vlan,
 } from '../types';
 
 /** ID-Normalisierung: '12' | 12 → 12. Ungültige Werte (undefined, 'abc') → NaN (kein Treffer). */
@@ -54,7 +70,8 @@ export const queryKeys = {
   subnets: { ...entity('subnets', 'subnet') },
   ipam: {
     /** IP-Lookup im Geräteformular (GET /ipam/lookup): Subnetz + Konflikte zu einer Adresse. */
-    lookup: (ip: string, excludeDeviceId?: Id | null) => ['ipam-lookup', ip, excludeDeviceId == null ? null : toId(excludeDeviceId)] as const,
+    lookup: (ip: string, excludeDeviceId?: Id | null) =>
+      ['ipam-lookup', ip, excludeDeviceId == null ? null : toId(excludeDeviceId)] as const,
   },
   ipReservations: { all: ['ip-reservations'] as const },
   patchplans: { ...entity('patchplans', 'patchplan') },
@@ -110,7 +127,10 @@ export const useVlans = listHook<Vlan[]>(queryKeys.vlans.all, '/vlans');
 export const useSubnets = listHook<Subnet[]>(queryKeys.subnets.all, '/subnets');
 export const useIpReservations = listHook<IpReservation[]>(queryKeys.ipReservations.all, '/ip-reservations');
 export const usePatchPlans = listHook<PatchPlan[]>(queryKeys.patchplans.all, '/patchplans');
-export const useRackDeviceCategories = listHook<RackDeviceCategory[]>(queryKeys.rackDeviceCategories.all, '/rack-device-categories');
+export const useRackDeviceCategories = listHook<RackDeviceCategory[]>(
+  queryKeys.rackDeviceCategories.all,
+  '/rack-device-categories',
+);
 export const useUsers = listHook<User[]>(queryKeys.users.all, '/users');
 export const useTenants = listHook<Tenant[]>(queryKeys.tenants.all, '/tenants');
 export const useDashboardStats = listHook<DashboardStats>(queryKeys.dashboard.stats, '/dashboard');

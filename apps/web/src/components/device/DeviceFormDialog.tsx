@@ -2,8 +2,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Checkbox, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, TextField,
-  ToggleButton, ToggleButtonGroup, Typography,
+  Alert,
+  Checkbox,
+  Divider,
+  FormControlLabel,
+  IconButton,
+  InputAdornment,
+  MenuItem,
+  Stack,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
 } from '@mui/material';
 import ClearIcon from '@mui/icons-material/Clear';
 import SettingsInputHdmiIcon from '@mui/icons-material/SettingsInputHdmi';
@@ -47,9 +57,22 @@ export interface DeviceFormValues {
 }
 
 export const EMPTY_DEVICE_FORM: DeviceFormValues = {
-  name: '', type: 'PC', status: 'ACTIVE', ipAddress: '', macAddress: '', roomId: '',
-  connection: 'none', outletId: '', switchId: '', portId: '', allowSharedOutlet: false,
-  serialNumber: '', commissionedAt: '', decommissionedAt: '', warrantyUntil: '', replacedById: '',
+  name: '',
+  type: 'PC',
+  status: 'ACTIVE',
+  ipAddress: '',
+  macAddress: '',
+  roomId: '',
+  connection: 'none',
+  outletId: '',
+  switchId: '',
+  portId: '',
+  allowSharedOutlet: false,
+  serialNumber: '',
+  commissionedAt: '',
+  decommissionedAt: '',
+  warrantyUntil: '',
+  replacedById: '',
 };
 
 // ISO-Datum (evtl. mit Uhrzeit) auf das reine yyyy-mm-dd für <input type="date"> kürzen.
@@ -67,7 +90,8 @@ export function deviceToForm(d: Device): DeviceFormValues {
     roomId: d.roomId != null ? String(d.roomId) : '',
     connection: d.portId != null ? 'port' : d.outletId != null ? 'outlet' : 'none',
     outletId: d.outletId != null ? String(d.outletId) : '',
-    switchId: d.port?.switch?.id != null ? String(d.port.switch.id) : d.port?.switchId != null ? String(d.port.switchId) : '',
+    switchId:
+      d.port?.switch?.id != null ? String(d.port.switch.id) : d.port?.switchId != null ? String(d.port.switchId) : '',
     portId: d.portId != null ? String(d.portId) : '',
     allowSharedOutlet: sharedOutlet,
     serialNumber: d.serialNumber ?? '',
@@ -91,9 +115,16 @@ export interface DeviceFormDialogProps {
 
 /** Kurztext zur aktuellen Belegung eines Switch-Ports (für die Port-Auswahl). */
 function portOccupancy(p: Port, selfDeviceId?: number): { text?: string; blocked: boolean } {
-  if (p.linkedPort) return { text: `Uplink zu ${p.linkedPort.switch?.hostname ?? 'Netzwerkknoten'} ${p.linkedPort.name}`, blocked: true };
+  if (p.linkedPort)
+    return {
+      text: `Uplink zu ${p.linkedPort.switch?.hostname ?? 'Netzwerkknoten'} ${p.linkedPort.name}`,
+      blocked: true,
+    };
   if (p.patchPanelPort) {
-    return { text: `gepatcht: ${p.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${p.patchPanelPort.number}`, blocked: true };
+    return {
+      text: `gepatcht: ${p.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${p.patchPanelPort.number}`,
+      blocked: true,
+    };
   }
   if (p.device && p.device.id !== selfDeviceId) return { text: `belegt: ${p.device.name}`, blocked: true };
   if (p.device) return { text: 'aktuell dieses Gerät', blocked: false };
@@ -122,7 +153,8 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
   useEffect(() => {
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Formular beim Öffnen zurücksetzen; der Dialog bleibt gemountet
-    setError(undefined); setPortError(undefined);
+    setError(undefined);
+    setPortError(undefined);
     setForm(device ? deviceToForm(device) : { ...EMPTY_DEVICE_FORM, ...(initial ?? {}) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, device?.id]);
@@ -140,47 +172,63 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
   const currentOutlet = outlets?.find((o) => String(o.id) === form.outletId);
 
   // Dosen: im gewählten Raum (sonst alle, nach Raum gruppiert); belegte je nach Option gesperrt.
-  const outletOptions = useMemo<EntityOption[]>(() => (outlets ?? [])
-    .filter((o) => form.roomId === '' || String(o.roomId) === form.roomId || String(o.id) === form.outletId)
-    .map((o) => {
-      const others = (o.devices ?? []).filter((d) => d.id !== device?.id);
-      const isCurrent = String(o.id) === form.outletId;
-      const subParts: string[] = [];
-      if (others.length > 0) subParts.push(`bereits: ${others.map((d) => d.name).join(', ')}`);
-      if (o.defective) subParts.push('defekt');
-      return {
-        id: o.id,
-        label: o.label,
-        group: form.roomId === '' ? (o.room?.name ?? 'Ohne Raum') : undefined,
-        sub: subParts.join(' · ') || undefined,
-        // Defekte Dosen lehnt das Backend ab; belegte nur mit „mehrfach belegen".
-        disabled: !isCurrent && (o.defective || (others.length > 0 && !form.allowSharedOutlet)),
-      };
-    }), [outlets, form.roomId, form.outletId, form.allowSharedOutlet, device?.id]);
+  const outletOptions = useMemo<EntityOption[]>(
+    () =>
+      (outlets ?? [])
+        .filter((o) => form.roomId === '' || String(o.roomId) === form.roomId || String(o.id) === form.outletId)
+        .map((o) => {
+          const others = (o.devices ?? []).filter((d) => d.id !== device?.id);
+          const isCurrent = String(o.id) === form.outletId;
+          const subParts: string[] = [];
+          if (others.length > 0) subParts.push(`bereits: ${others.map((d) => d.name).join(', ')}`);
+          if (o.defective) subParts.push('defekt');
+          return {
+            id: o.id,
+            label: o.label,
+            group: form.roomId === '' ? (o.room?.name ?? 'Ohne Raum') : undefined,
+            sub: subParts.join(' · ') || undefined,
+            // Defekte Dosen lehnt das Backend ab; belegte nur mit „mehrfach belegen".
+            disabled: !isCurrent && (o.defective || (others.length > 0 && !form.allowSharedOutlet)),
+          };
+        }),
+    [outlets, form.roomId, form.outletId, form.allowSharedOutlet, device?.id],
+  );
 
-  const portOptions = useMemo<EntityOption[]>(() => (ports ?? []).map((p) => {
-    const occ = portOccupancy(p, device?.id);
-    return {
-      id: p.id,
-      label: p.name,
-      sub: occ.text,
-      disabled: occ.blocked && String(p.id) !== form.portId,
-    };
-  }), [ports, device?.id, form.portId]);
+  const portOptions = useMemo<EntityOption[]>(
+    () =>
+      (ports ?? []).map((p) => {
+        const occ = portOccupancy(p, device?.id);
+        return {
+          id: p.id,
+          label: p.name,
+          sub: occ.text,
+          disabled: occ.blocked && String(p.id) !== form.portId,
+        };
+      }),
+    [ports, device?.id, form.portId],
+  );
 
-  const switchOptions = useMemo<EntityOption[]>(() => (switches ?? []).map((s) => ({
-    id: s.id,
-    label: s.hostname,
-    sub: [s.kind ? nodeKindLabel[s.kind] : null, s.rack?.room?.name].filter(Boolean).join(' · ') || undefined,
-  })), [switches]);
+  const switchOptions = useMemo<EntityOption[]>(
+    () =>
+      (switches ?? []).map((s) => ({
+        id: s.id,
+        label: s.hostname,
+        sub: [s.kind ? nodeKindLabel[s.kind] : null, s.rack?.room?.name].filter(Boolean).join(' · ') || undefined,
+      })),
+    [switches],
+  );
 
-  const successorOptions = useMemo<EntityOption[]>(() => (devices ?? [])
-    .filter((o) => o.id !== device?.id)
-    .map((o) => ({
-      id: o.id,
-      label: o.name,
-      sub: [labelDeviceType(o.type), o.ipAddress].filter(Boolean).join(' · ') || undefined,
-    })), [devices, device?.id]);
+  const successorOptions = useMemo<EntityOption[]>(
+    () =>
+      (devices ?? [])
+        .filter((o) => o.id !== device?.id)
+        .map((o) => ({
+          id: o.id,
+          label: o.name,
+          sub: [labelDeviceType(o.type), o.ipAddress].filter(Boolean).join(' · ') || undefined,
+        })),
+    [devices, device?.id],
+  );
 
   const save = useMutation({
     mutationFn: async () => {
@@ -239,11 +287,25 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
   });
 
   const submit = async () => {
-    setError(undefined); setPortError(undefined);
-    if (!form.name.trim()) { setError('Name ist erforderlich.'); return; }
-    if (form.connection === 'outlet' && form.outletId === '') { setError('Bitte eine Datendose wählen oder den Anschluss auf „keiner" stellen.'); return; }
-    if (form.connection === 'port' && form.portId === '') { setError('Bitte einen Switch-Port wählen oder den Anschluss auf „keiner" stellen.'); return; }
-    try { await save.mutateAsync(); } catch { /* Meldung steht in `error` */ }
+    setError(undefined);
+    setPortError(undefined);
+    if (!form.name.trim()) {
+      setError('Name ist erforderlich.');
+      return;
+    }
+    if (form.connection === 'outlet' && form.outletId === '') {
+      setError('Bitte eine Datendose wählen oder den Anschluss auf „keiner" stellen.');
+      return;
+    }
+    if (form.connection === 'port' && form.portId === '') {
+      setError('Bitte einen Switch-Port wählen oder den Anschluss auf „keiner" stellen.');
+      return;
+    }
+    try {
+      await save.mutateAsync();
+    } catch {
+      /* Meldung steht in `error` */
+    }
   };
 
   return (
@@ -257,30 +319,65 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
         error={error}
       >
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField label="Name" value={form.name} onChange={(e) => patch({ name: e.target.value })}
-            required fullWidth
-              // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
-              autoFocus />
+          <TextField
+            label="Name"
+            value={form.name}
+            onChange={(e) => patch({ name: e.target.value })}
+            required
+            fullWidth
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
+            autoFocus
+          />
           <Stack direction="row" spacing={2}>
-            <TextField select label="Typ" value={form.type} fullWidth
-              onChange={(e) => patch({ type: e.target.value as DeviceType })}>
-              {DEVICE_TYPES.map((t) => <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>)}
+            <TextField
+              select
+              label="Typ"
+              value={form.type}
+              fullWidth
+              onChange={(e) => patch({ type: e.target.value as DeviceType })}
+            >
+              {DEVICE_TYPES.map((t) => (
+                <MenuItem key={t.value} value={t.value}>
+                  {t.label}
+                </MenuItem>
+              ))}
             </TextField>
-            <TextField select label="Status" value={form.status} fullWidth
-              onChange={(e) => patch({ status: e.target.value as DeviceStatus })}>
-              {DEVICE_STATUSES.map((s) => <MenuItem key={s} value={s}>{deviceStatusLabel[s]}</MenuItem>)}
+            <TextField
+              select
+              label="Status"
+              value={form.status}
+              fullWidth
+              onChange={(e) => patch({ status: e.target.value as DeviceStatus })}
+            >
+              {DEVICE_STATUSES.map((s) => (
+                <MenuItem key={s} value={s}>
+                  {deviceStatusLabel[s]}
+                </MenuItem>
+              ))}
             </TextField>
           </Stack>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{
-            alignItems: "flex-start"
-          }}>
-            <IpAddressField value={form.ipAddress} onChange={(ipAddress) => patch({ ipAddress })}
-              excludeDeviceId={device?.id} />
-            <TextField label="MAC-Adresse" value={form.macAddress} fullWidth placeholder="aa:bb:cc:dd:ee:ff"
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={2}
+            sx={{
+              alignItems: 'flex-start',
+            }}
+          >
+            <IpAddressField
+              value={form.ipAddress}
+              onChange={(ipAddress) => patch({ ipAddress })}
+              excludeDeviceId={device?.id}
+            />
+            <TextField
+              label="MAC-Adresse"
+              value={form.macAddress}
+              fullWidth
+              placeholder="aa:bb:cc:dd:ee:ff"
               onChange={(e) => patch({ macAddress: e.target.value })}
               slotProps={{
-                htmlInput: { spellCheck: false, autoComplete: 'off' }
-              }} />
+                htmlInput: { spellCheck: false, autoComplete: 'off' },
+              }}
+            />
           </Stack>
 
           {/* Standort → Gebäude → Etage → Raum; Raumwechsel löst eine Datendose aus einem anderen Raum. */}
@@ -295,20 +392,36 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
           />
 
           <Divider textAlign="left">
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>Anschluss</Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
+              Anschluss
+            </Typography>
           </Divider>
           <ToggleButtonGroup
             exclusive
             size="small"
             value={form.connection}
-            onChange={(_, v: DeviceConnectionMode | null) => { if (v) { patch({ connection: v }); setPortError(undefined); } }}
+            onChange={(_, v: DeviceConnectionMode | null) => {
+              if (v) {
+                patch({ connection: v });
+                setPortError(undefined);
+              }
+            }}
             aria-label="Anschlussart"
           >
-            <ToggleButton value="none" aria-label="Kein Anschluss"><LinkOffIcon fontSize="small" sx={{ mr: 0.5 }} /> keiner</ToggleButton>
-            <ToggleButton value="outlet" aria-label="Datendose"><SettingsInputHdmiIcon fontSize="small" sx={{ mr: 0.5 }} /> Datendose</ToggleButton>
-            <ToggleButton value="port" aria-label="Switch-Port"><SettingsEthernetIcon fontSize="small" sx={{ mr: 0.5 }} /> Switch-Port (direkt)</ToggleButton>
+            <ToggleButton value="none" aria-label="Kein Anschluss">
+              <LinkOffIcon fontSize="small" sx={{ mr: 0.5 }} /> keiner
+            </ToggleButton>
+            <ToggleButton value="outlet" aria-label="Datendose">
+              <SettingsInputHdmiIcon fontSize="small" sx={{ mr: 0.5 }} /> Datendose
+            </ToggleButton>
+            <ToggleButton value="port" aria-label="Switch-Port">
+              <SettingsEthernetIcon fontSize="small" sx={{ mr: 0.5 }} /> Switch-Port (direkt)
+            </ToggleButton>
           </ToggleButtonGroup>
 
           {form.connection === 'outlet' && (
@@ -320,7 +433,10 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
                 onChange={(id) => {
                   const o = outlets?.find((x) => x.id === id);
                   // Raum der Datendose übernehmen (das Backend gleicht ihn ohnehin an).
-                  patch({ outletId: id === '' ? '' : String(id), ...(o?.roomId != null ? { roomId: String(o.roomId) } : {}) });
+                  patch({
+                    outletId: id === '' ? '' : String(id),
+                    ...(o?.roomId != null ? { roomId: String(o.roomId) } : {}),
+                  });
                 }}
                 placeholder={form.roomId === '' ? 'alle Räume durchsuchen…' : 'Datendose im Raum suchen…'}
                 options={outletOptions}
@@ -328,19 +444,27 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
                 createLabel="Datendose anlegen"
               />
               <FormControlLabel
-                control={(
-                  <Checkbox size="small" checked={form.allowSharedOutlet}
-                    onChange={(e) => patch({ allowSharedOutlet: e.target.checked })} />
-                )}
-                label={(
+                control={
+                  <Checkbox
+                    size="small"
+                    checked={form.allowSharedOutlet}
+                    onChange={(e) => patch({ allowSharedOutlet: e.target.checked })}
+                  />
+                }
+                label={
                   <Typography variant="body2">
                     Datendose mehrfach belegen (Durchschleifung, z. B. Telefon + PC)
                   </Typography>
-                )}
+                }
               />
               {currentOutlet && (currentOutlet.devices ?? []).some((d) => d.id !== device?.id) && (
                 <Alert severity="info" variant="outlined" sx={{ py: 0 }}>
-                  An dieser Datendose hängt bereits: {(currentOutlet.devices ?? []).filter((d) => d.id !== device?.id).map((d) => d.name).join(', ')}.
+                  An dieser Datendose hängt bereits:{' '}
+                  {(currentOutlet.devices ?? [])
+                    .filter((d) => d.id !== device?.id)
+                    .map((d) => d.name)
+                    .join(', ')}
+                  .
                 </Alert>
               )}
             </>
@@ -352,7 +476,10 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
                 label="Netzwerkknoten"
                 required
                 value={form.switchId === '' ? '' : Number(form.switchId)}
-                onChange={(id) => { patch({ switchId: id === '' ? '' : String(id), portId: '' }); setPortError(undefined); }}
+                onChange={(id) => {
+                  patch({ switchId: id === '' ? '' : String(id), portId: '' });
+                  setPortError(undefined);
+                }}
                 placeholder="suchen…"
                 options={switchOptions}
               />
@@ -362,33 +489,65 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
                   required
                   disabled={form.switchId === ''}
                   value={form.portId === '' ? '' : Number(form.portId)}
-                  onChange={(id) => { patch({ portId: id === '' ? '' : String(id) }); setPortError(undefined); }}
+                  onChange={(id) => {
+                    patch({ portId: id === '' ? '' : String(id) });
+                    setPortError(undefined);
+                  }}
                   placeholder="Port suchen…"
                   options={portOptions}
                 />
-                {portError && <Typography variant="caption" role="alert" sx={{
-                  color: "error.main"
-                }}>{portError}</Typography>}
+                {portError && (
+                  <Typography
+                    variant="caption"
+                    role="alert"
+                    sx={{
+                      color: 'error.main',
+                    }}
+                  >
+                    {portError}
+                  </Typography>
+                )}
               </Stack>
             </Stack>
           )}
 
           <Divider textAlign="left">
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>Lebenszyklus / Inventar</Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
+              Lebenszyklus / Inventar
+            </Typography>
           </Divider>
-          <TextField label="Seriennummer" value={form.serialNumber} fullWidth
-            onChange={(e) => patch({ serialNumber: e.target.value })} />
+          <TextField
+            label="Seriennummer"
+            value={form.serialNumber}
+            fullWidth
+            onChange={(e) => patch({ serialNumber: e.target.value })}
+          />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField type="date" label="In Betrieb seit" fullWidth value={form.commissionedAt}
-              onChange={(e) => patch({ commissionedAt: e.target.value })} slotProps={{
-              inputLabel: { shrink: true }
-            }} />
-            <TextField type="date" label="Außer Betrieb am" fullWidth value={form.decommissionedAt}
-              onChange={(e) => patch({ decommissionedAt: e.target.value })} slotProps={{
-              inputLabel: { shrink: true }
-            }} />
+            <TextField
+              type="date"
+              label="In Betrieb seit"
+              fullWidth
+              value={form.commissionedAt}
+              onChange={(e) => patch({ commissionedAt: e.target.value })}
+              slotProps={{
+                inputLabel: { shrink: true },
+              }}
+            />
+            <TextField
+              type="date"
+              label="Außer Betrieb am"
+              fullWidth
+              value={form.decommissionedAt}
+              onChange={(e) => patch({ decommissionedAt: e.target.value })}
+              slotProps={{
+                inputLabel: { shrink: true },
+              }}
+            />
             <TextField
               type="date"
               label="Garantie bis"
@@ -399,16 +558,21 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
                 input: {
                   endAdornment: form.warrantyUntil ? (
                     <InputAdornment position="end">
-                      <IconButton size="small" edge="end" aria-label="Garantie-Datum entfernen"
-                        onClick={() => patch({ warrantyUntil: '' })}>
+                      <IconButton
+                        size="small"
+                        edge="end"
+                        aria-label="Garantie-Datum entfernen"
+                        onClick={() => patch({ warrantyUntil: '' })}
+                      >
                         <ClearIcon fontSize="small" />
                       </IconButton>
                     </InputAdornment>
                   ) : null,
                 },
 
-                inputLabel: { shrink: true }
-              }} />
+                inputLabel: { shrink: true },
+              }}
+            />
           </Stack>
           {/* Nachfolgegerät (Selbst-Referenz); das aktuelle Gerät ist ausgeschlossen. */}
           <EntitySelect

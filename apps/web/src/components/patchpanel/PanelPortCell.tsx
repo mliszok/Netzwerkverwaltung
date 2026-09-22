@@ -7,8 +7,7 @@ import type { PatchPanelPort } from '../../types';
 export const FOREIGN_DEFAULT_COLOR = '#d32f2f';
 
 /** Graue Schraffur über der Fremdfarbe (Fremdnutzung). */
-export const FOREIGN_STRIPES =
-  'repeating-linear-gradient(45deg, rgba(110,110,110,0.65) 0 4px, transparent 4px 8px)';
+export const FOREIGN_STRIPES = 'repeating-linear-gradient(45deg, rgba(110,110,110,0.65) 0 4px, transparent 4px 8px)';
 
 /**
  * Belegungsfarbe eines Patchfeld-Ports: vordere Seite = Switch-Port, hintere
@@ -27,9 +26,11 @@ export function panelPortColor(p: PatchPanelPort): string {
 export function panelPortSummary(p: PatchPanelPort): string {
   const parts: string[] = [];
   if (p.foreignUse) parts.push('Fremdnutzung');
-  parts.push(p.switchPort
-    ? `Switch-Port ${p.switchPort.switch?.hostname ?? ''} ${p.switchPort.name}`.trim()
-    : 'kein Switch-Port');
+  parts.push(
+    p.switchPort
+      ? `Switch-Port ${p.switchPort.switch?.hostname ?? ''} ${p.switchPort.name}`.trim()
+      : 'kein Switch-Port',
+  );
   if (p.linkedPanelPort) {
     parts.push(`Strecke zu ${p.linkedPanelPort.patchPanel?.name ?? 'Patchfeld'} Port ${p.linkedPanelPort.number}`);
   }
@@ -43,7 +44,12 @@ export function panelPortSummary(p: PatchPanelPort): string {
  * `aria-label` mit Belegung), damit die Informationen nicht nur im Hover-Tooltip
  * stehen. Glasfaser-Ports rund (LC-Kupplung), Kupfer-Ports eckig (RJ45).
  */
-export function PanelPortCell({ port, fiber, selected = false, onClick }: {
+export function PanelPortCell({
+  port,
+  fiber,
+  selected = false,
+  onClick,
+}: {
   port: PatchPanelPort;
   fiber: boolean;
   selected?: boolean;
@@ -55,27 +61,52 @@ export function PanelPortCell({ port, fiber, selected = false, onClick }: {
   const tooltip = (
     <Box sx={{ p: 0.5 }}>
       <Typography variant="subtitle2">Port {port.number}</Typography>
-      {foreign && <Typography variant="caption" sx={{
-        display: "block"
-      }}>Fremdnutzung</Typography>}
-      <Typography variant="caption" sx={{
-        display: "block"
-      }}>
+      {foreign && (
+        <Typography
+          variant="caption"
+          sx={{
+            display: 'block',
+          }}
+        >
+          Fremdnutzung
+        </Typography>
+      )}
+      <Typography
+        variant="caption"
+        sx={{
+          display: 'block',
+        }}
+      >
         Switch-Port: {port.switchPort ? `${port.switchPort.switch?.hostname ?? ''} ${port.switchPort.name}` : '–'}
       </Typography>
-      <Typography variant="caption" sx={{
-        display: "block"
-      }}>Datendose: {port.outlet?.label ?? '–'}</Typography>
+      <Typography
+        variant="caption"
+        sx={{
+          display: 'block',
+        }}
+      >
+        Datendose: {port.outlet?.label ?? '–'}
+      </Typography>
       {port.linkedPanelPort && (
-        <Typography variant="caption" sx={{
-          display: "block"
-        }}>
+        <Typography
+          variant="caption"
+          sx={{
+            display: 'block',
+          }}
+        >
           Strecke: {port.linkedPanelPort.patchPanel?.name ?? '?'} · Port {port.linkedPanelPort.number}
         </Typography>
       )}
-      {port.note && <Typography variant="caption" sx={{
-        display: "block"
-      }}>Notiz: {port.note}</Typography>}
+      {port.note && (
+        <Typography
+          variant="caption"
+          sx={{
+            display: 'block',
+          }}
+        >
+          Notiz: {port.note}
+        </Typography>
+      )}
     </Box>
   );
   return (
@@ -87,16 +118,22 @@ export function PanelPortCell({ port, fiber, selected = false, onClick }: {
         focusRipple
         sx={(t) => ({
           position: 'relative',
-          width: 38, height: 38, borderRadius: fiber ? '50%' : 1,
+          width: 38,
+          height: 38,
+          borderRadius: fiber ? '50%' : 1,
           // Touch-Geräte (Tablet): größere Kacheln für treffsichere Taps (Richtwert 44 px).
           '@media (pointer: coarse)': { width: 44, height: 44 },
-          bgcolor: bg, color: contrastText(bg),
+          bgcolor: bg,
+          color: contrastText(bg),
           backgroundImage: foreign ? FOREIGN_STRIPES : undefined,
-          fontSize: 12, fontWeight: 600,
+          fontSize: 12,
+          fontWeight: 600,
           // Markierungsfarbe als auffälliger Ring; sonst dezenter Standard-Rand.
           border: foreign
             ? `2px solid ${foreignColor}`
-            : port.color ? `3px solid ${port.color}` : `2px solid ${t.palette.surfaces.portBorder}`,
+            : port.color
+              ? `3px solid ${port.color}`
+              : `2px solid ${t.palette.surfaces.portBorder}`,
           transition: 'transform .1s',
           '&:hover': { transform: 'scale(1.12)', boxShadow: 3 },
           '&:focus-visible': { outline: `3px solid ${t.palette.primary.main}`, outlineOffset: 2 },
@@ -106,29 +143,49 @@ export function PanelPortCell({ port, fiber, selected = false, onClick }: {
         {port.number}
         {/* Notiz-Indikator (ohne dass die Belegungsfarbe verloren geht). */}
         {port.note && (
-          <Box aria-hidden sx={{ position: 'absolute', top: 1, right: 3, fontSize: 9, lineHeight: 1 }}>•</Box>
+          <Box aria-hidden sx={{ position: 'absolute', top: 1, right: 3, fontSize: 9, lineHeight: 1 }}>
+            •
+          </Box>
         )}
       </ButtonBase>
     </Tooltip>
   );
 }
 
-function LegendChip({ color, label, stripes = false, ring = false }: {
-  color: string; label: string; stripes?: boolean; ring?: boolean;
+function LegendChip({
+  color,
+  label,
+  stripes = false,
+  ring = false,
+}: {
+  color: string;
+  label: string;
+  stripes?: boolean;
+  ring?: boolean;
 }) {
   return (
     <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-      <Box aria-hidden sx={{
-        width: 14, height: 14, borderRadius: 0.5,
-        bgcolor: ring ? 'transparent' : color,
-        border: ring ? `3px solid ${color}` : undefined,
-        backgroundImage: stripes
-          ? 'repeating-linear-gradient(45deg, rgba(110,110,110,0.65) 0 3px, transparent 3px 6px)'
-          : undefined,
-      }} />
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>{label}</Typography>
+      <Box
+        aria-hidden
+        sx={{
+          width: 14,
+          height: 14,
+          borderRadius: 0.5,
+          bgcolor: ring ? 'transparent' : color,
+          border: ring ? `3px solid ${color}` : undefined,
+          backgroundImage: stripes
+            ? 'repeating-linear-gradient(45deg, rgba(110,110,110,0.65) 0 3px, transparent 3px 6px)'
+            : undefined,
+        }}
+      />
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
+        {label}
+      </Typography>
     </Box>
   );
 }
@@ -136,8 +193,13 @@ function LegendChip({ color, label, stripes = false, ring = false }: {
 /** Legende zum Port-Raster – nutzt dieselben Farben wie `panelPortColor`. */
 export function PanelPortLegend() {
   return (
-    <Stack component="ul" direction="row" spacing={1.5} aria-label="Legende"
-      sx={{ mt: 2, flexWrap: 'wrap', rowGap: 1, listStyle: 'none', m: 0, p: 0, pt: 2 }}>
+    <Stack
+      component="ul"
+      direction="row"
+      spacing={1.5}
+      aria-label="Legende"
+      sx={{ mt: 2, flexWrap: 'wrap', rowGap: 1, listStyle: 'none', m: 0, p: 0, pt: 2 }}
+    >
       <LegendChip color={statusColors.patchPort.connected} label="durchgehend verbunden" />
       <LegendChip color={statusColors.patchPort.half} label="nur eine Seite" />
       <LegendChip color={statusColors.patchPort.free} label="frei" />

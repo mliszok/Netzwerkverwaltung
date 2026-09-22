@@ -18,13 +18,25 @@ export function PortLegend({ ports }: { ports: Port[] }) {
   const hasSfp = ports.some(isSfpPort);
   const hasLink = ports.some((p) => p.linkActive != null);
   return (
-    <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 2, flexWrap: 'wrap', rowGap: 1 }} aria-label="Legende" role="list">
+    <Stack
+      direction="row"
+      spacing={1}
+      useFlexGap
+      sx={{ mt: 2, flexWrap: 'wrap', rowGap: 1 }}
+      aria-label="Legende"
+      role="list"
+    >
       {statuses.map((k) => (
         <StatusChip key={k} label={portStatusLabel[k]} color={portStatusColor[k]} role="listitem" />
       ))}
       {hasSfp && (
-        <Chip size="small" label="SFP-Port" variant="outlined" role="listitem"
-          sx={{ border: `2px dashed ${statusColors.sfp}`, color: statusColors.sfp, fontWeight: 600 }} />
+        <Chip
+          size="small"
+          label="SFP-Port"
+          variant="outlined"
+          role="listitem"
+          sx={{ border: `2px dashed ${statusColors.sfp}`, color: statusColors.sfp, fontWeight: 600 }}
+        />
       )}
       {hasLink && (
         <>

@@ -16,7 +16,14 @@ const FORMATS: { ext: string; label: string }[] = [
  * Format (z. B. /export/connections), `baseName` der Dateiname ohne Endung.
  * Rückmeldungen laufen über den globalen Toast (ein Feedback-Kanal).
  */
-export function ExportMenu({ basePath, baseName, label = 'Export', guard, size = 'small', variant = 'outlined' }: {
+export function ExportMenu({
+  basePath,
+  baseName,
+  label = 'Export',
+  guard,
+  size = 'small',
+  variant = 'outlined',
+}: {
   basePath: string;
   baseName: string;
   label?: string;
@@ -54,7 +61,10 @@ export function ExportMenu({ basePath, baseName, label = 'Export', guard, size =
         aria-expanded={anchor ? 'true' : undefined}
         onClick={(e) => {
           const msg = guard?.();
-          if (msg) { toast.warning(msg); return; }
+          if (msg) {
+            toast.warning(msg);
+            return;
+          }
           setAnchor(e.currentTarget);
         }}
       >
@@ -62,7 +72,9 @@ export function ExportMenu({ basePath, baseName, label = 'Export', guard, size =
       </Button>
       <Menu id={menuId} anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
         {FORMATS.map((f) => (
-          <MenuItem key={f.ext} onClick={() => handle(f.ext)}>{f.label}</MenuItem>
+          <MenuItem key={f.ext} onClick={() => handle(f.ext)}>
+            {f.label}
+          </MenuItem>
         ))}
       </Menu>
     </>

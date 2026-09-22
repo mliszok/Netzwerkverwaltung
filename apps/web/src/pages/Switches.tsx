@@ -2,8 +2,20 @@ import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardContent, Chip, Drawer, IconButton, Stack, TableBody, TableCell, TableHead, TableRow,
-  Tooltip, Typography,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Drawer,
+  IconButton,
+  Stack,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Tooltip,
+  Typography,
 } from '@mui/material';
 import RouterIcon from '@mui/icons-material/Router';
 import LanIcon from '@mui/icons-material/Lan';
@@ -93,7 +105,9 @@ export function Switches() {
   }, [q.data, checkReach]);
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: number) => { await api.delete(`/switches/${id}`); },
+    mutationFn: async (id: number) => {
+      await api.delete(`/switches/${id}`);
+    },
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.switches.all }),
@@ -107,20 +121,29 @@ export function Switches() {
   });
 
   const filtered = useMemo(
-    () => (q.data ?? [])
-      .filter((sw) => matchesSite(sw.rack?.room, siteId))
-      .filter((sw) => matchesSearch(deferredSearch, [
-        sw.hostname, sw.vendor, sw.model, sw.managementIp, sw.serialNumber, sw.description,
-        sw.rack?.name, sw.rack?.room?.name,
-      ])),
+    () =>
+      (q.data ?? [])
+        .filter((sw) => matchesSite(sw.rack?.room, siteId))
+        .filter((sw) =>
+          matchesSearch(deferredSearch, [
+            sw.hostname,
+            sw.vendor,
+            sw.model,
+            sw.managementIp,
+            sw.serialNumber,
+            sw.description,
+            sw.rack?.name,
+            sw.rack?.room?.name,
+          ]),
+        ),
     [q.data, siteId, deferredSearch],
   );
   const groups = useMemo(() => groupBySiteThenFloor(filtered, (sw) => sw.rack?.room), [filtered]);
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_switches');
 
-  const editingSwitch = editing?.id != null ? (q.data ?? []).find((s) => s.id === editing.id) ?? null : null;
-  const preview = previewId != null ? (q.data ?? []).find((s) => s.id === previewId) ?? null : null;
+  const editingSwitch = editing?.id != null ? ((q.data ?? []).find((s) => s.id === editing.id) ?? null) : null;
+  const preview = previewId != null ? ((q.data ?? []).find((s) => s.id === previewId) ?? null) : null;
   const openCreate = () => setEditing({});
   const openEdit = (sw: SwitchModel) => setEditing({ id: sw.id });
 
@@ -130,29 +153,48 @@ export function Switches() {
     <Box>
       <PageHeader
         title="Netzwerkknoten"
-        filters={(
+        filters={
           <>
-            <TableSearch value={search} onChange={setSearch} placeholder="Hostname, IP, Modell, Rack …" label="Netzwerkknoten durchsuchen" />
+            <TableSearch
+              value={search}
+              onChange={setSearch}
+              placeholder="Hostname, IP, Modell, Rack …"
+              label="Netzwerkknoten durchsuchen"
+            />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
             {q.data && (
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>{filtered.length} von {q.data.length} Netzwerkknoten</Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                {filtered.length} von {q.data.length} Netzwerkknoten
+              </Typography>
             )}
           </>
-        )}
-        actions={(
+        }
+        actions={
           <>
-            <Button startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
-              disabled={groups.length === 0} onClick={() => toggleAll(groupKeys)}>
+            <Button
+              startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
+              disabled={groups.length === 0}
+              onClick={() => toggleAll(groupKeys)}
+            >
               {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
             </Button>
-            <Button startIcon={<NetworkPingIcon />} disabled={!q.data?.length || checkReach.isPending}
-              onClick={() => checkReach.mutate()}>
+            <Button
+              startIcon={<NetworkPingIcon />}
+              disabled={!q.data?.length || checkReach.isPending}
+              onClick={() => checkReach.mutate()}
+            >
               {checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit prüfen'}
             </Button>
-            <Button startIcon={<QrCode2Icon />} disabled={!filtered.length}
-              onClick={() => setQr({ title: 'QR-Etiketten – Netzwerkknoten', labels: filtered.map(switchLabel) })}>
+            <Button
+              startIcon={<QrCode2Icon />}
+              disabled={!filtered.length}
+              onClick={() => setQr({ title: 'QR-Etiketten – Netzwerkknoten', labels: filtered.map(switchLabel) })}
+            >
               Etiketten drucken
             </Button>
             {canWrite && (
@@ -161,114 +203,187 @@ export function Switches() {
               </Button>
             )}
           </>
-        )}
+        }
       />
 
       <Card>
         <CardContent>
           <QueryState query={q}>
-            {(switches) => switches.length === 0 ? (
-              <EmptyState
-                icon={<RouterIcon fontSize="inherit" />}
-                title="Noch keine Netzwerkknoten"
-                description="Ein Netzwerkknoten ist ein Switch oder eine SD-RED mit seinen Ports. Nach dem Anlegen lassen sich Ports mit Patchfeldern, Datendosen und Endgeräten verbinden."
-                action={canWrite && <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Neuer Netzwerkknoten</Button>}
-              />
-            ) : groups.length === 0 ? (
-              <EmptyState variant="filtered" onResetFilter={() => { setSiteId(null); setSearch(''); }} />
-            ) : (
-              <ScrollTable size="small" aria-label="Netzwerkknoten">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Status</TableCell>
-                    <TableCell>Hostname</TableCell>
-                    <TableCell>Management-IP</TableCell>
-                    <TableCell>Modell</TableCell>
-                    <TableCell>Raum</TableCell>
-                    <TableCell>Rack</TableCell>
-                    <TableCell align="right">Ports</TableCell>
-                    <TableCell align="right">Aktionen</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {groups.map((site) => (
-                    <Fragment key={site.key}>
-                      <GroupRow colSpan={colSpan} label={site.siteName} count={site.count}
-                        open={isOpen(site.key)} level={0} onToggle={() => toggle(site.key)} />
-                      {isOpen(site.key) && site.floors.map((fl) => (
-                        <Fragment key={fl.key}>
-                          <GroupRow colSpan={colSpan} label={fl.label} count={fl.items.length}
-                            open={isOpen(fl.key)} level={1} onToggle={() => toggle(fl.key)} />
-                          {isOpen(fl.key) && fl.items.map((sw) => (
-                            <TableRow
-                              key={sw.id}
-                              hover
-                              selected={previewId === sw.id}
-                              sx={{ cursor: 'pointer' }}
-                              onClick={() => navigate(`/switches/${sw.id}`)}
-                            >
-                              <TableCell><ReachChip r={reach[sw.id]} /></TableCell>
-                              <TableCell>
-                                <Stack direction="row" spacing={1} sx={{
-                                  alignItems: "center"
-                                }}>
-                                  {sw.kind === 'SD_RED'
-                                    ? <LanIcon fontSize="small" color="secondary" titleAccess="SD-RED" />
-                                    : <RouterIcon fontSize="small" color="primary" titleAccess="Switch" />}
-                                  <EntityLink to={`/switches/${sw.id}`} fontWeight={600}>{sw.hostname}</EntityLink>
-                                </Stack>
-                              </TableCell>
-                              <TableCell>{sw.managementIp ?? '–'}</TableCell>
-                              <TableCell>{[sw.vendor, sw.model].filter(Boolean).join(' ') || '–'}</TableCell>
-                              <TableCell>
-                                {sw.rack?.room ? <EntityLink to={`/rooms/${sw.rack.room.id}`}>{sw.rack.room.name}</EntityLink> : '–'}
-                              </TableCell>
-                              <TableCell>
-                                {sw.rack ? <EntityLink to={`/racks/${sw.rack.id}`}>{sw.rack.name}</EntityLink> : '–'}
-                                {sw.rack && sw.rackPosition != null && (
-                                  <Typography component="span" variant="caption" sx={{
-                                    color: "text.secondary"
-                                  }}> · HE {sw.rackPosition}</Typography>
-                                )}
-                              </TableCell>
-                              <TableCell align="right">{sw._count?.ports ?? sw.portCount}</TableCell>
-                              <TableCell align="right" onClick={(event) => event.stopPropagation()}>
-                                <Tooltip title="Schnellansicht">
-                                  <IconButton size="small" aria-label={`Schnellansicht ${sw.hostname}`} onClick={() => setPreviewId(sw.id)}>
-                                    <VisibilityIcon fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                                <Tooltip title="QR-Etikett">
-                                  <IconButton size="small" aria-label={`QR-Etikett für ${sw.hostname}`}
-                                    onClick={() => setQr({ title: `QR-Etikett – ${sw.hostname}`, labels: [switchLabel(sw)] })}>
-                                    <QrCode2Icon fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                                {canWrite && (
-                                  <Tooltip title="Bearbeiten">
-                                    <IconButton size="small" aria-label={`${sw.hostname} bearbeiten`} onClick={() => openEdit(sw)}>
-                                      <EditIcon fontSize="small" />
-                                    </IconButton>
-                                  </Tooltip>
-                                )}
-                                {canDelete && (
-                                  <Tooltip title="Löschen">
-                                    <IconButton size="small" color="error" aria-label={`${sw.hostname} löschen`}
-                                      onClick={() => { setDeleteError(undefined); setToDelete(sw); }}>
-                                      <DeleteIcon fontSize="small" />
-                                    </IconButton>
-                                  </Tooltip>
-                                )}
-                              </TableCell>
-                            </TableRow>
+            {(switches) =>
+              switches.length === 0 ? (
+                <EmptyState
+                  icon={<RouterIcon fontSize="inherit" />}
+                  title="Noch keine Netzwerkknoten"
+                  description="Ein Netzwerkknoten ist ein Switch oder eine SD-RED mit seinen Ports. Nach dem Anlegen lassen sich Ports mit Patchfeldern, Datendosen und Endgeräten verbinden."
+                  action={
+                    canWrite && (
+                      <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+                        Neuer Netzwerkknoten
+                      </Button>
+                    )
+                  }
+                />
+              ) : groups.length === 0 ? (
+                <EmptyState
+                  variant="filtered"
+                  onResetFilter={() => {
+                    setSiteId(null);
+                    setSearch('');
+                  }}
+                />
+              ) : (
+                <ScrollTable size="small" aria-label="Netzwerkknoten">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Status</TableCell>
+                      <TableCell>Hostname</TableCell>
+                      <TableCell>Management-IP</TableCell>
+                      <TableCell>Modell</TableCell>
+                      <TableCell>Raum</TableCell>
+                      <TableCell>Rack</TableCell>
+                      <TableCell align="right">Ports</TableCell>
+                      <TableCell align="right">Aktionen</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {groups.map((site) => (
+                      <Fragment key={site.key}>
+                        <GroupRow
+                          colSpan={colSpan}
+                          label={site.siteName}
+                          count={site.count}
+                          open={isOpen(site.key)}
+                          level={0}
+                          onToggle={() => toggle(site.key)}
+                        />
+                        {isOpen(site.key) &&
+                          site.floors.map((fl) => (
+                            <Fragment key={fl.key}>
+                              <GroupRow
+                                colSpan={colSpan}
+                                label={fl.label}
+                                count={fl.items.length}
+                                open={isOpen(fl.key)}
+                                level={1}
+                                onToggle={() => toggle(fl.key)}
+                              />
+                              {isOpen(fl.key) &&
+                                fl.items.map((sw) => (
+                                  <TableRow
+                                    key={sw.id}
+                                    hover
+                                    selected={previewId === sw.id}
+                                    sx={{ cursor: 'pointer' }}
+                                    onClick={() => navigate(`/switches/${sw.id}`)}
+                                  >
+                                    <TableCell>
+                                      <ReachChip r={reach[sw.id]} />
+                                    </TableCell>
+                                    <TableCell>
+                                      <Stack
+                                        direction="row"
+                                        spacing={1}
+                                        sx={{
+                                          alignItems: 'center',
+                                        }}
+                                      >
+                                        {sw.kind === 'SD_RED' ? (
+                                          <LanIcon fontSize="small" color="secondary" titleAccess="SD-RED" />
+                                        ) : (
+                                          <RouterIcon fontSize="small" color="primary" titleAccess="Switch" />
+                                        )}
+                                        <EntityLink to={`/switches/${sw.id}`} fontWeight={600}>
+                                          {sw.hostname}
+                                        </EntityLink>
+                                      </Stack>
+                                    </TableCell>
+                                    <TableCell>{sw.managementIp ?? '–'}</TableCell>
+                                    <TableCell>{[sw.vendor, sw.model].filter(Boolean).join(' ') || '–'}</TableCell>
+                                    <TableCell>
+                                      {sw.rack?.room ? (
+                                        <EntityLink to={`/rooms/${sw.rack.room.id}`}>{sw.rack.room.name}</EntityLink>
+                                      ) : (
+                                        '–'
+                                      )}
+                                    </TableCell>
+                                    <TableCell>
+                                      {sw.rack ? (
+                                        <EntityLink to={`/racks/${sw.rack.id}`}>{sw.rack.name}</EntityLink>
+                                      ) : (
+                                        '–'
+                                      )}
+                                      {sw.rack && sw.rackPosition != null && (
+                                        <Typography
+                                          component="span"
+                                          variant="caption"
+                                          sx={{
+                                            color: 'text.secondary',
+                                          }}
+                                        >
+                                          {' '}
+                                          · HE {sw.rackPosition}
+                                        </Typography>
+                                      )}
+                                    </TableCell>
+                                    <TableCell align="right">{sw._count?.ports ?? sw.portCount}</TableCell>
+                                    <TableCell align="right" onClick={(event) => event.stopPropagation()}>
+                                      <Tooltip title="Schnellansicht">
+                                        <IconButton
+                                          size="small"
+                                          aria-label={`Schnellansicht ${sw.hostname}`}
+                                          onClick={() => setPreviewId(sw.id)}
+                                        >
+                                          <VisibilityIcon fontSize="small" />
+                                        </IconButton>
+                                      </Tooltip>
+                                      <Tooltip title="QR-Etikett">
+                                        <IconButton
+                                          size="small"
+                                          aria-label={`QR-Etikett für ${sw.hostname}`}
+                                          onClick={() =>
+                                            setQr({ title: `QR-Etikett – ${sw.hostname}`, labels: [switchLabel(sw)] })
+                                          }
+                                        >
+                                          <QrCode2Icon fontSize="small" />
+                                        </IconButton>
+                                      </Tooltip>
+                                      {canWrite && (
+                                        <Tooltip title="Bearbeiten">
+                                          <IconButton
+                                            size="small"
+                                            aria-label={`${sw.hostname} bearbeiten`}
+                                            onClick={() => openEdit(sw)}
+                                          >
+                                            <EditIcon fontSize="small" />
+                                          </IconButton>
+                                        </Tooltip>
+                                      )}
+                                      {canDelete && (
+                                        <Tooltip title="Löschen">
+                                          <IconButton
+                                            size="small"
+                                            color="error"
+                                            aria-label={`${sw.hostname} löschen`}
+                                            onClick={() => {
+                                              setDeleteError(undefined);
+                                              setToDelete(sw);
+                                            }}
+                                          >
+                                            <DeleteIcon fontSize="small" />
+                                          </IconButton>
+                                        </Tooltip>
+                                      )}
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                            </Fragment>
                           ))}
-                        </Fragment>
-                      ))}
-                    </Fragment>
-                  ))}
-                </TableBody>
-              </ScrollTable>
-            )}
+                      </Fragment>
+                    ))}
+                  </TableBody>
+                </ScrollTable>
+              )
+            }
           </QueryState>
         </CardContent>
       </Card>
@@ -280,64 +395,106 @@ export function Switches() {
         onClose={() => setPreviewId(null)}
         sx={(theme) => ({ zIndex: theme.zIndex.drawer + 2 })}
         slotProps={{
-          paper: { sx: { bgcolor: 'background.paper' }, 'aria-label': 'Schnellansicht' }
+          paper: { sx: { bgcolor: 'background.paper' }, 'aria-label': 'Schnellansicht' },
         }}
       >
         <Box sx={{ width: { xs: '100vw', sm: 380 }, maxWidth: '100vw', p: 2.5, boxSizing: 'border-box' }}>
           {preview && (
             <Stack spacing={2}>
-              <Stack direction="row" spacing={1} sx={{
-                alignItems: "center"
-              }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: 'center',
+                }}
+              >
                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <Typography variant="h6" component="h2" noWrap>{preview.hostname}</Typography>
-                  <Typography variant="caption" sx={{
-                    color: "text.secondary"
-                  }}>Schnellansicht</Typography>
+                  <Typography variant="h6" component="h2" noWrap>
+                    {preview.hostname}
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
+                    Schnellansicht
+                  </Typography>
                 </Box>
-                <IconButton aria-label="Schnellansicht schließen" onClick={() => setPreviewId(null)}><CloseIcon /></IconButton>
+                <IconButton aria-label="Schnellansicht schließen" onClick={() => setPreviewId(null)}>
+                  <CloseIcon />
+                </IconButton>
               </Stack>
-              <Stack direction="row" spacing={1} useFlexGap sx={{
-                flexWrap: "wrap"
-              }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{
+                  flexWrap: 'wrap',
+                }}
+              >
                 <ReachChip r={reach[preview.id]} />
                 {preview.kind === 'SD_RED' && <Chip size="small" color="secondary" label="SD-RED" />}
                 <Chip size="small" variant="outlined" label={`${preview._count?.ports ?? preview.portCount} Ports`} />
-                {(preview.sfpPortCount ?? 0) > 0 && <Chip size="small" variant="outlined" label={`${preview.sfpPortCount} SFP`} />}
+                {(preview.sfpPortCount ?? 0) > 0 && (
+                  <Chip size="small" variant="outlined" label={`${preview.sfpPortCount} SFP`} />
+                )}
               </Stack>
               <Box>
-                <Typography variant="subtitle2" gutterBottom>Allgemein</Typography>
+                <Typography variant="subtitle2" gutterBottom>
+                  Allgemein
+                </Typography>
                 <Stack spacing={0.75}>
                   <KeyValueRow label="Management-IP" value={preview.managementIp} />
                   <KeyValueRow label="Modell" value={[preview.vendor, preview.model].filter(Boolean).join(' ')} />
                   <KeyValueRow label="Seriennummer" value={preview.serialNumber} />
                   <KeyValueRow label="Firmware" value={preview.firmware} />
-                  <KeyValueRow label="Rack" value={preview.rack
-                    ? <EntityLink to={`/racks/${preview.rack.id}`}>{preview.rack.name}{preview.rackPosition != null ? ` · HE ${preview.rackPosition}` : ''}</EntityLink>
-                    : null} />
-                  <KeyValueRow label="Raum" value={preview.rack?.room
-                    ? <EntityLink to={`/rooms/${preview.rack.room.id}`}>{roomLabel(preview.rack.room)}</EntityLink>
-                    : null} />
+                  <KeyValueRow
+                    label="Rack"
+                    value={
+                      preview.rack ? (
+                        <EntityLink to={`/racks/${preview.rack.id}`}>
+                          {preview.rack.name}
+                          {preview.rackPosition != null ? ` · HE ${preview.rackPosition}` : ''}
+                        </EntityLink>
+                      ) : null
+                    }
+                  />
+                  <KeyValueRow
+                    label="Raum"
+                    value={
+                      preview.rack?.room ? (
+                        <EntityLink to={`/rooms/${preview.rack.room.id}`}>{roomLabel(preview.rack.room)}</EntityLink>
+                      ) : null
+                    }
+                  />
                   <KeyValueRow label="Beschreibung" value={preview.description} />
                 </Stack>
               </Box>
-              <Button variant="contained" startIcon={<OpenInNewIcon />} onClick={() => navigate(`/switches/${preview.id}`)}>
+              <Button
+                variant="contained"
+                startIcon={<OpenInNewIcon />}
+                onClick={() => navigate(`/switches/${preview.id}`)}
+              >
                 Vollständige Details
               </Button>
-              <Button startIcon={<QrCode2Icon />} onClick={() => setQr({ title: `QR-Etikett – ${preview.hostname}`, labels: [switchLabel(preview)] })}>
+              <Button
+                startIcon={<QrCode2Icon />}
+                onClick={() => setQr({ title: `QR-Etikett – ${preview.hostname}`, labels: [switchLabel(preview)] })}
+              >
                 QR-Etikett
               </Button>
-              {canWrite && <Button startIcon={<EditIcon />} onClick={() => openEdit(preview)}>Bearbeiten</Button>}
+              {canWrite && (
+                <Button startIcon={<EditIcon />} onClick={() => openEdit(preview)}>
+                  Bearbeiten
+                </Button>
+              )}
             </Stack>
           )}
         </Box>
       </Drawer>
 
-      <SwitchFormDialog
-        open={editing !== null}
-        value={editingSwitch}
-        onClose={() => setEditing(null)}
-      />
+      <SwitchFormDialog open={editing !== null} value={editingSwitch} onClose={() => setEditing(null)} />
 
       <ConfirmDialog
         open={toDelete !== null}
@@ -352,7 +509,9 @@ export function Switches() {
         confirmLabel="Löschen"
         loading={deleteMutation.isPending}
         error={deleteError}
-        onConfirm={async () => { if (toDelete) await deleteMutation.mutateAsync(toDelete.id); }}
+        onConfirm={async () => {
+          if (toDelete) await deleteMutation.mutateAsync(toDelete.id);
+        }}
         onCancel={() => setToDelete(null)}
       />
 

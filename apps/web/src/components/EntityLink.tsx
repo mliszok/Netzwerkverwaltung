@@ -46,7 +46,11 @@ export function EntityLink({
         if (stopPropagation) e.stopPropagation();
         onClick?.(e);
       }}
-      sx={[{ '&:hover': { color: 'primary.main' } }, fontWeight !== undefined && { fontWeight }, ...(Array.isArray(sx) ? sx : [sx])]}
+      sx={[
+        { '&:hover': { color: 'primary.main' } },
+        fontWeight !== undefined && { fontWeight },
+        ...(Array.isArray(sx) ? sx : [sx]),
+      ]}
       {...rest}
     >
       {children}

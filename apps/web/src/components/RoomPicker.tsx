@@ -25,7 +25,15 @@ import type { Building, Floor, Room, Site } from '../types';
  * vorbelegt – der FormDialog hängt seinen Inhalt beim Schließen aus, daher
  * mountet die Komponente bei jedem Öffnen neu (Bearbeiten = Kette vorausgefüllt).
  */
-export function RoomPicker({ rooms, value, onChange, allowCreate = false, onCreated, disabled = false, required = false }: {
+export function RoomPicker({
+  rooms,
+  value,
+  onChange,
+  allowCreate = false,
+  onCreated,
+  disabled = false,
+  required = false,
+}: {
   rooms: Room[];
   value: string;
   onChange: (roomId: string) => void;
@@ -60,7 +68,9 @@ export function RoomPicker({ rooms, value, onChange, allowCreate = false, onCrea
     const f = current.floor ? String(current.floor.id) : '';
     if (s !== siteId || b !== buildingId || f !== floorId) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- Kaskade an einen extern gesetzten Wert bzw. die nachgeladene Raumliste angleichen
-      setSiteId(s); setBuildingId(b); setFloorId(f);
+      setSiteId(s);
+      setBuildingId(b);
+      setFloorId(f);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId, allRooms.length]);
@@ -72,7 +82,8 @@ export function RoomPicker({ rooms, value, onChange, allowCreate = false, onCrea
       if (s) m.set(s.id, { name: s.name, sortOrder: s.sortOrder ?? 0 });
     }
     // Wie auf der Standorte-Seite: manuelle Reihenfolge (sortOrder), dann Name.
-    return [...m].map(([id, v]) => ({ id, name: v.name, sortOrder: v.sortOrder }))
+    return [...m]
+      .map(([id, v]) => ({ id, name: v.name, sortOrder: v.sortOrder }))
       .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   }, [allRooms]);
 
@@ -94,7 +105,8 @@ export function RoomPicker({ rooms, value, onChange, allowCreate = false, onCrea
       if (f && String(f.buildingId) === buildingId) m.set(f.id, { name: f.name, level: f.level ?? null });
     }
     // Reihenfolge wie im Standort-Baum: nach Ebene (level), dann Name.
-    return [...m].map(([id, v]) => ({ id, name: v.name, level: v.level }))
+    return [...m]
+      .map(([id, v]) => ({ id, name: v.name, level: v.level }))
       .sort((a, b) => {
         if (a.level == null && b.level == null) return a.name.localeCompare(b.name);
         if (a.level == null) return 1;
@@ -105,9 +117,7 @@ export function RoomPicker({ rooms, value, onChange, allowCreate = false, onCrea
 
   const floorRooms = useMemo(() => {
     if (!floorId) return [];
-    return allRooms
-      .filter((r) => String(r.floorId) === floorId)
-      .sort((a, b) => a.name.localeCompare(b.name));
+    return allRooms.filter((r) => String(r.floorId) === floorId).sort((a, b) => a.name.localeCompare(b.name));
   }, [allRooms, floorId]);
 
   const handleCreated = (room: Room) => {
@@ -121,8 +131,13 @@ export function RoomPicker({ rooms, value, onChange, allowCreate = false, onCrea
   };
 
   const createButton = allowCreate && (
-    <Button size="small" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)} disabled={disabled}
-      sx={{ alignSelf: 'flex-start' }}>
+    <Button
+      size="small"
+      startIcon={<AddIcon />}
+      onClick={() => setCreateOpen(true)}
+      disabled={disabled}
+      sx={{ alignSelf: 'flex-start' }}
+    >
       Raum anlegen
     </Button>
   );
@@ -132,7 +147,10 @@ export function RoomPicker({ rooms, value, onChange, allowCreate = false, onCrea
       <Stack spacing={1}>
         <Alert severity="info">
           Es sind noch keine Räume vorhanden. Zuerst unter{' '}
-          <Link component={RouterLink} to="/sites">Standorte</Link> einen Raum anlegen
+          <Link component={RouterLink} to="/sites">
+            Standorte
+          </Link>{' '}
+          einen Raum anlegen
           {allowCreate ? ' – oder direkt hier:' : '.'}
         </Alert>
         {createButton}
@@ -147,34 +165,82 @@ export function RoomPicker({ rooms, value, onChange, allowCreate = false, onCrea
     <Stack spacing={2}>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
         <TextField
-          select label="Standort" value={siteId} fullWidth disabled={disabled} required={required}
-          onChange={(e) => { setSiteId(e.target.value); setBuildingId(''); setFloorId(''); onChange(''); }}
+          select
+          label="Standort"
+          value={siteId}
+          fullWidth
+          disabled={disabled}
+          required={required}
+          onChange={(e) => {
+            setSiteId(e.target.value);
+            setBuildingId('');
+            setFloorId('');
+            onChange('');
+          }}
         >
           <MenuItem value="">— keiner —</MenuItem>
-          {sites.map((s) => <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>)}
+          {sites.map((s) => (
+            <MenuItem key={s.id} value={String(s.id)}>
+              {s.name}
+            </MenuItem>
+          ))}
         </TextField>
         <TextField
-          select label="Gebäude" value={buildingId} fullWidth disabled={disabled || !siteId} required={required}
-          onChange={(e) => { setBuildingId(e.target.value); setFloorId(''); onChange(''); }}
+          select
+          label="Gebäude"
+          value={buildingId}
+          fullWidth
+          disabled={disabled || !siteId}
+          required={required}
+          onChange={(e) => {
+            setBuildingId(e.target.value);
+            setFloorId('');
+            onChange('');
+          }}
         >
           <MenuItem value="">— keines —</MenuItem>
-          {buildings.map((b) => <MenuItem key={b.id} value={String(b.id)}>{b.name}</MenuItem>)}
+          {buildings.map((b) => (
+            <MenuItem key={b.id} value={String(b.id)}>
+              {b.name}
+            </MenuItem>
+          ))}
         </TextField>
       </Stack>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
         <TextField
-          select label="Etage" value={floorId} fullWidth disabled={disabled || !buildingId} required={required}
-          onChange={(e) => { setFloorId(e.target.value); onChange(''); }}
+          select
+          label="Etage"
+          value={floorId}
+          fullWidth
+          disabled={disabled || !buildingId}
+          required={required}
+          onChange={(e) => {
+            setFloorId(e.target.value);
+            onChange('');
+          }}
         >
           <MenuItem value="">— keine —</MenuItem>
-          {floors.map((f) => <MenuItem key={f.id} value={String(f.id)}>{f.name}</MenuItem>)}
+          {floors.map((f) => (
+            <MenuItem key={f.id} value={String(f.id)}>
+              {f.name}
+            </MenuItem>
+          ))}
         </TextField>
         <TextField
-          select label="Raum" value={value} fullWidth disabled={disabled || !floorId} required={required}
+          select
+          label="Raum"
+          value={value}
+          fullWidth
+          disabled={disabled || !floorId}
+          required={required}
           onChange={(e) => onChange(e.target.value)}
         >
           <MenuItem value="">— keiner —</MenuItem>
-          {floorRooms.map((r) => <MenuItem key={r.id} value={String(r.id)}>{r.name}</MenuItem>)}
+          {floorRooms.map((r) => (
+            <MenuItem key={r.id} value={String(r.id)}>
+              {r.name}
+            </MenuItem>
+          ))}
         </TextField>
       </Stack>
       {createButton}
@@ -201,7 +267,12 @@ const NEW = '__new__';
  * Standort-Kette zurück.
  */
 export function RoomCreateDialog({
-  open, onClose, onCreated, presetSiteId = '', presetBuildingId = '', presetFloorId = '',
+  open,
+  onClose,
+  onCreated,
+  presetSiteId = '',
+  presetBuildingId = '',
+  presetFloorId = '',
 }: {
   open: boolean;
   onClose: () => void;
@@ -237,25 +308,56 @@ export function RoomCreateDialog({
   });
 
   const reset = () => {
-    setSiteId(presetSiteId); setSiteName('');
-    setBuildingId(presetBuildingId); setBuildingName('');
-    setFloorId(presetFloorId); setFloorName(''); setFloorLevel('');
-    setRoomName(''); setDescription(''); setError(undefined);
+    setSiteId(presetSiteId);
+    setSiteName('');
+    setBuildingId(presetBuildingId);
+    setBuildingName('');
+    setFloorId(presetFloorId);
+    setFloorName('');
+    setFloorLevel('');
+    setRoomName('');
+    setDescription('');
+    setError(undefined);
   };
-  const close = () => { reset(); onClose(); };
+  const close = () => {
+    reset();
+    onClose();
+  };
 
   const submit = async () => {
     setError(undefined);
-    if (!siteId) { setError('Bitte einen Standort wählen oder neu anlegen.'); return; }
-    if (siteId === NEW && !siteName.trim()) { setError('Name des neuen Standorts fehlt.'); return; }
-    if (!buildingId) { setError('Bitte ein Gebäude wählen oder neu anlegen.'); return; }
-    if (buildingId === NEW && !buildingName.trim()) { setError('Name des neuen Gebäudes fehlt.'); return; }
-    if (!floorId) { setError('Bitte eine Etage wählen oder neu anlegen.'); return; }
-    if (floorId === NEW && !floorName.trim()) { setError('Name der neuen Etage fehlt.'); return; }
-    if (floorId === NEW && floorLevel.trim() !== '' && !Number.isInteger(Number(floorLevel))) {
-      setError('Ebene muss eine ganze Zahl sein.'); return;
+    if (!siteId) {
+      setError('Bitte einen Standort wählen oder neu anlegen.');
+      return;
     }
-    if (!roomName.trim()) { setError('Raumname ist erforderlich.'); return; }
+    if (siteId === NEW && !siteName.trim()) {
+      setError('Name des neuen Standorts fehlt.');
+      return;
+    }
+    if (!buildingId) {
+      setError('Bitte ein Gebäude wählen oder neu anlegen.');
+      return;
+    }
+    if (buildingId === NEW && !buildingName.trim()) {
+      setError('Name des neuen Gebäudes fehlt.');
+      return;
+    }
+    if (!floorId) {
+      setError('Bitte eine Etage wählen oder neu anlegen.');
+      return;
+    }
+    if (floorId === NEW && !floorName.trim()) {
+      setError('Name der neuen Etage fehlt.');
+      return;
+    }
+    if (floorId === NEW && floorLevel.trim() !== '' && !Number.isInteger(Number(floorLevel))) {
+      setError('Ebene muss eine ganze Zahl sein.');
+      return;
+    }
+    if (!roomName.trim()) {
+      setError('Raumname ist erforderlich.');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -267,14 +369,21 @@ export function RoomCreateDialog({
       }
       let floor: Floor | undefined = floors?.find((f) => String(f.id) === floorId);
       if (floorId === NEW) {
-        floor = (await api.post<Floor>('/floors', {
-          name: floorName.trim(), buildingId: building!.id,
-          level: floorLevel.trim() === '' ? null : Number(floorLevel),
-        })).data;
+        floor = (
+          await api.post<Floor>('/floors', {
+            name: floorName.trim(),
+            buildingId: building!.id,
+            level: floorLevel.trim() === '' ? null : Number(floorLevel),
+          })
+        ).data;
       }
-      const room = (await api.post<Room>('/rooms', {
-        name: roomName.trim(), floorId: floor!.id, description: description.trim() || null,
-      })).data;
+      const room = (
+        await api.post<Room>('/rooms', {
+          name: roomName.trim(),
+          floorId: floor!.id,
+          description: description.trim() || null,
+        })
+      ).data;
       // Kette lokal ergänzen, damit der RoomPicker den Raum sofort einordnen kann.
       const withChain: Room = {
         ...room,
@@ -300,55 +409,143 @@ export function RoomCreateDialog({
   };
 
   return (
-    <FormDialog open={open} title="Raum anlegen" onSubmit={submit} onCancel={close} loading={saving} error={error}
-      submitLabel="Anlegen">
+    <FormDialog
+      open={open}
+      title="Raum anlegen"
+      onSubmit={submit}
+      onCancel={close}
+      loading={saving}
+      error={error}
+      submitLabel="Anlegen"
+    >
       <Stack spacing={2} sx={{ mt: 1 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-          <TextField select label="Standort" value={siteId} fullWidth required
+          <TextField
+            select
+            label="Standort"
+            value={siteId}
+            fullWidth
+            required
             // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
             autoFocus
-            onChange={(e) => { setSiteId(e.target.value); setBuildingId(''); setFloorId(''); }}>
+            onChange={(e) => {
+              setSiteId(e.target.value);
+              setBuildingId('');
+              setFloorId('');
+            }}
+          >
             <MenuItem value="">— wählen —</MenuItem>
-            {sites?.map((s) => <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>)}
-            <MenuItem value={NEW}><em>+ Neuer Standort</em></MenuItem>
+            {sites?.map((s) => (
+              <MenuItem key={s.id} value={String(s.id)}>
+                {s.name}
+              </MenuItem>
+            ))}
+            <MenuItem value={NEW}>
+              <em>+ Neuer Standort</em>
+            </MenuItem>
           </TextField>
           {siteId === NEW && (
-            <TextField label="Name des Standorts" value={siteName} fullWidth required
-              onChange={(e) => setSiteName(e.target.value)} />
+            <TextField
+              label="Name des Standorts"
+              value={siteName}
+              fullWidth
+              required
+              onChange={(e) => setSiteName(e.target.value)}
+            />
           )}
         </Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-          <TextField select label="Gebäude" value={buildingId} fullWidth required disabled={!siteId}
-            onChange={(e) => { setBuildingId(e.target.value); setFloorId(''); }}>
+          <TextField
+            select
+            label="Gebäude"
+            value={buildingId}
+            fullWidth
+            required
+            disabled={!siteId}
+            onChange={(e) => {
+              setBuildingId(e.target.value);
+              setFloorId('');
+            }}
+          >
             <MenuItem value="">— wählen —</MenuItem>
-            {siteId !== NEW && buildings?.map((b) => <MenuItem key={b.id} value={String(b.id)}>{b.name}</MenuItem>)}
-            <MenuItem value={NEW}><em>+ Neues Gebäude</em></MenuItem>
+            {siteId !== NEW &&
+              buildings?.map((b) => (
+                <MenuItem key={b.id} value={String(b.id)}>
+                  {b.name}
+                </MenuItem>
+              ))}
+            <MenuItem value={NEW}>
+              <em>+ Neues Gebäude</em>
+            </MenuItem>
           </TextField>
           {buildingId === NEW && (
-            <TextField label="Name des Gebäudes" value={buildingName} fullWidth required
-              onChange={(e) => setBuildingName(e.target.value)} />
+            <TextField
+              label="Name des Gebäudes"
+              value={buildingName}
+              fullWidth
+              required
+              onChange={(e) => setBuildingName(e.target.value)}
+            />
           )}
         </Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-          <TextField select label="Etage" value={floorId} fullWidth required disabled={!buildingId}
-            onChange={(e) => setFloorId(e.target.value)}>
+          <TextField
+            select
+            label="Etage"
+            value={floorId}
+            fullWidth
+            required
+            disabled={!buildingId}
+            onChange={(e) => setFloorId(e.target.value)}
+          >
             <MenuItem value="">— wählen —</MenuItem>
-            {buildingId !== NEW && floors?.map((f) => <MenuItem key={f.id} value={String(f.id)}>{f.name}</MenuItem>)}
-            <MenuItem value={NEW}><em>+ Neue Etage</em></MenuItem>
+            {buildingId !== NEW &&
+              floors?.map((f) => (
+                <MenuItem key={f.id} value={String(f.id)}>
+                  {f.name}
+                </MenuItem>
+              ))}
+            <MenuItem value={NEW}>
+              <em>+ Neue Etage</em>
+            </MenuItem>
           </TextField>
           {floorId === NEW && (
             <>
-              <TextField label="Name der Etage" value={floorName} fullWidth required placeholder="z. B. 1. OG"
-                onChange={(e) => setFloorName(e.target.value)} />
-              <TextField label="Ebene (Zahl)" type="number" value={floorLevel} sx={{ minWidth: 100 }}
-                helperText="0 = EG" onChange={(e) => setFloorLevel(e.target.value)} />
+              <TextField
+                label="Name der Etage"
+                value={floorName}
+                fullWidth
+                required
+                placeholder="z. B. 1. OG"
+                onChange={(e) => setFloorName(e.target.value)}
+              />
+              <TextField
+                label="Ebene (Zahl)"
+                type="number"
+                value={floorLevel}
+                sx={{ minWidth: 100 }}
+                helperText="0 = EG"
+                onChange={(e) => setFloorLevel(e.target.value)}
+              />
             </>
           )}
         </Stack>
-        <TextField label="Raumname" value={roomName} fullWidth required placeholder="z. B. 214"
-          onChange={(e) => setRoomName(e.target.value)} />
-        <TextField label="Beschreibung" value={description} fullWidth multiline minRows={2}
-          onChange={(e) => setDescription(e.target.value)} />
+        <TextField
+          label="Raumname"
+          value={roomName}
+          fullWidth
+          required
+          placeholder="z. B. 214"
+          onChange={(e) => setRoomName(e.target.value)}
+        />
+        <TextField
+          label="Beschreibung"
+          value={description}
+          fullWidth
+          multiline
+          minRows={2}
+          onChange={(e) => setDescription(e.target.value)}
+        />
         <Box>
           <Alert severity="info" variant="outlined" sx={{ py: 0 }}>
             Fehlende Ebenen (Standort, Gebäude, Etage) werden zusammen mit dem Raum angelegt.

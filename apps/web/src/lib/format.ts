@@ -55,9 +55,7 @@ export function countLabel(count: number, singular: string, plural: string): str
 
 /** Voller Pfad eines Raums: Standort / Gebäude / Etage / Raum (soweit geladen). */
 export function roomLabel(r: Room): string {
-  return [r.floor?.building?.site?.name, r.floor?.building?.name, r.floor?.name, r.name]
-    .filter(Boolean)
-    .join(' / ');
+  return [r.floor?.building?.site?.name, r.floor?.building?.name, r.floor?.name, r.name].filter(Boolean).join(' / ');
 }
 
 /** VLAN-Zeile eines Ports: untagged-VLAN plus getaggte VLANs (leer wenn keins). */

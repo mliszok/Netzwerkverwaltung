@@ -3,7 +3,15 @@
 // Neue Seiten importieren ausschließlich von hier; Farbwerte liegen in theme.ts.
 
 import type {
-  DeviceStatus, DeviceType, NodeKind, PatchPanelMedium, PatchPlanAction, PatchPlanStatus, PortMode, PortStatus, Role,
+  DeviceStatus,
+  DeviceType,
+  NodeKind,
+  PatchPanelMedium,
+  PatchPlanAction,
+  PatchPlanStatus,
+  PortMode,
+  PortStatus,
+  Role,
 } from '../types';
 import { deviceStatusLabel, portStatusLabel } from '../theme';
 
@@ -34,17 +42,17 @@ export const ROLES: { value: Role; label: string }[] = [
   { value: 'TECHNICIAN', label: 'Techniker' },
   { value: 'READER', label: 'Leser' },
 ];
-export const roleLabel: Record<Role, string> = Object.fromEntries(
-  ROLES.map((r) => [r.value, r.label]),
-) as Record<Role, string>;
+export const roleLabel: Record<Role, string> = Object.fromEntries(ROLES.map((r) => [r.value, r.label])) as Record<
+  Role,
+  string
+>;
 export const labelRole = (r: string | null | undefined): string =>
   (r && (roleLabel as Record<string, string>)[r]) || (r ?? '');
 
 /** Geräte-Lebenszyklus (Reihenfolge für Auswahlfelder) – Labels stammen aus theme.ts. */
 export const DEVICE_STATUSES: DeviceStatus[] = ['PLANNED', 'ACTIVE', 'MAINTENANCE', 'DEFECTIVE', 'REPLACED', 'RETIRED'];
 export { deviceStatusLabel, portStatusLabel };
-export const labelDeviceStatus = (s: string | null | undefined): string =>
-  (s && deviceStatusLabel[s]) || (s ?? '');
+export const labelDeviceStatus = (s: string | null | undefined): string => (s && deviceStatusLabel[s]) || (s ?? '');
 export const labelPortStatus = (s: PortStatus | string | null | undefined): string =>
   (s && portStatusLabel[s]) || (s ?? '');
 

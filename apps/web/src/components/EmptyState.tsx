@@ -28,7 +28,13 @@ export interface EmptyStateProps {
  *   <EmptyState variant="filtered" onResetFilter={() => setSiteId(null)} />
  */
 export function EmptyState({
-  icon, title, description, action, variant = 'default', onResetFilter, compact = false,
+  icon,
+  title,
+  description,
+  action,
+  variant = 'default',
+  onResetFilter,
+  compact = false,
 }: EmptyStateProps) {
   const filtered = variant === 'filtered';
   const heading = title ?? (filtered ? 'Keine Treffer für die aktuellen Filter' : 'Keine Einträge');
@@ -37,33 +43,48 @@ export function EmptyState({
     <Box
       role="status"
       sx={{
-        display: 'flex', justifyContent: 'center', alignItems: 'center', textAlign: 'center',
-        py: compact ? 2 : 6, px: 2,
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        textAlign: 'center',
+        py: compact ? 2 : 6,
+        px: 2,
       }}
     >
       <Stack
         spacing={1}
         sx={{
-          alignItems: "center",
-          maxWidth: 460
-        }}>
+          alignItems: 'center',
+          maxWidth: 460,
+        }}
+      >
         <Box sx={{ fontSize: compact ? 32 : 48, color: 'text.disabled', display: 'flex' }} aria-hidden>
           {icon ?? (filtered ? <FilterAltOffIcon fontSize="inherit" /> : <InboxIcon fontSize="inherit" />)}
         </Box>
-        <Typography variant={compact ? 'subtitle1' : 'h6'} sx={{ fontWeight: 600 }}>{heading}</Typography>
-        {text && <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>{text}</Typography>}
+        <Typography variant={compact ? 'subtitle1' : 'h6'} sx={{ fontWeight: 600 }}>
+          {heading}
+        </Typography>
+        {text && (
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
+            {text}
+          </Typography>
+        )}
         {(action || (filtered && onResetFilter)) && (
           <Stack
             direction="row"
             spacing={1}
             useFlexGap
             sx={{
-              flexWrap: "wrap",
-              justifyContent: "center",
-              pt: 1
-            }}>
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              pt: 1,
+            }}
+          >
             {filtered && onResetFilter && (
               <Button variant="outlined" startIcon={<FilterAltOffIcon />} onClick={onResetFilter}>
                 Filter zurücksetzen

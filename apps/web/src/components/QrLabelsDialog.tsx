@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
-  Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, GlobalStyles, Typography,
-  useMediaQuery, useTheme,
+  Box,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  GlobalStyles,
+  Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 
@@ -33,7 +42,10 @@ const printStyles = (
  * (Papier), unabhängig vom App-Farbmodus.
  */
 export function QrLabelsDialog({
-  open, onClose, title, labels,
+  open,
+  onClose,
+  title,
+  labels,
 }: {
   open: boolean;
   onClose: () => void;
@@ -51,26 +63,41 @@ export function QrLabelsDialog({
     if (open) setSelected(new Set(labels.map((l) => String(l.id))));
   }, [open, labels]);
 
-  const toggle = (id: string) => setSelected((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const allSelected = labels.length > 0 && selected.size === labels.length;
   const setAll = (on: boolean) => setSelected(on ? new Set(labels.map((l) => String(l.id))) : new Set());
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth fullScreen={fullScreen} aria-labelledby="qr-dialog-title">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="md"
+      fullWidth
+      fullScreen={fullScreen}
+      aria-labelledby="qr-dialog-title"
+    >
       {printStyles}
-      <DialogTitle id="qr-dialog-title" className="qr-no-print">{title}</DialogTitle>
+      <DialogTitle id="qr-dialog-title" className="qr-no-print">
+        {title}
+      </DialogTitle>
       <DialogContent dividers>
         <Box className="qr-no-print" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
           <Button size="small" onClick={() => setAll(!allSelected)}>
             {allSelected ? 'Keine auswählen' : 'Alle auswählen'}
           </Button>
-          <Typography variant="body2" aria-live="polite" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="body2"
+            aria-live="polite"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {selected.size} von {labels.length} ausgewählt
           </Typography>
         </Box>
@@ -86,10 +113,21 @@ export function QrLabelsDialog({
                 key={l.id}
                 className={isSel ? undefined : 'qr-no-print'}
                 sx={{
-                  position: 'relative', width: 150, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1,
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center',
+                  position: 'relative',
+                  width: 150,
+                  p: 1,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  textAlign: 'center',
                   // Etikettenfarben = Papier (schwarz auf weiß), bewusst nicht themeabhängig.
-                  bgcolor: '#fff', color: '#000', breakInside: 'avoid', opacity: isSel ? 1 : 0.45,
+                  bgcolor: '#fff',
+                  color: '#000',
+                  breakInside: 'avoid',
+                  opacity: isSel ? 1 : 0.45,
                 }}
               >
                 <Checkbox
@@ -99,11 +137,14 @@ export function QrLabelsDialog({
                   onChange={() => toggle(id)}
                   sx={{ position: 'absolute', top: 2, right: 2, p: 0.25 }}
                   slotProps={{
-                    input: { 'aria-label': `Etikett ${l.title} drucken` }
+                    input: { 'aria-label': `Etikett ${l.title} drucken` },
                   }}
                 />
                 <QRCodeSVG value={`${origin}${l.path}`} size={104} level="M" aria-label={`QR-Code für ${l.title}`} />
-                <Typography variant="caption" sx={{ fontWeight: 700, mt: 0.5, lineHeight: 1.15, wordBreak: 'break-word' }}>
+                <Typography
+                  variant="caption"
+                  sx={{ fontWeight: 700, mt: 0.5, lineHeight: 1.15, wordBreak: 'break-word' }}
+                >
                   {l.title}
                 </Typography>
                 {l.sub && (
@@ -118,7 +159,12 @@ export function QrLabelsDialog({
       </DialogContent>
       <DialogActions className="qr-no-print">
         <Button onClick={onClose}>Schließen</Button>
-        <Button variant="contained" startIcon={<PrintIcon />} onClick={() => window.print()} disabled={selected.size === 0}>
+        <Button
+          variant="contained"
+          startIcon={<PrintIcon />}
+          onClick={() => window.print()}
+          disabled={selected.size === 0}
+        >
           Drucken ({selected.size})
         </Button>
       </DialogActions>

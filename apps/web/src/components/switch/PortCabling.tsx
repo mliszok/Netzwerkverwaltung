@@ -26,24 +26,50 @@ function SectionTitle({ icon, children }: { icon: ReactNode; children: ReactNode
       direction="row"
       spacing={0.75}
       sx={{
-        alignItems: "center",
-        color: 'text.secondary'
-      }}>
-      <Box sx={{ display: 'flex' }} aria-hidden>{icon}</Box>
-      <Typography variant="caption" component="h4" sx={{ fontWeight: 600 }}>{children}</Typography>
+        alignItems: 'center',
+        color: 'text.secondary',
+      }}
+    >
+      <Box sx={{ display: 'flex' }} aria-hidden>
+        {icon}
+      </Box>
+      <Typography variant="caption" component="h4" sx={{ fontWeight: 600 }}>
+        {children}
+      </Typography>
     </Stack>
   );
 }
 
 /** Eine bestehende Verbindung mit „Trennen"-Schaltfläche. */
-function Connected({ icon, children, onDisconnect, disabled, label }: {
-  icon: ReactNode; children: ReactNode; onDisconnect: () => void; disabled: boolean; label: string;
+function Connected({
+  icon,
+  children,
+  onDisconnect,
+  disabled,
+  label,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+  onDisconnect: () => void;
+  disabled: boolean;
+  label: string;
 }) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-      <Box sx={{ display: 'flex', color: 'text.secondary' }} aria-hidden>{icon}</Box>
-      <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} component="div">{children}</Typography>
-      <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={disabled} onClick={onDisconnect} aria-label={label}>
+      <Box sx={{ display: 'flex', color: 'text.secondary' }} aria-hidden>
+        {icon}
+      </Box>
+      <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} component="div">
+        {children}
+      </Typography>
+      <Button
+        size="small"
+        color="error"
+        startIcon={<LinkOffIcon />}
+        disabled={disabled}
+        onClick={onDisconnect}
+        aria-label={label}
+      >
         Trennen
       </Button>
     </Box>
@@ -56,8 +82,14 @@ type LazyList = 'panels' | 'outlets' | 'devices' | 'switches';
  * Hülle um ein Auswahlfeld, dessen Volliste erst bei Bedarf geladen wird: Zeigen
  * (Vorladen) oder Fokus auf das Feld aktiviert die zugehörige Abfrage.
  */
-function LazyField({ list, onActivate, children }: {
-  list: LazyList; onActivate: (list: LazyList) => void; children: ReactNode;
+function LazyField({
+  list,
+  onActivate,
+  children,
+}: {
+  list: LazyList;
+  onActivate: (list: LazyList) => void;
+  children: ReactNode;
 }) {
   return (
     <Box onPointerEnter={() => onActivate(list)} onFocusCapture={() => onActivate(list)}>
@@ -119,11 +151,13 @@ export function PortCabling({ port, sw }: PortCablingProps) {
   const { data: outlets } = useOutlets({ enabled: wants('outlets') });
   const { data: devices } = useDevices({ enabled: wants('devices') });
   const { data: targetSwitch } = useDetail<SwitchModel>(
-    queryKeys.switches.detail(targetSwitchId), `/switches/${targetSwitchId}`, { enabled: targetSwitchId !== '' },
+    queryKeys.switches.detail(targetSwitchId),
+    `/switches/${targetSwitchId}`,
+    { enabled: targetSwitchId !== '' },
   );
-  const { data: panel } = useDetail<PatchPanel>(
-    queryKeys.patchpanels.detail(panelId), `/patchpanels/${panelId}`, { enabled: panelId !== '' },
-  );
+  const { data: panel } = useDetail<PatchPanel>(queryKeys.patchpanels.detail(panelId), `/patchpanels/${panelId}`, {
+    enabled: panelId !== '',
+  });
 
   const invalidate = async () => {
     const keys = [
@@ -140,26 +174,44 @@ export function PortCabling({ port, sw }: PortCablingProps) {
   const linkDirect = useMutation({
     mutationFn: async (target: number | null) =>
       (await api.patch(`/ports/${port.id}/direct-link`, { targetPortId: target })).data,
-    onSuccess: async () => { await invalidate(); setTargetSwitchId(''); setTargetPortId(''); setError(undefined); },
+    onSuccess: async () => {
+      await invalidate();
+      setTargetSwitchId('');
+      setTargetPortId('');
+      setError(undefined);
+    },
     onError: (e) => setError(errorMessage(e)),
   });
   const linkPanel = useMutation({
     mutationFn: async (patchPanelPortId: number | null) =>
       (await api.patch(`/ports/${port.id}`, { patchPanelPortId })).data,
-    onSuccess: async () => { await invalidate(); setPanelId(''); setPpPortId(''); setError(undefined); },
+    onSuccess: async () => {
+      await invalidate();
+      setPanelId('');
+      setPpPortId('');
+      setError(undefined);
+    },
     onError: (e) => setError(errorMessage(e)),
   });
   const linkOutlet = useMutation({
     mutationFn: async ({ panelPortId, outlet }: { panelPortId: number; outlet: number | null }) =>
       (await api.patch(`/patchpanels/ports/${panelPortId}/link`, { outletId: outlet })).data,
-    onSuccess: async () => { await invalidate(); setOutletId(''); setError(undefined); },
+    onSuccess: async () => {
+      await invalidate();
+      setOutletId('');
+      setError(undefined);
+    },
     onError: (e) => setError(errorMessage(e)),
   });
   // Gerät direkt am Switch-Port an-/abklemmen (setzt Device.portId).
   const linkDevice = useMutation({
     mutationFn: async ({ devId, portId }: { devId: number; portId: number | null }) =>
       (await api.patch(`/devices/${devId}`, { portId })).data,
-    onSuccess: async () => { await invalidate(); setDeviceId(''); setError(undefined); },
+    onSuccess: async () => {
+      await invalidate();
+      setDeviceId('');
+      setError(undefined);
+    },
     onError: (e) => setError(errorMessage(e)),
   });
 
@@ -175,7 +227,13 @@ export function PortCabling({ port, sw }: PortCablingProps) {
   const directTargetPorts = (targetSwitch?.ports ?? [])
     .filter((p) => p.id !== port.id)
     .map((p) => {
-      const busyReason = p.linkedPort ? 'direkt verbunden' : p.patchPanelPort ? 'Patchfeld' : p.device ? 'Endgerät' : undefined;
+      const busyReason = p.linkedPort
+        ? 'direkt verbunden'
+        : p.patchPanelPort
+          ? 'Patchfeld'
+          : p.device
+            ? 'Endgerät'
+            : undefined;
       return { id: p.id, label: p.name, sub: busyReason, disabled: !!busyReason };
     });
 
@@ -183,22 +241,40 @@ export function PortCabling({ port, sw }: PortCablingProps) {
 
   return (
     <Stack spacing={1.5} component="section" aria-label="Verkabelung">
-      {error && <Alert severity="error" onClose={() => setError(undefined)}>{error}</Alert>}
+      {error && (
+        <Alert severity="error" onClose={() => setError(undefined)}>
+          {error}
+        </Alert>
+      )}
 
       {/* --- Patchfeld -------------------------------------------------- */}
       <SectionTitle icon={chainIcons.panel}>Patchfeld</SectionTitle>
       {pp ? (
         <>
-          <Connected icon={chainIcons.panel} disabled={busy} label="Patchfeld trennen" onDisconnect={() => linkPanel.mutate(null)}>
-            <EntityLink to={panelPortPath(pp.patchPanel?.id ?? pp.patchPanelId, pp.number)}>{pp.patchPanel?.name ?? 'Patchfeld'}</EntityLink>
+          <Connected
+            icon={chainIcons.panel}
+            disabled={busy}
+            label="Patchfeld trennen"
+            onDisconnect={() => linkPanel.mutate(null)}
+          >
+            <EntityLink to={panelPortPath(pp.patchPanel?.id ?? pp.patchPanelId, pp.number)}>
+              {pp.patchPanel?.name ?? 'Patchfeld'}
+            </EntityLink>
             {' · '}Port {pp.number}
           </Connected>
           {pp.linkedPanelPort ? (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 2 }}>
-              <Box sx={{ display: 'flex', color: 'text.secondary' }} aria-hidden>{chainIcons.link}</Box>
+              <Box sx={{ display: 'flex', color: 'text.secondary' }} aria-hidden>
+                {chainIcons.link}
+              </Box>
               <Typography variant="body2" component="div">
                 Strecke →{' '}
-                <EntityLink to={panelPortPath(pp.linkedPanelPort.patchPanel?.id ?? pp.linkedPanelPort.patchPanelId, pp.linkedPanelPort.number)}>
+                <EntityLink
+                  to={panelPortPath(
+                    pp.linkedPanelPort.patchPanel?.id ?? pp.linkedPanelPort.patchPanelId,
+                    pp.linkedPanelPort.number,
+                  )}
+                >
                   {pp.linkedPanelPort.patchPanel?.name ?? 'Patchfeld'}
                 </EntityLink>
                 {' · '}Port {pp.linkedPanelPort.number}
@@ -207,17 +283,33 @@ export function PortCabling({ port, sw }: PortCablingProps) {
             </Box>
           ) : pp.outlet ? (
             <Box sx={{ pl: 2 }}>
-              <Connected icon={chainIcons.outlet} disabled={busy} label="Datendose trennen"
-                onDisconnect={() => linkOutlet.mutate({ panelPortId: pp.id, outlet: null })}>
+              <Connected
+                icon={chainIcons.outlet}
+                disabled={busy}
+                label="Datendose trennen"
+                onDisconnect={() => linkOutlet.mutate({ panelPortId: pp.id, outlet: null })}
+              >
                 Datendose <EntityLink to={`/outlets/${pp.outlet.id}`}>{pp.outlet.label}</EntityLink>
-                {pp.outlet.room ? <> · <EntityLink to={`/rooms/${pp.outlet.room.id}`}>{pp.outlet.room.name}</EntityLink></> : ''}
+                {pp.outlet.room ? (
+                  <>
+                    {' '}
+                    · <EntityLink to={`/rooms/${pp.outlet.room.id}`}>{pp.outlet.room.name}</EntityLink>
+                  </>
+                ) : (
+                  ''
+                )}
               </Connected>
             </Box>
           ) : (
             <Stack spacing={1} sx={{ pl: 2 }}>
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>Datendose am Patchfeld-Port {pp.number} verbinden:</Typography>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                Datendose am Patchfeld-Port {pp.number} verbinden:
+              </Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Box sx={{ flex: 1 }}>
                   <LazyField list="outlets" onActivate={activate}>
@@ -232,8 +324,12 @@ export function PortCabling({ port, sw }: PortCablingProps) {
                     />
                   </LazyField>
                 </Box>
-                <Button size="small" variant="contained" disabled={busy || outletId === ''}
-                  onClick={() => linkOutlet.mutate({ panelPortId: pp.id, outlet: Number(outletId) })}>
+                <Button
+                  size="small"
+                  variant="contained"
+                  disabled={busy || outletId === ''}
+                  onClick={() => linkOutlet.mutate({ panelPortId: pp.id, outlet: Number(outletId) })}
+                >
                   Verbinden
                 </Button>
               </Box>
@@ -252,13 +348,17 @@ export function PortCabling({ port, sw }: PortCablingProps) {
             <EntitySelect
               label="Patchfeld"
               value={panelId}
-              onChange={(id) => { setPanelId(id); setPpPortId(''); }}
+              onChange={(id) => {
+                setPanelId(id);
+                setPpPortId('');
+              }}
               placeholder="suchen …"
               options={(panels ?? [])
                 // Nur Patchfelder am Standort des Switches anbieten (sofern bekannt).
                 .filter((p) => siteId == null || p.rack?.room?.floor?.building?.site?.id === siteId)
                 .map((p) => ({
-                  id: p.id, label: p.name,
+                  id: p.id,
+                  label: p.name,
                   sub: [p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer', p.rack?.name].filter(Boolean).join(' · '),
                 }))}
             />
@@ -271,20 +371,32 @@ export function PortCabling({ port, sw }: PortCablingProps) {
                 value={ppPortId}
                 onChange={setPpPortId}
                 options={freePanelPorts.map((p) => ({
-                  id: p.id, label: `Port ${p.number}`,
-                  sub: p.outlet ? `Datendose ${p.outlet.label}${p.outlet.room ? ` · ${p.outlet.room.name}` : ''}` : 'ohne Datendose',
+                  id: p.id,
+                  label: `Port ${p.number}`,
+                  sub: p.outlet
+                    ? `Datendose ${p.outlet.label}${p.outlet.room ? ` · ${p.outlet.room.name}` : ''}`
+                    : 'ohne Datendose',
                 }))}
               />
             </Box>
-            <Button size="small" variant="contained" disabled={busy || ppPortId === ''}
-              onClick={() => linkPanel.mutate(Number(ppPortId))}>
+            <Button
+              size="small"
+              variant="contained"
+              disabled={busy || ppPortId === ''}
+              onClick={() => linkPanel.mutate(Number(ppPortId))}
+            >
               Verbinden
             </Button>
           </Box>
           {panelId !== '' && panel && freePanelPorts.length === 0 && (
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>Keine freien Ports in diesem Patchfeld.</Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
+              Keine freien Ports in diesem Patchfeld.
+            </Typography>
           )}
         </>
       )}
@@ -302,8 +414,12 @@ export function PortCabling({ port, sw }: PortCablingProps) {
       {/* --- Endgerät (direkt) ------------------------------------------ */}
       <SectionTitle icon={chainIcons.device}>Endgerät (direkt am Port)</SectionTitle>
       {port.device ? (
-        <Connected icon={chainIcons.device} disabled={busy} label="Endgerät trennen"
-          onDisconnect={() => linkDevice.mutate({ devId: port.device!.id, portId: null })}>
+        <Connected
+          icon={chainIcons.device}
+          disabled={busy}
+          label="Endgerät trennen"
+          onDisconnect={() => linkDevice.mutate({ devId: port.device!.id, portId: null })}
+        >
           <EntityLink to={`/devices/${port.device.id}`}>{port.device.name}</EntityLink>
           {port.device.ipAddress ? ` · ${port.device.ipAddress}` : ''}
         </Connected>
@@ -325,12 +441,21 @@ export function PortCabling({ port, sw }: PortCablingProps) {
                 placeholder="suchen …"
                 options={(devices ?? [])
                   .filter((d) => d.outletId == null && (d.portId == null || d.portId === port.id))
-                  .map((d) => ({ id: d.id, label: d.name, sub: d.ipAddress ?? undefined, group: d.room?.name ?? 'Ohne Raum' }))}
+                  .map((d) => ({
+                    id: d.id,
+                    label: d.name,
+                    sub: d.ipAddress ?? undefined,
+                    group: d.room?.name ?? 'Ohne Raum',
+                  }))}
               />
             </LazyField>
           </Box>
-          <Button size="small" variant="contained" disabled={busy || deviceId === ''}
-            onClick={() => linkDevice.mutate({ devId: Number(deviceId), portId: port.id })}>
+          <Button
+            size="small"
+            variant="contained"
+            disabled={busy || deviceId === ''}
+            onClick={() => linkDevice.mutate({ devId: Number(deviceId), portId: port.id })}
+          >
             Anschließen
           </Button>
         </Box>
@@ -341,17 +466,30 @@ export function PortCabling({ port, sw }: PortCablingProps) {
       {/* --- Direkte Port-Verbindung (Uplink) ---------------------------- */}
       <SectionTitle icon={chainIcons.uplink}>Direkte Port-Verbindung (Uplink)</SectionTitle>
       {port.linkedPort ? (
-        <Connected icon={chainIcons.uplink} disabled={busy} label="Uplink trennen" onDisconnect={() => linkDirect.mutate(null)}>
-          {port.linkedPort.switch
-            ? <EntityLink to={`/switches/${port.linkedPort.switch.id}?port=${port.linkedPort.id}`}>{port.linkedPort.switch.hostname}</EntityLink>
-            : 'Switch'}
-          {' · '}{port.linkedPort.name}
+        <Connected
+          icon={chainIcons.uplink}
+          disabled={busy}
+          label="Uplink trennen"
+          onDisconnect={() => linkDirect.mutate(null)}
+        >
+          {port.linkedPort.switch ? (
+            <EntityLink to={`/switches/${port.linkedPort.switch.id}?port=${port.linkedPort.id}`}>
+              {port.linkedPort.switch.hostname}
+            </EntityLink>
+          ) : (
+            'Switch'
+          )}
+          {' · '}
+          {port.linkedPort.name}
           {port.linkDiscoverySource === 'LLDP' ? ' (automatisch erkannt)' : ''}
         </Connected>
       ) : directBlocked ? (
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           Für eine direkte Port-Verbindung zuerst Patchfeld bzw. Endgerät trennen.
         </Typography>
       ) : (
@@ -360,7 +498,10 @@ export function PortCabling({ port, sw }: PortCablingProps) {
             <EntitySelect
               label="Netzwerkknoten"
               value={targetSwitchId}
-              onChange={(sid) => { setTargetSwitchId(sid); setTargetPortId(''); }}
+              onChange={(sid) => {
+                setTargetSwitchId(sid);
+                setTargetPortId('');
+              }}
               placeholder="suchen …"
               options={directTargetSwitches}
             />
@@ -375,8 +516,12 @@ export function PortCabling({ port, sw }: PortCablingProps) {
                 options={directTargetPorts}
               />
             </Box>
-            <Button size="small" variant="contained" disabled={busy || targetPortId === ''}
-              onClick={() => linkDirect.mutate(Number(targetPortId))}>
+            <Button
+              size="small"
+              variant="contained"
+              disabled={busy || targetPortId === ''}
+              onClick={() => linkDirect.mutate(Number(targetPortId))}
+            >
               Verbinden
             </Button>
           </Box>

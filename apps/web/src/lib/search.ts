@@ -18,8 +18,7 @@ export const searchResultTypeLabel: Record<SearchResultType, string> = {
 };
 
 /** Beschriftung auch für unbekannte (neue) Treffertypen. */
-export const labelSearchResultType = (t: string): string =>
-  (searchResultTypeLabel as Record<string, string>)[t] ?? t;
+export const labelSearchResultType = (t: string): string => (searchResultTypeLabel as Record<string, string>)[t] ?? t;
 
 /**
  * Ziel-Route eines Treffers. Bevorzugt den vom Backend gelieferten `path`;

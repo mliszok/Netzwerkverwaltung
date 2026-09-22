@@ -33,7 +33,13 @@ export function generateOutletLabels(prefix: string, start: number, count: numbe
  * eine bestehende verknüpfen. Zeile/Reihe N entspricht Port N. Meldet das
  * Ergebnis über `onChange`.
  */
-export function PanelOutletFields({ portCount, rooms, outlets, onChange, allowCreateRoom = false }: {
+export function PanelOutletFields({
+  portCount,
+  rooms,
+  outlets,
+  onChange,
+  allowCreateRoom = false,
+}: {
   portCount: number;
   rooms: Room[];
   outlets: Outlet[];
@@ -109,9 +115,19 @@ export function PanelOutletFields({ portCount, rooms, outlets, onChange, allowCr
   return (
     <Stack spacing={2}>
       <Box>
-        <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Datendosen (optional)</Typography>
-        <ToggleButtonGroup exclusive size="small" color="primary" value={mode} aria-label="Datendosen"
-          onChange={(_, v) => { if (v) setMode(v); }}>
+        <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+          Datendosen (optional)
+        </Typography>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          color="primary"
+          value={mode}
+          aria-label="Datendosen"
+          onChange={(_, v) => {
+            if (v) setMode(v);
+          }}
+        >
           <ToggleButton value="none">Keine</ToggleButton>
           <ToggleButton value="create">Neu anlegen</ToggleButton>
           <ToggleButton value="link">Verknüpfen</ToggleButton>
@@ -120,24 +136,61 @@ export function PanelOutletFields({ portCount, rooms, outlets, onChange, allowCr
 
       {mode === 'create' && (
         <>
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Je Port eine Datendose – Zeile 1 = Port 1 usw. Bezeichnungen aus dem Muster erzeugt und frei editierbar.
           </Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField label="Präfix" value={prefix} placeholder="z. B. D-214-" fullWidth
-              onChange={(e) => { setManual(false); setPrefix(e.target.value); }} />
-            <TextField label="Start" type="number" value={start} sx={{ maxWidth: { sm: 110 } }}
-              onChange={(e) => { setManual(false); setStart(e.target.value); }} />
-            <TextField label="Stellen" type="number" value={padding} sx={{ maxWidth: { sm: 110 } }}
-              onChange={(e) => { setManual(false); setPadding(e.target.value); }} />
+            <TextField
+              label="Präfix"
+              value={prefix}
+              placeholder="z. B. D-214-"
+              fullWidth
+              onChange={(e) => {
+                setManual(false);
+                setPrefix(e.target.value);
+              }}
+            />
+            <TextField
+              label="Start"
+              type="number"
+              value={start}
+              sx={{ maxWidth: { sm: 110 } }}
+              onChange={(e) => {
+                setManual(false);
+                setStart(e.target.value);
+              }}
+            />
+            <TextField
+              label="Stellen"
+              type="number"
+              value={padding}
+              sx={{ maxWidth: { sm: 110 } }}
+              onChange={(e) => {
+                setManual(false);
+                setPadding(e.target.value);
+              }}
+            />
           </Stack>
 
           <Box>
-            <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Raumzuordnung</Typography>
-            <ToggleButtonGroup exclusive size="small" color="primary" value={roomMode} aria-label="Raumzuordnung"
-              onChange={(_, v) => { if (v) setRoomMode(v); }}>
+            <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+              Raumzuordnung
+            </Typography>
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              color="primary"
+              value={roomMode}
+              aria-label="Raumzuordnung"
+              onChange={(_, v) => {
+                if (v) setRoomMode(v);
+              }}
+            >
               <ToggleButton value="single">Ein Raum</ToggleButton>
               <ToggleButton value="groups">Raumgruppen</ToggleButton>
               <ToggleButton value="perPort">Je Port</ToggleButton>
@@ -145,79 +198,148 @@ export function PanelOutletFields({ portCount, rooms, outlets, onChange, allowCr
           </Box>
 
           {roomMode === 'single' && (
-            <RoomPicker rooms={allRooms} value={roomId} onChange={setRoomId} allowCreate={allowCreateRoom} onCreated={addRoom} />
+            <RoomPicker
+              rooms={allRooms}
+              value={roomId}
+              onChange={setRoomId}
+              allowCreate={allowCreateRoom}
+              onCreated={addRoom}
+            />
           )}
           {roomMode === 'groups' && (
             <>
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>
-                Ports bereichsweise Räumen zuordnen, z. B. „Ports 1–4 → Raum 214". Ports ohne Gruppe erhalten keinen Raum.
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                Ports bereichsweise Räumen zuordnen, z. B. „Ports 1–4 → Raum 214". Ports ohne Gruppe erhalten keinen
+                Raum.
               </Typography>
-              <RoomGroupsEditor groups={groups} onChange={setGroups} rooms={allRooms} max={Math.max(1, safePortCount)}
-                allowCreate={allowCreateRoom} onRoomCreated={addRoom} />
+              <RoomGroupsEditor
+                groups={groups}
+                onChange={setGroups}
+                rooms={allRooms}
+                max={Math.max(1, safePortCount)}
+                allowCreate={allowCreateRoom}
+                onRoomCreated={addRoom}
+              />
             </>
           )}
 
           {roomMode === 'perPort' ? (
-            <Stack spacing={1} sx={{ maxHeight: 360, overflowY: 'auto', pr: 1 }} role="list" aria-label="Datendosen je Port">
+            <Stack
+              spacing={1}
+              sx={{ maxHeight: 360, overflowY: 'auto', pr: 1 }}
+              role="list"
+              aria-label="Datendosen je Port"
+            >
               {portNumbers.map((pn) => (
-                <Stack key={pn} direction="row" spacing={1} role="listitem" sx={{
-                  alignItems: "center"
-                }}>
-                  <Typography variant="body2" sx={{ width: 56, flexShrink: 0 }}>Port {pn}</Typography>
-                  <TextField size="small" label="Bezeichnung" value={lines[pn - 1] ?? ''} sx={{ flex: '1 1 140px' }}
+                <Stack
+                  key={pn}
+                  direction="row"
+                  spacing={1}
+                  role="listitem"
+                  sx={{
+                    alignItems: 'center',
+                  }}
+                >
+                  <Typography variant="body2" sx={{ width: 56, flexShrink: 0 }}>
+                    Port {pn}
+                  </Typography>
+                  <TextField
+                    size="small"
+                    label="Bezeichnung"
+                    value={lines[pn - 1] ?? ''}
+                    sx={{ flex: '1 1 140px' }}
                     onChange={(e) => setLine(pn - 1, e.target.value)}
                     slotProps={{
-                      htmlInput: { 'aria-label': `Bezeichnung Port ${pn}` }
-                    }} />
+                      htmlInput: { 'aria-label': `Bezeichnung Port ${pn}` },
+                    }}
+                  />
                   <Box sx={{ flex: '1 1 180px', minWidth: 160 }}>
-                    <RoomSelect rooms={allRooms} options={roomOpts} value={perPortRooms[pn] ?? ''}
-                      onChange={(id) => setPerPortRooms((m) => {
-                        const next = { ...m };
-                        if (id === '') delete next[pn]; else next[pn] = id;
-                        return next;
-                      })}
-                      allowCreate={allowCreateRoom} onCreated={addRoom} />
+                    <RoomSelect
+                      rooms={allRooms}
+                      options={roomOpts}
+                      value={perPortRooms[pn] ?? ''}
+                      onChange={(id) =>
+                        setPerPortRooms((m) => {
+                          const next = { ...m };
+                          if (id === '') delete next[pn];
+                          else next[pn] = id;
+                          return next;
+                        })
+                      }
+                      allowCreate={allowCreateRoom}
+                      onCreated={addRoom}
+                    />
                   </Box>
                 </Stack>
               ))}
             </Stack>
           ) : (
-            <TextField value={text} onChange={(e) => { setManual(true); setManualText(e.target.value); }}
-              multiline minRows={4} maxRows={14} fullWidth label="Bezeichnungen (eine je Zeile)"
-              helperText={`${labelCount} von ${safePortCount} Ports mit Datendose – leere Zeilen lassen den jeweiligen Port frei`} />
+            <TextField
+              value={text}
+              onChange={(e) => {
+                setManual(true);
+                setManualText(e.target.value);
+              }}
+              multiline
+              minRows={4}
+              maxRows={14}
+              fullWidth
+              label="Bezeichnungen (eine je Zeile)"
+              helperText={`${labelCount} von ${safePortCount} Ports mit Datendose – leere Zeilen lassen den jeweiligen Port frei`}
+            />
           )}
         </>
       )}
 
       {mode === 'link' && (
         <>
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Bestehende Datendose je Port zuordnen (bereits verbundene Datendosen werden nicht angeboten).
           </Typography>
-          <Stack spacing={1} sx={{ maxHeight: 320, overflowY: 'auto', pr: 1 }} role="list" aria-label="Datendosen verknüpfen">
+          <Stack
+            spacing={1}
+            sx={{ maxHeight: 320, overflowY: 'auto', pr: 1 }}
+            role="list"
+            aria-label="Datendosen verknüpfen"
+          >
             {portNumbers.map((pn) => {
               // Schon anderswo gewählte Dosen für diesen Port sperren (Doppelbelegung vermeiden).
               const chosenElsewhere = new Set(
-                Object.entries(links).filter(([p]) => Number(p) !== pn).map(([, id]) => id),
+                Object.entries(links)
+                  .filter(([p]) => Number(p) !== pn)
+                  .map(([, id]) => id),
               );
               return (
                 <Box key={pn} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} role="listitem">
-                  <Typography variant="body2" sx={{ width: 64, flexShrink: 0 }}>Port {pn}</Typography>
+                  <Typography variant="body2" sx={{ width: 64, flexShrink: 0 }}>
+                    Port {pn}
+                  </Typography>
                   <Box sx={{ flex: 1 }}>
                     <EntitySelect
                       label="Datendose"
                       value={links[pn] ?? ''}
-                      onChange={(id) => setLinks((m) => {
-                        const next = { ...m };
-                        if (id === '') delete next[pn]; else next[pn] = id;
-                        return next;
-                      })}
+                      onChange={(id) =>
+                        setLinks((m) => {
+                          const next = { ...m };
+                          if (id === '') delete next[pn];
+                          else next[pn] = id;
+                          return next;
+                        })
+                      }
                       options={freeOutlets.map((o) => ({
-                        id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum',
+                        id: o.id,
+                        label: o.label,
+                        group: o.room?.name ?? 'Ohne Raum',
                         disabled: chosenElsewhere.has(o.id),
                       }))}
                     />

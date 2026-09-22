@@ -21,7 +21,14 @@ interface DeviceForm {
   serialNumber: string;
   description: string;
 }
-const EMPTY: DeviceForm = { name: '', categoryId: '', rackUnits: '1', managementIp: '', serialNumber: '', description: '' };
+const EMPTY: DeviceForm = {
+  name: '',
+  categoryId: '',
+  rackUnits: '1',
+  managementIp: '',
+  serialNumber: '',
+  description: '',
+};
 
 function toForm(d: RackDevice): DeviceForm {
   return {
@@ -35,7 +42,12 @@ function toForm(d: RackDevice): DeviceForm {
 }
 
 /** Anlegen/Bearbeiten eines Rack-Geräts. Beim Anlegen landet es im Rack-„Tray". */
-export function RackDeviceDialog({ open, onClose, rackId, device }: {
+export function RackDeviceDialog({
+  open,
+  onClose,
+  rackId,
+  device,
+}: {
   open: boolean;
   onClose: () => void;
   rackId: number;
@@ -52,8 +64,12 @@ export function RackDeviceDialog({ open, onClose, rackId, device }: {
 
   // Formular bei jedem Öffnen aus dem Gerät (oder leer) befüllen.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Formular beim Öffnen zurücksetzen; der Dialog bleibt gemountet
-    if (open) { setForm(device ? toForm(device) : EMPTY); setError(undefined); }
+    if (open) {
+      /* eslint-disable react-hooks/set-state-in-effect -- Formular beim Öffnen zurücksetzen; der Dialog bleibt gemountet */
+      setForm(device ? toForm(device) : EMPTY);
+      setError(undefined);
+      /* eslint-enable react-hooks/set-state-in-effect */
+    }
   }, [open, device]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: queryKeys.racks.detail(rackId) });
@@ -85,19 +101,37 @@ export function RackDeviceDialog({ open, onClose, rackId, device }: {
   });
 
   const del = useMutation({
-    mutationFn: async () => { if (device) await api.delete(`/rack-devices/${device.id}`); },
-    onSuccess: () => { refresh(); toast.success('Rack-Gerät gelöscht.'); setConfirmDelete(false); onClose(); },
+    mutationFn: async () => {
+      if (device) await api.delete(`/rack-devices/${device.id}`);
+    },
+    onSuccess: () => {
+      refresh();
+      toast.success('Rack-Gerät gelöscht.');
+      setConfirmDelete(false);
+      onClose();
+    },
     onError: (e) => setDeleteError(errorMessage(e)),
   });
 
   const submit = async () => {
     setError(undefined);
-    if (!form.name.trim()) { setError('Name ist erforderlich.'); return; }
-    if (!form.categoryId) { setError('Bitte eine Kategorie wählen.'); return; }
-    if (form.rackUnits.trim() !== '' && (!Number.isInteger(Number(form.rackUnits)) || Number(form.rackUnits) < 1)) {
-      setError('Höhe muss eine positive ganze Zahl (HE) sein.'); return;
+    if (!form.name.trim()) {
+      setError('Name ist erforderlich.');
+      return;
     }
-    try { await save.mutateAsync(); } catch { /* Meldung steht in error */ }
+    if (!form.categoryId) {
+      setError('Bitte eine Kategorie wählen.');
+      return;
+    }
+    if (form.rackUnits.trim() !== '' && (!Number.isInteger(Number(form.rackUnits)) || Number(form.rackUnits) < 1)) {
+      setError('Höhe muss eine positive ganze Zahl (HE) sein.');
+      return;
+    }
+    try {
+      await save.mutateAsync();
+    } catch {
+      /* Meldung steht in error */
+    }
   };
 
   return (
@@ -109,48 +143,107 @@ export function RackDeviceDialog({ open, onClose, rackId, device }: {
         onCancel={onClose}
         loading={save.isPending || del.isPending}
         error={error}
-        secondaryActions={device && (
-          <Button color="error" startIcon={<DeleteIcon />} disabled={del.isPending}
-            onClick={() => { setDeleteError(undefined); setConfirmDelete(true); }}>
-            Löschen
-          </Button>
-        )}
+        secondaryActions={
+          device && (
+            <Button
+              color="error"
+              startIcon={<DeleteIcon />}
+              disabled={del.isPending}
+              onClick={() => {
+                setDeleteError(undefined);
+                setConfirmDelete(true);
+              }}
+            >
+              Löschen
+            </Button>
+          )
+        }
       >
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField label="Name" value={form.name} required fullWidth
+          <TextField
+            label="Name"
+            value={form.name}
+            required
+            fullWidth
             // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
             autoFocus
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-          <Stack direction="row" spacing={1} sx={{
-            alignItems: "center"
-          }}>
-            <TextField select label="Kategorie" value={form.categoryId} fullWidth required
-              onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}>
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+          />
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: 'center',
+            }}
+          >
+            <TextField
+              select
+              label="Kategorie"
+              value={form.categoryId}
+              fullWidth
+              required
+              onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
+            >
               {categories?.map((c) => (
                 <MenuItem key={c.id} value={String(c.id)}>
-                  <Box component="span" aria-hidden sx={{ display: 'inline-block', width: 12, height: 12, borderRadius: '3px', bgcolor: c.color, mr: 1, verticalAlign: 'middle' }} />
+                  <Box
+                    component="span"
+                    aria-hidden
+                    sx={{
+                      display: 'inline-block',
+                      width: 12,
+                      height: 12,
+                      borderRadius: '3px',
+                      bgcolor: c.color,
+                      mr: 1,
+                      verticalAlign: 'middle',
+                    }}
+                  />
                   {c.name}
                 </MenuItem>
               ))}
             </TextField>
-            <Button startIcon={<CategoryIcon />} size="small" sx={{ whiteSpace: 'nowrap' }}
-              onClick={() => setManageCats(true)}>
+            <Button
+              startIcon={<CategoryIcon />}
+              size="small"
+              sx={{ whiteSpace: 'nowrap' }}
+              onClick={() => setManageCats(true)}
+            >
               Verwalten
             </Button>
           </Stack>
           <Stack direction="row" spacing={2}>
-            <TextField label="Höhe (HE)" type="number" value={form.rackUnits} sx={{ maxWidth: 120 }}
+            <TextField
+              label="Höhe (HE)"
+              type="number"
+              value={form.rackUnits}
+              sx={{ maxWidth: 120 }}
               onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))}
               slotProps={{
-                htmlInput: { min: 1 }
-              }} />
-            <TextField label="Management-IP" value={form.managementIp} fullWidth
-              onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))} />
+                htmlInput: { min: 1 },
+              }}
+            />
+            <TextField
+              label="Management-IP"
+              value={form.managementIp}
+              fullWidth
+              onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))}
+            />
           </Stack>
-          <TextField label="Seriennummer" value={form.serialNumber} fullWidth
-            onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))} />
-          <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+          <TextField
+            label="Seriennummer"
+            value={form.serialNumber}
+            fullWidth
+            onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))}
+          />
+          <TextField
+            label="Beschreibung"
+            value={form.description}
+            multiline
+            minRows={2}
+            fullWidth
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+          />
         </Stack>
       </FormDialog>
 
@@ -162,7 +255,13 @@ export function RackDeviceDialog({ open, onClose, rackId, device }: {
         confirmLabel="Löschen"
         loading={del.isPending}
         error={deleteError}
-        onConfirm={async () => { try { await del.mutateAsync(); } catch { /* Meldung in deleteError */ } }}
+        onConfirm={async () => {
+          try {
+            await del.mutateAsync();
+          } catch {
+            /* Meldung in deleteError */
+          }
+        }}
         onCancel={() => setConfirmDelete(false)}
       />
 
