@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.50.3",
+      "date": "2026-09-22",
+      "title": "Veröffentlichungsablauf stabilisiert",
+      "added": [],
+      "changed": [
+        "Die Emulationsschicht für den ARM-Build ist auf eine feste Fassung gesetzt statt auf ein wanderndes Etikett, und ein hängender Build bricht jetzt nach 45 Minuten ab statt nach sechs Stunden. Betrifft nur den Bauvorgang, nicht die Anwendung."
+      ],
+      "fixed": [],
+      "security": []
+    },
+    {
       "version": "1.50.2",
       "date": "2026-09-22",
       "title": "Wartung: Build-Werkzeuge und einheitliche Codeformatierung",
