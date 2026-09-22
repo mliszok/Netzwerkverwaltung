@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.50.1",
+      "date": "2026-09-22",
+      "title": "Update über die Oberfläche bricht nicht mehr am Schreibschutz ab",
+      "added": [],
+      "changed": [],
+      "fixed": [
+        "Ein Update über die Oberfläche brach mit „Permission denied\" bei den Installationsskripten ab. Die Skripte werden bewusst schreibgeschützt ausgeliefert; beim nächsten Update konnte der Update-Dienst sie deshalb nicht mehr ersetzen. Er schreibt sie jetzt unter einem Zwischennamen und benennt sie um – das gelingt auch bei schreibgeschützten Dateien und hinterlässt bei einem Abbruch nichts Halbfertiges."
+      ],
+      "security": []
+    },
+    {
       "version": "1.50.0",
       "date": "2026-09-22",
       "title": "Neues Fundament der Oberfläche",
