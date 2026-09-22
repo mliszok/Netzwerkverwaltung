@@ -21,7 +21,8 @@ import { api } from '../../api/client';
 import { queryKeys, useTenants } from '../../api/queries';
 import { useTenant } from '../../store/tenant';
 import { errorMessage, errorStatus, formatDateTime } from '../../lib/format';
-import { downloadJson, today } from './password';
+import { downloadExport } from '../../lib/download';
+import { today } from './password';
 
 interface BackupPreview {
   valid: boolean;
@@ -29,8 +30,12 @@ interface BackupPreview {
   tenantName?: string | null;
   exportedAt?: string | null;
   counts?: Record<string, number>;
+  /** Rack-Fotos im Archiv (`assignable` = einem Rack der Sicherung zuordenbar). */
+  photos?: { total: number; assignable: number };
   /** Befunde der Strukturprüfung („pfad: meldung"). */
   issues: string[];
+  /** Hinweise, die den Import nicht verhindern (übersprungene Archiv-Einträge). */
+  notes?: string[];
 }
 
 /** Lesbare Bezeichnungen der Zähler in Vorschau und Import-Ergebnis. */
@@ -92,7 +97,10 @@ function IssueList({ issues, severity }: { issues: string[]; severity: 'error' |
   );
 }
 
-/** Tab „Sicherung" (Admin): Mandanten-Backup als JSON exportieren / geführt importieren. */
+/** Für Dateinamen entschärfter Mandantenname (wie serverseitig). */
+const safeName = (name: string) => name.replace(/[^\w.-]+/g, '_');
+
+/** Tab „Sicherung" (Admin): Mandanten-Backup als ZIP exportieren / geführt importieren. */
 export default function BackupTab() {
   const qc = useQueryClient();
   const reloadTenants = useTenant((s) => s.load);
@@ -103,8 +111,10 @@ export default function BackupTab() {
   const [errorIssues, setErrorIssues] = useState<string[]>([]);
   const [info, setInfo] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
-  // Geführter Import: erst Vorschau, dann bestätigen.
-  const [preview, setPreview] = useState<{ backup: unknown; data: BackupPreview } | null>(null);
+  // Geführter Import: erst Vorschau, dann bestätigen. Die gewählte Datei bleibt
+  // erhalten – der Import lädt dieselbe Datei erneut hoch (das Archiv wird
+  // bewusst nicht im Browser entpackt).
+  const [preview, setPreview] = useState<{ file: File; data: BackupPreview } | null>(null);
 
   const onPickFile = async (file: File) => {
     setError(undefined);
@@ -112,11 +122,12 @@ export default function BackupTab() {
     setInfo(undefined);
     setPreview(null);
     try {
-      const backup = JSON.parse(await file.text());
-      const data = (await api.post<BackupPreview>('/backup/preview', { backup })).data;
-      setPreview({ backup, data: { ...data, issues: data.issues ?? [] } });
+      const form = new FormData();
+      form.append('file', file);
+      const data = (await api.post<BackupPreview>('/backup/preview', form)).data;
+      setPreview({ file, data: { ...data, issues: data.issues ?? [] } });
     } catch (e) {
-      setError(e instanceof SyntaxError ? 'Die Datei ist kein gültiges JSON.' : errorMessage(e));
+      setError(errorMessage(e));
       setErrorIssues(issuesFromError(e));
     } finally {
       if (fileRef.current) fileRef.current.value = '';
@@ -132,11 +143,10 @@ export default function BackupTab() {
       setError('Kein Mandant ausgewählt.');
       return;
     }
+    const tenantName = tenants?.find((t) => String(t.id) === id)?.name ?? `tenant-${id}`;
     try {
-      const { data } = await api.get<{ tenant: { name: string } }>(`/backup/tenant/${id}/export`);
-      const tenantName = data.tenant?.name ?? `tenant-${id}`;
-      const safe = tenantName.replace(/[^\w.-]+/g, '_');
-      downloadJson(`backup-${safe}-${today()}.json`, data);
+      // Antwort ist ein ZIP-Archiv (backup.json + Rack-Fotos), daher als Datei.
+      await downloadExport(`/backup/tenant/${id}/export`, `backup-${safeName(tenantName)}-${today()}.zip`);
       setInfo(`Sicherung von „${tenantName}" heruntergeladen (der Export wird im Änderungsprotokoll vermerkt).`);
     } catch (e) {
       setError(errorMessage(e));
@@ -144,13 +154,27 @@ export default function BackupTab() {
   };
 
   const importMut = useMutation({
-    mutationFn: async (backup: unknown) =>
-      (await api.post<{ name: string; counts: Record<string, number> }>('/backup/import', { backup })).data,
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return (
+        await api.post<{
+          name: string;
+          counts: Record<string, number>;
+          photos?: { imported: number; skipped: number };
+        }>('/backup/import', form)
+      ).data;
+    },
     onSuccess: async (res) => {
       setError(undefined);
       setErrorIssues([]);
       setPreview(null);
-      setInfo(`Mandant „${res.name}" importiert (${countText(res.counts) || 'keine Datensätze'}).`);
+      const fotos = res.photos?.imported
+        ? `, ${res.photos.imported} Rack-Foto(s)`
+        : res.photos?.skipped
+          ? ', keine Rack-Fotos'
+          : '';
+      setInfo(`Mandant „${res.name}" importiert (${countText(res.counts) || 'keine Datensätze'}${fotos}).`);
       await qc.invalidateQueries({ queryKey: queryKeys.tenants.all });
       await reloadTenants();
     },
@@ -174,9 +198,11 @@ export default function BackupTab() {
             mb: 2,
           }}
         >
-          Exportiert bzw. importiert einen kompletten Mandanten als JSON-Datei (Standorte, Hardware, VLANs, Subnetze,
-          IP-Reservierungen, Verkabelung, Patchpläne). Benutzer, Änderungsprotokoll und Rack-Fotos sind nicht enthalten.
-          Ein Import legt stets einen <strong>neuen</strong> Mandanten an.
+          Exportiert bzw. importiert einen kompletten Mandanten als ZIP-Archiv: <code>backup.json</code> (Standorte,
+          Hardware, VLANs, Subnetze, IP-Reservierungen, Verkabelung, Patchpläne) und die Rack-Fotos unter{' '}
+          <code>photos/</code>. Benutzer und Änderungsprotokoll sind nicht enthalten. Ältere Sicherungen im reinen
+          JSON-Format können weiterhin eingelesen werden. Ein Import legt stets einen <strong>neuen</strong> Mandanten
+          an.
         </Typography>
 
         {error && (
@@ -230,12 +256,12 @@ export default function BackupTab() {
           Importieren
         </Typography>
         <Button startIcon={<UploadFileIcon />} disabled={importMut.isPending} onClick={() => fileRef.current?.click()}>
-          Backup-Datei wählen
+          Backup-Datei wählen (ZIP oder JSON)
         </Button>
         <input
           ref={fileRef}
           type="file"
-          accept=".json,application/json"
+          accept=".zip,.json,application/zip,application/json"
           hidden
           aria-label="Backup-Datei wählen"
           onChange={(e) => {
@@ -262,15 +288,33 @@ export default function BackupTab() {
               }}
             >
               {countText(preview.data.counts) || 'Keine Datensätze'}
+              {preview.data.photos && preview.data.photos.total > 0 && (
+                <>
+                  {' · '}
+                  {preview.data.photos.assignable} von {preview.data.photos.total} Rack-Foto(s) werden übernommen
+                </>
+              )}
             </Typography>
             {preview.data.issues.length > 0 && (
               <IssueList issues={preview.data.issues} severity={preview.data.valid ? 'warning' : 'error'} />
+            )}
+            {/* Hinweise (übersprungene Archiv-Einträge) verhindern den Import nicht. */}
+            {(preview.data.notes?.length ?? 0) > 0 && (
+              <Alert severity="info" sx={{ mt: 1 }}>
+                <List dense disablePadding sx={{ maxHeight: 160, overflow: 'auto' }}>
+                  {preview.data.notes!.slice(0, MAX_ISSUES).map((m, i) => (
+                    <ListItem key={i} disablePadding>
+                      <ListItemText primary={m} slotProps={{ primary: { variant: 'body2' } }} />
+                    </ListItem>
+                  ))}
+                </List>
+              </Alert>
             )}
             <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
               <Button
                 variant="contained"
                 disabled={!preview.data.valid || importMut.isPending}
-                onClick={() => importMut.mutate(preview.backup)}
+                onClick={() => importMut.mutate(preview.file)}
               >
                 {importMut.isPending ? 'Importiere …' : 'Als neuen Mandanten importieren'}
               </Button>

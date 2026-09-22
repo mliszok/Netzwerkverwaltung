@@ -39,6 +39,7 @@ import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
+import { SavedViews, viewId, viewText } from '../components/SavedViews';
 import type { PanelOutletInput } from '../components/PanelOutletFields';
 import {
   EMPTY_PANEL_FORM,
@@ -157,6 +158,10 @@ export function PatchPanels() {
               label="Patchfelder durchsuchen"
             />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
+            <SavedViews
+              scope="patchpanels"
+              fields={{ site: viewId(siteId, setSiteId), search: viewText(search, setSearch) }}
+            />
             {q.data && (
               <Typography
                 variant="body2"

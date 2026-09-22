@@ -35,6 +35,7 @@ import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
+import { SavedViews, viewText } from '../components/SavedViews';
 import { BulkVlanDialog } from '../components/vlan/BulkVlanDialog';
 import type { Vlan } from '../types';
 
@@ -118,6 +119,7 @@ export function Vlans() {
               placeholder="VLAN-ID, Name, Beschreibung …"
               label="VLANs durchsuchen"
             />
+            <SavedViews scope="vlans" fields={{ search: viewText(search, setSearch) }} />
             {q.data && (
               <Typography
                 variant="body2"

@@ -3,6 +3,9 @@ import { PortMedium, PortStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
+// Nur der Typ der Scan-Zusammenfassung – reiner Typ-Import, damit das Dashboard
+// zur Laufzeit nicht vom Topologiemodul (und dessen SNMP-Abhaengigkeit) abhaengt.
+import type { TopologyScanSummary } from '../topology/topology.module';
 
 @Injectable()
 export class DashboardService {
@@ -92,7 +95,7 @@ export class DashboardService {
     // `link` = relativer Pfad zur betroffenen Stelle (für Klick-Navigation).
     const issues: { type: string; message: string; objectType: string; objectId: number; link: string }[] = [];
 
-    const [ports, outlets, devices, switches] = await Promise.all([
+    const [ports, outlets, devices, switches, lastScan] = await Promise.all([
       // Nur Ports, die für eine der Port-Prüfungen relevant sind (aktiv oder Link down).
       this.prisma.port.findMany({
         where: { switch: { tenantId }, OR: [{ status: PortStatus.ACTIVE }, { linkActive: false }] },
@@ -127,6 +130,12 @@ export class DashboardService {
         where: { tenantId, NOT: { managementIp: null } },
         select: { id: true, hostname: true, managementIp: true },
         orderBy: { id: 'asc' },
+      }),
+      // Juengster Topologie-Scan samt Soll/Ist-Kennzahlen (s. TopologyScanSummary).
+      this.prisma.topologyScan.findFirst({
+        where: { tenantId },
+        orderBy: { startedAt: 'desc' },
+        select: { id: true, summary: true },
       }),
     ]);
 
@@ -251,6 +260,28 @@ export class DashboardService {
           link: o.kind === 'switch' ? `/switches/${o.id}` : `/devices/${o.id}`,
         });
       }
+    }
+
+    // Soll/Ist-Abweichungen des letzten Topologie-Scans. Zeitgesteuerte Laeufe
+    // melden sich nirgends von selbst – ueber die Konsistenzpruefung fallen sie
+    // beim naechsten Oeffnen der Anwendung auf. Die Kennzahlen stammen aus der
+    // Zusammenfassung des Scans, es wird kein zweiter Abgleich gerechnet.
+    const scanSummary = (lastScan?.summary ?? null) as TopologyScanSummary | null;
+    const scanDrift = scanSummary?.drift;
+    if (lastScan && scanDrift && (scanDrift.undocumented > 0 || scanDrift.missing > 0)) {
+      const teile = [
+        scanDrift.undocumented > 0 ? `${scanDrift.undocumented} nicht dokumentiert` : null,
+        scanDrift.missing > 0 ? `${scanDrift.missing} im Scan nicht bestätigt` : null,
+      ].filter((t): t is string => t !== null);
+      issues.push({
+        type: 'TOPOLOGIE_ABWEICHUNG',
+        message:
+          `${scanSummary?.automatic ? 'Zeitgesteuerter' : 'Letzter'} Topologie-Scan meldet Abweichungen ` +
+          `zwischen Soll und Ist: ${teile.join(', ')}`,
+        objectType: 'Topology',
+        objectId: lastScan.id,
+        link: '/topology?view=drift',
+      });
     }
 
     return { count: issues.length, issues };

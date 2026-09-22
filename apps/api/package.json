@@ -1,6 +1,6 @@
 {
   "name": "@netzwerkverwaltung/api",
-  "version": "1.50.3",
+  "version": "1.51.0",
   "private": true,
   "description": "NestJS REST-API fuer das Netzwerkverwaltungssystem",
   "scripts": {
@@ -31,6 +31,7 @@
     "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "fflate": "^0.8.3",
     "helmet": "^8.3.0",
     "net-snmp": "^3.29.1",
     "passport": "^0.7.0",
@@ -56,7 +57,6 @@
     "@types/pg": "^8.23.1",
     "@types/supertest": "^6.0.3",
     "dotenv-cli": "^11.0.0",
-    "fflate": "^0.8.3",
     "jest": "^30.5.2",
     "supertest": "^7.2.2",
     "ts-jest": "^29.4.12",

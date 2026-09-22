@@ -3,7 +3,7 @@
 Zwei sich ergänzende Ebenen:
 
 1. **Voll-Backup der Datenbank** (Ausfallsicherung, alle Mandanten + Benutzer + Audit) – `pg_dump`.
-2. **Mandanten-Backup in der App** (Export/Import einzelner Mandanten als JSON) – Einstellungen → *Sicherung*.
+2. **Mandanten-Backup in der App** (Export/Import einzelner Mandanten als ZIP-Archiv) – Einstellungen → *Sicherung*.
 
 ---
 
@@ -63,25 +63,54 @@ einspielen. Die Prisma-Migrationen sind im Dump enthalten; ein erneutes
 
 ---
 
-## 2. Mandanten-Backup in der App (JSON)
+## 2. Mandanten-Backup in der App (ZIP)
 
 **Einstellungen → Sicherung** (nur Administrator).
 
-- **Exportieren:** Mandant wählen → *Exportieren* → lädt `backup-<mandant>-<datum>.json` herunter.
-  Enthält Standorte, Racks (inkl. Rack-Geräte/Kategorien), VLANs, Subnetze, IP-Reservierungen,
-  Switches/Ports (inkl. Uplinks), Patchfelder (inkl. LWL-Strecken), Datendosen, Geräte (inkl.
-  Lifecycle-Feldern) und Patchpläne des Mandanten. Jeder Export wird im Änderungsprotokoll als
-  Aktion `EXPORT` festgehalten (DSGVO-Nachvollziehbarkeit).
-- **Importieren:** Backup-Datei wählen → es wird **immer ein neuer Mandant** angelegt
-  (Name „… (Import)"). IDs werden neu vergeben, Verknüpfungen bleiben erhalten.
+**Format:** ZIP-Archiv `backup-<mandant>-<datum>.zip` mit
+
+```
+backup.json                 alle Datensätze des Mandanten (Schema-Version 1)
+photos/rack-<rackId>.<ext>  je ein Rack-Foto, Endung aus dem gespeicherten Bildtyp
+```
+
+`backup.json` ist inhaltlich unverändert gegenüber den früheren reinen JSON-Sicherungen.
+
+- **Exportieren:** Mandant wählen → *Exportieren* → lädt das Archiv herunter.
+  Enthält Standorte, Racks (inkl. Rack-Geräte/Kategorien und **Rack-Fotos**), VLANs, Subnetze,
+  IP-Reservierungen, Switches/Ports (inkl. Uplinks), Patchfelder (inkl. LWL-Strecken),
+  Datendosen, Geräte (inkl. Lifecycle-Feldern) und Patchpläne des Mandanten. Jeder Export wird
+  im Änderungsprotokoll als Aktion `EXPORT` festgehalten (DSGVO-Nachvollziehbarkeit).
+- **Importieren:** Datei wählen → es wird **immer ein neuer Mandant** angelegt
+  (Name „… (Import)"). Angenommen werden das ZIP-Archiv **und** ältere Sicherungen im reinen
+  JSON-Format. IDs werden neu vergeben, Verknüpfungen bleiben erhalten; die Fotos werden über
+  die im Backup enthaltene Rack-ID der jeweils neu angelegten Rack-Zeile zugeordnet.
   Die Datei wird **vor** dem Schreiben vollständig geprüft (Pflichtfelder, Typen, Enum-Werte,
   Verweise zwischen den Listen, Eindeutigkeit); Fehler werden mit Pfad gemeldet
   (z. B. `outlets[3].roomId: Verweist auf unbekannten Eintrag 17 in „rooms"`) und es wird
   nichts importiert. Der Import selbst läuft in einer Transaktion (alles oder nichts).
+  Ein Archiv **ohne** `photos/` ist gültig; Fotos zu unbekannten Racks und übersprungene
+  Archiv-Einträge werden in der Vorschau bzw. im Ergebnis gemeldet, brechen den Import aber
+  nicht ab.
+
+**Grenzen und Prüfungen beim Import** (Schutz vor präparierten Archiven):
+
+| Grenze | Wert |
+|--------|------|
+| Hochgeladene Datei (Archiv oder JSON) | 64 MB |
+| `backup.json` entpackt | 16 MB |
+| Foto je Rack | 5 MB (wie beim Rack-Foto-Upload) |
+| Anzahl Fotos je Archiv | 250 |
+| Alle Einträge entpackt zusammen | 128 MB |
+
+Zusätzlich: nur Einträge `backup.json` und `photos/rack-<zahl>.<ext>` werden gelesen (keine
+absoluten Pfade, kein `..`, keine Unterverzeichnisse), der Bildtyp wird an der Datei-Signatur
+geprüft (PNG, JPEG, GIF, WEBP, BMP – nicht an der Endung), und die Größenangaben im
+Archiv-Kopf werden nach dem Entpacken erneut kontrolliert (Dekompressionsbombe).
 
 **Bewusst nicht enthalten:** Benutzer/Passwörter und das Änderungsprotokoll (Benutzer sind
-global, E-Mails eindeutig → würden beim Import kollidieren). Für eine vollständige Sicherung
-inkl. Benutzer ist das Voll-Backup (Ebene 1) zuständig.
+global, E-Mails eindeutig → würden beim Import kollidieren) sowie SNMP-Zugangsdaten. Für eine
+vollständige Sicherung inkl. Benutzer ist das Voll-Backup (Ebene 1) zuständig.
 
 Anwendungsfälle: Mandant umziehen/klonen, Vorlage erstellen, gezielte Wiederherstellung nach
 versehentlichem Löschen.
@@ -96,8 +125,9 @@ Backups enthalten **personenbezogene Daten** und sind entsprechend zu behandeln:
   Auditlog (Akteur + Änderungs-Payloads) und ggf. Gerätenamen mit Personenbezug. SNMP-Secrets
   liegen darin **verschlüsselt** vor (AES-256-GCM, Schlüssel `NV_SECRET_KEY`) – ohne diesen
   Schlüssel sind sie nicht nutzbar, aber alle übrigen Felder liegen im Klartext.
-- **Mandanten-Backup (JSON):** enthält **keine** Benutzer/Passwörter und kein Auditlog, aber je
-  nach Pflege personenbezogene Gerätedaten (Name/IP/MAC).
+- **Mandanten-Backup (ZIP):** enthält **keine** Benutzer/Passwörter und kein Auditlog, aber je
+  nach Pflege personenbezogene Gerätedaten (Name/IP/MAC) und die Rack-Fotos (auf denen ggf.
+  Aufkleber/Beschriftungen zu erkennen sind).
 
 **Technisch-organisatorische Maßnahmen (umsetzen):**
 
@@ -117,12 +147,12 @@ Backups enthalten **personenbezogene Daten** und sind entsprechend zu behandeln:
 
 ---
 
-## 4. Backup-Matrix (JSON-Mandanten-Backup)
+## 4. Backup-Matrix (Mandanten-Backup)
 
-Was das **JSON-Mandanten-Backup** (Ebene 2) je Modell abdeckt. Alles Übrige ist
+Was das **Mandanten-Backup** (Ebene 2, ZIP) je Modell abdeckt. Alles Übrige ist
 ausschließlich im **Voll-Backup** (`pg_dump`, Ebene 1) enthalten.
 
-| Modell | JSON-Backup | Hinweis |
+| Modell | Mandanten-Backup | Hinweis |
 |--------|:-----------:|---------|
 | Sites / Buildings / Floors / Rooms | ✅ enthalten + restauriert | Standorthierarchie |
 | Racks, RackDeviceCategories, RackDevices | ✅ | |
@@ -140,11 +170,11 @@ ausschließlich im **Voll-Backup** (`pg_dump`, Ebene 1) enthalten.
 | LWL-/Panel-Strecken (`PatchPanelPort.linkedPanelPortId`) | ✅ | zweiter Durchgang wie bei den Uplinks |
 | **Benutzer / Passwörter** | ❌ nur `pg_dump` | global, E-Mail eindeutig → Importkollision |
 | **Auditlog** | ❌ nur `pg_dump` | personenbezogen, mandantenspezifisch gefiltert |
-| **Rack-Fotos** (RackPhoto, binär) | ❌ nur `pg_dump` | bewusst ausgenommen: Binärdaten (bis 5 MB je Foto) würden das 5-MB-Body-Limit des JSON-Imports sprengen |
+| **Rack-Fotos** (RackPhoto, binär) | ✅ seit dem ZIP-Format | `photos/rack-<rackId>.<ext>`; bis 5 MB je Foto, max. 250 Fotos je Archiv |
 | **SNMP-Zugangsdaten** (Switch-Secrets, SnmpDefault) | ❌ bewusst | Sicherheit – nach Import **neu konfigurieren** |
 | **Live-Link-Status** (`Port.linkActive`/`linkStatusAt`), TopologyScan/NeighborLink | ❌ | transient, per SNMP-Poll/Scan neu erhoben |
 
 > **Restore-Test:** Mandant exportieren → importieren (legt „… (Import)" an) →
-> Stichprobe prüfen (Switch-`kind`, Patchfeld-`medium`, Port↔Dose-Verkabelung).
+> Stichprobe prüfen (Switch-`kind`, Patchfeld-`medium`, Port↔Dose-Verkabelung, Rack-Foto).
 > Danach SNMP neu hinterlegen (Uplinks sind bereits enthalten; ein Topologie-Scan
 > aktualisiert nur den Live-Status). Test-Mandant anschließend löschen.

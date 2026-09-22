@@ -27,6 +27,7 @@ import { buildSnmpData, snmpStatus, snmpTargetFrom } from '../common/snmp/snmp-c
 import { fetchLldpNeighbors, type LldpNeighbor } from './snmp-lldp';
 import { SnmpDefaultDto } from './snmp.dto';
 import { effectiveSnmpRecord, mapWithConcurrency, normPortName } from './snmp-helpers';
+import { isScanDue } from './scan-schedule';
 
 export class ConfirmLinkDto {
   @IsInt() neighborLinkId!: number;
@@ -43,10 +44,33 @@ export class DismissLinkDto {
 const SCAN_CONCURRENCY = 5;
 // Scans, die laenger als so viele Minuten „laufen", gelten als abgebrochen.
 const SCAN_STALE_MINUTES = 30;
+// Nach dem Prozessstart so lange keine zeitgesteuerten Scans starten. Sonst
+// wuerde ein Neustart (Deployment, Container-Umzug) sofort eine Scan-Welle
+// ueber alle faelligen Mandanten ausloesen, waehrend der Dienst noch hochfaehrt.
+const SCHEDULER_STARTUP_GRACE_MS = 5 * 60_000;
+
+/**
+ * Inhalt von `TopologyScan.summary`. Als Typ-Alias (nicht Interface), damit das
+ * Objekt ohne Umweg als Prisma-JSON geschrieben werden kann.
+ */
+export type TopologyScanSummary = {
+  switchesScanned: number;
+  linksFound: number;
+  errors: { switchId: number; hostname: string; error: string }[];
+  /** true = zeitgesteuerter Lauf (kein Benutzer hat ihn ausgeloest). */
+  automatic?: boolean;
+  /** Kennzahlen des Soll/Ist-Abgleichs unmittelbar nach diesem Lauf. */
+  drift?: { undocumented: number; missing: number; unknownNeighbors: number };
+};
 
 @Injectable()
 export class TopologyService implements OnModuleInit {
   private readonly logger = new Logger(TopologyService.name);
+  // Zeitpunkt des Prozessstarts – Grundlage der Karenzzeit des Planers.
+  private readonly bootedAt = Date.now();
+  // Verhindert, dass sich zwei Planer-Laeufe ueberlappen (ein Durchgang ueber
+  // viele Mandanten kann laenger dauern als der Cron-Abstand).
+  private schedulerBusy = false;
 
   constructor(
     private prisma: PrismaService,
@@ -98,6 +122,69 @@ export class TopologyService implements OnModuleInit {
   }
 
   /**
+   * Planer fuer zeitgesteuerte Topologie-Scans: prueft stuendlich, welche
+   * Mandanten faellig sind, und arbeitet sie NACHEINANDER ab.
+   *
+   * Sequenziell, weil ein Scan bereits intern bis zu SCAN_CONCURRENCY Switche
+   * parallel abfragt – mehrere Mandanten gleichzeitig wuerden Netz und
+   * Event-Loop unnoetig belasten. Ein Fehler bei einem Mandanten wird nur
+   * protokolliert, die uebrigen laufen weiter.
+   *
+   * ACHTUNG bei mehreren API-Instanzen: Der Planer laeuft in jedem Prozess.
+   * Die Auslieferung startet genau einen api-Container, deshalb genuegt das
+   * Setzen von `topologyScanLastRun` vor dem Lauf. Wird jemals waagerecht
+   * skaliert, braucht es hier eine Sperre in der Datenbank.
+   */
+  @Cron(CronExpression.EVERY_HOUR)
+  async runScheduledScans() {
+    // Nach einem Neustart erst zur Ruhe kommen lassen (s. SCHEDULER_STARTUP_GRACE_MS).
+    if (Date.now() - this.bootedAt < SCHEDULER_STARTUP_GRACE_MS) return;
+    if (this.schedulerBusy) {
+      this.logger.warn('Voriger Planer-Lauf fuer Topologie-Scans laeuft noch – dieser Durchgang wird uebersprungen.');
+      return;
+    }
+    this.schedulerBusy = true;
+    try {
+      const now = new Date();
+      const tenants = await this.prisma.tenant.findMany({
+        where: { topologyScanEnabled: true },
+        select: {
+          id: true,
+          name: true,
+          topologyScanEnabled: true,
+          topologyScanInterval: true,
+          topologyScanLastRun: true,
+        },
+        orderBy: { id: 'asc' },
+      });
+      for (const t of tenants.filter((cand) => isScanDue(cand, now))) {
+        try {
+          // Zeitstempel VOR dem Lauf setzen: bricht der Scan ab oder bleibt der
+          // Prozess haengen, ist der Mandant trotzdem erst nach dem Intervall
+          // wieder faellig (sonst startet jeder Planer-Lauf denselben Scan neu).
+          await this.prisma.tenant.update({
+            where: { id: t.id },
+            data: { topologyScanLastRun: new Date() },
+          });
+          const scan = await this.runScanFor(t.id, true);
+          this.logger.log(`Zeitgesteuerter Topologie-Scan fuer Mandant „${t.name}" beendet (Scan #${scan.id}).`);
+        } catch (e) {
+          this.logger.error(
+            `Zeitgesteuerter Topologie-Scan fuer Mandant „${t.name}" fehlgeschlagen: ` +
+              `${e instanceof Error ? e.message : String(e)}`,
+          );
+        }
+      }
+    } catch (e) {
+      this.logger.error(
+        `Planer fuer zeitgesteuerte Topologie-Scans fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    } finally {
+      this.schedulerBusy = false;
+    }
+  }
+
+  /**
    * Loest die Remote-Seite eines LLDP-Nachbarn gegen die bekannten Switche auf.
    * Reihenfolge: Management-IP > Hostname (case-insensitive).
    */
@@ -117,9 +204,23 @@ export class TopologyService implements OnModuleInit {
     return { matchedSwitchId: null, matchState: 'UNKNOWN_DEVICE' };
   }
 
-  /** Fuehrt einen Topologie-Scan ueber alle SNMP-konfigurierten Switche aus. */
+  /** Fuehrt einen Topologie-Scan fuer den Mandanten der laufenden Anfrage aus. */
   async scan() {
-    const tenantId = this.tenant.requireTenantId();
+    return this.runScanFor(this.tenant.requireTenantId(), false);
+  }
+
+  /**
+   * Eigentlicher Scan mit ausdruecklich uebergebenem Mandanten.
+   *
+   * Warum nicht ueber den TenantContext: der basiert zwar auf AsyncLocalStorage,
+   * sein `run()` nimmt aber nur einen synchronen Callback ohne Rueckgabewert
+   * (es ist auf die Request-Middleware zugeschnitten). Ein zeitgesteuerter Lauf
+   * muesste sein Ergebnis also ueber ein Promise-Konstrukt aus dem Kontext
+   * herausreichen, und der Kontext blieb weiterhin unsichtbar in der Signatur.
+   * Die tenantId als Parameter ist offensichtlicher, macht die Logik unabhaengig
+   * von einer HTTP-Anfrage und aendert nichts am gemeinsamen Code.
+   */
+  private async runScanFor(tenantId: number, automatic: boolean) {
     this.metrics.inc('snmp_scan');
 
     const switches = await this.prisma.switch.findMany({
@@ -218,15 +319,73 @@ export class TopologyService implements OnModuleInit {
     if (rows.length) await this.prisma.neighborLink.createMany({ data: rows });
     const linksFound = rows.length;
 
-    return this.prisma.topologyScan.update({
+    // Soll/Ist gleich im Anschluss auswerten und die Kennzahlen im Scan
+    // festhalten: nur so koennen Konsistenzpruefung und Auditlog spaeter ohne
+    // erneuten Abgleich melden, was dieser Lauf gefunden hat. `driftFor` wertet
+    // den juengsten Scan aus – das ist hier genau dieser, die Nachbarschaften
+    // stehen bereits in der Datenbank.
+    const drift = await this.driftFor(tenantId);
+    const summary: TopologyScanSummary = {
+      switchesScanned: targets.length,
+      linksFound,
+      errors,
+      automatic,
+      drift: {
+        undocumented: drift.undocumented.length,
+        missing: drift.missing.length,
+        unknownNeighbors: drift.unknownNeighbors.length,
+      },
+    };
+
+    const finished = await this.prisma.topologyScan.update({
       where: { id: scan.id },
       data: {
         status: errors.length && linksFound === 0 ? 'FAILED' : 'DONE',
         finishedAt: new Date(),
-        summary: { switchesScanned: targets.length, linksFound, errors },
+        summary,
       },
       include: { links: { orderBy: { id: 'asc' } } },
     });
+    // Automatische Laeufe haben keinen Benutzer und keine Anfrage – der
+    // Audit-Eintrag muss deshalb hier selbst geschrieben werden.
+    if (automatic) await this.logAutomaticScan(tenantId, finished.id, summary);
+    return finished;
+  }
+
+  /**
+   * Audit-Eintrag fuer einen zeitgesteuerten Lauf.
+   *
+   * Der AuditInterceptor steigt ohne HTTP-Kontext sofort aus und der
+   * AuditService entnimmt den Mandanten dem TenantContext (im Cron leer). Der
+   * Eintrag wird darum direkt ueber Prisma geschrieben: Mandant ausdruecklich
+   * gesetzt, `userId` bleibt leer (= System). Objekttyp „Topology" und die
+   * Scan-ID entsprechen dem, was der Controller fuer manuelle Aktionen
+   * protokolliert, damit der Objektverlauf beides gemeinsam zeigt.
+   */
+  private async logAutomaticScan(tenantId: number, scanId: number, summary: TopologyScanSummary) {
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          tenantId,
+          objectType: 'Topology',
+          objectId: String(scanId),
+          action: 'CREATE',
+          newValue: {
+            automatisch: true,
+            switchesScanned: summary.switchesScanned,
+            linksFound: summary.linksFound,
+            fehler: summary.errors.length,
+            abweichungen: summary.drift ?? null,
+          },
+        },
+      });
+    } catch (e) {
+      // Ein fehlgeschlagener Audit-Eintrag darf den Scan nicht scheitern lassen.
+      this.logger.error(
+        `Audit-Eintrag fuer zeitgesteuerten Topologie-Scan #${scanId} fehlgeschlagen: ` +
+          `${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 
   async getScan(id: number) {
@@ -312,8 +471,11 @@ export class TopologyService implements OnModuleInit {
    * Daten geliefert haben, gelten als „nicht abgedeckt" und nicht als Abweichung.
    */
   async drift() {
-    const tenantId = this.tenant.requireTenantId();
+    return this.driftFor(this.tenant.requireTenantId());
+  }
 
+  /** Wie `drift()`, aber mit ausdruecklichem Mandanten (auch ohne Anfrage nutzbar). */
+  private async driftFor(tenantId: number) {
     // Jüngster Scan (unabhaengig vom Status) samt aufgeloester Nachbarschaften.
     const scan = await this.prisma.topologyScan.findFirst({
       where: { tenantId },

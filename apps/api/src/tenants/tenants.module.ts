@@ -13,7 +13,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { IsBoolean, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
@@ -26,6 +26,13 @@ class CreateTenantDto {
 class UpdateTenantDto {
   @IsOptional() @IsString() @MinLength(1) name?: string;
   @IsOptional() @IsBoolean() patchPlanningEnabled?: boolean;
+  // Zeitgesteuerter Topologie-Scan (SNMP/LLDP). Das Intervall ist in Stunden
+  // angegeben; 1 bis 168 (eine Woche) – wie im Schema dokumentiert. Kleinere
+  // Werte waeren Dauerlast auf den Switches, groessere machen den Bericht
+  // wertlos. `topologyScanLastRun` schreibt ausschliesslich der Planer und ist
+  // deshalb hier bewusst nicht setzbar.
+  @IsOptional() @IsBoolean() topologyScanEnabled?: boolean;
+  @IsOptional() @IsInt() @Min(1) @Max(168) topologyScanInterval?: number;
 }
 
 // Entitäten, die einen Mandanten belegen – für die Loesch-Schutzprüfung.
@@ -57,7 +64,11 @@ const tenantCountSelect = {
 export class TenantsService {
   constructor(private prisma: PrismaService) {}
 
-  /** Mandanten, auf die der Benutzer Zugriff hat (Admin: alle). */
+  /**
+   * Mandanten, auf die der Benutzer Zugriff hat (Admin: alle). Liefert alle
+   * Skalarfelder – darunter die Einstellungen des zeitgesteuerten
+   * Topologie-Scans, die die Oberflaeche daraus liest.
+   */
   list(user: JwtUser) {
     const where = user.role === Role.ADMIN ? {} : { users: { some: { userId: user.id } } };
     return this.prisma.tenant.findMany({
@@ -78,9 +89,16 @@ export class TenantsService {
 
   async update(id: number, dto: UpdateTenantDto) {
     await this.get(id);
-    const data: { name?: string; patchPlanningEnabled?: boolean } = {};
+    const data: {
+      name?: string;
+      patchPlanningEnabled?: boolean;
+      topologyScanEnabled?: boolean;
+      topologyScanInterval?: number;
+    } = {};
     if (dto.name !== undefined) data.name = dto.name.trim();
     if (dto.patchPlanningEnabled !== undefined) data.patchPlanningEnabled = dto.patchPlanningEnabled;
+    if (dto.topologyScanEnabled !== undefined) data.topologyScanEnabled = dto.topologyScanEnabled;
+    if (dto.topologyScanInterval !== undefined) data.topologyScanInterval = dto.topologyScanInterval;
     return this.prisma.tenant.update({ where: { id }, data });
   }
 

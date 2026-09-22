@@ -94,6 +94,8 @@ export const queryKeys = {
     drift: ['topology-drift'] as const,
   },
   snmpDefault: ['snmp-default'] as const,
+  /** Gespeicherte Ansichten (benannte Filter) je Listenseite – immer pro scope. */
+  savedViews: { scope: (scope: string) => ['saved-views', scope] as const },
   search: (q: string) => ['search', q] as const,
   system: {
     health: ['health'] as const,

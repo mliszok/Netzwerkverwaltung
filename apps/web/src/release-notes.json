@@ -2,6 +2,23 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.51.0",
+      "date": "2026-09-22",
+      "title": "Zeitgesteuerte Scans, gespeicherte Ansichten, Fotos im Backup",
+      "added": [
+        "Der Topologie-Scan kann je Mandant zeitgesteuert laufen. In den Einstellungen unter „SNMP“ lässt sich das einschalten, das Intervall in Stunden festlegen und der letzte Lauf einsehen. Standardmäßig ist es aus.",
+        "Weicht die erkannte von der dokumentierten Verkabelung ab, erscheint das als Hinweis in der Konsistenzprüfung mit Sprung in die Soll/Ist-Ansicht. Jeder automatische Lauf wird im Audit-Log festgehalten.",
+        "Benannte Ansichten: Die eingestellten Filter einer Liste lassen sich unter einem Namen speichern und später mit einem Klick wieder laden. Verfügbar auf allen Listenseiten; die Ansichten gehören dem jeweiligen Benutzer und dem jeweiligen Mandanten.",
+        "Rack-Fotos sind jetzt Teil des Mandanten-Backups."
+      ],
+      "changed": [
+        "Das Mandanten-Backup ist eine ZIP-Datei mit den Daten und den Rack-Fotos. Ältere Sicherungen im reinen JSON-Format lassen sich unverändert weiter einspielen.",
+        "Die Vorschau vor dem Einspielen nennt, wie viele Fotos übernommen werden."
+      ],
+      "fixed": [],
+      "security": []
+    },
+    {
       "version": "1.50.3",
       "date": "2026-09-22",
       "title": "Veröffentlichungsablauf stabilisiert",

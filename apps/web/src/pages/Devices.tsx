@@ -53,6 +53,7 @@ import { CsvImportDialog } from '../components/CsvImportDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
+import { SavedViews, viewId, viewText } from '../components/SavedViews';
 import { GroupRow } from '../components/GroupRow';
 import { RoomPicker } from '../components/RoomPicker';
 import { PageHeader } from '../components/PageHeader';
@@ -292,6 +293,14 @@ export function Devices() {
                 </MenuItem>
               ))}
             </TextField>
+            <SavedViews
+              scope="devices"
+              fields={{
+                site: viewId(siteId, setSiteId),
+                search: viewText(search, setSearch),
+                status: viewText(statusFilter, (v) => setStatusFilter(v as DeviceStatus | '')),
+              }}
+            />
             {q.data && (
               <Typography
                 variant="body2"

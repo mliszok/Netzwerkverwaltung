@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-09-22 (v1.50.2)
+Stand: 2026-09-22 (v1.51)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -52,14 +52,6 @@ Offen:
 
 ## P1 - Sicherheit und Betrieb
 
-### Datenintegrität
-
-- **Rack-Fotos im Mandanten-Backup** (Export/Import von `rackPhoto`, aktuell
-  ausdrücklich ausgenommen, siehe Hinweis im Sicherung-Reiter und `BACKUP.md`).
-  Bewusst zurückgestellt: Das Voll-Backup per `pg_dump` enthält die Fotos
-  bereits; im JSON-Backup würden sie die Datei vervielfachen und das
-  Upload-Limit sprengen. Erst sinnvoll mit einem ZIP-Format für das Backup.
-
 ### Erweiterte Kontosicherheit
 
 - Optionaler Account-Lockout oder progressive Verzögerung nach Fehlversuchen.
@@ -84,7 +76,6 @@ Offen:
   Dark-Mode-Feinschliff.
 - Sammelbearbeitung für weitere Stammdaten (VLANs seit v1.47 erledigt).
 - Druckoptimierte Raum- und Übersichtsansichten weiter vervollständigen.
-- Benannte, serverseitig gespeicherte Filter und Ansichten pro Benutzer.
 
 ### Performance bei Wachstum (Analyse 1.3) – bewusst zurückgestellt
 
@@ -124,11 +115,6 @@ React Router 7, @xyflow/react) sind die grossen Spruenge erledigt. Offen:
   12er-Reihe TypeScript >= 6 verlangt.
 - **Docker-CLI im Updater-Image** bleibt bewusst auf der 27er-Reihe, siehe
   Kommentar in `apps/updater/Dockerfile`.
-
-### Automatisierung
-
-- Zeitgesteuerte SNMP-/LLDP-Scans mit konfigurierbarem Intervall und
-  Benachrichtigung bei Soll/Ist-Abweichungen.
 
 ## P3 - Erweiterungen
 
@@ -189,6 +175,17 @@ Was dazugehört:
 - API-Tokens mit Scopes für Automatisierungen.
 
 ## Seit der Vollanalyse abgeschlossen
+
+### Letzte Restpunkte (v1.51)
+
+- Zeitgesteuerte Topologie-Scans je Mandant (Intervall 1–168 Stunden); erkannte
+  Soll/Ist-Abweichungen erscheinen in der Konsistenzprüfung und im Audit-Log.
+  Bewusst ohne E-Mail-Versand — es gibt keine Mail-Infrastruktur, und ein
+  stillschweigend im Spam gelandeter Alarm wäre schlechter als keiner.
+- Benannte, serverseitig gespeicherte Ansichten auf allen Listenseiten,
+  je Benutzer und Mandant.
+- Rack-Fotos im Mandanten-Backup; das Backup ist dafür eine ZIP-Datei
+  geworden, reines JSON bleibt importierbar.
 
 ### Restpunkte aus der Entscheidungsvorlage 2026-09-21 (v1.47)
 

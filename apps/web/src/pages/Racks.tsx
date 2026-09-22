@@ -43,6 +43,7 @@ import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
 import { RoomPicker } from '../components/RoomPicker';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
+import { SavedViews, viewId, viewText } from '../components/SavedViews';
 import type { Rack } from '../types';
 
 const rackLabel = (r: Rack): QrLabel => ({
@@ -151,6 +152,10 @@ export function Racks() {
               label="Racks durchsuchen"
             />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
+            <SavedViews
+              scope="racks"
+              fields={{ site: viewId(siteId, setSiteId), search: viewText(search, setSearch) }}
+            />
             {q.data && (
               <Typography
                 variant="body2"
