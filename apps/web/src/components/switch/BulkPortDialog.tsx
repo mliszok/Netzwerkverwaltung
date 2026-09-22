@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Checkbox, FormControl, FormControlLabel, InputLabel, MenuItem, Select, Stack, TextField, Typography,
+  Checkbox,
+  FormControl,
+  FormControlLabel,
+  InputLabel,
+  MenuItem,
+  Select,
+  Stack,
+  TextField,
+  Typography,
 } from '@mui/material';
 import { api } from '../../api/client';
 import { errorMessage } from '../../lib/format';
@@ -63,8 +71,14 @@ export function BulkPortDialog({ open, onClose, switchId, ids, vlans, allowMediu
   useEffect(() => {
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Formular beim Öffnen zurücksetzen; der Dialog bleibt gemountet
-    setVlanId(KEEP); setSetTagged(false); setTaggedIds([]); setMode(KEEP);
-    setWithDescription(false); setDescription(''); setMedium(KEEP); setError(undefined);
+    setVlanId(KEEP);
+    setSetTagged(false);
+    setTaggedIds([]);
+    setMode(KEEP);
+    setWithDescription(false);
+    setDescription('');
+    setMedium(KEEP);
+    setError(undefined);
   }, [open]);
 
   const buildData = (): BulkPortData => {
@@ -79,8 +93,7 @@ export function BulkPortDialog({ open, onClose, switchId, ids, vlans, allowMediu
   const hasChange = Object.keys(buildData()).length > 0;
 
   const apply = useMutation({
-    mutationFn: async () =>
-      (await api.patch<BulkPortsResult>('/ports/bulk', { ids, data: buildData() })).data,
+    mutationFn: async () => (await api.patch<BulkPortsResult>('/ports/bulk', { ids, data: buildData() })).data,
     onSuccess: async (result) => {
       await Promise.all(switchInvalidationKeys(switchId).map((k) => qc.invalidateQueries({ queryKey: k })));
       toast.success(`${result.updated} ${result.updated === 1 ? 'Port' : 'Ports'} aktualisiert.`);
@@ -92,9 +105,19 @@ export function BulkPortDialog({ open, onClose, switchId, ids, vlans, allowMediu
 
   const submit = async () => {
     setError(undefined);
-    if (ids.length === 0) { setError('Keine Ports ausgewählt.'); return; }
-    if (!hasChange) { setError('Bitte mindestens ein Feld ändern – alle Felder stehen auf „unverändert".'); return; }
-    try { await apply.mutateAsync(); } catch { /* Meldung steht in error */ }
+    if (ids.length === 0) {
+      setError('Keine Ports ausgewählt.');
+      return;
+    }
+    if (!hasChange) {
+      setError('Bitte mindestens ein Feld ändern – alle Felder stehen auf „unverändert".');
+      return;
+    }
+    try {
+      await apply.mutateAsync();
+    } catch {
+      /* Meldung steht in error */
+    }
   };
 
   return (
@@ -108,11 +131,14 @@ export function BulkPortDialog({ open, onClose, switchId, ids, vlans, allowMediu
       submitLabel="Anwenden"
     >
       <Stack spacing={2} sx={{ mt: 1 }}>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
-          Die Änderungen werden in einem Schritt auf alle ausgewählten Ports angewendet.
-          Felder auf „unverändert" bleiben, wie sie sind.
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
+          Die Änderungen werden in einem Schritt auf alle ausgewählten Ports angewendet. Felder auf „unverändert"
+          bleiben, wie sie sind.
         </Typography>
 
         <FormControl size="small" fullWidth>
@@ -127,9 +153,17 @@ export function BulkPortDialog({ open, onClose, switchId, ids, vlans, allowMediu
               setVlanId(v === KEEP ? KEEP : v === '' ? '' : Number(v));
             }}
           >
-            <MenuItem value={KEEP}><em>unverändert</em></MenuItem>
-            <MenuItem value=""><em>kein VLAN</em></MenuItem>
-            {vlans.map((v) => <MenuItem key={v.id} value={v.id}>{vlanLabel(v)}</MenuItem>)}
+            <MenuItem value={KEEP}>
+              <em>unverändert</em>
+            </MenuItem>
+            <MenuItem value="">
+              <em>kein VLAN</em>
+            </MenuItem>
+            {vlans.map((v) => (
+              <MenuItem key={v.id} value={v.id}>
+                {vlanLabel(v)}
+              </MenuItem>
+            ))}
           </Select>
         </FormControl>
 
@@ -149,21 +183,36 @@ export function BulkPortDialog({ open, onClose, switchId, ids, vlans, allowMediu
                 const val = e.target.value;
                 setTaggedIds((typeof val === 'string' ? val.split(',').map(Number) : val) as number[]);
               }}
-              renderValue={(sel) => (sel as number[])
-                .map((id) => { const v = vlans.find((x) => x.id === id); return v ? vlanLabel(v) : String(id); })
-                .join(', ') || 'keine (Liste leeren)'}
+              renderValue={(sel) =>
+                (sel as number[])
+                  .map((id) => {
+                    const v = vlans.find((x) => x.id === id);
+                    return v ? vlanLabel(v) : String(id);
+                  })
+                  .join(', ') || 'keine (Liste leeren)'
+              }
               displayEmpty
             >
-              {vlans.map((v) => <MenuItem key={v.id} value={v.id}>{vlanLabel(v)}</MenuItem>)}
+              {vlans.map((v) => (
+                <MenuItem key={v.id} value={v.id}>
+                  {vlanLabel(v)}
+                </MenuItem>
+              ))}
             </Select>
           </FormControl>
         )}
 
         <FormControl size="small" fullWidth>
           <InputLabel id="bulk-mode-label">Modus</InputLabel>
-          <Select labelId="bulk-mode-label" label="Modus" value={mode}
-            onChange={(e) => setMode(e.target.value as Keep | PortMode)}>
-            <MenuItem value={KEEP}><em>unverändert</em></MenuItem>
+          <Select
+            labelId="bulk-mode-label"
+            label="Modus"
+            value={mode}
+            onChange={(e) => setMode(e.target.value as Keep | PortMode)}
+          >
+            <MenuItem value={KEEP}>
+              <em>unverändert</em>
+            </MenuItem>
             <MenuItem value="ACCESS">Access</MenuItem>
             <MenuItem value="TRUNK">Trunk/Uplink</MenuItem>
           </Select>
@@ -175,7 +224,10 @@ export function BulkPortDialog({ open, onClose, switchId, ids, vlans, allowMediu
         />
         {withDescription && (
           <TextField
-            size="small" fullWidth label="Beschreibung" value={description}
+            size="small"
+            fullWidth
+            label="Beschreibung"
+            value={description}
             helperText="Leer lassen, um die Beschreibung aller ausgewählten Ports zu löschen."
             onChange={(e) => setDescription(e.target.value)}
           />
@@ -184,9 +236,15 @@ export function BulkPortDialog({ open, onClose, switchId, ids, vlans, allowMediu
         {allowMedium && (
           <FormControl size="small" fullWidth>
             <InputLabel id="bulk-medium-label">Anschlussart</InputLabel>
-            <Select labelId="bulk-medium-label" label="Anschlussart" value={medium}
-              onChange={(e) => setMedium(e.target.value as Keep | PortMedium)}>
-              <MenuItem value={KEEP}><em>unverändert</em></MenuItem>
+            <Select
+              labelId="bulk-medium-label"
+              label="Anschlussart"
+              value={medium}
+              onChange={(e) => setMedium(e.target.value as Keep | PortMedium)}
+            >
+              <MenuItem value={KEEP}>
+                <em>unverändert</em>
+              </MenuItem>
               <MenuItem value="COPPER">Kupfer (RJ45)</MenuItem>
               <MenuItem value="SFP">SFP (Glasfaser/DAC)</MenuItem>
             </Select>

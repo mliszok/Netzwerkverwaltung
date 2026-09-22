@@ -2,7 +2,18 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink } from 'react-router-dom';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, FormControlLabel, Link, Skeleton, Stack, Switch, Typography,
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  FormControlLabel,
+  Link,
+  Skeleton,
+  Stack,
+  Switch,
+  Typography,
 } from '@mui/material';
 import NetworkCheckIcon from '@mui/icons-material/NetworkCheck';
 import SyncIcon from '@mui/icons-material/Sync';
@@ -20,9 +31,16 @@ interface Props {
 }
 
 /** Antwort von POST /switches/:id/snmp-test. */
-interface SnmpTestResult { ok: boolean; message: string }
+interface SnmpTestResult {
+  ok: boolean;
+  message: string;
+}
 /** Antwort von POST /switches/:id/poll-status. */
-interface PollStatusResult { polled: number; matched: number; total: number }
+interface PollStatusResult {
+  polled: number;
+  matched: number;
+  total: number;
+}
 
 /** Hinweis: SNMPv2c ohne hinterlegte Community zählt als nicht konfiguriert. */
 export const SNMP_V2C_HINT = 'SNMPv2c ohne hinterlegte Community gilt als nicht konfiguriert.';
@@ -98,11 +116,13 @@ export function SnmpConfigCard({ switchId, canEdit }: Props) {
   });
 
   const configured = !!cfg && cfg.effectiveSource !== 'none';
-  const sourceChip = !cfg ? null : cfg.effectiveSource === 'tenant'
-    ? <Chip size="small" color="info" label="Mandanten-Standard" />
-    : cfg.effectiveSource === 'switch'
-      ? <Chip size="small" color="success" label="eigene Zugangsdaten" />
-      : <Chip size="small" variant="outlined" label="nicht konfiguriert" />;
+  const sourceChip = !cfg ? null : cfg.effectiveSource === 'tenant' ? (
+    <Chip size="small" color="info" label="Mandanten-Standard" />
+  ) : cfg.effectiveSource === 'switch' ? (
+    <Chip size="small" color="success" label="eigene Zugangsdaten" />
+  ) : (
+    <Chip size="small" variant="outlined" label="nicht konfiguriert" />
+  );
 
   return (
     <Card sx={{ mb: 2 }} component="section" aria-labelledby="snmp-card-title">
@@ -112,25 +132,42 @@ export function SnmpConfigCard({ switchId, canEdit }: Props) {
           spacing={1}
           useFlexGap
           sx={{
-            alignItems: "center",
+            alignItems: 'center',
             mb: 1,
             flexWrap: 'wrap',
-            rowGap: 1
-          }}>
-          <Typography variant="h6" component="h2" id="snmp-card-title">SNMP / Topologie</Typography>
+            rowGap: 1,
+          }}
+        >
+          <Typography variant="h6" component="h2" id="snmp-card-title">
+            SNMP / Topologie
+          </Typography>
           {sourceChip}
           <Box sx={{ flex: 1 }} />
           {canEdit && !editing && (
             <>
-              <Button size="small" startIcon={<NetworkCheckIcon />} disabled={testSnmp.isPending || !cfg}
-                onClick={() => testSnmp.mutate()}>
+              <Button
+                size="small"
+                startIcon={<NetworkCheckIcon />}
+                disabled={testSnmp.isPending || !cfg}
+                onClick={() => testSnmp.mutate()}
+              >
                 {testSnmp.isPending ? 'Teste …' : 'SNMP testen'}
               </Button>
-              <Button size="small" startIcon={<SyncIcon />} disabled={pollStatus.isPending || !cfg}
-                onClick={() => pollStatus.mutate()}>
+              <Button
+                size="small"
+                startIcon={<SyncIcon />}
+                disabled={pollStatus.isPending || !cfg}
+                onClick={() => pollStatus.mutate()}
+              >
                 {pollStatus.isPending ? 'Frage ab …' : 'Link-Status abrufen'}
               </Button>
-              <Button size="small" variant="outlined" startIcon={<EditIcon />} onClick={() => setEditing(true)} disabled={!cfg}>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<EditIcon />}
+                onClick={() => setEditing(true)}
+                disabled={!cfg}
+              >
                 Bearbeiten
               </Button>
             </>
@@ -139,16 +176,26 @@ export function SnmpConfigCard({ switchId, canEdit }: Props) {
 
         {cfgQ.isLoading && <Skeleton variant="text" width="60%" />}
         {cfgQ.isError && (
-          <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => cfgQ.refetch()}>Erneut versuchen</Button>}>
+          <Alert
+            severity="error"
+            action={
+              <Button color="inherit" size="small" onClick={() => cfgQ.refetch()}>
+                Erneut versuchen
+              </Button>
+            }
+          >
             SNMP-Einstellungen konnten nicht geladen werden: {errorMessage(cfgQ.error)}
           </Alert>
         )}
 
         {cfg && !editing && (
           <Stack spacing={1}>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {cfg.inherit
                 ? `Erbt den Mandanten-Standard: ${statusLine(cfg.tenantDefault)}`
                 : `Eigene Zugangsdaten: ${statusLine(cfg.own)}`}
@@ -157,7 +204,14 @@ export function SnmpConfigCard({ switchId, canEdit }: Props) {
               <Alert severity="info" sx={{ py: 0 }}>
                 Ohne SNMP-Zugangsdaten sind Topologie-Scan (LLDP) und Link-Status nicht möglich. {SNMP_V2C_HINT}
                 {cfg.inherit && !cfg.tenantDefault.version && (
-                  <> Der Mandanten-Standard wird in den <Link component={RouterLink} to="/settings">Einstellungen</Link> gepflegt.</>
+                  <>
+                    {' '}
+                    Der Mandanten-Standard wird in den{' '}
+                    <Link component={RouterLink} to="/settings">
+                      Einstellungen
+                    </Link>{' '}
+                    gepflegt.
+                  </>
                 )}
               </Alert>
             )}
@@ -171,7 +225,11 @@ export function SnmpConfigCard({ switchId, canEdit }: Props) {
 
         {cfg && editing && (
           <Stack spacing={2} sx={{ mt: 1 }}>
-            {error && <Alert severity="error" onClose={() => setError(undefined)}>{error}</Alert>}
+            {error && (
+              <Alert severity="error" onClose={() => setError(undefined)}>
+                {error}
+              </Alert>
+            )}
             <FormControlLabel
               control={<Switch checked={inherit} onChange={(e) => setInherit(e.target.checked)} />}
               label="Mandanten-Standard verwenden"
@@ -179,14 +237,25 @@ export function SnmpConfigCard({ switchId, canEdit }: Props) {
             {inherit ? (
               <Alert severity="info">
                 Dieser Switch nutzt die Mandanten-Zugangsdaten: {statusLine(cfg.tenantDefault)}.
-                {cfg.tenantDefault.version ? '' : ' Es ist noch kein Mandanten-Standard hinterlegt (in den Einstellungen).'}
+                {cfg.tenantDefault.version
+                  ? ''
+                  : ' Es ist noch kein Mandanten-Standard hinterlegt (in den Einstellungen).'}
               </Alert>
             ) : (
               <SnmpCredentialFields form={form} setForm={setForm} status={cfg.own} />
             )}
             <Stack direction="row" spacing={1}>
-              <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>Speichern</Button>
-              <Button onClick={() => { setEditing(false); setError(undefined); }}>Abbrechen</Button>
+              <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>
+                Speichern
+              </Button>
+              <Button
+                onClick={() => {
+                  setEditing(false);
+                  setError(undefined);
+                }}
+              >
+                Abbrechen
+              </Button>
             </Stack>
           </Stack>
         )}

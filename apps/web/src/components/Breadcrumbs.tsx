@@ -29,8 +29,14 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
         const last = i === items.length - 1;
         if (!c.to || last) {
           return (
-            <Typography key={i} variant="body2" color={last ? 'text.primary' : 'text.secondary'}
-              aria-current={last ? 'page' : undefined} noWrap sx={{ maxWidth: 260 }}>
+            <Typography
+              key={i}
+              variant="body2"
+              color={last ? 'text.primary' : 'text.secondary'}
+              aria-current={last ? 'page' : undefined}
+              noWrap
+              sx={{ maxWidth: 260 }}
+            >
               {c.label}
             </Typography>
           );

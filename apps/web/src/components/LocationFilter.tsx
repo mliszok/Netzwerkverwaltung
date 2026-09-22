@@ -24,18 +24,31 @@ export function useSiteFilter(storageKey: string) {
   // Gespeicherte Vorgabe beim Einstieg ohne Parameter in die URL übernehmen.
   useEffect(() => {
     if (fromUrl === undefined && stored != null) {
-      setParams((p) => { p.set(PARAM, String(stored)); return p; }, { replace: true });
+      setParams(
+        (p) => {
+          p.set(PARAM, String(stored));
+          return p;
+        },
+        { replace: true },
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const setSiteId = useCallback((v: number | null) => {
-    setStored(v);
-    setParams((p) => {
-      if (v == null) p.delete(PARAM); else p.set(PARAM, String(v));
-      return p;
-    }, { replace: true });
-  }, [setStored, setParams]);
+  const setSiteId = useCallback(
+    (v: number | null) => {
+      setStored(v);
+      setParams(
+        (p) => {
+          if (v == null) p.delete(PARAM);
+          else p.set(PARAM, String(v));
+          return p;
+        },
+        { replace: true },
+      );
+    },
+    [setStored, setParams],
+  );
 
   return { siteId, setSiteId };
 }
@@ -69,13 +82,20 @@ export function LocationFilter({
       helperText={helperText}
       slotProps={{
         select: { displayEmpty: true },
-        inputLabel: { shrink: true }
-      }}>
-      {includeAll
-        ? <MenuItem value="">{allLabel}</MenuItem>
-        : <MenuItem value="" disabled><em>— bitte wählen —</em></MenuItem>}
+        inputLabel: { shrink: true },
+      }}
+    >
+      {includeAll ? (
+        <MenuItem value="">{allLabel}</MenuItem>
+      ) : (
+        <MenuItem value="" disabled>
+          <em>— bitte wählen —</em>
+        </MenuItem>
+      )}
       {sites?.map((s) => (
-        <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>
+        <MenuItem key={s.id} value={String(s.id)}>
+          {s.name}
+        </MenuItem>
       ))}
     </TextField>
   );

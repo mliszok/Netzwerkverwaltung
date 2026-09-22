@@ -1,7 +1,20 @@
 import { useRef, useState, type ReactNode } from 'react';
 import {
-  Alert, AlertTitle, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, List, ListItem,
-  ListItemText, Typography, useMediaQuery, useTheme,
+  Alert,
+  AlertTitle,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Link,
+  List,
+  ListItem,
+  ListItemText,
+  Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -47,7 +60,16 @@ const lineLabel = (m: ImportMessage) => (m.line > 0 ? `Zeile ${m.line}: ` : 'Ges
  *     columnsHint="switch;port;patchfeld;panelport;dose;raum" onImported={() => qc.invalidateQueries(...)} />
  */
 export function CsvImportDialog({
-  open, onClose, title, endpoint, templateEndpoint, columnsHint, description, onImported, importPath, templatePath,
+  open,
+  onClose,
+  title,
+  endpoint,
+  templateEndpoint,
+  columnsHint,
+  description,
+  onImported,
+  importPath,
+  templatePath,
 }: CsvImportDialogProps) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
@@ -60,9 +82,16 @@ export function CsvImportDialog({
   // Welcher Modus beim nächsten Dateidialog gilt: Probelauf oder echter Import.
   const [dryRun, setDryRun] = useState(false);
 
-  const reset = () => { setError(undefined); setResult(null); setBusy(false); };
+  const reset = () => {
+    setError(undefined);
+    setResult(null);
+    setBusy(false);
+  };
 
-  const pickFile = (asDryRun: boolean) => { setDryRun(asDryRun); fileRef.current?.click(); };
+  const pickFile = (asDryRun: boolean) => {
+    setDryRun(asDryRun);
+    fileRef.current?.click();
+  };
 
   const downloadTemplate = async () => {
     if (!templateFrom) return;
@@ -70,8 +99,11 @@ export function CsvImportDialog({
       const { data } = await api.get<{ filename: string; csv: string }>(templateFrom);
       const url = URL.createObjectURL(new Blob([data.csv], { type: 'text/csv;charset=utf-8' }));
       const a = document.createElement('a');
-      a.href = url; a.download = data.filename;
-      document.body.appendChild(a); a.click(); a.remove();
+      a.href = url;
+      a.download = data.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
       URL.revokeObjectURL(url);
     } catch (e) {
       setError(errorMessage(e));
@@ -96,7 +128,10 @@ export function CsvImportDialog({
     }
   };
 
-  const close = () => { reset(); onClose(); };
+  const close = () => {
+    reset();
+    onClose();
+  };
 
   // Gesamtmeldungen (line 0) getrennt und hervorgehoben anzeigen.
   const globalErrors = result?.errors.filter((m) => m.line === 0) ?? [];
@@ -105,24 +140,36 @@ export function CsvImportDialog({
   const rowWarnings = result?.warnings.filter((m) => m.line > 0) ?? [];
 
   return (
-    <Dialog open={open} onClose={busy ? undefined : close} maxWidth="sm" fullWidth fullScreen={fullScreen}
-      aria-labelledby="csv-import-title">
+    <Dialog
+      open={open}
+      onClose={busy ? undefined : close}
+      maxWidth="sm"
+      fullWidth
+      fullScreen={fullScreen}
+      aria-labelledby="csv-import-title"
+    >
       <DialogTitle id="csv-import-title">{title}</DialogTitle>
       <DialogContent>
         <Typography
           variant="body2"
           component="div"
           sx={{
-            color: "text.secondary",
-            mb: columnsHint ? 1 : 2
-          }}>
+            color: 'text.secondary',
+            mb: columnsHint ? 1 : 2,
+          }}
+        >
           {description ?? (
             <>
-              CSV-Datei mit Kopfzeile hochladen (Trennzeichen „;" oder „,"). Die Spaltenreihenfolge ist egal;
-              unbekannte Spalten werden ignoriert.
+              CSV-Datei mit Kopfzeile hochladen (Trennzeichen „;" oder „,"). Die Spaltenreihenfolge ist egal; unbekannte
+              Spalten werden ignoriert.
               {templateFrom && (
-                <> Bei Bedarf zuerst die{' '}
-                  <Link component="button" type="button" onClick={downloadTemplate}>Vorlage</Link> herunterladen.
+                <>
+                  {' '}
+                  Bei Bedarf zuerst die{' '}
+                  <Link component="button" type="button" onClick={downloadTemplate}>
+                    Vorlage
+                  </Link>{' '}
+                  herunterladen.
                 </>
               )}
             </>
@@ -133,10 +180,14 @@ export function CsvImportDialog({
             variant="caption"
             component="div"
             sx={{
-              color: "text.secondary",
-              mb: 2
-            }}>
-            Spalten: <Box component="code" sx={{ fontFamily: 'monospace' }}>{columnsHint}</Box>
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
+            Spalten:{' '}
+            <Box component="code" sx={{ fontFamily: 'monospace' }}>
+              {columnsHint}
+            </Box>
           </Typography>
         )}
 
@@ -146,12 +197,7 @@ export function CsvImportDialog({
               Vorlage herunterladen
             </Button>
           )}
-          <Button
-            startIcon={<UploadFileIcon />}
-            size="small"
-            disabled={busy}
-            onClick={() => pickFile(true)}
-          >
+          <Button startIcon={<UploadFileIcon />} size="small" disabled={busy} onClick={() => pickFile(true)}>
             {busy && dryRun ? 'Prüfe …' : 'Probelauf (Vorschau)'}
           </Button>
           <Button
@@ -169,15 +215,22 @@ export function CsvImportDialog({
             accept=".csv,text/csv,text/plain"
             hidden
             aria-label="CSV-Datei wählen"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); }}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onFile(f);
+            }}
           />
         </Box>
 
-        {error && <Alert severity="error" sx={{ mb: 2 }} role="alert">{error}</Alert>}
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }} role="alert">
+            {error}
+          </Alert>
+        )}
 
         {result && (
           <Box>
-            <Alert severity={result.errors.length > 0 ? 'warning' : (result.dryRun ? 'info' : 'success')} sx={{ mb: 1 }}>
+            <Alert severity={result.errors.length > 0 ? 'warning' : result.dryRun ? 'info' : 'success'} sx={{ mb: 1 }}>
               {result.dryRun
                 ? `Probelauf: ${result.created} von ${result.total} Zeilen würden übernommen`
                 : `${result.created} von ${result.total} Zeilen übernommen`}
@@ -195,7 +248,9 @@ export function CsvImportDialog({
               </Alert>
             ))}
             {globalWarnings.map((m, i) => (
-              <Alert key={`gw${i}`} severity="warning" sx={{ mb: 1 }}>{m.message}</Alert>
+              <Alert key={`gw${i}`} severity="warning" sx={{ mb: 1 }}>
+                {m.message}
+              </Alert>
             ))}
             {(rowErrors.length > 0 || rowWarnings.length > 0) && (
               <List dense sx={{ maxHeight: 260, overflow: 'auto' }} aria-label="Meldungen je Zeile">
@@ -204,7 +259,7 @@ export function CsvImportDialog({
                     <ListItemText
                       primary={`${lineLabel(m)}${m.message}`}
                       slotProps={{
-                        primary: { color: 'error', variant: 'body2' }
+                        primary: { color: 'error', variant: 'body2' },
                       }}
                     />
                   </ListItem>
@@ -214,7 +269,7 @@ export function CsvImportDialog({
                     <ListItemText
                       primary={`${lineLabel(m)}${m.message}`}
                       slotProps={{
-                        primary: { color: 'warning.main', variant: 'body2' }
+                        primary: { color: 'warning.main', variant: 'body2' },
                       }}
                     />
                   </ListItem>
@@ -225,10 +280,11 @@ export function CsvImportDialog({
               <Typography
                 variant="caption"
                 sx={{
-                  color: "text.secondary",
+                  color: 'text.secondary',
                   display: 'block',
-                  mt: 1
-                }}>
+                  mt: 1,
+                }}
+              >
                 {result.auditIds!.length} Objekt(e) angelegt bzw. geändert – Einzelheiten im Änderungsprotokoll.
               </Typography>
             )}
@@ -236,7 +292,9 @@ export function CsvImportDialog({
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={close} disabled={busy}>Schließen</Button>
+        <Button onClick={close} disabled={busy}>
+          Schließen
+        </Button>
       </DialogActions>
     </Dialog>
   );

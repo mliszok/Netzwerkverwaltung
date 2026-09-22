@@ -32,15 +32,23 @@ export function OutletQuickCreateDialog({ open, onClose, roomId, rooms, onCreate
 
   // Bei jedem Öffnen frisch vorbelegen.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Formular beim Öffnen zurücksetzen; der Dialog bleibt gemountet
-    if (open) { setLabel(''); setRoom(roomId); setError(undefined); }
+    if (open) {
+      /* eslint-disable react-hooks/set-state-in-effect -- Formular beim Öffnen zurücksetzen; der Dialog bleibt gemountet */
+      setLabel('');
+      setRoom(roomId);
+      setError(undefined);
+      /* eslint-enable react-hooks/set-state-in-effect */
+    }
   }, [open, roomId]);
 
   const create = useMutation({
-    mutationFn: async () => (await api.post<Outlet>('/outlets', {
-      label: label.trim(),
-      roomId: room === '' ? undefined : Number(room),
-    })).data,
+    mutationFn: async () =>
+      (
+        await api.post<Outlet>('/outlets', {
+          label: label.trim(),
+          roomId: room === '' ? undefined : Number(room),
+        })
+      ).data,
     onSuccess: async (outlet) => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.outlets.all }),
@@ -55,20 +63,40 @@ export function OutletQuickCreateDialog({ open, onClose, roomId, rooms, onCreate
 
   const submit = async () => {
     setError(undefined);
-    if (!label.trim()) { setError('Bezeichnung ist erforderlich.'); return; }
-    try { await create.mutateAsync(); } catch { /* Meldung steht in `error` */ }
+    if (!label.trim()) {
+      setError('Bezeichnung ist erforderlich.');
+      return;
+    }
+    try {
+      await create.mutateAsync();
+    } catch {
+      /* Meldung steht in `error` */
+    }
   };
 
   const presetRoom = rooms.find((r) => String(r.id) === roomId);
 
   return (
-    <FormDialog open={open} title="Datendose anlegen" onSubmit={submit} onCancel={onClose}
-      loading={create.isPending} error={error} submitLabel="Anlegen">
+    <FormDialog
+      open={open}
+      title="Datendose anlegen"
+      onSubmit={submit}
+      onCancel={onClose}
+      loading={create.isPending}
+      error={error}
+      submitLabel="Anlegen"
+    >
       <Stack spacing={2} sx={{ mt: 1 }}>
-        <TextField label="Bezeichnung" value={label} required fullWidth
+        <TextField
+          label="Bezeichnung"
+          value={label}
+          required
+          fullWidth
           // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
-          autoFocus placeholder="z. B. D-214-02"
-          onChange={(e) => setLabel(e.target.value)} />
+          autoFocus
+          placeholder="z. B. D-214-02"
+          onChange={(e) => setLabel(e.target.value)}
+        />
         {presetRoom && room === roomId ? (
           <Alert severity="info" variant="outlined" sx={{ py: 0 }}>
             Raum: <strong>{roomLabel(presetRoom)}</strong> (aus dem Geräteformular übernommen)

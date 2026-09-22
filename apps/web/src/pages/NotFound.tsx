@@ -11,12 +11,16 @@ export function NotFound() {
         icon={<ExploreOffIcon fontSize="inherit" />}
         title="Diese Seite wurde nicht gefunden"
         description="Der aufgerufene Link existiert nicht (mehr) oder wurde verschoben."
-        action={(
+        action={
           <Stack direction="row" spacing={1}>
-            <Button variant="contained" component={RouterLink} to="/">Zum Dashboard</Button>
-            <Button variant="outlined" onClick={() => window.history.back()}>Zurück</Button>
+            <Button variant="contained" component={RouterLink} to="/">
+              Zum Dashboard
+            </Button>
+            <Button variant="outlined" onClick={() => window.history.back()}>
+              Zurück
+            </Button>
           </Stack>
-        )}
+        }
       />
     </Box>
   );

@@ -11,7 +11,9 @@ interface Props {
   homeTo?: string;
   homeLabel?: string;
 }
-interface State { error: Error | null }
+interface State {
+  error: Error | null;
+}
 
 /**
  * Fängt Render-Fehler der untergeordneten Komponenten ab und zeigt eine freundliche
@@ -34,25 +36,39 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.error) return this.props.children;
     const { homeTo = '/', homeLabel = 'Zurück zum Dashboard' } = this.props;
     return (
-      <Box role="alert" sx={{ minHeight: '50vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, p: 3, textAlign: 'center' }}>
+      <Box
+        role="alert"
+        sx={{
+          minHeight: '50vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 2,
+          p: 3,
+          textAlign: 'center',
+        }}
+      >
         <ErrorOutlineIcon color="error" sx={{ fontSize: 56 }} />
         <Typography variant="h5">Es ist ein Fehler aufgetreten</Typography>
         <Typography
           variant="body2"
           sx={{
-            color: "text.secondary",
-            maxWidth: 480
-          }}>
-          Die Ansicht konnte nicht angezeigt werden. Sie können zum Dashboard zurückkehren oder
-          die Seite neu laden. Bleibt der Fehler bestehen, wenden Sie sich an die Administration.
+            color: 'text.secondary',
+            maxWidth: 480,
+          }}
+        >
+          Die Ansicht konnte nicht angezeigt werden. Sie können zum Dashboard zurückkehren oder die Seite neu laden.
+          Bleibt der Fehler bestehen, wenden Sie sich an die Administration.
         </Typography>
         <Typography
           variant="caption"
           sx={{
-            color: "text.disabled",
+            color: 'text.disabled',
             maxWidth: 480,
-            wordBreak: 'break-word'
-          }}>
+            wordBreak: 'break-word',
+          }}
+        >
           {this.state.error.message}
         </Typography>
         <Stack
@@ -60,14 +76,22 @@ export class ErrorBoundary extends Component<Props, State> {
           spacing={1}
           useFlexGap
           sx={{
-            flexWrap: "wrap",
-            justifyContent: "center"
-          }}>
-          <Button variant="contained" startIcon={<HomeIcon />} component={RouterLink} to={homeTo}
-            onClick={() => this.setState({ error: null })}>
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+          }}
+        >
+          <Button
+            variant="contained"
+            startIcon={<HomeIcon />}
+            component={RouterLink}
+            to={homeTo}
+            onClick={() => this.setState({ error: null })}
+          >
             {homeLabel}
           </Button>
-          <Button variant="outlined" startIcon={<RefreshIcon />} onClick={() => window.location.reload()}>Neu laden</Button>
+          <Button variant="outlined" startIcon={<RefreshIcon />} onClick={() => window.location.reload()}>
+            Neu laden
+          </Button>
         </Stack>
       </Box>
     );

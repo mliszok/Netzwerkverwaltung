@@ -1,7 +1,16 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
-  Box, Button, Card, CardContent, Chip, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Stack,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
+  Typography,
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
@@ -48,16 +57,24 @@ export function SwitchDetail() {
   const { id } = useParams();
   const q = useDetail<SwitchModel>(queryKeys.switches.detail(id), `/switches/${id}`);
 
-  useRecentlyOpened(q.data && {
-    path: `/switches/${q.data.id}`,
-    label: q.data.hostname,
-    type: 'Netzwerkknoten',
-    sub: [q.data.rack?.name, q.data.rack?.room ? roomLabel(q.data.rack.room) : null].filter(Boolean).join(' · ') || undefined,
-  });
+  useRecentlyOpened(
+    q.data && {
+      path: `/switches/${q.data.id}`,
+      label: q.data.hostname,
+      type: 'Netzwerkknoten',
+      sub:
+        [q.data.rack?.name, q.data.rack?.room ? roomLabel(q.data.rack.room) : null].filter(Boolean).join(' · ') ||
+        undefined,
+    },
+  );
 
   return (
-    <QueryState query={q} backTo="/switches" backLabel="Zurück zu den Netzwerkknoten"
-      notFoundTitle="Netzwerkknoten nicht gefunden">
+    <QueryState
+      query={q}
+      backTo="/switches"
+      backLabel="Zurück zu den Netzwerkknoten"
+      notFoundTitle="Netzwerkknoten nicht gefunden"
+    >
       {/* key: Entwurf/Auswahl gehören zu genau einem Knoten – beim Wechsel (z. B. Uplink-Link) neu aufsetzen. */}
       {(sw) => <SwitchDetailView key={sw.id} sw={sw} />}
     </QueryState>
@@ -94,29 +111,46 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
   const portDraft = usePortDraft(ordered);
   const [confirmLeaveTable, setConfirmLeaveTable] = useState(false);
 
-  const applyView = useCallback((next: PortView) => {
-    // Umschalten beendet die Mehrfachauswahl und schließt den Drawer.
-    setMultiMode(false);
-    setMultiIds(new Set());
-    setSearchParams((p) => {
-      if (next === 'table') p.set(VIEW_PARAM, 'table'); else p.delete(VIEW_PARAM);
-      p.delete(PORT_PARAM);
-      return p;
-    }, { replace: true });
-  }, [setSearchParams]);
+  const applyView = useCallback(
+    (next: PortView) => {
+      // Umschalten beendet die Mehrfachauswahl und schließt den Drawer.
+      setMultiMode(false);
+      setMultiIds(new Set());
+      setSearchParams(
+        (p) => {
+          if (next === 'table') p.set(VIEW_PARAM, 'table');
+          else p.delete(VIEW_PARAM);
+          p.delete(PORT_PARAM);
+          return p;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   const onViewChange = (next: PortView | null) => {
     if (next == null || next === view) return;
-    if (view === 'table' && portDraft.dirty) { setConfirmLeaveTable(true); return; }
+    if (view === 'table' && portDraft.dirty) {
+      setConfirmLeaveTable(true);
+      return;
+    }
     applyView(next);
   };
 
-  const setPort = useCallback((pid: number | null) => {
-    setSearchParams((p) => {
-      if (pid == null) p.delete(PORT_PARAM); else p.set(PORT_PARAM, String(pid));
-      return p;
-    }, { replace: true });
-  }, [setSearchParams]);
+  const setPort = useCallback(
+    (pid: number | null) => {
+      setSearchParams(
+        (p) => {
+          if (pid == null) p.delete(PORT_PARAM);
+          else p.set(PORT_PARAM, String(pid));
+          return p;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   const closeDrawer = useCallback(() => setPort(null), [setPort]);
   const prevPort = selectedIndex > 0 ? ordered[selectedIndex - 1] : null;
@@ -124,32 +158,40 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
   const onPrev = useMemo(() => (prevPort ? () => setPort(prevPort.id) : undefined), [prevPort, setPort]);
   const onNext = useMemo(() => (nextPort ? () => setPort(nextPort.id) : undefined), [nextPort, setPort]);
 
-  const toggleMulti = (pid: number) => setMultiIds((prev) => {
-    const next = new Set(prev);
-    if (next.has(pid)) next.delete(pid); else next.add(pid);
-    return next;
-  });
+  const toggleMulti = (pid: number) =>
+    setMultiIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(pid)) next.delete(pid);
+      else next.add(pid);
+      return next;
+    });
 
   // Klick auf eine Kachel: Shift = Bereich ab Anker, Strg/Cmd oder Mehrfachmodus = umschalten,
   // sonst Port im Drawer öffnen.
-  const onPortClick = useCallback((port: Port, e: MouseEvent<HTMLButtonElement>) => {
-    if (e.shiftKey) {
-      const anchorId = anchorRef.current ?? ordered[0]?.id;
-      const ai = Math.max(0, ordered.findIndex((p) => p.id === anchorId));
-      const bi = ordered.findIndex((p) => p.id === port.id);
-      const [from, to] = ai <= bi ? [ai, bi] : [bi, ai];
-      if (!multiMode) setMultiMode(true);
-      setMultiIds((prev) => new Set([...prev, ...ordered.slice(from, to + 1).map((p) => p.id)]));
-      return;
-    }
-    anchorRef.current = port.id;
-    if (multiMode || e.ctrlKey || e.metaKey) {
-      if (!multiMode) setMultiMode(true);
-      toggleMulti(port.id);
-      return;
-    }
-    setPort(port.id);
-  }, [ordered, multiMode, setPort]);
+  const onPortClick = useCallback(
+    (port: Port, e: MouseEvent<HTMLButtonElement>) => {
+      if (e.shiftKey) {
+        const anchorId = anchorRef.current ?? ordered[0]?.id;
+        const ai = Math.max(
+          0,
+          ordered.findIndex((p) => p.id === anchorId),
+        );
+        const bi = ordered.findIndex((p) => p.id === port.id);
+        const [from, to] = ai <= bi ? [ai, bi] : [bi, ai];
+        if (!multiMode) setMultiMode(true);
+        setMultiIds((prev) => new Set([...prev, ...ordered.slice(from, to + 1).map((p) => p.id)]));
+        return;
+      }
+      anchorRef.current = port.id;
+      if (multiMode || e.ctrlKey || e.metaKey) {
+        if (!multiMode) setMultiMode(true);
+        toggleMulti(port.id);
+        return;
+      }
+      setPort(port.id);
+    },
+    [ordered, multiMode, setPort],
+  );
 
   const isRed = sw.kind === 'SD_RED';
   const crumbs: Crumb[] = sw.rack
@@ -168,11 +210,18 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
           <EntityLink to={`/racks/${sw.rack.id}`}>{sw.rack.name}</EntityLink>
           {sw.rackPosition != null ? ` (HE ${sw.rackPosition})` : ''}
           {sw.rack.room && (
-            <>{' · '}<EntityLink to={`/rooms/${sw.rack.room.id}`}>{sw.rack.room.name}</EntityLink></>
+            <>
+              {' · '}
+              <EntityLink to={`/rooms/${sw.rack.room.id}`}>{sw.rack.room.name}</EntityLink>
+            </>
           )}
         </>
       )}
-      {sw.description ? <Box component="span" sx={{ display: 'block' }}>{sw.description}</Box> : null}
+      {sw.description ? (
+        <Box component="span" sx={{ display: 'block' }}>
+          {sw.description}
+        </Box>
+      ) : null}
     </>
   );
 
@@ -184,9 +233,11 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
         title={sw.hostname}
         meta={isRed ? <Chip size="small" color="secondary" label="SD-RED" /> : undefined}
         subtitle={subtitle}
-        actions={(
+        actions={
           <>
-            <Button size="small" startIcon={<PrintIcon />} onClick={() => window.print()}>Drucken</Button>
+            <Button size="small" startIcon={<PrintIcon />} onClick={() => window.print()}>
+              Drucken
+            </Button>
             <ExportMenu
               basePath={`/export/switches/${sw.id}/ports`}
               baseName={`portliste-${sw.hostname}`}
@@ -194,10 +245,18 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
             />
             {canEdit && (
               // span: Tooltip braucht ein Element, das auch bei deaktiviertem Button Ereignisse liefert.
-              <Tooltip title={portDraft.dirty ? 'Erst die ungespeicherten Änderungen der Portliste speichern oder verwerfen.' : ''}>
+              <Tooltip
+                title={
+                  portDraft.dirty ? 'Erst die ungespeicherten Änderungen der Portliste speichern oder verwerfen.' : ''
+                }
+              >
                 <span>
-                  <Button size="small" startIcon={<DriveFileRenameOutlineIcon />} onClick={() => setRenameOpen(true)}
-                    disabled={(sw.ports?.length ?? 0) === 0 || portDraft.dirty}>
+                  <Button
+                    size="small"
+                    startIcon={<DriveFileRenameOutlineIcon />}
+                    onClick={() => setRenameOpen(true)}
+                    disabled={(sw.ports?.length ?? 0) === 0 || portDraft.dirty}
+                  >
                     Ports umbenennen
                   </Button>
                 </span>
@@ -209,7 +268,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
               </Button>
             )}
           </>
-        )}
+        }
       />
 
       <SwitchFormDialog open={editOpen} value={sw} onClose={() => setEditOpen(false)} />
@@ -230,24 +289,41 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
             direction="row"
             spacing={1}
             sx={{
-              alignItems: "center",
+              alignItems: 'center',
               mb: 1.5,
               flexWrap: 'wrap',
-              rowGap: 1
-            }}>
+              rowGap: 1,
+            }}
+          >
             <Typography variant="h6" component="h2" sx={{ flex: 1 }}>
-              Ports <Typography component="span" variant="body2" sx={{
-              color: "text.secondary"
-            }}>({sw.ports?.length ?? 0})</Typography>
+              Ports{' '}
+              <Typography
+                component="span"
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                ({sw.ports?.length ?? 0})
+              </Typography>
             </Typography>
             {(sw.ports?.length ?? 0) > 0 && (
               <ToggleButtonGroup
-                size="small" exclusive value={view} aria-label="Ansicht der Ports"
+                size="small"
+                exclusive
+                value={view}
+                aria-label="Ansicht der Ports"
                 sx={{ displayPrint: 'none' }}
                 onChange={(_, v: PortView | null) => onViewChange(v)}
               >
-                <ToggleButton value="grid"><GridViewIcon fontSize="small" sx={{ mr: 0.5 }} />Raster</ToggleButton>
-                <ToggleButton value="table"><TableRowsIcon fontSize="small" sx={{ mr: 0.5 }} />Tabelle</ToggleButton>
+                <ToggleButton value="grid">
+                  <GridViewIcon fontSize="small" sx={{ mr: 0.5 }} />
+                  Raster
+                </ToggleButton>
+                <ToggleButton value="table">
+                  <TableRowsIcon fontSize="small" sx={{ mr: 0.5 }} />
+                  Tabelle
+                </ToggleButton>
               </ToggleButtonGroup>
             )}
             {canEdit && view === 'grid' && (sw.ports?.length ?? 0) > 0 && (
@@ -257,7 +333,10 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
                 startIcon={<DoneAllIcon />}
                 aria-pressed={multiMode}
                 sx={{ displayPrint: 'none' }}
-                onClick={() => { setMultiMode(!multiMode); setMultiIds(new Set()); }}
+                onClick={() => {
+                  setMultiMode(!multiMode);
+                  setMultiIds(new Set());
+                }}
               >
                 {multiMode ? 'Mehrfachauswahl beenden' : 'Mehrfachauswahl'}
               </Button>
@@ -272,9 +351,12 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
             />
           )}
           {(sw.ports?.length ?? 0) === 0 ? (
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Dieser Netzwerkknoten hat noch keine Ports. Die Portanzahl lässt sich über „Bearbeiten" setzen.
             </Typography>
           ) : view === 'table' ? (
@@ -294,7 +376,9 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
 
       <Card sx={{ mb: 2, maxWidth: 600, displayPrint: 'none' }}>
         <CardContent>
-          <Typography variant="h6" component="h2" gutterBottom>Verlauf</Typography>
+          <Typography variant="h6" component="h2" gutterBottom>
+            Verlauf
+          </Typography>
           <HistoryPanel objectType="Switches" objectId={sw.id} />
         </CardContent>
       </Card>
@@ -319,7 +403,11 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
         cancelLabel="Weiter bearbeiten"
         destructive
         onCancel={() => setConfirmLeaveTable(false)}
-        onConfirm={() => { portDraft.reset(); setConfirmLeaveTable(false); applyView('grid'); }}
+        onConfirm={() => {
+          portDraft.reset();
+          setConfirmLeaveTable(false);
+          applyView('grid');
+        }}
       />
 
       <PortDrawer

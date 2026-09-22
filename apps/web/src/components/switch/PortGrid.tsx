@@ -25,7 +25,11 @@ export function PortGrid({ sw, activeId, selectedIds, multiMode, onPortClick }: 
       role="group"
       aria-label={`Ports von ${sw.hostname}`}
       sx={(t) => ({
-        display: 'flex', gap: 0.7, overflowX: 'auto', p: 1, borderRadius: 2,
+        display: 'flex',
+        gap: 0.7,
+        overflowX: 'auto',
+        p: 1,
+        borderRadius: 2,
         bgcolor: t.palette.surfaces.portGrid,
       })}
     >
@@ -33,7 +37,8 @@ export function PortGrid({ sw, activeId, selectedIds, multiMode, onPortClick }: 
         <Box
           key={gi}
           sx={(t) => ({
-            display: 'flex', gap: 0.7,
+            display: 'flex',
+            gap: 0.7,
             // Abstand zwischen Haupt- und Sondergruppe (Trennlinie).
             ...(gi > 0 && { ml: 2, pl: 2, borderLeft: `1px dashed ${t.palette.divider}` }),
           })}

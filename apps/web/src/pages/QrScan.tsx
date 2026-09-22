@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Alert, Box, Button, Card, CardContent, Stack, Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, Stack, Typography } from '@mui/material';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import ReplayIcon from '@mui/icons-material/Replay';
 import SearchIcon from '@mui/icons-material/Search';
@@ -35,24 +33,27 @@ export function QrScan() {
   }, []);
 
   // Gescannten Inhalt auswerten: eigene Etiketten-URLs -> direkt navigieren.
-  const handleResult = useCallback((text: string) => {
-    stopStream();
-    const origin = window.location.origin;
-    const isOwnAbsoluteUrl = text.startsWith(`${origin}/`);
-    const isSafeRelativePath = /^\/(?!\/)/.test(text) && !text.includes('\\');
-    if (isOwnAbsoluteUrl || isSafeRelativePath) {
-      try {
-        const target = new URL(text, origin);
-        if (target.origin === origin) {
-          navigate(`${target.pathname}${target.search}${target.hash}`);
-          return;
+  const handleResult = useCallback(
+    (text: string) => {
+      stopStream();
+      const origin = window.location.origin;
+      const isOwnAbsoluteUrl = text.startsWith(`${origin}/`);
+      const isSafeRelativePath = /^\/(?!\/)/.test(text) && !text.includes('\\');
+      if (isOwnAbsoluteUrl || isSafeRelativePath) {
+        try {
+          const target = new URL(text, origin);
+          if (target.origin === origin) {
+            navigate(`${target.pathname}${target.search}${target.hash}`);
+            return;
+          }
+        } catch {
+          // Ungueltige oder fremde QR-Inhalte nur anzeigen, nie navigieren.
         }
-      } catch {
-        // Ungueltige oder fremde QR-Inhalte nur anzeigen, nie navigieren.
       }
-    }
-    setResult(text);
-  }, [navigate, stopStream]);
+      setResult(text);
+    },
+    [navigate, stopStream],
+  );
 
   const startScan = useCallback(async () => {
     setError(undefined);
@@ -66,7 +67,10 @@ export function QrScan() {
       });
       streamRef.current = stream;
       const video = videoRef.current;
-      if (!video) { stream.getTracks().forEach((t) => t.stop()); return; }
+      if (!video) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       video.srcObject = stream;
       await video.play();
       setScanning(true);
@@ -120,54 +124,86 @@ export function QrScan() {
         <CardContent>
           {!cameraSupported ? (
             <Alert severity="warning">
-              Der Kamerazugriff ist in diesem Kontext nicht verfügbar. QR-Scan setzt eine
-              HTTPS-Verbindung voraus (siehe HTTPS-Option in der Installationsanleitung) –
-              alternativ die Kamera-App des Geräts nutzen, die Etiketten enthalten normale Links.
+              Der Kamerazugriff ist in diesem Kontext nicht verfügbar. QR-Scan setzt eine HTTPS-Verbindung voraus (siehe
+              HTTPS-Option in der Installationsanleitung) – alternativ die Kamera-App des Geräts nutzen, die Etiketten
+              enthalten normale Links.
             </Alert>
           ) : (
             <Stack spacing={2}>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>
-                Ein in der App gedrucktes QR-Etikett (Gerät, Netzwerkknoten, Datendose …) vor die
-                Kamera halten – die passende Detailseite öffnet sich automatisch.
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                Ein in der App gedrucktes QR-Etikett (Gerät, Netzwerkknoten, Datendose …) vor die Kamera halten – die
+                passende Detailseite öffnet sich automatisch.
               </Typography>
 
-              {error && <Alert severity="error" role="alert" onClose={() => setError(undefined)}>{error}</Alert>}
+              {error && (
+                <Alert severity="error" role="alert" onClose={() => setError(undefined)}>
+                  {error}
+                </Alert>
+              )}
 
               {result && (
                 <Alert
                   severity="info"
                   role="status"
-                  action={(
-                    <Button size="small" startIcon={<SearchIcon />}
-                      onClick={() => navigate(`/search?q=${encodeURIComponent(result)}`)}>
+                  action={
+                    <Button
+                      size="small"
+                      startIcon={<SearchIcon />}
+                      onClick={() => navigate(`/search?q=${encodeURIComponent(result)}`)}
+                    >
                       In Suche öffnen
                     </Button>
-                  )}
+                  }
                 >
                   Kein Etikett dieser Anwendung. Inhalt: <strong>{result}</strong>
                 </Alert>
               )}
 
-              <Box sx={{
-                position: 'relative', borderRadius: 2, overflow: 'hidden', bgcolor: 'common.black',
-                aspectRatio: '4 / 3', display: scanning ? 'block' : 'none',
-              }}>
+              <Box
+                sx={{
+                  position: 'relative',
+                  borderRadius: 2,
+                  overflow: 'hidden',
+                  bgcolor: 'common.black',
+                  aspectRatio: '4 / 3',
+                  display: scanning ? 'block' : 'none',
+                }}
+              >
                 {/* playsInline: iOS Safari darf das Video nicht in den Vollbildplayer reißen. */}
-                <video ref={videoRef} playsInline muted aria-label="Kamerabild" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  aria-label="Kamerabild"
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
                 {/* Zielrahmen als Ausrichtungshilfe. */}
-                <Box sx={{
-                  position: 'absolute', inset: '15%', border: '2px solid rgba(255,255,255,0.7)',
-                  borderRadius: 2, pointerEvents: 'none',
-                }} />
+                <Box
+                  sx={{
+                    position: 'absolute',
+                    inset: '15%',
+                    border: '2px solid rgba(255,255,255,0.7)',
+                    borderRadius: 2,
+                    pointerEvents: 'none',
+                  }}
+                />
               </Box>
 
               {scanning ? (
-                <Button color="inherit" onClick={stopStream}>Scan beenden</Button>
+                <Button color="inherit" onClick={stopStream}>
+                  Scan beenden
+                </Button>
               ) : (
-                <Button variant="contained" startIcon={result || error ? <ReplayIcon /> : <QrCodeScannerIcon />}
-                  onClick={startScan}>
+                <Button
+                  variant="contained"
+                  startIcon={result || error ? <ReplayIcon /> : <QrCodeScannerIcon />}
+                  onClick={startScan}
+                >
                   {result || error ? 'Erneut scannen' : 'Scan starten'}
                 </Button>
               )}

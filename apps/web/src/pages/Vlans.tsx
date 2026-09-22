@@ -1,8 +1,21 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Button, Card, CardContent, Checkbox, Chip, IconButton, Stack, TableBody, TableCell, TableHead, TableRow,
-  TextField, Tooltip, Typography,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Checkbox,
+  Chip,
+  IconButton,
+  Stack,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Tooltip,
+  Typography,
 } from '@mui/material';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import AddIcon from '@mui/icons-material/Add';
@@ -67,11 +80,13 @@ export function Vlans() {
   // Aktuell sichtbare (gefilterte) VLANs – Bezugsmenge für „alle auswählen".
   const allChecked = filtered.length > 0 && filtered.every((v) => bulkIds.has(v.id));
   const someChecked = filtered.some((v) => bulkIds.has(v.id));
-  const toggleBulk = (vlanDbId: number) => setBulkIds((prev) => {
-    const next = new Set(prev);
-    if (next.has(vlanDbId)) next.delete(vlanDbId); else next.add(vlanDbId);
-    return next;
-  });
+  const toggleBulk = (vlanDbId: number) =>
+    setBulkIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(vlanDbId)) next.delete(vlanDbId);
+      else next.add(vlanDbId);
+      return next;
+    });
   const toggleBulkAll = () => setBulkIds(allChecked ? new Set() : new Set(filtered.map((v) => v.id)));
 
   const crud = useCrudDialog<Vlan, VlanForm>({
@@ -95,118 +110,152 @@ export function Vlans() {
     <Box>
       <PageHeader
         title="VLANs"
-        filters={(
+        filters={
           <>
-            <TableSearch value={search} onChange={setSearch} placeholder="VLAN-ID, Name, Beschreibung …" label="VLANs durchsuchen" />
+            <TableSearch
+              value={search}
+              onChange={setSearch}
+              placeholder="VLAN-ID, Name, Beschreibung …"
+              label="VLANs durchsuchen"
+            />
             {q.data && (
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>{filtered.length} von {q.data.length} VLANs</Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                {filtered.length} von {q.data.length} VLANs
+              </Typography>
             )}
           </>
-        )}
-        actions={canWrite && (
-          <>
-            {selectedIds.length > 0 && (
-              <>
-                <Button variant="contained" color="secondary" startIcon={<DoneAllIcon />}
-                  onClick={() => setBulkDialog((d) => ({ open: true, key: d.key + 1 }))}>
-                  Sammelbearbeitung ({selectedIds.length})
-                </Button>
-                <Button onClick={() => setBulkIds(new Set())}>Auswahl aufheben</Button>
-              </>
-            )}
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
-              Neues VLAN
-            </Button>
-          </>
-        )}
+        }
+        actions={
+          canWrite && (
+            <>
+              {selectedIds.length > 0 && (
+                <>
+                  <Button
+                    variant="contained"
+                    color="secondary"
+                    startIcon={<DoneAllIcon />}
+                    onClick={() => setBulkDialog((d) => ({ open: true, key: d.key + 1 }))}
+                  >
+                    Sammelbearbeitung ({selectedIds.length})
+                  </Button>
+                  <Button onClick={() => setBulkIds(new Set())}>Auswahl aufheben</Button>
+                </>
+              )}
+              <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
+                Neues VLAN
+              </Button>
+            </>
+          )
+        }
       />
       <Card>
         <CardContent>
           <QueryState query={q}>
-            {(vlans) => vlans.length === 0 ? (
-              <EmptyState
-                icon={<LanIcon fontSize="inherit" />}
-                title="Noch keine VLANs"
-                description="VLANs werden Ports als untagged/tagged zugewiesen und mit Subnetzen verknüpft."
-                action={canWrite && <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>Neues VLAN</Button>}
-              />
-            ) : filtered.length === 0 ? (
-              <EmptyState variant="filtered" onResetFilter={() => setSearch('')} />
-            ) : (
-              <ScrollTable size="small" aria-label="VLANs">
-                <TableHead>
-                  <TableRow>
-                    {canWrite && (
-                      <TableCell padding="checkbox">
-                        <Checkbox
-                          size="small"
-                          checked={allChecked}
-                          indeterminate={someChecked && !allChecked}
-                          onChange={toggleBulkAll}
-                          slotProps={{
-                            input: { 'aria-label': 'Alle sichtbaren VLANs auswählen' }
-                          }}
-                        />
-                      </TableCell>
-                    )}
-                    <TableCell>Farbe</TableCell>
-                    <TableCell>VLAN-ID</TableCell>
-                    <TableCell>Name</TableCell>
-                    <TableCell>Beschreibung</TableCell>
-                    <TableCell align="right">Ports</TableCell>
-                    {canWrite && <TableCell align="right">Aktionen</TableCell>}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {filtered.map((v) => (
-                    <TableRow key={v.id} hover sx={{ cursor: 'pointer' }}
-                      onClick={() => navigate(`/vlans/${v.id}`)}>
+            {(vlans) =>
+              vlans.length === 0 ? (
+                <EmptyState
+                  icon={<LanIcon fontSize="inherit" />}
+                  title="Noch keine VLANs"
+                  description="VLANs werden Ports als untagged/tagged zugewiesen und mit Subnetzen verknüpft."
+                  action={
+                    canWrite && (
+                      <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
+                        Neues VLAN
+                      </Button>
+                    )
+                  }
+                />
+              ) : filtered.length === 0 ? (
+                <EmptyState variant="filtered" onResetFilter={() => setSearch('')} />
+              ) : (
+                <ScrollTable size="small" aria-label="VLANs">
+                  <TableHead>
+                    <TableRow>
                       {canWrite && (
-                        <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
+                        <TableCell padding="checkbox">
                           <Checkbox
                             size="small"
-                            checked={bulkIds.has(v.id)}
-                            onChange={() => toggleBulk(v.id)}
+                            checked={allChecked}
+                            indeterminate={someChecked && !allChecked}
+                            onChange={toggleBulkAll}
                             slotProps={{
-                              input: { 'aria-label': `VLAN ${v.vlanId} (${v.name}) auswählen` }
+                              input: { 'aria-label': 'Alle sichtbaren VLANs auswählen' },
                             }}
                           />
                         </TableCell>
                       )}
-                      <TableCell>
-                        <Box sx={{ width: 20, height: 20, borderRadius: '50%', bgcolor: v.color }} aria-hidden />
-                      </TableCell>
-                      <TableCell>{v.vlanId}</TableCell>
-                      <TableCell>
-                        <EntityLink to={`/vlans/${v.id}`} fontWeight={600}>{v.name}</EntityLink>
-                      </TableCell>
-                      <TableCell>{v.description}</TableCell>
-                      <TableCell align="right">
-                        <Chip size="small" label={v._count?.ports ?? 0} />
-                      </TableCell>
-                      {canWrite && (
-                        <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                          <Tooltip title="Bearbeiten">
-                            <IconButton size="small" aria-label={`VLAN ${v.name} bearbeiten`} onClick={() => crud.openEdit(v)}>
-                              <EditIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          {canDelete && (
-                            <Tooltip title="Löschen">
-                              <IconButton size="small" color="error" aria-label={`VLAN ${v.name} löschen`} onClick={() => crud.askRemove(v)}>
-                                <DeleteIcon fontSize="small" />
+                      <TableCell>Farbe</TableCell>
+                      <TableCell>VLAN-ID</TableCell>
+                      <TableCell>Name</TableCell>
+                      <TableCell>Beschreibung</TableCell>
+                      <TableCell align="right">Ports</TableCell>
+                      {canWrite && <TableCell align="right">Aktionen</TableCell>}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {filtered.map((v) => (
+                      <TableRow key={v.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/vlans/${v.id}`)}>
+                        {canWrite && (
+                          <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
+                            <Checkbox
+                              size="small"
+                              checked={bulkIds.has(v.id)}
+                              onChange={() => toggleBulk(v.id)}
+                              slotProps={{
+                                input: { 'aria-label': `VLAN ${v.vlanId} (${v.name}) auswählen` },
+                              }}
+                            />
+                          </TableCell>
+                        )}
+                        <TableCell>
+                          <Box sx={{ width: 20, height: 20, borderRadius: '50%', bgcolor: v.color }} aria-hidden />
+                        </TableCell>
+                        <TableCell>{v.vlanId}</TableCell>
+                        <TableCell>
+                          <EntityLink to={`/vlans/${v.id}`} fontWeight={600}>
+                            {v.name}
+                          </EntityLink>
+                        </TableCell>
+                        <TableCell>{v.description}</TableCell>
+                        <TableCell align="right">
+                          <Chip size="small" label={v._count?.ports ?? 0} />
+                        </TableCell>
+                        {canWrite && (
+                          <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                            <Tooltip title="Bearbeiten">
+                              <IconButton
+                                size="small"
+                                aria-label={`VLAN ${v.name} bearbeiten`}
+                                onClick={() => crud.openEdit(v)}
+                              >
+                                <EditIcon fontSize="small" />
                               </IconButton>
                             </Tooltip>
-                          )}
-                        </TableCell>
-                      )}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </ScrollTable>
-            )}
+                            {canDelete && (
+                              <Tooltip title="Löschen">
+                                <IconButton
+                                  size="small"
+                                  color="error"
+                                  aria-label={`VLAN ${v.name} löschen`}
+                                  onClick={() => crud.askRemove(v)}
+                                >
+                                  <DeleteIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                            )}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </ScrollTable>
+              )
+            }
           </QueryState>
         </CardContent>
       </Card>
@@ -223,7 +272,7 @@ export function Vlans() {
             // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
             autoFocus
             slotProps={{
-              htmlInput: { min: 1, max: 4094 }
+              htmlInput: { min: 1, max: 4094 },
             }}
           />
           <TextField
@@ -241,9 +290,14 @@ export function Vlans() {
               onChange={(e) => patch({ color: e.target.value })}
               sx={{ width: 80 }}
             />
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>{form.color}</Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
+              {form.color}
+            </Typography>
           </Box>
           <TextField
             label="Beschreibung"

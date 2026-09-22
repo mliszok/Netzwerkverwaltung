@@ -43,7 +43,13 @@ export function validateOutletForm(f: OutletForm): string | null {
  * Felder einer einzelnen Datendose: Raum (mit „Raum anlegen"), Bezeichnung,
  * Beschreibung und – nur beim Bearbeiten – der Defekt-Schalter.
  */
-export function OutletFormFields({ form, patch, isEdit, rooms, allowCreateRoom = false }: {
+export function OutletFormFields({
+  form,
+  patch,
+  isEdit,
+  rooms,
+  allowCreateRoom = false,
+}: {
   form: OutletForm;
   patch: (fields: Partial<OutletForm>) => void;
   isEdit: boolean;
@@ -52,19 +58,38 @@ export function OutletFormFields({ form, patch, isEdit, rooms, allowCreateRoom =
 }) {
   return (
     <Stack spacing={2} sx={{ mt: 1 }}>
-      <RoomPicker rooms={rooms} value={form.roomId} onChange={(roomId) => patch({ roomId })} allowCreate={allowCreateRoom} />
-      <TextField label="Bezeichnung" value={form.label} required fullWidth
+      <RoomPicker
+        rooms={rooms}
+        value={form.roomId}
+        onChange={(roomId) => patch({ roomId })}
+        allowCreate={allowCreateRoom}
+      />
+      <TextField
+        label="Bezeichnung"
+        value={form.label}
+        required
+        fullWidth
         // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
         autoFocus
-        onChange={(e) => patch({ label: e.target.value })} />
-      <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
-        onChange={(e) => patch({ description: e.target.value })} />
+        onChange={(e) => patch({ label: e.target.value })}
+      />
+      <TextField
+        label="Beschreibung"
+        value={form.description}
+        multiline
+        minRows={2}
+        fullWidth
+        onChange={(e) => patch({ description: e.target.value })}
+      />
       {/* „Defekt" nur beim Bearbeiten – neue Datendosen sind nicht defekt; der
           Status wird sonst über den Schnell-Umschalter in der Liste gesetzt. */}
       {isEdit && (
         <FormControlLabel
-          control={<Switch color="error" checked={form.defective} onChange={(e) => patch({ defective: e.target.checked })} />}
-          label="Als defekt markiert" />
+          control={
+            <Switch color="error" checked={form.defective} onChange={(e) => patch({ defective: e.target.checked })} />
+          }
+          label="Als defekt markiert"
+        />
       )}
     </Stack>
   );

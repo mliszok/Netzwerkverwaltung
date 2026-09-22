@@ -1,8 +1,24 @@
 import { useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Table, TableBody, TableCell,
-  TableHead, TableRow, TextField, Typography, useMediaQuery, useTheme,
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -31,7 +47,11 @@ const lineLabel = (line: number) => (line === 0 ? 'Gesamt' : `Zeile ${line}`);
  * (GET), Datei wählen oder Text einfügen, Probelauf (nichts wird angelegt) und
  * anschließend Import. Fehler mit `line: 0` betreffen den ganzen Lauf.
  */
-export function OutletImportDialog({ open, onClose, onImported }: {
+export function OutletImportDialog({
+  open,
+  onClose,
+  onImported,
+}: {
   open: boolean;
   onClose: () => void;
   /** Nach erfolgreichem (echtem) Import mit mindestens einer neuen Datendose. */
@@ -45,16 +65,27 @@ export function OutletImportDialog({ open, onClose, onImported }: {
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<OutletImportResult | null>(null);
 
-  const reset = () => { setCsv(''); setFileName(undefined); setError(undefined); setResult(null); };
-  const close = () => { reset(); onClose(); };
+  const reset = () => {
+    setCsv('');
+    setFileName(undefined);
+    setError(undefined);
+    setResult(null);
+  };
+  const close = () => {
+    reset();
+    onClose();
+  };
 
   const downloadTemplate = async () => {
     try {
       const { data } = await api.get<{ filename: string; csv: string }>(TEMPLATE_PATH);
       const url = URL.createObjectURL(new Blob([data.csv], { type: 'text/csv;charset=utf-8' }));
       const a = document.createElement('a');
-      a.href = url; a.download = data.filename;
-      document.body.appendChild(a); a.click(); a.remove();
+      a.href = url;
+      a.download = data.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
       URL.revokeObjectURL(url);
     } catch (e) {
       setError(errorMessage(e));
@@ -62,7 +93,8 @@ export function OutletImportDialog({ open, onClose, onImported }: {
   };
 
   const onFile = async (file: File) => {
-    setError(undefined); setResult(null);
+    setError(undefined);
+    setResult(null);
     try {
       setCsv(await file.text());
       setFileName(file.name);
@@ -87,57 +119,106 @@ export function OutletImportDialog({ open, onClose, onImported }: {
   });
 
   const start = (dryRun: boolean) => {
-    if (!csv.trim()) { setError('Bitte eine CSV-Datei wählen oder CSV-Text einfügen.'); return; }
+    if (!csv.trim()) {
+      setError('Bitte eine CSV-Datei wählen oder CSV-Text einfügen.');
+      return;
+    }
     run.mutate(dryRun);
   };
   const busy = run.isPending;
-  const issues = result ? [
-    ...result.errors.map((e) => ({ ...e, kind: 'error' as const })),
-    ...result.warnings.map((w) => ({ ...w, kind: 'warning' as const })),
-  ].sort((a, b) => a.line - b.line) : [];
+  const issues = result
+    ? [
+        ...result.errors.map((e) => ({ ...e, kind: 'error' as const })),
+        ...result.warnings.map((w) => ({ ...w, kind: 'warning' as const })),
+      ].sort((a, b) => a.line - b.line)
+    : [];
 
   return (
-    <Dialog open={open} onClose={busy ? undefined : close} maxWidth="md" fullWidth fullScreen={fullScreen}
-      aria-labelledby="outlet-import-title">
+    <Dialog
+      open={open}
+      onClose={busy ? undefined : close}
+      maxWidth="md"
+      fullWidth
+      fullScreen={fullScreen}
+      aria-labelledby="outlet-import-title"
+    >
       <DialogTitle id="outlet-import-title">Datendosen importieren (CSV)</DialogTitle>
       <DialogContent>
         <Typography
           variant="body2"
           sx={{
-            color: "text.secondary",
-            mb: 2
-          }}>
-          Kopfzeile <code>label;raum;beschreibung</code> (Semikolon-getrennt; Aliasse „bezeichnung", „room", „description").
-          Der Raum wird über seinen Namen gefunden – bei mehrdeutigen Namen bitte Gebäude/Etage ergänzen, z. B.
-          „Raum 101 (Haus A, 1. OG)". Ohne Raum wird die Datendose ohne Raum angelegt. Doppelte Bezeichnungen im selben
-          Raum werden abgewiesen. Empfehlung: erst Probelauf.
+            color: 'text.secondary',
+            mb: 2,
+          }}
+        >
+          Kopfzeile <code>label;raum;beschreibung</code> (Semikolon-getrennt; Aliasse „bezeichnung", „room",
+          „description"). Der Raum wird über seinen Namen gefunden – bei mehrdeutigen Namen bitte Gebäude/Etage
+          ergänzen, z. B. „Raum 101 (Haus A, 1. OG)". Ohne Raum wird die Datendose ohne Raum angelegt. Doppelte
+          Bezeichnungen im selben Raum werden abgewiesen. Empfehlung: erst Probelauf.
         </Typography>
-        {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>{error}</Alert>}
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>
+            {error}
+          </Alert>
+        )}
 
         <Stack
           direction="row"
           spacing={1}
           useFlexGap
           sx={{
-            flexWrap: "wrap",
-            mb: 2
-          }}>
-          <Button startIcon={<DownloadIcon />} size="small" onClick={downloadTemplate}>Vorlage herunterladen</Button>
+            flexWrap: 'wrap',
+            mb: 2,
+          }}
+        >
+          <Button startIcon={<DownloadIcon />} size="small" onClick={downloadTemplate}>
+            Vorlage herunterladen
+          </Button>
           <Button startIcon={<UploadFileIcon />} size="small" disabled={busy} onClick={() => fileRef.current?.click()}>
             CSV-Datei wählen
           </Button>
-          {fileName && <Chip size="small" label={fileName} onDelete={() => { setCsv(''); setFileName(undefined); setResult(null); }} />}
-          <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" hidden aria-label="CSV-Datei"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); }} />
+          {fileName && (
+            <Chip
+              size="small"
+              label={fileName}
+              onDelete={() => {
+                setCsv('');
+                setFileName(undefined);
+                setResult(null);
+              }}
+            />
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv,text/csv,text/plain"
+            hidden
+            aria-label="CSV-Datei"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void onFile(f);
+            }}
+          />
         </Stack>
 
         <TextField
-          label="CSV-Inhalt" value={csv} multiline minRows={6} maxRows={14} fullWidth
+          label="CSV-Inhalt"
+          value={csv}
+          multiline
+          minRows={6}
+          maxRows={14}
+          fullWidth
           placeholder={'label;raum;beschreibung\nD-101-01;Raum 101;Dose links neben der Tür'}
-          onChange={(e) => { setCsv(e.target.value); setResult(null); }}
+          onChange={(e) => {
+            setCsv(e.target.value);
+            setResult(null);
+          }}
           helperText="Dateiinhalt – hier auch direkt einfügbar oder korrigierbar"
           slotProps={{
-            htmlInput: { spellCheck: false, style: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 13 } }
+            htmlInput: {
+              spellCheck: false,
+              style: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 13 },
+            },
           }}
         />
 
@@ -151,7 +232,8 @@ export function OutletImportDialog({ open, onClose, onImported }: {
               {result.warnings.length > 0 ? `, ${result.warnings.length} Hinweis(e)` : ''}.
               {result.dryRun ? ' Es wurde nichts angelegt.' : ''}
               {!result.dryRun && result.errors.length > 0 && result.created === 0
-                ? ' Fehlerhafte Läufe werden komplett verworfen – bitte korrigieren und erneut importieren.' : ''}
+                ? ' Fehlerhafte Läufe werden komplett verworfen – bitte korrigieren und erneut importieren.'
+                : ''}
             </Alert>
             {issues.length > 0 && (
               <Box sx={{ maxHeight: 260, overflow: 'auto' }}>
@@ -168,8 +250,12 @@ export function OutletImportDialog({ open, onClose, onImported }: {
                       <TableRow key={k}>
                         <TableCell>{lineLabel(i.line)}</TableCell>
                         <TableCell>
-                          <Chip size="small" label={i.kind === 'error' ? 'Fehler' : 'Hinweis'}
-                            color={i.kind === 'error' ? 'error' : 'warning'} variant="outlined" />
+                          <Chip
+                            size="small"
+                            label={i.kind === 'error' ? 'Fehler' : 'Hinweis'}
+                            color={i.kind === 'error' ? 'error' : 'warning'}
+                            variant="outlined"
+                          />
                         </TableCell>
                         <TableCell>{i.message}</TableCell>
                       </TableRow>
@@ -182,12 +268,19 @@ export function OutletImportDialog({ open, onClose, onImported }: {
         )}
       </DialogContent>
       <DialogActions sx={{ gap: 1, px: 3, pb: 2 }}>
-        <Button onClick={close} disabled={busy}>Schließen</Button>
+        <Button onClick={close} disabled={busy}>
+          Schließen
+        </Button>
         <Box sx={{ flex: 1 }} />
         <Button startIcon={<PlaylistAddCheckIcon />} disabled={busy || !csv.trim()} onClick={() => start(true)}>
           {busy && run.variables === true ? 'Prüfe …' : 'Probelauf'}
         </Button>
-        <Button variant="contained" startIcon={<UploadFileIcon />} disabled={busy || !csv.trim()} onClick={() => start(false)}>
+        <Button
+          variant="contained"
+          startIcon={<UploadFileIcon />}
+          disabled={busy || !csv.trim()}
+          onClick={() => start(false)}
+        >
           {busy && run.variables === false ? 'Importiere …' : 'Importieren'}
         </Button>
       </DialogActions>

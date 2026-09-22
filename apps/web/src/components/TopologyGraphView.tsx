@@ -29,14 +29,18 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
       const angle = n > 1 ? (2 * Math.PI * i) / n - Math.PI / 2 : 0;
       return {
         id: String(s.id),
-        position: n > 1
-          ? { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) }
-          : { x: cx, y: cy },
+        position: n > 1 ? { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) } : { x: cx, y: cy },
         data: { label: s.hostname, model: s.model, switchId: s.id },
         type: 'default',
         style: {
-          padding: 8, borderRadius: 8, border: `1px solid ${colors.node}`,
-          background: colors.node, color: contrastText(colors.node), fontSize: 12, fontWeight: 600, width: 150,
+          padding: 8,
+          borderRadius: 8,
+          border: `1px solid ${colors.node}`,
+          background: colors.node,
+          color: contrastText(colors.node),
+          fontSize: 12,
+          fontWeight: 600,
+          width: 150,
         },
       };
     });
@@ -56,9 +60,13 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
 
   if (graph.nodes.length === 0) {
     return (
-      <Typography sx={{
-        color: "text.secondary"
-      }}>Keine Netzwerkknoten vorhanden.</Typography>
+      <Typography
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
+        Keine Netzwerkknoten vorhanden.
+      </Typography>
     );
   }
 
@@ -67,11 +75,17 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
       role="figure"
       aria-label="Topologie-Graph der Netzwerkknoten"
       sx={{
-        height: 560, border: '1px solid', borderColor: 'divider', borderRadius: 1,
+        height: 560,
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: 1,
         // Die Controls und die MiniMap sind standardmäßig hell – an das Theme anpassen.
         '& .react-flow__controls': { boxShadow: 2, borderRadius: 1, overflow: 'hidden' },
         '& .react-flow__controls-button': {
-          bgcolor: 'background.paper', color: 'text.primary', borderBottom: '1px solid', borderColor: 'divider',
+          bgcolor: 'background.paper',
+          color: 'text.primary',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
           '& svg': { fill: 'currentColor' },
           '&:hover': { bgcolor: 'action.hover' },
         },

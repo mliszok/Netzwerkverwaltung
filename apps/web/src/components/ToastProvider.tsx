@@ -2,7 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Snackbar } from '@mui/material';
 import { setToastHandler, type ToastSeverity } from '../lib/toast';
 
-interface ToastState { key: number; message: string; severity: ToastSeverity }
+interface ToastState {
+  key: number;
+  message: string;
+  severity: ToastSeverity;
+}
 
 /**
  * Zeigt App-weite Toasts an. Registriert den globalen Toast-Handler, sodass auch
@@ -27,7 +31,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         key={current?.key}
         open={open}
         autoHideDuration={5000}
-        onClose={(_, reason) => { if (reason !== 'clickaway') setOpen(false); }}
+        onClose={(_, reason) => {
+          if (reason !== 'clickaway') setOpen(false);
+        }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         {current ? (

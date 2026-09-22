@@ -1,7 +1,5 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  Box, Chip, Stack, TableBody, TableCell, TableHead, TableRow,
-} from '@mui/material';
+import { Box, Chip, Stack, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
 import LanIcon from '@mui/icons-material/Lan';
 import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
 import DevicesIcon from '@mui/icons-material/Devices';
@@ -17,7 +15,6 @@ import { labelDeviceType, labelPortStatus } from '../lib/labels';
 import { useRecentlyOpened } from '../lib/useRecentlyOpened';
 import { portStatusColor } from '../theme';
 import type { VlanDetail as VlanDetailData } from '../types';
-
 
 export function VlanDetail() {
   const { id } = useParams();
@@ -52,7 +49,11 @@ export function VlanDetail() {
             </Stack>
 
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
-              <SectionCard icon={<SettingsEthernetIcon color="primary" />} title="Access-Ports (untagged)" count={v.ports.length}>
+              <SectionCard
+                icon={<SettingsEthernetIcon color="primary" />}
+                title="Access-Ports (untagged)"
+                count={v.ports.length}
+              >
                 <ScrollTable size="small">
                   <TableHead>
                     <TableRow>
@@ -64,15 +65,31 @@ export function VlanDetail() {
                   </TableHead>
                   <TableBody>
                     {v.ports.map((p) => (
-                      <TableRow key={p.id} hover sx={{ cursor: p.switch ? 'pointer' : undefined }}
-                        onClick={() => p.switch && navigate(portPath(p.switch.id, p.id))}>
+                      <TableRow
+                        key={p.id}
+                        hover
+                        sx={{ cursor: p.switch ? 'pointer' : undefined }}
+                        onClick={() => p.switch && navigate(portPath(p.switch.id, p.id))}
+                      >
                         <TableCell>
-                          {p.switch ? <EntityLink to={`/switches/${p.switch.id}`}>{p.switch.hostname}</EntityLink> : '–'}
+                          {p.switch ? (
+                            <EntityLink to={`/switches/${p.switch.id}`}>{p.switch.hostname}</EntityLink>
+                          ) : (
+                            '–'
+                          )}
                         </TableCell>
                         <TableCell>
-                          {p.switch ? <EntityLink to={portPath(p.switch.id, p.id)} fontWeight={600}>{p.name}</EntityLink> : p.name}
+                          {p.switch ? (
+                            <EntityLink to={portPath(p.switch.id, p.id)} fontWeight={600}>
+                              {p.name}
+                            </EntityLink>
+                          ) : (
+                            p.name
+                          )}
                         </TableCell>
-                        <TableCell><StatusChip label={labelPortStatus(p.status)} color={portStatusColor[p.status]} /></TableCell>
+                        <TableCell>
+                          <StatusChip label={labelPortStatus(p.status)} color={portStatusColor[p.status]} />
+                        </TableCell>
                         <TableCell>
                           {p.device ? <EntityLink to={`/devices/${p.device.id}`}>{p.device.name}</EntityLink> : '–'}
                         </TableCell>
@@ -93,15 +110,31 @@ export function VlanDetail() {
                   </TableHead>
                   <TableBody>
                     {v.taggedPorts.map(({ port }) => (
-                      <TableRow key={port.id} hover sx={{ cursor: port.switch ? 'pointer' : undefined }}
-                        onClick={() => port.switch && navigate(portPath(port.switch.id, port.id))}>
+                      <TableRow
+                        key={port.id}
+                        hover
+                        sx={{ cursor: port.switch ? 'pointer' : undefined }}
+                        onClick={() => port.switch && navigate(portPath(port.switch.id, port.id))}
+                      >
                         <TableCell>
-                          {port.switch ? <EntityLink to={`/switches/${port.switch.id}`}>{port.switch.hostname}</EntityLink> : '–'}
+                          {port.switch ? (
+                            <EntityLink to={`/switches/${port.switch.id}`}>{port.switch.hostname}</EntityLink>
+                          ) : (
+                            '–'
+                          )}
                         </TableCell>
                         <TableCell>
-                          {port.switch ? <EntityLink to={portPath(port.switch.id, port.id)} fontWeight={600}>{port.name}</EntityLink> : port.name}
+                          {port.switch ? (
+                            <EntityLink to={portPath(port.switch.id, port.id)} fontWeight={600}>
+                              {port.name}
+                            </EntityLink>
+                          ) : (
+                            port.name
+                          )}
                         </TableCell>
-                        <TableCell><StatusChip label={labelPortStatus(port.status)} color={portStatusColor[port.status]} /></TableCell>
+                        <TableCell>
+                          <StatusChip label={labelPortStatus(port.status)} color={portStatusColor[port.status]} />
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -120,7 +153,11 @@ export function VlanDetail() {
                   <TableBody>
                     {v.subnets.map((s) => (
                       <TableRow key={s.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate('/ipam')}>
-                        <TableCell><EntityLink to="/ipam" fontWeight={600}>{s.cidr}</EntityLink></TableCell>
+                        <TableCell>
+                          <EntityLink to="/ipam" fontWeight={600}>
+                            {s.cidr}
+                          </EntityLink>
+                        </TableCell>
                         <TableCell>{s.name}</TableCell>
                         <TableCell>{s.gateway ?? '–'}</TableCell>
                       </TableRow>
@@ -141,14 +178,27 @@ export function VlanDetail() {
                   </TableHead>
                   <TableBody>
                     {devices.map((d) => (
-                      <TableRow key={d.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/devices/${d.id}`)}>
-                        <TableCell><EntityLink to={`/devices/${d.id}`} fontWeight={600}>{d.name}</EntityLink></TableCell>
+                      <TableRow
+                        key={d.id}
+                        hover
+                        sx={{ cursor: 'pointer' }}
+                        onClick={() => navigate(`/devices/${d.id}`)}
+                      >
+                        <TableCell>
+                          <EntityLink to={`/devices/${d.id}`} fontWeight={600}>
+                            {d.name}
+                          </EntityLink>
+                        </TableCell>
                         <TableCell>{labelDeviceType(d.type)}</TableCell>
                         <TableCell>{d.ipAddress ?? '–'}</TableCell>
                         <TableCell>
-                          {d.switch
-                            ? <EntityLink to={portPath(d.switch.id, d.portId)}>{d.switch.hostname} · {d.portName}</EntityLink>
-                            : d.portName}
+                          {d.switch ? (
+                            <EntityLink to={portPath(d.switch.id, d.portId)}>
+                              {d.switch.hostname} · {d.portName}
+                            </EntityLink>
+                          ) : (
+                            d.portName
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}

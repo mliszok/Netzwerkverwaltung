@@ -5,7 +5,10 @@ import { MenuItem, TextField } from '@mui/material';
 import { api } from '../../api/client';
 
 /** Antwort von GET /racks/:id/free-slots (lokal, bis types.ts erweitert ist). */
-export interface FreeSlot { position: number; units: number }
+export interface FreeSlot {
+  position: number;
+  units: number;
+}
 
 /** Query-Key der freien HE-Blöcke eines Racks. */
 export const freeSlotsKey = (rackId: number | null, units: number) => ['rack-free-slots', rackId, units] as const;
@@ -17,7 +20,15 @@ export const freeSlotsKey = (rackId: number | null, units: number) => ['rack-fre
  * (sie ist im Rack ja durch das Objekt selbst belegt). Ohne Rack ist das Feld
  * deaktiviert; bei Ladefehler fällt es auf eine freie Zahleneingabe zurück.
  */
-export function RackPositionField({ rackId, units, value, onChange, currentPosition, disabled = false, label = 'Position (HE)' }: {
+export function RackPositionField({
+  rackId,
+  units,
+  value,
+  onChange,
+  currentPosition,
+  disabled = false,
+  label = 'Position (HE)',
+}: {
   rackId: number | null;
   /** Höhe des Objekts in HE (bestimmt die passenden Startpositionen). */
   units: number;
@@ -31,7 +42,8 @@ export function RackPositionField({ rackId, units, value, onChange, currentPosit
   const safeUnits = Number.isInteger(units) && units > 0 ? units : 1;
   const q = useQuery({
     queryKey: freeSlotsKey(rackId, safeUnits),
-    queryFn: async () => (await api.get<FreeSlot[]>(`/racks/${rackId}/free-slots`, { params: { units: safeUnits } })).data,
+    queryFn: async () =>
+      (await api.get<FreeSlot[]>(`/racks/${rackId}/free-slots`, { params: { units: safeUnits } })).data,
     enabled: rackId != null && !disabled,
   });
 
@@ -49,25 +61,44 @@ export function RackPositionField({ rackId, units, value, onChange, currentPosit
   }
   if (q.isError) {
     return (
-      <TextField label={label} type="number" value={value} fullWidth disabled={disabled} helperText="Freie Positionen konnten nicht geladen werden"
-        onChange={(e) => onChange(e.target.value)} slotProps={{
-        htmlInput: { min: 1 }
-      }} />
+      <TextField
+        label={label}
+        type="number"
+        value={value}
+        fullWidth
+        disabled={disabled}
+        helperText="Freie Positionen konnten nicht geladen werden"
+        onChange={(e) => onChange(e.target.value)}
+        slotProps={{
+          htmlInput: { min: 1 },
+        }}
+      />
     );
   }
   // Ein unbekannter Wert (z. B. bei noch ladender Liste) bleibt als Option sichtbar.
   const known = value !== '' && positions.includes(Number(value));
   return (
-    <TextField select label={label} value={value} fullWidth disabled={disabled}
-      helperText={q.isLoading ? 'Freie Positionen werden geladen …'
-        : positions.length === 0 ? `Kein freier Block mit ${safeUnits} HE`
-          : `${positions.length} freie Startposition(en) für ${safeUnits} HE`}
-      onChange={(e) => onChange(e.target.value)}>
+    <TextField
+      select
+      label={label}
+      value={value}
+      fullWidth
+      disabled={disabled}
+      helperText={
+        q.isLoading
+          ? 'Freie Positionen werden geladen …'
+          : positions.length === 0
+            ? `Kein freier Block mit ${safeUnits} HE`
+            : `${positions.length} freie Startposition(en) für ${safeUnits} HE`
+      }
+      onChange={(e) => onChange(e.target.value)}
+    >
       <MenuItem value="">— keine (nicht montiert) —</MenuItem>
       {!known && value !== '' && <MenuItem value={value}>HE {value}</MenuItem>}
       {positions.map((p) => (
         <MenuItem key={p} value={String(p)}>
-          HE {p}{currentPosition === p ? ' (aktuell)' : ''}
+          HE {p}
+          {currentPosition === p ? ' (aktuell)' : ''}
         </MenuItem>
       ))}
     </TextField>

@@ -86,7 +86,14 @@ export interface CrudDialog<TEntity extends { id: number }, TForm extends object
   deleteError: string | undefined;
   isDeleting: boolean;
   /** Props für <ConfirmDialog {...confirmProps} title=… message=…>. */
-  confirmProps: { open: boolean; onConfirm: () => Promise<void>; onCancel: () => void; loading: boolean; error?: string; destructive: true };
+  confirmProps: {
+    open: boolean;
+    onConfirm: () => Promise<void>;
+    onCancel: () => void;
+    loading: boolean;
+    error?: string;
+    destructive: true;
+  };
 }
 
 /** `'' → null`, Strings getrimmt, `undefined` bleibt weg. Nur oberste Ebene. */
@@ -185,20 +192,26 @@ export function useCrudDialog<TEntity extends { id: number }, TForm extends obje
     onError: (e) => setDeleteError(errorMessage(e)),
   });
 
-  const open = useCallback((initial?: Partial<TForm>) => {
-    setForm({ ...options.empty, ...(initial ?? {}) });
-    setError(undefined);
-    setEditing(null);
-    setDialogOpen(true);
-  }, [options.empty]);
+  const open = useCallback(
+    (initial?: Partial<TForm>) => {
+      setForm({ ...options.empty, ...(initial ?? {}) });
+      setError(undefined);
+      setEditing(null);
+      setDialogOpen(true);
+    },
+    [options.empty],
+  );
 
   const toForm = options.toForm;
-  const openEdit = useCallback((entity: TEntity) => {
-    setForm(toForm(entity));
-    setError(undefined);
-    setEditing(entity);
-    setDialogOpen(true);
-  }, [toForm]);
+  const openEdit = useCallback(
+    (entity: TEntity) => {
+      setForm(toForm(entity));
+      setError(undefined);
+      setEditing(entity);
+      setDialogOpen(true);
+    },
+    [toForm],
+  );
 
   const close = useCallback(() => {
     setDialogOpen(false);
@@ -208,7 +221,10 @@ export function useCrudDialog<TEntity extends { id: number }, TForm extends obje
   const submit = useCallback(async () => {
     setError(undefined);
     const msg = options.validate?.(form, { editing });
-    if (msg) { setError(msg); return; }
+    if (msg) {
+      setError(msg);
+      return;
+    }
     try {
       await saveMutation.mutateAsync();
     } catch {
@@ -216,14 +232,17 @@ export function useCrudDialog<TEntity extends { id: number }, TForm extends obje
     }
   }, [form, editing, options, saveMutation]);
 
-  const remove = useCallback(async (entity: TEntity) => {
-    setDeleteError(undefined);
-    try {
-      await deleteMutation.mutateAsync(entity);
-    } catch {
-      // s. o. – Meldung steht in deleteError.
-    }
-  }, [deleteMutation]);
+  const remove = useCallback(
+    async (entity: TEntity) => {
+      setDeleteError(undefined);
+      try {
+        await deleteMutation.mutateAsync(entity);
+      } catch {
+        // s. o. – Meldung steht in deleteError.
+      }
+    },
+    [deleteMutation],
+  );
 
   const confirmRemove = useCallback(async () => {
     if (toDelete) await remove(toDelete);
@@ -247,7 +266,10 @@ export function useCrudDialog<TEntity extends { id: number }, TForm extends obje
     submit,
     dialogProps: { open: dialogOpen, onSubmit: submit, onCancel: close, loading: saveMutation.isPending, error },
     toDelete,
-    askRemove: (entity) => { setDeleteError(undefined); setToDelete(entity); },
+    askRemove: (entity) => {
+      setDeleteError(undefined);
+      setToDelete(entity);
+    },
     cancelRemove: () => setToDelete(null),
     confirmRemove,
     remove,

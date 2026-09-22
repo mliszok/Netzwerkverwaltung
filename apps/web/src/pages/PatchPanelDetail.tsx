@@ -30,7 +30,12 @@ import { PanelPortDrawer } from '../components/patchpanel/PanelPortDrawer';
 import { BulkPatchDialog } from '../components/patchpanel/BulkPatchDialog';
 import { AssignOutletsDialog } from '../components/patchpanel/AssignOutletsDialog';
 import {
-  EMPTY_PANEL_FORM, PatchPanelFormFields, panelToForm, panelToPayload, validatePanelForm, type PanelForm,
+  EMPTY_PANEL_FORM,
+  PatchPanelFormFields,
+  panelToForm,
+  panelToPayload,
+  validatePanelForm,
+  type PanelForm,
 } from '../components/patchpanel/PatchPanelFormFields';
 import type { PatchPanel, Rack } from '../types';
 
@@ -42,7 +47,12 @@ export function PatchPanelDetail() {
   const { id } = useParams();
   const q = useDetail<PatchPanel>(queryKeys.patchpanels.detail(id), `/patchpanels/${id}`);
   return (
-    <QueryState query={q} backTo="/patchpanels" backLabel="Zurück zu den Patchfeldern" notFoundTitle="Patchfeld nicht gefunden">
+    <QueryState
+      query={q}
+      backTo="/patchpanels"
+      backLabel="Zurück zu den Patchfeldern"
+      notFoundTitle="Patchfeld nicht gefunden"
+    >
       {(panel) => <PanelView panel={panel} />}
     </QueryState>
   );
@@ -71,7 +81,9 @@ function PanelView({ panel }: { panel: PatchPanel }) {
   const { data: outlets } = useOutlets({ enabled: canWrite });
 
   useRecentlyOpened({
-    path: `/patchpanels/${panel.id}`, label: panel.name, type: 'Patchfeld',
+    path: `/patchpanels/${panel.id}`,
+    label: panel.name,
+    type: 'Patchfeld',
     sub: [rack?.name, rack?.room?.name].filter(Boolean).join(' · ') || undefined,
   });
 
@@ -82,24 +94,35 @@ function PanelView({ panel }: { panel: PatchPanel }) {
   const portParam = searchParams.get(PORT_PARAM);
   const selectedNumber = portParam != null && /^\d+$/.test(portParam) ? Number(portParam) : null;
   const selected = selectedNumber == null ? null : (ports.find((p) => p.number === selectedNumber) ?? null);
-  const setPort = useCallback((portNumber: number | null) => {
-    setSearchParams((p) => {
-      if (portNumber == null) p.delete(PORT_PARAM); else p.set(PORT_PARAM, String(portNumber));
-      return p;
-    }, { replace: true });
-  }, [setSearchParams]);
+  const setPort = useCallback(
+    (portNumber: number | null) => {
+      setSearchParams(
+        (p) => {
+          if (portNumber == null) p.delete(PORT_PARAM);
+          else p.set(PORT_PARAM, String(portNumber));
+          return p;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
   const closeDrawer = useCallback(() => setPort(null), [setPort]);
   const fiber = panel.medium === 'FIBER';
   const connected = ports.filter((p) => p.switchPort && (p.outlet || p.linkedPanelPort)).length;
   const free = ports.filter((p) => !p.switchPort && !p.outlet && !p.linkedPanelPort).length;
 
   // Ein Etikett je Port; der QR-Code öffnet direkt den Port-Bereich.
-  const qrLabels = useMemo(() => ports.map((p) => ({
-    id: p.id,
-    title: `${panel.name} · Port ${p.number}`,
-    sub: p.outlet?.label ?? p.note ?? undefined,
-    path: panelPortPath(panel.id, p.number),
-  })), [ports, panel.id, panel.name]);
+  const qrLabels = useMemo(
+    () =>
+      ports.map((p) => ({
+        id: p.id,
+        title: `${panel.name} · Port ${p.number}`,
+        sub: p.outlet?.label ?? p.note ?? undefined,
+        path: panelPortPath(panel.id, p.number),
+      })),
+    [ports, panel.id, panel.name],
+  );
 
   const refresh = useCallback(() => {
     void qc.invalidateQueries({ queryKey: queryKeys.patchpanels.detail(panel.id) });
@@ -134,41 +157,70 @@ function PanelView({ panel }: { panel: PatchPanel }) {
         breadcrumbs={[...rackCrumbs(rack), { label: panel.name }]}
         icon={<CableIcon />}
         title={panel.name}
-        meta={(
+        meta={
           <>
-            <Chip size="small" variant="outlined" color={fiber ? 'info' : 'default'} label={patchPanelMediumLabel[panel.medium ?? 'COPPER']} />
+            <Chip
+              size="small"
+              variant="outlined"
+              color={fiber ? 'info' : 'default'}
+              label={patchPanelMediumLabel[panel.medium ?? 'COPPER']}
+            />
             <Chip size="small" label={`${panel.portCount} Ports`} />
           </>
-        )}
-        subtitle={(
+        }
+        subtitle={
           <>
-            {rack
-              ? <>Rack <EntityLink to={`/racks/${rack.id}`}>{rack.name}</EntityLink>{panel.rackPosition ? ` · Position ${panel.rackPosition} HE` : ' · nicht positioniert'}</>
-              : 'Keinem Rack zugeordnet'}
-            {rack?.room && <> · Raum <EntityLink to={`/rooms/${rack.room.id}`}>{rack.room.name}</EntityLink></>}
-            {panel.description && <Box component="span" sx={{ display: 'block' }}>{panel.description}</Box>}
+            {rack ? (
+              <>
+                Rack <EntityLink to={`/racks/${rack.id}`}>{rack.name}</EntityLink>
+                {panel.rackPosition ? ` · Position ${panel.rackPosition} HE` : ' · nicht positioniert'}
+              </>
+            ) : (
+              'Keinem Rack zugeordnet'
+            )}
+            {rack?.room && (
+              <>
+                {' '}
+                · Raum <EntityLink to={`/rooms/${rack.room.id}`}>{rack.room.name}</EntityLink>
+              </>
+            )}
+            {panel.description && (
+              <Box component="span" sx={{ display: 'block' }}>
+                {panel.description}
+              </Box>
+            )}
           </>
-        )}
-        actions={(
+        }
+        actions={
           <>
-            <Button startIcon={<PrintIcon />} onClick={() => window.print()}>Drucken</Button>
+            <Button startIcon={<PrintIcon />} onClick={() => window.print()}>
+              Drucken
+            </Button>
             <Button startIcon={<QrCode2Icon />} disabled={ports.length === 0} onClick={() => setQrOpen(true)}>
               QR-Etiketten je Port
             </Button>
             {canWrite && panel.rackId != null && (
-              <Button startIcon={<EjectIcon />} onClick={() => setConfirmEject(true)}>Aus Rack entfernen</Button>
+              <Button startIcon={<EjectIcon />} onClick={() => setConfirmEject(true)}>
+                Aus Rack entfernen
+              </Button>
             )}
             {canWrite && (
-              <Button startIcon={<SettingsInputHdmiIcon />} onClick={() => setAssignOpen(true)}>Datendosen zuordnen</Button>
+              <Button startIcon={<SettingsInputHdmiIcon />} onClick={() => setAssignOpen(true)}>
+                Datendosen zuordnen
+              </Button>
             )}
             {canWrite && (
-              <Button startIcon={<CableIcon />} onClick={() => setBulkOpen(true)}>Patchen</Button>
+              <Button startIcon={<CableIcon />} onClick={() => setBulkOpen(true)}>
+                Patchen
+              </Button>
             )}
             {canWrite && (
-              <Button variant="contained" startIcon={<EditIcon />} onClick={openEdit}>Bearbeiten</Button>
+              <Button variant="contained" startIcon={<EditIcon />} onClick={openEdit}>
+                Bearbeiten
+              </Button>
             )}
           </>
-        )}
+        }
       />
 
       <Card sx={{ mb: 2 }}>
@@ -176,15 +228,32 @@ function PanelView({ panel }: { panel: PatchPanel }) {
           <Typography
             variant="body2"
             sx={{
-              color: "text.secondary",
-              mb: 1
-            }}>
+              color: 'text.secondary',
+              mb: 1,
+            }}
+          >
             {connected} durchgehend verbunden · {free} frei · Klick auf einen Port öffnet die Details
           </Typography>
-          <Box role="group" aria-label={`Ports des Patchfelds ${panel.name}`}
-            sx={(t) => ({ display: 'flex', flexWrap: 'wrap', gap: 0.7, p: 1, bgcolor: t.palette.surfaces.portGrid, borderRadius: 2 })}>
+          <Box
+            role="group"
+            aria-label={`Ports des Patchfelds ${panel.name}`}
+            sx={(t) => ({
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 0.7,
+              p: 1,
+              bgcolor: t.palette.surfaces.portGrid,
+              borderRadius: 2,
+            })}
+          >
             {ports.map((p) => (
-              <PanelPortCell key={p.id} port={p} fiber={fiber} selected={p.id === selected?.id} onClick={() => setPort(p.number)} />
+              <PanelPortCell
+                key={p.id}
+                port={p}
+                fiber={fiber}
+                selected={p.id === selected?.id}
+                onClick={() => setPort(p.number)}
+              />
             ))}
           </Box>
           <PanelPortLegend />
@@ -195,15 +264,23 @@ function PanelView({ panel }: { panel: PatchPanel }) {
         <Grid size={{ xs: 12, md: 6 }}>
           <Card>
             <CardContent>
-              <Typography variant="h6" gutterBottom>Verlauf</Typography>
+              <Typography variant="h6" gutterBottom>
+                Verlauf
+              </Typography>
               <HistoryPanel objectType="PatchPanels" objectId={panel.id} />
             </CardContent>
           </Card>
         </Grid>
       </Grid>
 
-      <PanelPortDrawer panel={panel} port={selected} siteId={siteId} canEdit={canWrite}
-        onClose={closeDrawer} onChanged={refresh} />
+      <PanelPortDrawer
+        panel={panel}
+        port={selected}
+        siteId={siteId}
+        canEdit={canWrite}
+        onClose={closeDrawer}
+        onChanged={refresh}
+      />
 
       <QrLabelsDialog
         open={qrOpen}
@@ -214,13 +291,33 @@ function PanelView({ panel }: { panel: PatchPanel }) {
 
       {canWrite && (
         <>
-          <BulkPatchDialog open={bulkOpen} onClose={() => setBulkOpen(false)} panel={panel} siteId={siteId} onApplied={refresh} />
-          <AssignOutletsDialog open={assignOpen} onClose={() => setAssignOpen(false)} panel={panel}
-            rooms={rooms ?? []} outlets={outlets ?? []} canCreateRoom={canWrite} onApplied={refresh} />
+          <BulkPatchDialog
+            open={bulkOpen}
+            onClose={() => setBulkOpen(false)}
+            panel={panel}
+            siteId={siteId}
+            onApplied={refresh}
+          />
+          <AssignOutletsDialog
+            open={assignOpen}
+            onClose={() => setAssignOpen(false)}
+            panel={panel}
+            rooms={rooms ?? []}
+            outlets={outlets ?? []}
+            canCreateRoom={canWrite}
+            onApplied={refresh}
+          />
           <FormDialog {...crud.dialogProps} title="Patchfeld bearbeiten" maxWidth="md">
-            <PatchPanelFormFields form={crud.form} patch={crud.patch} editing={crud.editing}
-              racks={racks ?? []} rooms={rooms ?? []} outlets={outlets ?? []} canWrite={canWrite}
-              onOutletsChange={() => undefined} />
+            <PatchPanelFormFields
+              form={crud.form}
+              patch={crud.patch}
+              editing={crud.editing}
+              racks={racks ?? []}
+              rooms={rooms ?? []}
+              outlets={outlets ?? []}
+              canWrite={canWrite}
+              onOutletsChange={() => undefined}
+            />
           </FormDialog>
           <ConfirmDialog
             open={confirmEject}
@@ -229,7 +326,12 @@ function PanelView({ panel }: { panel: PatchPanel }) {
             confirmLabel="Entfernen"
             loading={eject.isPending}
             error={eject.error ? errorMessage(eject.error) : undefined}
-            onConfirm={() => eject.mutateAsync().then(() => undefined, () => undefined)}
+            onConfirm={() =>
+              eject.mutateAsync().then(
+                () => undefined,
+                () => undefined,
+              )
+            }
             onCancel={() => setConfirmEject(false)}
           />
         </>

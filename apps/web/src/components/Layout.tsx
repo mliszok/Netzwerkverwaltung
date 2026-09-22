@@ -2,9 +2,28 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { useNavigate, useLocation, Link as RouterLink } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  AppBar, Autocomplete, Avatar, Box, CircularProgress, Drawer, FormControl, GlobalStyles, IconButton,
-  InputLabel, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, MenuItem, Select, TextField, Toolbar,
-  Tooltip, Typography, Chip,
+  AppBar,
+  Autocomplete,
+  Avatar,
+  Box,
+  CircularProgress,
+  Drawer,
+  FormControl,
+  GlobalStyles,
+  IconButton,
+  InputLabel,
+  List,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  ListSubheader,
+  MenuItem,
+  Select,
+  TextField,
+  Toolbar,
+  Tooltip,
+  Typography,
+  Chip,
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import PlaceIcon from '@mui/icons-material/Place';
@@ -86,8 +105,7 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
   },
 ];
 
-const startsWithPath = (pathname: string, path: string) =>
-  pathname === path || pathname.startsWith(`${path}/`);
+const startsWithPath = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
 /** Detailroute (`/<liste>/<id>`)? Beim Mandantenwechsel dorthin nicht stehen bleiben (404). */
 const isDetailRoute = (pathname: string) => /^\/[a-z-]+\/\d+/.test(pathname);
@@ -96,14 +114,19 @@ const isDetailRoute = (pathname: string) => /^\/[a-z-]+\/\d+/.test(pathname);
  * Navigationsliste (einmal gebaut, in beiden Drawern verwendet). Als memoisierte
  * Komponente rendert sie nur bei Pfad-/Feature-Wechsel neu.
  */
-const NavList = memo(function NavList({ pathname, patchPlanning, onNavigate }: {
+const NavList = memo(function NavList({
+  pathname,
+  patchPlanning,
+  onNavigate,
+}: {
   pathname: string;
   patchPlanning: boolean;
   onNavigate: () => void;
 }) {
-  const isSelected = (item: NavItem) => item.path === '/'
-    ? pathname === '/'
-    : startsWithPath(pathname, item.path) || (item.alsoMatches ?? []).some((p) => startsWithPath(pathname, p));
+  const isSelected = (item: NavItem) =>
+    item.path === '/'
+      ? pathname === '/'
+      : startsWithPath(pathname, item.path) || (item.alsoMatches ?? []).some((p) => startsWithPath(pathname, p));
   return (
     <List component="nav" aria-label="Hauptnavigation" sx={{ py: 0.5 }}>
       {navGroups.map((group, gi) => {
@@ -114,7 +137,15 @@ const NavList = memo(function NavList({ pathname, patchPlanning, onNavigate }: {
             {group.label && (
               <ListSubheader
                 disableSticky
-                sx={{ bgcolor: 'transparent', color: 'text.secondary', fontSize: 11, fontWeight: 600, lineHeight: '32px', textTransform: 'uppercase', letterSpacing: 0.4 }}
+                sx={{
+                  bgcolor: 'transparent',
+                  color: 'text.secondary',
+                  fontSize: 11,
+                  fontWeight: 600,
+                  lineHeight: '32px',
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.4,
+                }}
               >
                 {group.label}
               </ListSubheader>
@@ -192,11 +223,14 @@ export function Layout({ children }: { children: ReactNode }) {
     qc.invalidateQueries({ refetchType: 'all' });
   };
 
-  useEffect(() => () => {
-    if (searchTimer.current != null) window.clearTimeout(searchTimer.current);
-    searchRequest.current?.abort();
-    searchRequest.current = null;
-  }, []);
+  useEffect(
+    () => () => {
+      if (searchTimer.current != null) window.clearTimeout(searchTimer.current);
+      searchRequest.current?.abort();
+      searchRequest.current = null;
+    },
+    [],
+  );
 
   const onSearch = (q: string) => {
     if (searchTimer.current != null) window.clearTimeout(searchTimer.current);
@@ -246,20 +280,22 @@ export function Layout({ children }: { children: ReactNode }) {
         variant="caption"
         onClick={closeMobile}
         sx={{
-          color: "text.secondary",
+          color: 'text.secondary',
           display: 'block',
           mb: 0.25,
           textDecoration: 'none',
-          '&:hover': { color: 'primary.main', textDecoration: 'underline' }
-        }}>
+          '&:hover': { color: 'primary.main', textDecoration: 'underline' },
+        }}
+      >
         Version {APP_VERSION_LABEL}
       </Typography>
       <Typography
         variant="caption"
         sx={{
-          color: "text.secondary",
-          display: "block"
-        }}>
+          color: 'text.secondary',
+          display: 'block',
+        }}
+      >
         © {copyrightYears} Max Liszok. Alle Rechte vorbehalten.
       </Typography>
     </Box>
@@ -275,7 +311,9 @@ export function Layout({ children }: { children: ReactNode }) {
         onChange={(e) => switchTenant(Number(e.target.value))}
       >
         {tenants.map((t) => (
-          <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+          <MenuItem key={t.id} value={t.id}>
+            {t.name}
+          </MenuItem>
         ))}
       </Select>
     </FormControl>
@@ -283,7 +321,10 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const modeButton = (
     <Tooltip title={mode === 'dark' ? 'Light Mode' : 'Dark Mode'}>
-      <IconButton aria-label={mode === 'dark' ? 'Zu Light Mode wechseln' : 'Zu Dark Mode wechseln'} onClick={toggleMode}>
+      <IconButton
+        aria-label={mode === 'dark' ? 'Zu Light Mode wechseln' : 'Zu Dark Mode wechseln'}
+        onClick={toggleMode}
+      >
         {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
       </IconButton>
     </Tooltip>
@@ -292,9 +333,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const mobileDrawer = (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <Toolbar sx={{ justifyContent: 'space-between', gap: 1 }}>
-        <Typography sx={{ fontWeight: 700, color: 'primary.main' }}>
-          Netzwerkverwaltung
-        </Typography>
+        <Typography sx={{ fontWeight: 700, color: 'primary.main' }}>Netzwerkverwaltung</Typography>
         <IconButton aria-label="Menü schließen" onClick={closeMobile}>
           <CloseIcon />
         </IconButton>
@@ -303,10 +342,17 @@ export function Layout({ children }: { children: ReactNode }) {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
           <Avatar sx={{ width: 36, height: 36 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="body2" noWrap>{user?.name}</Typography>
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>{roleText}</Typography>
+            <Typography variant="body2" noWrap>
+              {user?.name}
+            </Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
+              {roleText}
+            </Typography>
           </Box>
         </Box>
         {tenants.length > 0 && tenantSelect('mobile-tenant-switch', true)}
@@ -358,14 +404,16 @@ export function Layout({ children }: { children: ReactNode }) {
       {/* Druckansicht: Chrome (AppBar, Navigation, seitliche Drawer) ausblenden,
           Inhalt auf volle Breite – Seiten steuern Details über displayPrint.
           Dialoge bleiben sichtbar (der QR-Etikettendruck läuft über einen Dialog). */}
-      <GlobalStyles styles={{
-        '@media print': {
-          '.MuiAppBar-root, .MuiDrawer-root': { display: 'none !important' },
-          main: { width: '100% !important', padding: '0 !important' },
-          // Statusfarben (Port-Kacheln, Rack-Einbauten, Chips) mitdrucken.
-          body: { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' },
-        },
-      }} />
+      <GlobalStyles
+        styles={{
+          '@media print': {
+            '.MuiAppBar-root, .MuiDrawer-root': { display: 'none !important' },
+            main: { width: '100% !important', padding: '0 !important' },
+            // Statusfarben (Port-Kacheln, Rack-Einbauten, Chips) mitdrucken.
+            body: { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' },
+          },
+        }}
+      />
       <AppBar
         position="fixed"
         color="default"
@@ -385,8 +433,12 @@ export function Layout({ children }: { children: ReactNode }) {
             component={RouterLink}
             to="/"
             sx={{
-              fontWeight: 700, color: 'primary.main', flexShrink: 0, textDecoration: 'none',
-              width: { lg: drawerWidth - 32 }, display: { xs: 'none', lg: 'block' },
+              fontWeight: 700,
+              color: 'primary.main',
+              flexShrink: 0,
+              textDecoration: 'none',
+              width: { lg: drawerWidth - 32 },
+              display: { xs: 'none', lg: 'block' },
             }}
           >
             Netzwerkverwaltung
@@ -409,9 +461,14 @@ export function Layout({ children }: { children: ReactNode }) {
                 <Chip label={searchResultTypeLabel[o.type]} size="small" sx={{ mr: 1 }} />
                 <Box>
                   <Typography variant="body2">{o.title}</Typography>
-                  <Typography variant="caption" sx={{
-                    color: "text.secondary"
-                  }}>{o.subtitle}</Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
+                    {o.subtitle}
+                  </Typography>
                 </Box>
               </Box>
             )}
@@ -433,8 +490,9 @@ export function Layout({ children }: { children: ReactNode }) {
                     ),
                   },
 
-                  htmlInput: { ...params.slotProps.htmlInput, 'aria-label': 'Globale Suche' }
-                }} />
+                  htmlInput: { ...params.slotProps.htmlInput, 'aria-label': 'Globale Suche' },
+                }}
+              />
             )}
           />
           <Box sx={{ flexGrow: 1, display: { xs: 'none', lg: 'block' } }} />
@@ -454,12 +512,16 @@ export function Layout({ children }: { children: ReactNode }) {
             {tenants.length > 0 && tenantSelect('tenant-switch')}
             {modeButton}
             <Tooltip title="Einstellungen">
-              <IconButton aria-label="Einstellungen" onClick={() => navigate('/settings')}><SettingsIcon /></IconButton>
+              <IconButton aria-label="Einstellungen" onClick={() => navigate('/settings')}>
+                <SettingsIcon />
+              </IconButton>
             </Tooltip>
             <Tooltip
-              title={user?.role === 'READER'
-                ? 'Rolle „Leser" – Anlegen, Bearbeiten und Löschen sind Technikern und Administratoren vorbehalten'
-                : `Rolle: ${roleText}`}
+              title={
+                user?.role === 'READER'
+                  ? 'Rolle „Leser" – Anlegen, Bearbeiten und Löschen sind Technikern und Administratoren vorbehalten'
+                  : `Rolle: ${roleText}`
+              }
             >
               <Chip
                 label={roleText}
@@ -472,13 +534,19 @@ export function Layout({ children }: { children: ReactNode }) {
               <Avatar sx={{ width: 32, height: 32 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
             </Tooltip>
             <Tooltip title="Abmelden">
-              <IconButton aria-label="Abmelden" onClick={logout}><LogoutIcon /></IconButton>
+              <IconButton aria-label="Abmelden" onClick={logout}>
+                <LogoutIcon />
+              </IconButton>
             </Tooltip>
           </Box>
         </Toolbar>
       </AppBar>
 
-      <Box component="nav" aria-label="Seitennavigation" sx={{ width: { lg: drawerWidth }, flexShrink: { lg: 0 }, displayPrint: 'none' }}>
+      <Box
+        component="nav"
+        aria-label="Seitennavigation"
+        sx={{ width: { lg: drawerWidth }, flexShrink: { lg: 0 }, displayPrint: 'none' }}
+      >
         {/* Mobil und Tablet (<1200px): temporaerer Drawer ueber das Hamburger-Menue. */}
         <Drawer
           variant="temporary"

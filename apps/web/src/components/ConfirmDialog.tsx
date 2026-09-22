@@ -1,6 +1,4 @@
-import {
-  Dialog, DialogTitle, DialogContent, DialogActions, Button, Alert, CircularProgress, Box,
-} from '@mui/material';
+import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Alert, CircularProgress, Box } from '@mui/material';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -20,8 +18,16 @@ interface ConfirmDialogProps {
  * versehentliches Enter keine (destruktive) Aktion auslöst.
  */
 export function ConfirmDialog({
-  open, title, message, onConfirm, onCancel, loading = false, error,
-  destructive = false, confirmLabel = 'Bestätigen', cancelLabel = 'Abbrechen',
+  open,
+  title,
+  message,
+  onConfirm,
+  onCancel,
+  loading = false,
+  error,
+  destructive = false,
+  confirmLabel = 'Bestätigen',
+  cancelLabel = 'Abbrechen',
 }: ConfirmDialogProps) {
   return (
     <Dialog
@@ -33,13 +39,24 @@ export function ConfirmDialog({
     >
       <DialogTitle id="confirm-dialog-title">{title}</DialogTitle>
       <DialogContent sx={{ pt: 1 }}>
-        {error && <Alert severity="error" sx={{ mb: 2 }} role="alert">{error}</Alert>}
-        <Alert severity={destructive ? 'warning' : 'info'} id="confirm-dialog-message">{message}</Alert>
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }} role="alert">
+            {error}
+          </Alert>
+        )}
+        <Alert severity={destructive ? 'warning' : 'info'} id="confirm-dialog-message">
+          {message}
+        </Alert>
       </DialogContent>
       <DialogActions sx={{ gap: 1, px: 3, pb: 2 }}>
-        <Button onClick={onCancel} disabled={loading}
+        <Button
+          onClick={onCancel}
+          disabled={loading}
           // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: „Abbrechen" ist die sichere Vorauswahl im Bestätigungsdialog
-          autoFocus>{cancelLabel}</Button>
+          autoFocus
+        >
+          {cancelLabel}
+        </Button>
         <Box sx={{ position: 'relative', display: 'inline-block' }}>
           <Button
             variant="contained"

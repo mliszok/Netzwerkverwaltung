@@ -1,6 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, LinearProgress, Stack, Table, TableBody, TableCell, TableRow,
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  LinearProgress,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableRow,
   Typography,
 } from '@mui/material';
 import { api } from '../../api/client';
@@ -87,68 +98,102 @@ export default function OperationsTab() {
           <Stack
             direction="row"
             sx={{
-              justifyContent: "space-between",
-              alignItems: "center",
-              mb: 1
-            }}>
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              mb: 1,
+            }}
+          >
             <Typography variant="h6">Systemzustand</Typography>
-            <Button size="small" onClick={refresh}>Aktualisieren</Button>
+            <Button size="small" onClick={refresh}>
+              Aktualisieren
+            </Button>
           </Stack>
           {health.isError && <Alert severity="error">{errorMessage(health.error)}</Alert>}
-          {health.isLoading ? <LinearProgress /> : health.data && (
-            <Stack direction="row" spacing={1} useFlexGap sx={{
-              flexWrap: "wrap"
-            }}>
-              <Chip size="small" color={health.data.status === 'ok' ? 'success' : 'error'}
-                label={`Status: ${health.data.status === 'ok' ? 'OK' : 'eingeschränkt'}`} />
-              <Chip size="small" color={health.data.db === 'up' ? 'success' : 'error'}
-                label={`Datenbank: ${health.data.db === 'up' ? 'erreichbar' : 'nicht erreichbar'}`} />
-              <Chip size="small" variant="outlined" label={`Laufzeit: ${formatUptime(health.data.uptimeSeconds)}`} />
-              <Chip size="small" variant="outlined" label={`Version: ${health.data.version}`} />
-            </Stack>
+          {health.isLoading ? (
+            <LinearProgress />
+          ) : (
+            health.data && (
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{
+                  flexWrap: 'wrap',
+                }}
+              >
+                <Chip
+                  size="small"
+                  color={health.data.status === 'ok' ? 'success' : 'error'}
+                  label={`Status: ${health.data.status === 'ok' ? 'OK' : 'eingeschränkt'}`}
+                />
+                <Chip
+                  size="small"
+                  color={health.data.db === 'up' ? 'success' : 'error'}
+                  label={`Datenbank: ${health.data.db === 'up' ? 'erreichbar' : 'nicht erreichbar'}`}
+                />
+                <Chip size="small" variant="outlined" label={`Laufzeit: ${formatUptime(health.data.uptimeSeconds)}`} />
+                <Chip size="small" variant="outlined" label={`Version: ${health.data.version}`} />
+              </Stack>
+            )
           )}
         </CardContent>
       </Card>
 
       <Card>
         <CardContent>
-          <Typography variant="h6" gutterBottom>Betriebsmetriken</Typography>
+          <Typography variant="h6" gutterBottom>
+            Betriebsmetriken
+          </Typography>
           <Typography
             variant="body2"
             sx={{
-              color: "text.secondary",
-              mb: 2
-            }}>
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
             Zähler seit dem letzten API-Start – nicht persistent, dienen der schnellen Betriebsübersicht.
           </Typography>
           {metrics.isError && <Alert severity="error">{errorMessage(metrics.error)}</Alert>}
-          {metrics.isLoading ? <LinearProgress /> : metrics.data && (
-            <>
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>
-                Seit {formatDateTime(metrics.data.since)}
-              </Typography>
-              {METRIC_GROUPS.map((g) => (
-                <Box key={g.title} sx={{ mt: 2 }}>
-                  <Typography variant="subtitle2" gutterBottom sx={{
-                    color: "text.secondary"
-                  }}>{g.title}</Typography>
-                  <Table size="small" aria-label={g.title}>
-                    <TableBody>
-                      {g.items.map((it) => (
-                        <TableRow key={it.key}>
-                          <TableCell sx={{ border: 0, py: 0.5 }}>{it.label}</TableCell>
-                          <TableCell align="right" sx={{ border: 0, py: 0.5 }}>
-                            <strong>{metrics.data!.counters[it.key] ?? 0}</strong>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </Box>
-              ))}
-            </>
+          {metrics.isLoading ? (
+            <LinearProgress />
+          ) : (
+            metrics.data && (
+              <>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
+                  Seit {formatDateTime(metrics.data.since)}
+                </Typography>
+                {METRIC_GROUPS.map((g) => (
+                  <Box key={g.title} sx={{ mt: 2 }}>
+                    <Typography
+                      variant="subtitle2"
+                      gutterBottom
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
+                      {g.title}
+                    </Typography>
+                    <Table size="small" aria-label={g.title}>
+                      <TableBody>
+                        {g.items.map((it) => (
+                          <TableRow key={it.key}>
+                            <TableCell sx={{ border: 0, py: 0.5 }}>{it.label}</TableCell>
+                            <TableCell align="right" sx={{ border: 0, py: 0.5 }}>
+                              <strong>{metrics.data!.counters[it.key] ?? 0}</strong>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </Box>
+                ))}
+              </>
+            )
           )}
         </CardContent>
       </Card>

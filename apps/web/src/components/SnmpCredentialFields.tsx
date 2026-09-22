@@ -13,7 +13,10 @@ export type AuthProto = (typeof AUTH_PROTOS)[number];
 export type PrivProto = (typeof PRIV_PROTOS)[number];
 
 export const PRIV_LABEL: Record<PrivProto, string> = {
-  AES: 'AES (128)', AES256: 'AES-256 (Reeder)', AES256B: 'AES-256 (Blumenthal)', DES: 'DES',
+  AES: 'AES (128)',
+  AES256: 'AES-256 (Reeder)',
+  AES256B: 'AES-256 (Blumenthal)',
+  DES: 'DES',
 };
 
 export interface SnmpCredForm {
@@ -28,8 +31,14 @@ export interface SnmpCredForm {
 }
 
 export const EMPTY_CRED: SnmpCredForm = {
-  version: 'v3', port: '161', community: '', securityName: '',
-  authProto: 'SHA', authKey: '', privProto: 'AES', privKey: '',
+  version: 'v3',
+  port: '161',
+  community: '',
+  securityName: '',
+  authProto: 'SHA',
+  authKey: '',
+  privProto: 'AES',
+  privKey: '',
 };
 
 /** Vorbelegung aus einem Status (ohne Secrets). */
@@ -76,63 +85,110 @@ export function SnmpCredentialFields({ form, setForm, status }: Props) {
       <Stack direction="row" spacing={2}>
         <FormControl size="small" sx={{ minWidth: 160 }}>
           <InputLabel id={`${idPrefix}-version`}>Version</InputLabel>
-          <Select labelId={`${idPrefix}-version`} label="Version" value={form.version}
-            onChange={(e) => setForm((f) => ({ ...f, version: e.target.value as 'v2c' | 'v3' }))}>
+          <Select
+            labelId={`${idPrefix}-version`}
+            label="Version"
+            value={form.version}
+            onChange={(e) => setForm((f) => ({ ...f, version: e.target.value as 'v2c' | 'v3' }))}
+          >
             <MenuItem value="v3">SNMPv3 (empfohlen)</MenuItem>
             <MenuItem value="v2c">SNMPv2c</MenuItem>
           </Select>
         </FormControl>
-        <TextField size="small" label="Port" value={form.port} sx={{ width: 100 }}
+        <TextField
+          size="small"
+          label="Port"
+          value={form.port}
+          sx={{ width: 100 }}
           onChange={(e) => setForm((f) => ({ ...f, port: e.target.value }))}
           slotProps={{
-            htmlInput: { inputMode: 'numeric', min: 1, max: 65535 }
-          }} />
+            htmlInput: { inputMode: 'numeric', min: 1, max: 65535 },
+          }}
+        />
       </Stack>
 
       {form.version === 'v2c' ? (
-        <TextField size="small" label="Read-Community" type="password" fullWidth
+        <TextField
+          size="small"
+          label="Read-Community"
+          type="password"
+          fullWidth
           placeholder={status?.hasCommunity ? '•••••• (unverändert lassen)' : ''}
           value={form.community}
           autoComplete="off"
-          helperText={communityMissing
-            ? 'Ohne Community gilt SNMPv2c als nicht konfiguriert – bitte die Read-Community eingeben.'
-            : 'Nur lesender Zugriff nötig (Read-Community).'}
+          helperText={
+            communityMissing
+              ? 'Ohne Community gilt SNMPv2c als nicht konfiguriert – bitte die Read-Community eingeben.'
+              : 'Nur lesender Zugriff nötig (Read-Community).'
+          }
           onChange={(e) => setForm((f) => ({ ...f, community: e.target.value }))}
           slotProps={{
-            formHelperText: { sx: communityMissing ? { color: 'warning.main' } : undefined }
-          }} />
+            formHelperText: { sx: communityMissing ? { color: 'warning.main' } : undefined },
+          }}
+        />
       ) : (
         <>
-          <TextField size="small" label="Benutzername (SecurityName)" fullWidth value={form.securityName}
+          <TextField
+            size="small"
+            label="Benutzername (SecurityName)"
+            fullWidth
+            value={form.securityName}
             autoComplete="off"
-            onChange={(e) => setForm((f) => ({ ...f, securityName: e.target.value }))} />
+            onChange={(e) => setForm((f) => ({ ...f, securityName: e.target.value }))}
+          />
           <Stack direction="row" spacing={2}>
             <FormControl size="small" sx={{ minWidth: 130 }}>
               <InputLabel id={`${idPrefix}-auth`}>Auth</InputLabel>
-              <Select labelId={`${idPrefix}-auth`} label="Auth" value={form.authProto}
-                onChange={(e) => setForm((f) => ({ ...f, authProto: e.target.value as AuthProto }))}>
-                {AUTH_PROTOS.map((p) => <MenuItem key={p} value={p}>{p === 'SHA' ? 'SHA (1)' : p}</MenuItem>)}
+              <Select
+                labelId={`${idPrefix}-auth`}
+                label="Auth"
+                value={form.authProto}
+                onChange={(e) => setForm((f) => ({ ...f, authProto: e.target.value as AuthProto }))}
+              >
+                {AUTH_PROTOS.map((p) => (
+                  <MenuItem key={p} value={p}>
+                    {p === 'SHA' ? 'SHA (1)' : p}
+                  </MenuItem>
+                ))}
               </Select>
             </FormControl>
-            <TextField size="small" label="Auth-Passwort" type="password" fullWidth
+            <TextField
+              size="small"
+              label="Auth-Passwort"
+              type="password"
+              fullWidth
               placeholder={status?.hasAuthKey ? '•••••• (unverändert lassen)' : ''}
               value={form.authKey}
               autoComplete="new-password"
-              onChange={(e) => setForm((f) => ({ ...f, authKey: e.target.value }))} />
+              onChange={(e) => setForm((f) => ({ ...f, authKey: e.target.value }))}
+            />
           </Stack>
           <Stack direction="row" spacing={2}>
             <FormControl size="small" sx={{ minWidth: 130 }}>
               <InputLabel id={`${idPrefix}-priv`}>Priv</InputLabel>
-              <Select labelId={`${idPrefix}-priv`} label="Priv" value={form.privProto}
-                onChange={(e) => setForm((f) => ({ ...f, privProto: e.target.value as PrivProto }))}>
-                {PRIV_PROTOS.map((p) => <MenuItem key={p} value={p}>{PRIV_LABEL[p]}</MenuItem>)}
+              <Select
+                labelId={`${idPrefix}-priv`}
+                label="Priv"
+                value={form.privProto}
+                onChange={(e) => setForm((f) => ({ ...f, privProto: e.target.value as PrivProto }))}
+              >
+                {PRIV_PROTOS.map((p) => (
+                  <MenuItem key={p} value={p}>
+                    {PRIV_LABEL[p]}
+                  </MenuItem>
+                ))}
               </Select>
             </FormControl>
-            <TextField size="small" label="Priv-Passwort" type="password" fullWidth
+            <TextField
+              size="small"
+              label="Priv-Passwort"
+              type="password"
+              fullWidth
               placeholder={status?.hasPrivKey ? '•••••• (unverändert lassen)' : ''}
               value={form.privKey}
               autoComplete="new-password"
-              onChange={(e) => setForm((f) => ({ ...f, privKey: e.target.value }))} />
+              onChange={(e) => setForm((f) => ({ ...f, privKey: e.target.value }))}
+            />
           </Stack>
         </>
       )}

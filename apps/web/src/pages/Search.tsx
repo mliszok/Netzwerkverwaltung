@@ -25,12 +25,22 @@ export function SearchPage() {
   // Externe Änderung der URL (z. B. QR-Scan → /search?q=…) übernehmen – während des
   // Renderns über den gemerkten vorherigen Wert (kein Effekt nötig).
   const [prevParamQ, setPrevParamQ] = useState(paramQ);
-  if (paramQ !== prevParamQ) { setPrevParamQ(paramQ); setQ(paramQ); }
+  if (paramQ !== prevParamQ) {
+    setPrevParamQ(paramQ);
+    setQ(paramQ);
+  }
 
   // Suchbegriff in die URL spiegeln (teilbar, Zurück-Navigation), ohne History-Einträge.
   useEffect(() => {
     if (deferredQ === paramQ) return;
-    setParams((p) => { if (deferredQ) p.set('q', deferredQ); else p.delete('q'); return p; }, { replace: true });
+    setParams(
+      (p) => {
+        if (deferredQ) p.set('q', deferredQ);
+        else p.delete('q');
+        return p;
+      },
+      { replace: true },
+    );
   }, [deferredQ, paramQ, setParams]);
 
   const query = useQuery({
@@ -41,7 +51,10 @@ export function SearchPage() {
 
   return (
     <Box>
-      <PageHeader title="Suche" subtitle="Netzwerkknoten, Ports, VLANs, Standorte (Gebäude, Etagen, Räume), Racks und Rack-Geräte, Datendosen, Patchfelder, Geräte, Subnetze, IP-Reservierungen, IP-/MAC-Adressen und Seriennummern" />
+      <PageHeader
+        title="Suche"
+        subtitle="Netzwerkknoten, Ports, VLANs, Standorte (Gebäude, Etagen, Räume), Racks und Rack-Geräte, Datendosen, Patchfelder, Geräte, Subnetze, IP-Reservierungen, IP-/MAC-Adressen und Seriennummern"
+      />
       <TableSearch
         value={q}
         onChange={setQ}
@@ -53,33 +66,61 @@ export function SearchPage() {
       />
       {query.isFetching && <LinearProgress sx={{ mb: 2, maxWidth: 720 }} aria-label="Suche läuft" />}
       {deferredQ.length === 0 ? (
-        <Typography sx={{
-          color: "text.secondary"
-        }}>Suchbegriff eingeben, um zu suchen.</Typography>
+        <Typography
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
+          Suchbegriff eingeben, um zu suchen.
+        </Typography>
       ) : (
         <QueryState query={query} skeleton={null}>
-          {(results) => results.length === 0 ? (
-            <EmptyState variant="filtered" title={`Keine Treffer für „${deferredQ}"`}
-              description="Tipp: Teilbegriffe genügen – z. B. der Anfang eines Hostnamens oder einer IP." />
-          ) : (
-            <Stack spacing={1} component="ol" sx={{ listStyle: 'none', m: 0, p: 0, maxWidth: 720 }} aria-label="Suchergebnisse">
-              {results.map((r) => (
-                <Card key={`${r.type}-${r.id}`} component="li">
-                  <CardActionArea component={RouterLink} to={searchResultPath(r)}>
-                    <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1.5 }}>
-                      <Chip label={labelSearchResultType(r.type)} size="small" color="primary" variant="outlined" sx={{ flexShrink: 0 }} />
-                      <Box sx={{ minWidth: 0 }}>
-                        <Typography variant="subtitle1" noWrap>{r.title}</Typography>
-                        <Typography variant="body2" noWrap sx={{
-                          color: "text.secondary"
-                        }}>{r.subtitle}</Typography>
-                      </Box>
-                    </CardContent>
-                  </CardActionArea>
-                </Card>
-              ))}
-            </Stack>
-          )}
+          {(results) =>
+            results.length === 0 ? (
+              <EmptyState
+                variant="filtered"
+                title={`Keine Treffer für „${deferredQ}"`}
+                description="Tipp: Teilbegriffe genügen – z. B. der Anfang eines Hostnamens oder einer IP."
+              />
+            ) : (
+              <Stack
+                spacing={1}
+                component="ol"
+                sx={{ listStyle: 'none', m: 0, p: 0, maxWidth: 720 }}
+                aria-label="Suchergebnisse"
+              >
+                {results.map((r) => (
+                  <Card key={`${r.type}-${r.id}`} component="li">
+                    <CardActionArea component={RouterLink} to={searchResultPath(r)}>
+                      <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1.5 }}>
+                        <Chip
+                          label={labelSearchResultType(r.type)}
+                          size="small"
+                          color="primary"
+                          variant="outlined"
+                          sx={{ flexShrink: 0 }}
+                        />
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="subtitle1" noWrap>
+                            {r.title}
+                          </Typography>
+                          <Typography
+                            variant="body2"
+                            noWrap
+                            sx={{
+                              color: 'text.secondary',
+                            }}
+                          >
+                            {r.subtitle}
+                          </Typography>
+                        </Box>
+                      </CardContent>
+                    </CardActionArea>
+                  </Card>
+                ))}
+              </Stack>
+            )
+          }
         </QueryState>
       )}
     </Box>

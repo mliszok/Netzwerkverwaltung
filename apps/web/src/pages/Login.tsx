@@ -64,13 +64,18 @@ export function Login() {
           <Typography
             variant="body2"
             sx={{
-              color: "text.secondary",
-              mb: 3
-            }}>
+              color: 'text.secondary',
+              mb: 3,
+            }}
+          >
             Netzwerkdokumentation & Patchmanagement
           </Typography>
           <Stack spacing={2}>
-            {error && <Alert severity="error" role="alert">{error}</Alert>}
+            {error && (
+              <Alert severity="error" role="alert">
+                {error}
+              </Alert>
+            )}
             <TextField
               id="login-email"
               label="E-Mail"
@@ -97,9 +102,13 @@ export function Login() {
               {busy ? 'Anmelden ...' : 'Anmelden'}
             </Button>
             {isFirstLogin && (
-              <Typography variant="caption" align="center" sx={{
-                color: "text.secondary"
-              }}>
+              <Typography
+                variant="caption"
+                align="center"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Demo: admin@example.com / admin123
               </Typography>
             )}
@@ -109,9 +118,10 @@ export function Login() {
       <Typography
         variant="caption"
         sx={{
-          color: "text.secondary",
-          mt: 2
-        }}>
+          color: 'text.secondary',
+          mt: 2,
+        }}
+      >
         Version {APP_VERSION_LABEL}
       </Typography>
     </Box>

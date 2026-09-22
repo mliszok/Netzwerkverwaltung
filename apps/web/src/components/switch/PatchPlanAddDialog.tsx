@@ -33,7 +33,9 @@ export function PatchPlanAddDialog({ open, onClose, port, sw }: PatchPlanAddDial
   const [note, setNote] = useState('');
   const [error, setError] = useState<string>();
 
-  const { data: panel } = useDetail<PatchPanel>(queryKeys.patchpanels.detail(panelId), `/patchpanels/${panelId}`, { enabled: open && panelId !== '' });
+  const { data: panel } = useDetail<PatchPanel>(queryKeys.patchpanels.detail(panelId), `/patchpanels/${panelId}`, {
+    enabled: open && panelId !== '',
+  });
 
   const drafts = useMemo(() => (plansQ.data ?? []).filter((p) => p.status === 'DRAFT'), [plansQ.data]);
   const siteId = sw.rack?.room?.floor?.building?.site?.id;
@@ -42,7 +44,10 @@ export function PatchPlanAddDialog({ open, onClose, port, sw }: PatchPlanAddDial
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Formular beim Öffnen zurücksetzen; der Dialog bleibt gemountet
     setAction(port.patchPanelPort ? 'DISCONNECT' : 'CONNECT');
-    setPanelId(''); setPpPortId(''); setNote(''); setError(undefined);
+    setPanelId('');
+    setPpPortId('');
+    setNote('');
+    setError(undefined);
   }, [open, port.id, port.patchPanelPort]);
 
   // Einziger Entwurf → direkt vorwählen.
@@ -52,12 +57,15 @@ export function PatchPlanAddDialog({ open, onClose, port, sw }: PatchPlanAddDial
   }, [open, drafts]);
 
   const add = useMutation({
-    mutationFn: async () => (await api.post<PatchPlan>(`/patchplans/${planId}/items`, {
-      action,
-      switchPortId: port.id,
-      ...(action === 'CONNECT' && ppPortId !== '' ? { patchPanelPortId: Number(ppPortId) } : {}),
-      ...(note.trim() ? { note: note.trim() } : {}),
-    })).data,
+    mutationFn: async () =>
+      (
+        await api.post<PatchPlan>(`/patchplans/${planId}/items`, {
+          action,
+          switchPortId: port.id,
+          ...(action === 'CONNECT' && ppPortId !== '' ? { patchPanelPortId: Number(ppPortId) } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+        })
+      ).data,
     onSuccess: async (plan) => {
       await qc.invalidateQueries({ queryKey: queryKeys.patchplans.all });
       await qc.invalidateQueries({ queryKey: queryKeys.patchplans.detail(plan.id) });
@@ -69,10 +77,23 @@ export function PatchPlanAddDialog({ open, onClose, port, sw }: PatchPlanAddDial
 
   const submit = async () => {
     setError(undefined);
-    if (!planId) { setError('Bitte einen Patchplan (Entwurf) wählen.'); return; }
-    if (action === 'CONNECT' && ppPortId === '') { setError('Für eine Verbindung muss ein Patchfeld-Port gewählt werden.'); return; }
-    if (action === 'DISCONNECT' && !port.patchPanelPort) { setError('Dieser Port ist derzeit mit keinem Patchfeld verbunden – es gibt nichts zu trennen.'); return; }
-    try { await add.mutateAsync(); } catch { /* Meldung steht in error */ }
+    if (!planId) {
+      setError('Bitte einen Patchplan (Entwurf) wählen.');
+      return;
+    }
+    if (action === 'CONNECT' && ppPortId === '') {
+      setError('Für eine Verbindung muss ein Patchfeld-Port gewählt werden.');
+      return;
+    }
+    if (action === 'DISCONNECT' && !port.patchPanelPort) {
+      setError('Dieser Port ist derzeit mit keinem Patchfeld verbunden – es gibt nichts zu trennen.');
+      return;
+    }
+    try {
+      await add.mutateAsync();
+    } catch {
+      /* Meldung steht in error */
+    }
   };
 
   const freePanelPorts = (panel?.ports ?? []).filter((p) => !p.switchPort && !p.linkedPanelPortId);
@@ -92,41 +113,65 @@ export function PatchPlanAddDialog({ open, onClose, port, sw }: PatchPlanAddDial
         {plansQ.isSuccess && drafts.length === 0 && (
           <Alert severity="info">
             Es gibt keinen Patchplan im Entwurf.{' '}
-            <Link component={RouterLink} to="/patchplans">Zur Patchplanung</Link>
+            <Link component={RouterLink} to="/patchplans">
+              Zur Patchplanung
+            </Link>
           </Alert>
         )}
         <TextField
-          select fullWidth required label="Patchplan (Entwurf)" value={planId}
+          select
+          fullWidth
+          required
+          label="Patchplan (Entwurf)"
+          value={planId}
           onChange={(e) => setPlanId(e.target.value)}
           disabled={drafts.length === 0}
           helperText={plansQ.isLoading ? 'Lade Pläne …' : undefined}
         >
           {drafts.map((p) => (
-            <MenuItem key={p.id} value={String(p.id)}>{p.title}{p._count ? ` (${p._count.items} Positionen)` : ''}</MenuItem>
+            <MenuItem key={p.id} value={String(p.id)}>
+              {p.title}
+              {p._count ? ` (${p._count.items} Positionen)` : ''}
+            </MenuItem>
           ))}
         </TextField>
 
-        <TextField select fullWidth label="Aktion" value={action} onChange={(e) => setAction(e.target.value as PatchPlanAction)}>
+        <TextField
+          select
+          fullWidth
+          label="Aktion"
+          value={action}
+          onChange={(e) => setAction(e.target.value as PatchPlanAction)}
+        >
           <MenuItem value="CONNECT">Verbinden (Switch-Port → Patchfeld-Port)</MenuItem>
-          <MenuItem value="DISCONNECT" disabled={!pp}>Trennen (bestehende Patchfeld-Verbindung lösen)</MenuItem>
+          <MenuItem value="DISCONNECT" disabled={!pp}>
+            Trennen (bestehende Patchfeld-Verbindung lösen)
+          </MenuItem>
         </TextField>
 
         {action === 'CONNECT' ? (
           <>
             {pp && (
               <Alert severity="warning">
-                Der Port ist aktuell mit {pp.patchPanel?.name ?? 'Patchfeld'} · Port {pp.number} verbunden.
-                Für ein Umpatchen zuerst eine „Trennen"-Position anlegen, sonst meldet die Planprüfung einen Konflikt.
+                Der Port ist aktuell mit {pp.patchPanel?.name ?? 'Patchfeld'} · Port {pp.number} verbunden. Für ein
+                Umpatchen zuerst eine „Trennen"-Position anlegen, sonst meldet die Planprüfung einen Konflikt.
               </Alert>
             )}
             <EntitySelect
               label="Patchfeld"
               value={panelId}
-              onChange={(id) => { setPanelId(id); setPpPortId(''); }}
+              onChange={(id) => {
+                setPanelId(id);
+                setPpPortId('');
+              }}
               placeholder="suchen …"
               options={(panels ?? [])
                 .filter((p) => siteId == null || p.rack?.room?.floor?.building?.site?.id === siteId)
-                .map((p) => ({ id: p.id, label: p.name, sub: [p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer', p.rack?.name].filter(Boolean).join(' · ') }))}
+                .map((p) => ({
+                  id: p.id,
+                  label: p.name,
+                  sub: [p.medium === 'FIBER' ? 'Glasfaser' : 'Kupfer', p.rack?.name].filter(Boolean).join(' · '),
+                }))}
             />
             <EntitySelect
               label="Patchfeld-Port"
@@ -136,31 +181,47 @@ export function PatchPlanAddDialog({ open, onClose, port, sw }: PatchPlanAddDial
               options={freePanelPorts.map((p) => ({
                 id: p.id,
                 label: `Port ${p.number}`,
-                sub: p.outlet ? `Datendose ${p.outlet.label}${p.outlet.room ? ` · ${p.outlet.room.name}` : ''}` : 'ohne Datendose',
+                sub: p.outlet
+                  ? `Datendose ${p.outlet.label}${p.outlet.room ? ` · ${p.outlet.room.name}` : ''}`
+                  : 'ohne Datendose',
               }))}
             />
             {panelId !== '' && panel && freePanelPorts.length === 0 && (
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>Keine freien Ports in diesem Patchfeld.</Typography>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                Keine freien Ports in diesem Patchfeld.
+              </Typography>
             )}
           </>
         ) : (
           pp && (
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Geplant wird das Trennen von {pp.patchPanel?.name ?? 'Patchfeld'} · Port {pp.number}
               {pp.outlet ? ` (Datendose ${pp.outlet.label})` : ''}.
             </Typography>
           )
         )}
 
-        <TextField fullWidth label="Notiz" value={note} multiline minRows={2}
+        <TextField
+          fullWidth
+          label="Notiz"
+          value={note}
+          multiline
+          minRows={2}
           onChange={(e) => setNote(e.target.value)}
           slotProps={{
-            htmlInput: { maxLength: 1000 }
-          }} />
+            htmlInput: { maxLength: 1000 },
+          }}
+        />
       </Stack>
     </FormDialog>
   );

@@ -31,27 +31,46 @@ export interface PageHeaderProps {
  * Ein Breakpoint (`md`): darunter stehen Aktionen unter dem Titel und brechen um.
  */
 export function PageHeader({
-  title, subtitle, breadcrumbs, icon, meta, filters, actions, hideOnPrint = false,
+  title,
+  subtitle,
+  breadcrumbs,
+  icon,
+  meta,
+  filters,
+  actions,
+  hideOnPrint = false,
 }: PageHeaderProps) {
   return (
     <Box component="header" sx={{ mb: 2, displayPrint: hideOnPrint ? 'none' : undefined }}>
       {breadcrumbs && breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
-      <Box sx={{
-        display: 'flex', flexDirection: { xs: 'column', md: 'row' },
-        alignItems: { xs: 'stretch', md: 'flex-start' }, justifyContent: 'space-between',
-        columnGap: 2, rowGap: 1,
-      }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: { xs: 'column', md: 'row' },
+          alignItems: { xs: 'stretch', md: 'flex-start' },
+          justifyContent: 'space-between',
+          columnGap: 2,
+          rowGap: 1,
+        }}
+      >
         <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
           <Stack
             direction="row"
             spacing={1}
             useFlexGap
             sx={{
-              alignItems: "center",
-              flexWrap: "wrap"
-            }}>
-            {icon && <Box sx={{ display: 'flex', color: 'primary.main' }} aria-hidden>{icon}</Box>}
-            <Typography variant="h5" component="h1" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{title}</Typography>
+              alignItems: 'center',
+              flexWrap: 'wrap',
+            }}
+          >
+            {icon && (
+              <Box sx={{ display: 'flex', color: 'primary.main' }} aria-hidden>
+                {icon}
+              </Box>
+            )}
+            <Typography variant="h5" component="h1" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+              {title}
+            </Typography>
             {meta}
           </Stack>
           {subtitle && (
@@ -59,19 +78,27 @@ export function PageHeader({
               variant="body2"
               component="div"
               sx={{
-                color: "text.secondary",
-                mt: 0.25
-              }}>
+                color: 'text.secondary',
+                mt: 0.25,
+              }}
+            >
               {subtitle}
             </Typography>
           )}
         </Box>
         {actions && (
-          <Box sx={{
-            display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, flexShrink: 0,
-            justifyContent: { xs: 'flex-start', md: 'flex-end' }, displayPrint: 'none',
-            '& .MuiButton-root': { flexShrink: 0 },
-          }}>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 1,
+              flexShrink: 0,
+              justifyContent: { xs: 'flex-start', md: 'flex-end' },
+              displayPrint: 'none',
+              '& .MuiButton-root': { flexShrink: 0 },
+            }}
+          >
             {actions}
           </Box>
         )}

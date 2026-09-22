@@ -15,7 +15,9 @@ export function roomOptions(rooms: Room[]): EntityOption[] {
   return rooms.map((r) => ({
     id: r.id,
     label: r.name,
-    group: [r.floor?.building?.site?.name, r.floor?.building?.name, r.floor?.name].filter(Boolean).join(' / ') || 'Ohne Standort',
+    group:
+      [r.floor?.building?.site?.name, r.floor?.building?.name, r.floor?.name].filter(Boolean).join(' / ') ||
+      'Ohne Standort',
   }));
 }
 
@@ -25,7 +27,16 @@ export function roomOptions(rooms: Room[]): EntityOption[] {
  * wird sofort gewählt und über `onCreated` gemeldet (Aufrufer ergänzt seine Raumliste).
  */
 export function RoomSelect({
-  rooms, options, value, onChange, label = 'Raum', allowCreate = false, onCreated, disabled, required, size = 'small',
+  rooms,
+  options,
+  value,
+  onChange,
+  label = 'Raum',
+  allowCreate = false,
+  onCreated,
+  disabled,
+  required,
+  size = 'small',
 }: {
   rooms: Room[];
   /** Vorberechnete Optionen (Performance bei vielen Zeilen); Standard: roomOptions(rooms). */
@@ -59,7 +70,11 @@ export function RoomSelect({
         <RoomCreateDialog
           open={createOpen}
           onClose={() => setCreateOpen(false)}
-          onCreated={(room) => { setCreateOpen(false); onCreated?.(room); onChange(room.id); }}
+          onCreated={(room) => {
+            setCreateOpen(false);
+            onCreated?.(room);
+            onChange(room.id);
+          }}
         />
       )}
     </>
@@ -77,7 +92,8 @@ export interface RoomGroup {
 export function nextRoomGroup(groups: RoomGroup[], max: number): RoomGroup {
   const covered = new Set<number>();
   for (const g of groups) {
-    const a = Number(g.from), b = Number(g.to);
+    const a = Number(g.from),
+      b = Number(g.to);
     if (!Number.isInteger(a) || !Number.isInteger(b)) continue;
     for (let n = Math.min(a, b); n <= Math.max(a, b); n++) covered.add(n);
   }
@@ -91,7 +107,8 @@ export function resolveRoomGroups(groups: RoomGroup[], min: number, max: number)
   const map = new Map<number, number>();
   for (const g of groups) {
     if (g.roomId === '') continue;
-    const a = Number(g.from), b = Number(g.to);
+    const a = Number(g.from),
+      b = Number(g.to);
     if (!Number.isInteger(a) || !Number.isInteger(b)) continue;
     for (let n = Math.max(min, Math.min(a, b)); n <= Math.min(max, Math.max(a, b)); n++) map.set(n, g.roomId);
   }
@@ -103,7 +120,15 @@ export function resolveRoomGroups(groups: RoomGroup[], min: number, max: number)
  * Meldet die Zeilen unverändert zurück; die Auflösung auf Ports macht
  * `resolveRoomGroups`.
  */
-export function RoomGroupsEditor({ groups, onChange, rooms, min = 1, max, allowCreate = false, onRoomCreated }: {
+export function RoomGroupsEditor({
+  groups,
+  onChange,
+  rooms,
+  min = 1,
+  max,
+  allowCreate = false,
+  onRoomCreated,
+}: {
   groups: RoomGroup[];
   onChange: (groups: RoomGroup[]) => void;
   rooms: Room[];
@@ -126,41 +151,72 @@ export function RoomGroupsEditor({ groups, onChange, rooms, min = 1, max, allowC
           spacing={1}
           useFlexGap
           sx={{
-            alignItems: "center",
-            flexWrap: "wrap"
-          }}>
-          <Typography variant="body2" sx={{ flexShrink: 0 }}>Ports</Typography>
-          <TextField size="small" type="number" label="von" value={g.from} sx={{ width: 84 }}
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
+        >
+          <Typography variant="body2" sx={{ flexShrink: 0 }}>
+            Ports
+          </Typography>
+          <TextField
+            size="small"
+            type="number"
+            label="von"
+            value={g.from}
+            sx={{ width: 84 }}
             onChange={(e) => update(i, { from: e.target.value })}
             slotProps={{
-              htmlInput: { min, max, 'aria-label': `Gruppe ${i + 1}: von Port` }
-            }} />
-          <TextField size="small" type="number" label="bis" value={g.to} sx={{ width: 84 }}
+              htmlInput: { min, max, 'aria-label': `Gruppe ${i + 1}: von Port` },
+            }}
+          />
+          <TextField
+            size="small"
+            type="number"
+            label="bis"
+            value={g.to}
+            sx={{ width: 84 }}
             onChange={(e) => update(i, { to: e.target.value })}
             slotProps={{
-              htmlInput: { min, max, 'aria-label': `Gruppe ${i + 1}: bis Port` }
-            }} />
+              htmlInput: { min, max, 'aria-label': `Gruppe ${i + 1}: bis Port` },
+            }}
+          />
           <Box sx={{ flex: '1 1 200px', minWidth: 180 }}>
-            <RoomSelect rooms={rooms} options={opts} value={g.roomId} onChange={(roomId) => update(i, { roomId })}
-              allowCreate={allowCreate} onCreated={onRoomCreated} />
+            <RoomSelect
+              rooms={rooms}
+              options={opts}
+              value={g.roomId}
+              onChange={(roomId) => update(i, { roomId })}
+              allowCreate={allowCreate}
+              onCreated={onRoomCreated}
+            />
           </Box>
           <Tooltip title="Gruppe entfernen">
-            <IconButton size="small" aria-label={`Raumgruppe ${i + 1} entfernen`}
-              onClick={() => onChange(groups.filter((_, k) => k !== i))}>
+            <IconButton
+              size="small"
+              aria-label={`Raumgruppe ${i + 1} entfernen`}
+              onClick={() => onChange(groups.filter((_, k) => k !== i))}
+            >
               <DeleteIcon fontSize="small" />
             </IconButton>
           </Tooltip>
         </Stack>
       ))}
-      <Stack direction="row" spacing={1} sx={{
-        alignItems: "center"
-      }}>
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          alignItems: 'center',
+        }}
+      >
         <Button size="small" startIcon={<AddIcon />} onClick={() => onChange([...groups, nextRoomGroup(groups, max)])}>
           Raumgruppe hinzufügen
         </Button>
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {assigned} von {total} Ports mit Raum
         </Typography>
       </Stack>

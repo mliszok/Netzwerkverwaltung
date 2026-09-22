@@ -2,8 +2,22 @@ import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, AlertTitle, Box, Button, Card, CardContent, Checkbox, Chip, IconButton, Stack, TableBody, TableCell,
-  TableHead, TableRow, Tooltip, Typography,
+  Alert,
+  AlertTitle,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Checkbox,
+  Chip,
+  IconButton,
+  Stack,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Tooltip,
+  Typography,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import CheckIcon from '@mui/icons-material/Check';
@@ -35,7 +49,8 @@ import type { PatchPlan, PatchPlanCheckResult, PatchPlanItem } from '../types';
 function switchPortCurrent(it: PatchPlanItem): string {
   const sp = it.switchPort;
   if (!sp) return '';
-  if (sp.patchPanelPort) return `aktuell: ${sp.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${sp.patchPanelPort.number}`;
+  if (sp.patchPanelPort)
+    return `aktuell: ${sp.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${sp.patchPanelPort.number}`;
   if (sp.device) return `aktuell: Gerät ${sp.device.name} (direkt)`;
   if (sp.linkedPort) return `aktuell: Uplink ${sp.linkedPort.switch?.hostname ?? ''} ${sp.linkedPort.name}`;
   return 'aktuell: frei';
@@ -60,12 +75,20 @@ export function PatchPlanDetail() {
 
   const q = useDetail<PatchPlan>(queryKeys.patchplans.detail(id), `/patchplans/${id}`);
   const plan = q.data;
-  useRecentlyOpened(plan && { path: `/patchplans/${plan.id}`, label: plan.title, type: 'Patchplan', sub: PATCH_PLAN_STATUS[plan.status].label });
+  useRecentlyOpened(
+    plan && {
+      path: `/patchplans/${plan.id}`,
+      label: plan.title,
+      type: 'Patchplan',
+      sub: PATCH_PLAN_STATUS[plan.status].label,
+    },
+  );
 
-  const refresh = () => Promise.all([
-    qc.invalidateQueries({ queryKey: queryKeys.patchplans.detail(id) }),
-    qc.invalidateQueries({ queryKey: queryKeys.patchplans.all }),
-  ]);
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: queryKeys.patchplans.detail(id) }),
+      qc.invalidateQueries({ queryKey: queryKeys.patchplans.all }),
+    ]);
 
   const action = useMutation({
     mutationFn: async (path: 'approve' | 'reopen' | 'implement') => (await api.post(`/patchplans/${id}/${path}`)).data,
@@ -105,8 +128,14 @@ export function PatchPlanDetail() {
   });
 
   const removeItem = useMutation({
-    mutationFn: async (itemId: number) => { await api.delete(`/patchplans/items/${itemId}`); },
-    onSuccess: () => { setError(undefined); setCheck(null); refresh(); },
+    mutationFn: async (itemId: number) => {
+      await api.delete(`/patchplans/items/${itemId}`);
+    },
+    onSuccess: () => {
+      setError(undefined);
+      setCheck(null);
+      refresh();
+    },
     onError: (e) => setError(errorMessage(e)),
   });
 
@@ -119,14 +148,22 @@ export function PatchPlanDetail() {
     onMutate: async ({ itemId, done }) => {
       await qc.cancelQueries({ queryKey: planKey });
       const previous = qc.getQueryData<PatchPlan>(planKey);
-      qc.setQueryData<PatchPlan>(planKey, (old) => old && {
-        ...old,
-        items: old.items?.map((it) => (it.id !== itemId ? it : {
-          ...it,
-          doneAt: done ? new Date().toISOString() : null,
-          doneBy: done && me ? { id: me.id, name: me.name } : null,
-        })),
-      });
+      qc.setQueryData<PatchPlan>(
+        planKey,
+        (old) =>
+          old && {
+            ...old,
+            items: old.items?.map((it) =>
+              it.id !== itemId
+                ? it
+                : {
+                    ...it,
+                    doneAt: done ? new Date().toISOString() : null,
+                    doneBy: done && me ? { id: me.id, name: me.name } : null,
+                  },
+            ),
+          },
+      );
       return { previous };
     },
     onSuccess: () => setError(undefined),
@@ -146,7 +183,12 @@ export function PatchPlanDetail() {
   }, [check]);
 
   return (
-    <QueryState query={q} backTo="/patchplans" backLabel="Zurück zur Patchplanung" notFoundTitle="Patchplan nicht gefunden">
+    <QueryState
+      query={q}
+      backTo="/patchplans"
+      backLabel="Zurück zur Patchplanung"
+      notFoundTitle="Patchplan nicht gefunden"
+    >
       {(p) => {
         const items = p.items ?? [];
         const isDraft = p.status === 'DRAFT';
@@ -156,9 +198,12 @@ export function PatchPlanDetail() {
         const doneCount = items.filter((it) => it.doneAt != null).length;
         const canTick = canWrite && isApproved;
         // Begründung, warum die Häkchen gesperrt sind (Tooltip); bei umgesetzten Plänen reine Anzeige.
-        const tickHint = canTick ? ''
-          : isImplemented ? 'Plan ist umgesetzt – die Häkchen sind nur noch Dokumentation.'
-            : !isApproved ? 'Abhaken ist erst nach der Genehmigung des Plans möglich.'
+        const tickHint = canTick
+          ? ''
+          : isImplemented
+            ? 'Plan ist umgesetzt – die Häkchen sind nur noch Dokumentation.'
+            : !isApproved
+              ? 'Abhaken ist erst nach der Genehmigung des Plans möglich.'
               : 'Abhaken dürfen nur Administratoren und Techniker.';
         return (
           <Box>
@@ -166,60 +211,90 @@ export function PatchPlanDetail() {
               title={p.title}
               icon={<AssignmentIcon />}
               breadcrumbs={[{ label: 'Patchplanung', to: '/patchplans' }, { label: p.title }]}
-              meta={<Chip size="small" label={PATCH_PLAN_STATUS[p.status].label} color={PATCH_PLAN_STATUS[p.status].color} />}
-              subtitle={(
+              meta={
+                <Chip
+                  size="small"
+                  label={PATCH_PLAN_STATUS[p.status].label}
+                  color={PATCH_PLAN_STATUS[p.status].color}
+                />
+              }
+              subtitle={
                 <>
-                  {p.description && <Box component="span" sx={{ display: 'block' }}>{p.description}</Box>}
+                  {p.description && (
+                    <Box component="span" sx={{ display: 'block' }}>
+                      {p.description}
+                    </Box>
+                  )}
                   <Box component="span">
-                    {p.createdBy?.name ? `Erstellt von ${p.createdBy.name}` : 'Erstellt'} am {formatDateTime(p.createdAt)}
+                    {p.createdBy?.name ? `Erstellt von ${p.createdBy.name}` : 'Erstellt'} am{' '}
+                    {formatDateTime(p.createdAt)}
                     {p.approvedAt ? ` · genehmigt ${formatDateTime(p.approvedAt)}` : ''}
                     {p.implementedAt ? ` · umgesetzt ${formatDateTime(p.implementedAt)}` : ''}
                   </Box>
                 </>
-              )}
-              actions={(
+              }
+              actions={
                 <>
                   <Button startIcon={<PrintIcon />} disabled={items.length === 0} onClick={() => window.print()}>
                     Arbeitsliste drucken
                   </Button>
                   {!isImplemented && (
-                    <Button startIcon={<FactCheckIcon />} disabled={runCheck.isPending || items.length === 0}
-                      onClick={() => runCheck.mutate()}>
+                    <Button
+                      startIcon={<FactCheckIcon />}
+                      disabled={runCheck.isPending || items.length === 0}
+                      onClick={() => runCheck.mutate()}
+                    >
                       {runCheck.isPending ? 'Prüfe …' : 'Plan prüfen'}
                     </Button>
                   )}
                   {isApproved && isAdmin && (
-                    <Button startIcon={<UndoIcon />} disabled={action.isPending} onClick={() => action.mutate('reopen')}>
+                    <Button
+                      startIcon={<UndoIcon />}
+                      disabled={action.isPending}
+                      onClick={() => action.mutate('reopen')}
+                    >
                       Zurück zu Entwurf
                     </Button>
                   )}
                   {isDraft && isAdmin && (
-                    <Button variant="contained" startIcon={<CheckIcon />} disabled={action.isPending || items.length === 0}
-                      onClick={() => action.mutate('approve')}>
+                    <Button
+                      variant="contained"
+                      startIcon={<CheckIcon />}
+                      disabled={action.isPending || items.length === 0}
+                      onClick={() => action.mutate('approve')}
+                    >
                       Genehmigen
                     </Button>
                   )}
                   {isApproved && canWrite && (
-                    <Button variant="contained" color="success" startIcon={<PublishIcon />} disabled={action.isPending}
-                      onClick={() => action.mutate('implement')}>
+                    <Button
+                      variant="contained"
+                      color="success"
+                      startIcon={<PublishIcon />}
+                      disabled={action.isPending}
+                      onClick={() => action.mutate('implement')}
+                    >
                       {action.isPending ? 'Setze um …' : 'Umsetzen'}
                     </Button>
                   )}
                 </>
-              )}
+              }
             />
 
             {/* Nur im Druck: Kopfzeile der Arbeitsliste. */}
             <Box sx={{ display: 'none', displayPrint: 'block', mb: 2 }}>
               <Typography variant="h5">Arbeitsliste – {p.title}</Typography>
               <Typography variant="body2">
-                Status: {PATCH_PLAN_STATUS[p.status].label} · {items.length} Position(en) · gedruckt {formatDateTime(new Date())}
+                Status: {PATCH_PLAN_STATUS[p.status].label} · {items.length} Position(en) · gedruckt{' '}
+                {formatDateTime(new Date())}
               </Typography>
               {p.description && <Typography variant="body2">{p.description}</Typography>}
             </Box>
 
             {error && (
-              <Alert severity="error" sx={{ mb: 2, displayPrint: 'none' }} onClose={() => setError(undefined)}>{error}</Alert>
+              <Alert severity="error" sx={{ mb: 2, displayPrint: 'none' }} onClose={() => setError(undefined)}>
+                {error}
+              </Alert>
             )}
             {check && !check.ok && (
               <Alert severity="warning" sx={{ mb: 2, displayPrint: 'none' }} onClose={() => setCheck(null)}>
@@ -244,16 +319,22 @@ export function PatchPlanDetail() {
                   direction="row"
                   useFlexGap
                   sx={{
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    mb: 1
-                  }}>
-                  <Typography variant="subtitle1" component="h2">Geplante Änderungen</Typography>
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    mb: 1,
+                  }}
+                >
+                  <Typography variant="subtitle1" component="h2">
+                    Geplante Änderungen
+                  </Typography>
                   {items.length > 0 && (
-                    <Typography variant="body2" sx={{
-                      color: "text.secondary"
-                    }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
                       {doneCount} von {items.length} erledigt
                     </Typography>
                   )}
@@ -262,9 +343,11 @@ export function PatchPlanDetail() {
                   <EmptyState
                     compact
                     title="Noch keine Positionen"
-                    description={isDraft && canWrite
-                      ? 'Unten eine Verbindung oder Trennung hinzufügen. Belegte Ports werden in der Auswahl angezeigt.'
-                      : 'Dieser Plan enthält keine Positionen.'}
+                    description={
+                      isDraft && canWrite
+                        ? 'Unten eine Verbindung oder Trennung hinzufügen. Belegte Ports werden in der Auswahl angezeigt.'
+                        : 'Dieser Plan enthält keine Positionen.'
+                    }
                   />
                 ) : (
                   <ScrollTable size="small" aria-label="Positionen des Patchplans">
@@ -287,58 +370,100 @@ export function PatchPlanDetail() {
                         const pp = it.patchPanelPort;
                         const isDone = it.doneAt != null;
                         return (
-                          <TableRow key={it.id} hover selected={conflicts.length > 0}
-                            sx={{ opacity: isDone ? 0.6 : 1, '@media print': { opacity: 1 } }}>
+                          <TableRow
+                            key={it.id}
+                            hover
+                            selected={conflicts.length > 0}
+                            sx={{ opacity: isDone ? 0.6 : 1, '@media print': { opacity: 1 } }}
+                          >
                             <TableCell padding="checkbox">
                               {/* span: ein deaktiviertes Element löst selbst keinen Tooltip aus. */}
                               <Tooltip title={tickHint}>
                                 <span>
-                                  <Checkbox size="small" checked={isDone} disabled={!canTick}
+                                  <Checkbox
+                                    size="small"
+                                    checked={isDone}
+                                    disabled={!canTick}
                                     onChange={(e) => setDone.mutate({ itemId: it.id, done: e.target.checked })}
                                     sx={{ '@media print': { '& svg': { color: 'black' } } }}
                                     slotProps={{
-                                      input: { 'aria-label': `Position ${it.id} als erledigt markieren` }
-                                    }} />
+                                      input: { 'aria-label': `Position ${it.id} als erledigt markieren` },
+                                    }}
+                                  />
                                 </span>
                               </Tooltip>
                             </TableCell>
                             <TableCell>
-                              <Chip size="small" color={it.action === 'CONNECT' ? 'success' : 'warning'}
-                                label={patchPlanActionLabel[it.action]} />
+                              <Chip
+                                size="small"
+                                color={it.action === 'CONNECT' ? 'success' : 'warning'}
+                                label={patchPlanActionLabel[it.action]}
+                              />
                             </TableCell>
                             <TableCell>
-                              {sp?.switch
-                                ? <EntityLink to={portPath(sp.switch.id, sp.id)} fontWeight={600}>{sp.switch.hostname} · {sp.name}</EntityLink>
-                                : <>{sp?.name ?? `#${it.switchPortId}`}</>}
+                              {sp?.switch ? (
+                                <EntityLink to={portPath(sp.switch.id, sp.id)} fontWeight={600}>
+                                  {sp.switch.hostname} · {sp.name}
+                                </EntityLink>
+                              ) : (
+                                <>{sp?.name ?? `#${it.switchPortId}`}</>
+                              )}
                               <Typography
                                 variant="caption"
                                 sx={{
-                                  color: "text.secondary",
-                                  display: "block"
-                                }}>{switchPortCurrent(it)}</Typography>
+                                  color: 'text.secondary',
+                                  display: 'block',
+                                }}
+                              >
+                                {switchPortCurrent(it)}
+                              </Typography>
                             </TableCell>
                             <TableCell>
                               {pp ? (
                                 <>
-                                  <EntityLink to={panelPortPath(pp.patchPanel?.id ?? pp.patchPanelId, pp.number)} fontWeight={600}>
+                                  <EntityLink
+                                    to={panelPortPath(pp.patchPanel?.id ?? pp.patchPanelId, pp.number)}
+                                    fontWeight={600}
+                                  >
                                     {pp.patchPanel?.name ?? 'Patchfeld'} · Port {pp.number}
                                   </EntityLink>
                                   <Typography
                                     variant="caption"
                                     sx={{
-                                      color: "text.secondary",
-                                      display: "block"
-                                    }}>
-                                    {pp.outlet
-                                      ? <>Datendose <EntityLink to={`/outlets/${pp.outlet.id}`}>{pp.outlet.label}</EntityLink>{pp.outlet.room ? <> · Raum <EntityLink to={`/rooms/${pp.outlet.room.id}`}>{pp.outlet.room.name}</EntityLink></> : ''}</>
-                                      : 'ohne Datendose'}
-                                    {' · '}{panelPortCurrent(it)}
+                                      color: 'text.secondary',
+                                      display: 'block',
+                                    }}
+                                  >
+                                    {pp.outlet ? (
+                                      <>
+                                        Datendose{' '}
+                                        <EntityLink to={`/outlets/${pp.outlet.id}`}>{pp.outlet.label}</EntityLink>
+                                        {pp.outlet.room ? (
+                                          <>
+                                            {' '}
+                                            · Raum{' '}
+                                            <EntityLink to={`/rooms/${pp.outlet.room.id}`}>
+                                              {pp.outlet.room.name}
+                                            </EntityLink>
+                                          </>
+                                        ) : (
+                                          ''
+                                        )}
+                                      </>
+                                    ) : (
+                                      'ohne Datendose'
+                                    )}
+                                    {' · '}
+                                    {panelPortCurrent(it)}
                                   </Typography>
                                 </>
                               ) : (
-                                <Typography variant="body2" sx={{
-                                  color: "text.secondary"
-                                }}>
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    color: 'text.secondary',
+                                  }}
+                                >
                                   {it.action === 'DISCONNECT' ? 'Verbindung des Switch-Ports lösen' : '-'}
                                 </Typography>
                               )}
@@ -351,9 +476,12 @@ export function PatchPlanDetail() {
                                   <Typography
                                     variant="caption"
                                     sx={{
-                                      color: "text.secondary",
-                                      display: "block"
-                                    }}>{formatDateTime(it.doneAt)}</Typography>
+                                      color: 'text.secondary',
+                                      display: 'block',
+                                    }}
+                                  >
+                                    {formatDateTime(it.doneAt)}
+                                  </Typography>
                                 </>
                               )}
                             </TableCell>
@@ -365,11 +493,12 @@ export function PatchPlanDetail() {
                                       key={i}
                                       variant="caption"
                                       sx={{
-                                        color: "error.main",
+                                        color: 'error.main',
                                         display: 'flex',
                                         alignItems: 'center',
-                                        gap: 0.5
-                                      }}>
+                                        gap: 0.5,
+                                      }}
+                                    >
                                       <ErrorOutlineIcon fontSize="inherit" /> {m}
                                     </Typography>
                                   ))}
@@ -378,11 +507,12 @@ export function PatchPlanDetail() {
                                 <Typography
                                   variant="caption"
                                   sx={{
-                                    color: "success.main",
+                                    color: 'success.main',
                                     display: 'flex',
                                     alignItems: 'center',
-                                    gap: 0.5
-                                  }}>
+                                    gap: 0.5,
+                                  }}
+                                >
                                   <CheckCircleOutlineIcon fontSize="inherit" /> ok
                                 </Typography>
                               ) : null}
@@ -390,8 +520,13 @@ export function PatchPlanDetail() {
                             {showActionsCol && (
                               <TableCell align="right" sx={{ displayPrint: 'none' }}>
                                 <Tooltip title="Position entfernen">
-                                  <IconButton size="small" color="error" disabled={removeItem.isPending}
-                                    aria-label={`Position ${it.id} entfernen`} onClick={() => removeItem.mutate(it.id)}>
+                                  <IconButton
+                                    size="small"
+                                    color="error"
+                                    disabled={removeItem.isPending}
+                                    aria-label={`Position ${it.id} entfernen`}
+                                    onClick={() => removeItem.mutate(it.id)}
+                                  >
                                     <DeleteIcon fontSize="small" />
                                   </IconButton>
                                 </Tooltip>
@@ -408,11 +543,20 @@ export function PatchPlanDetail() {
 
             {/* Nur im Druck: Unterschriftszeile. */}
             <Box sx={{ display: 'none', displayPrint: 'block', mt: 4 }}>
-              <Typography variant="body2">Ausgeführt von: ____________________________ &nbsp;&nbsp; Datum: ______________</Typography>
+              <Typography variant="body2">
+                Ausgeführt von: ____________________________ &nbsp;&nbsp; Datum: ______________
+              </Typography>
             </Box>
 
             {isDraft && canWrite && (
-              <AddPlanItemForm planId={p.id} items={items} onAdded={() => { setCheck(null); refresh(); }} />
+              <AddPlanItemForm
+                planId={p.id}
+                items={items}
+                onAdded={() => {
+                  setCheck(null);
+                  refresh();
+                }}
+              />
             )}
           </Box>
         );

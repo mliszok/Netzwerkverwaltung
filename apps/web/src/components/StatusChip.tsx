@@ -22,9 +22,11 @@ export function StatusChip({ label, color, variant = 'filled', size = 'small', s
       size={size}
       label={label}
       variant={variant}
-      sx={variant === 'outlined'
-        ? { borderColor: bg, color: bg, fontWeight: 600, ...sx }
-        : { bgcolor: bg, color: contrastText(bg), fontWeight: 600, ...sx }}
+      sx={
+        variant === 'outlined'
+          ? { borderColor: bg, color: bg, fontWeight: 600, ...sx }
+          : { bgcolor: bg, color: contrastText(bg), fontWeight: 600, ...sx }
+      }
       {...rest}
     />
   );

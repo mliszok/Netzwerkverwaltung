@@ -8,7 +8,8 @@ export const PASSWORD_RULE_TEXT = `Mindestens ${PASSWORD_MIN_LENGTH} Zeichen, ke
 
 /** Fehlermeldung oder null, wenn das Passwort der Regel genügt. */
 export function passwordRuleError(password: string): string | null {
-  if (password.length < PASSWORD_MIN_LENGTH) return `Das Passwort muss mindestens ${PASSWORD_MIN_LENGTH} Zeichen haben.`;
+  if (password.length < PASSWORD_MIN_LENGTH)
+    return `Das Passwort muss mindestens ${PASSWORD_MIN_LENGTH} Zeichen haben.`;
   return null;
 }
 
@@ -18,7 +19,9 @@ export function downloadJson(filename: string, data: unknown) {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
   URL.revokeObjectURL(url);
 }
 

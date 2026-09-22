@@ -1,7 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Checkbox, Divider, Drawer, FormControlLabel, IconButton, Stack, Switch, TextField,
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  Divider,
+  Drawer,
+  FormControlLabel,
+  IconButton,
+  Stack,
+  Switch,
+  TextField,
   Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
@@ -28,7 +38,14 @@ const siteOfRack = (o: { rack?: { room?: { floor?: { building?: { site?: { id: n
  * Seite), Datendose bzw. Strecke (hintere Seite – gegenseitig ausschließend),
  * Markierung/Notiz und die Verbindungskette. Breite responsiv (Vollbild < sm).
  */
-export function PanelPortDrawer({ panel, port, siteId, canEdit, onClose, onChanged }: {
+export function PanelPortDrawer({
+  panel,
+  port,
+  siteId,
+  canEdit,
+  onClose,
+  onChanged,
+}: {
   panel: PatchPanel;
   port: PatchPanelPort | null;
   /** Standort des Patchfelds (filtert Switches/Datendosen); undefined = alle. */
@@ -40,20 +57,41 @@ export function PanelPortDrawer({ panel, port, siteId, canEdit, onClose, onChang
 }) {
   return (
     <Drawer anchor="right" open={!!port} onClose={onClose}>
-      <Box sx={{
-        width: { xs: '100vw', sm: 420 }, maxWidth: '100vw', p: { xs: 2, sm: 3 }, pb: 6,
-        height: '100%', overflowY: 'auto', boxSizing: 'border-box',
-      }}>
+      <Box
+        sx={{
+          width: { xs: '100vw', sm: 420 },
+          maxWidth: '100vw',
+          p: { xs: 2, sm: 3 },
+          pb: 6,
+          height: '100%',
+          overflowY: 'auto',
+          boxSizing: 'border-box',
+        }}
+      >
         {port && (
-          <PortPanelContent key={port.id} panel={panel} port={port} siteId={siteId} canEdit={canEdit}
-            onClose={onClose} onChanged={onChanged} />
+          <PortPanelContent
+            key={port.id}
+            panel={panel}
+            port={port}
+            siteId={siteId}
+            canEdit={canEdit}
+            onClose={onClose}
+            onChanged={onChanged}
+          />
         )}
       </Box>
     </Drawer>
   );
 }
 
-function PortPanelContent({ panel, port, siteId, canEdit, onClose, onChanged }: {
+function PortPanelContent({
+  panel,
+  port,
+  siteId,
+  canEdit,
+  onClose,
+  onChanged,
+}: {
   panel: PatchPanel;
   port: PatchPanelPort;
   siteId?: number;
@@ -86,29 +124,43 @@ function PortPanelContent({ panel, port, siteId, canEdit, onClose, onChanged }: 
           <Typography
             variant="overline"
             sx={{
-              color: "text.secondary",
+              color: 'text.secondary',
               display: 'block',
-              lineHeight: 1.2
-            }}>
+              lineHeight: 1.2,
+            }}
+          >
             {panel.name}
           </Typography>
-          <Typography variant="h6" component="h2">Port {port.number}</Typography>
+          <Typography variant="h6" component="h2">
+            Port {port.number}
+          </Typography>
         </Box>
-        <IconButton onClick={onClose} aria-label="Schließen"><CloseIcon /></IconButton>
+        <IconButton onClick={onClose} aria-label="Schließen">
+          <CloseIcon />
+        </IconButton>
       </Box>
 
-      {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>{error}</Alert>}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>
+          {error}
+        </Alert>
+      )}
 
       {/* Für die Rolle „Leser": Markierung/Notiz anzeigen (Editoren sehen die Felder unten).
           Auf Touch-Geräten der Ersatz für den Hover-Tooltip der Port-Kachel. */}
       {!canEdit && (port.foreignUse || port.note) && (
         <Stack spacing={1} sx={{ mb: 2 }}>
-          {port.foreignUse && (
-            <Alert severity="warning">Fremdnutzung – Port gehört zu einer fremden Struktur.</Alert>
+          {port.foreignUse && <Alert severity="warning">Fremdnutzung – Port gehört zu einer fremden Struktur.</Alert>}
+          {port.note && (
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
+              Notiz: {port.note}
+            </Typography>
           )}
-          {port.note && <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>Notiz: {port.note}</Typography>}
         </Stack>
       )}
 
@@ -125,7 +177,9 @@ function PortPanelContent({ panel, port, siteId, canEdit, onClose, onChanged }: 
         </>
       )}
 
-      <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>Verbindungskette</Typography>
+      <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
+        Verbindungskette
+      </Typography>
       {chain.length > 1 ? (
         <ConnectionChain steps={chain} />
       ) : (
@@ -137,14 +191,20 @@ function PortPanelContent({ panel, port, siteId, canEdit, onClose, onChanged }: 
 
 /** Belegungshinweis eines Switch-Ports für die Port-Auswahl (undefined = frei). */
 function portBusyReason(p: Port): string | undefined {
-  if (p.patchPanelPort) return `belegt: ${p.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} Port ${p.patchPanelPort.number}`;
+  if (p.patchPanelPort)
+    return `belegt: ${p.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} Port ${p.patchPanelPort.number}`;
   if (p.device) return `belegt: Gerät ${p.device.name}`;
   if (p.linkedPort) return `Uplink zu ${p.linkedPort.switch?.hostname ?? 'Switch'}`;
   return undefined;
 }
 
 /** Vordere Seite: Switch-Port verbinden/trennen (PATCH /ports/:id { patchPanelPortId }). */
-function SwitchPortSection({ port, siteId, onError, onDone }: {
+function SwitchPortSection({
+  port,
+  siteId,
+  onError,
+  onDone,
+}: {
   port: PatchPanelPort;
   siteId?: number;
   onError: (m?: string) => void;
@@ -155,53 +215,80 @@ function SwitchPortSection({ port, siteId, onError, onDone }: {
   const [allSites, setAllSites] = useState(false);
 
   const { data: switches } = useSwitches();
-  const switchOptions = useMemo(() => (switches ?? [])
-    .filter((s) => allSites || siteId == null || siteOfRack(s) === siteId)
-    .map((s) => ({
-      id: s.id, label: s.hostname,
-      sub: [s.rack?.name, s.rack?.room?.name].filter(Boolean).join(' · ') || undefined,
-    })), [switches, allSites, siteId]);
+  const switchOptions = useMemo(
+    () =>
+      (switches ?? [])
+        .filter((s) => allSites || siteId == null || siteOfRack(s) === siteId)
+        .map((s) => ({
+          id: s.id,
+          label: s.hostname,
+          sub: [s.rack?.name, s.rack?.room?.name].filter(Boolean).join(' · ') || undefined,
+        })),
+    [switches, allSites, siteId],
+  );
 
   const { data: ports, isLoading: portsLoading } = useQuery({
     queryKey: queryKeys.ports.bySwitch(switchId),
     queryFn: async () => (await api.get<Port[]>('/ports', { params: { switchId } })).data,
     enabled: switchId !== '',
   });
-  const portOptions = useMemo(() => (ports ?? []).map((p) => {
-    const busy = portBusyReason(p);
-    return { id: p.id, label: p.name, sub: busy, disabled: !!busy };
-  }), [ports]);
+  const portOptions = useMemo(
+    () =>
+      (ports ?? []).map((p) => {
+        const busy = portBusyReason(p);
+        return { id: p.id, label: p.name, sub: busy, disabled: !!busy };
+      }),
+    [ports],
+  );
 
   const connect = useMutation({
     mutationFn: async (targetPortId: number) =>
       (await api.patch(`/ports/${targetPortId}`, { patchPanelPortId: port.id })).data,
     onSuccess: () => {
-      onError(undefined); toast.success(`Switch-Port mit Port ${port.number} verbunden.`);
+      onError(undefined);
+      toast.success(`Switch-Port mit Port ${port.number} verbunden.`);
       const sid = switchId === '' ? undefined : switchId;
-      setSwitchId(''); setPortId(''); onDone([sid]);
+      setSwitchId('');
+      setPortId('');
+      onDone([sid]);
     },
     onError: (e) => onError(errorMessage(e)),
   });
   const disconnect = useMutation({
     mutationFn: async (currentPortId: number) =>
       (await api.patch(`/ports/${currentPortId}`, { patchPanelPortId: null })).data,
-    onSuccess: () => { onError(undefined); toast.success('Switch-Port getrennt.'); onDone([port.switchPort?.switch?.id ?? port.switchPort?.switchId]); },
+    onSuccess: () => {
+      onError(undefined);
+      toast.success('Switch-Port getrennt.');
+      onDone([port.switchPort?.switch?.id ?? port.switchPort?.switchId]);
+    },
     onError: (e) => onError(errorMessage(e)),
   });
 
   const sp = port.switchPort;
   return (
     <Stack spacing={1.5}>
-      <Typography variant="subtitle2" component="h3">Switch-Port</Typography>
+      <Typography variant="subtitle2" component="h3">
+        Switch-Port
+      </Typography>
       {sp ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Typography variant="body2" sx={{ flex: 1 }}>
-            {sp.switch
-              ? <EntityLink to={portPath(sp.switch.id, sp.id)}>{sp.switch.hostname} {sp.name}</EntityLink>
-              : sp.name}
+            {sp.switch ? (
+              <EntityLink to={portPath(sp.switch.id, sp.id)}>
+                {sp.switch.hostname} {sp.name}
+              </EntityLink>
+            ) : (
+              sp.name
+            )}
           </Typography>
-          <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={disconnect.isPending}
-            onClick={() => disconnect.mutate(sp.id)}>
+          <Button
+            size="small"
+            color="error"
+            startIcon={<LinkOffIcon />}
+            disabled={disconnect.isPending}
+            onClick={() => disconnect.mutate(sp.id)}
+          >
             Trennen
           </Button>
         </Box>
@@ -210,7 +297,10 @@ function SwitchPortSection({ port, siteId, onError, onDone }: {
           <EntitySelect
             label="Switch"
             value={switchId}
-            onChange={(id) => { setSwitchId(id); setPortId(''); }}
+            onChange={(id) => {
+              setSwitchId(id);
+              setPortId('');
+            }}
             placeholder="Netzwerkknoten suchen …"
             options={switchOptions}
           />
@@ -230,9 +320,13 @@ function SwitchPortSection({ port, siteId, onError, onDone }: {
                 options={portOptions}
               />
             </Box>
-            <Button size="small" variant="contained" startIcon={<LinkIcon />}
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<LinkIcon />}
               disabled={connect.isPending || portId === ''}
-              onClick={() => connect.mutate(Number(portId))}>
+              onClick={() => connect.mutate(Number(portId))}
+            >
               Verbinden
             </Button>
           </Box>
@@ -243,7 +337,13 @@ function SwitchPortSection({ port, siteId, onError, onDone }: {
 }
 
 /** Hintere Seite (a): Datendose verbinden/trennen – gesperrt, wenn eine Strecke gesetzt ist. */
-function OutletSection({ port, siteId, disabled, onError, onDone }: {
+function OutletSection({
+  port,
+  siteId,
+  disabled,
+  onError,
+  onDone,
+}: {
   port: PatchPanelPort;
   siteId?: number;
   disabled: boolean;
@@ -253,17 +353,22 @@ function OutletSection({ port, siteId, disabled, onError, onDone }: {
   const [outletId, setOutletId] = useState<number | ''>('');
   const [allSites, setAllSites] = useState(false);
   const { data: outlets } = useOutlets({ enabled: !disabled && !port.outlet });
-  const outletOptions = useMemo(() => (outlets ?? [])
-    // Bereits einem Patchfeld-Port zugeordnete Dosen ausblenden (1:1).
-    .filter((o) => !o.patchPanelPort)
-    .filter((o) => allSites || siteId == null || o.room?.floor?.building?.site?.id === siteId)
-    .map((o) => ({ id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum' })), [outlets, allSites, siteId]);
+  const outletOptions = useMemo(
+    () =>
+      (outlets ?? [])
+        // Bereits einem Patchfeld-Port zugeordnete Dosen ausblenden (1:1).
+        .filter((o) => !o.patchPanelPort)
+        .filter((o) => allSites || siteId == null || o.room?.floor?.building?.site?.id === siteId)
+        .map((o) => ({ id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum' })),
+    [outlets, allSites, siteId],
+  );
 
   const link = useMutation({
     mutationFn: async (outlet: number | null) =>
       (await api.patch(`/patchpanels/ports/${port.id}/link`, { outletId: outlet })).data,
     onSuccess: (_, outlet) => {
-      onError(undefined); setOutletId('');
+      onError(undefined);
+      setOutletId('');
       toast.success(outlet == null ? 'Datendose getrennt.' : `Datendose mit Port ${port.number} verbunden.`);
       onDone();
     },
@@ -272,51 +377,74 @@ function OutletSection({ port, siteId, disabled, onError, onDone }: {
 
   return (
     <Stack spacing={1.5}>
-      <Typography variant="subtitle2" component="h3">Datendose</Typography>
+      <Typography variant="subtitle2" component="h3">
+        Datendose
+      </Typography>
       {disabled && (
         <Alert severity="info">
-          Dieser Port führt über eine Strecke zu {port.linkedPanelPort?.patchPanel?.name ?? 'einem anderen Patchfeld'}
-          {' '}(Port {port.linkedPanelPort?.number}). Eine Datendose wird dort am fernen Ende verbunden.
+          Dieser Port führt über eine Strecke zu {port.linkedPanelPort?.patchPanel?.name ?? 'einem anderen Patchfeld'}{' '}
+          (Port {port.linkedPanelPort?.number}). Eine Datendose wird dort am fernen Ende verbunden.
         </Alert>
       )}
-      {!disabled && (port.outlet ? (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Typography variant="body2" sx={{ flex: 1 }}>
-            <EntityLink to={`/outlets/${port.outlet.id}`}>{port.outlet.label}</EntityLink>
-            {port.outlet.room?.name ? ` · ${port.outlet.room.name}` : ''}
-          </Typography>
-          <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={link.isPending}
-            onClick={() => link.mutate(null)}>
-            Trennen
-          </Button>
-        </Box>
-      ) : (
-        <>
+      {!disabled &&
+        (port.outlet ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Box sx={{ flex: 1 }}>
-              <EntitySelect label="Datendose" value={outletId} onChange={setOutletId}
-                placeholder="Datendose suchen …" options={outletOptions} />
-            </Box>
-            <Button size="small" variant="contained" startIcon={<LinkIcon />}
-              disabled={link.isPending || outletId === ''}
-              onClick={() => link.mutate(Number(outletId))}>
-              Verbinden
+            <Typography variant="body2" sx={{ flex: 1 }}>
+              <EntityLink to={`/outlets/${port.outlet.id}`}>{port.outlet.label}</EntityLink>
+              {port.outlet.room?.name ? ` · ${port.outlet.room.name}` : ''}
+            </Typography>
+            <Button
+              size="small"
+              color="error"
+              startIcon={<LinkOffIcon />}
+              disabled={link.isPending}
+              onClick={() => link.mutate(null)}
+            >
+              Trennen
             </Button>
           </Box>
-          {siteId != null && (
-            <FormControlLabel
-              control={<Checkbox size="small" checked={allSites} onChange={(e) => setAllSites(e.target.checked)} />}
-              label={<Typography variant="body2">Datendosen aller Standorte anzeigen</Typography>}
-            />
-          )}
-        </>
-      ))}
+        ) : (
+          <>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Box sx={{ flex: 1 }}>
+                <EntitySelect
+                  label="Datendose"
+                  value={outletId}
+                  onChange={setOutletId}
+                  placeholder="Datendose suchen …"
+                  options={outletOptions}
+                />
+              </Box>
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={<LinkIcon />}
+                disabled={link.isPending || outletId === ''}
+                onClick={() => link.mutate(Number(outletId))}
+              >
+                Verbinden
+              </Button>
+            </Box>
+            {siteId != null && (
+              <FormControlLabel
+                control={<Checkbox size="small" checked={allSites} onChange={(e) => setAllSites(e.target.checked)} />}
+                label={<Typography variant="body2">Datendosen aller Standorte anzeigen</Typography>}
+              />
+            )}
+          </>
+        ))}
     </Stack>
   );
 }
 
 /** Hintere Seite (b): Strecke zu einem anderen Patchfeld-Port – gesperrt, wenn eine Datendose hängt. */
-function PanelLinkSection({ port, siteId, disabled, onError, onDone }: {
+function PanelLinkSection({
+  port,
+  siteId,
+  disabled,
+  onError,
+  onDone,
+}: {
   port: PatchPanelPort;
   siteId?: number;
   disabled: boolean;
@@ -327,12 +455,17 @@ function PanelLinkSection({ port, siteId, disabled, onError, onDone }: {
   const [targetPortId, setTargetPortId] = useState<number | ''>('');
   const [allSites, setAllSites] = useState(false);
   const { data: panels } = usePatchPanels({ enabled: !disabled && !port.linkedPanelPort });
-  const panelOptions = useMemo(() => (panels ?? [])
-    .filter((pp) => allSites || siteId == null || siteOfRack(pp) === siteId)
-    .map((pp) => ({
-      id: pp.id, label: pp.name,
-      sub: [patchPanelMediumLabel[pp.medium ?? 'COPPER'], pp.rack?.name].filter(Boolean).join(' · '),
-    })), [panels, allSites, siteId]);
+  const panelOptions = useMemo(
+    () =>
+      (panels ?? [])
+        .filter((pp) => allSites || siteId == null || siteOfRack(pp) === siteId)
+        .map((pp) => ({
+          id: pp.id,
+          label: pp.name,
+          sub: [patchPanelMediumLabel[pp.medium ?? 'COPPER'], pp.rack?.name].filter(Boolean).join(' · '),
+        })),
+    [panels, allSites, siteId],
+  );
   const { data: targetPanel } = useQuery({
     queryKey: queryKeys.patchpanels.detail(targetPanelId),
     queryFn: async () => (await api.get<PatchPanel>(`/patchpanels/${targetPanelId}`)).data,
@@ -343,7 +476,9 @@ function PanelLinkSection({ port, siteId, disabled, onError, onDone }: {
     mutationFn: async (target: number | null) =>
       (await api.patch(`/patchpanels/ports/${port.id}/panel-link`, { targetPortId: target })).data,
     onSuccess: (_, target) => {
-      onError(undefined); setTargetPanelId(''); setTargetPortId('');
+      onError(undefined);
+      setTargetPanelId('');
+      setTargetPortId('');
       toast.success(target == null ? 'Strecke getrennt.' : 'Strecke verbunden.');
       onDone();
     },
@@ -353,64 +488,104 @@ function PanelLinkSection({ port, siteId, disabled, onError, onDone }: {
   const lp = port.linkedPanelPort;
   return (
     <Stack spacing={1.5}>
-      <Typography variant="subtitle2" component="h3">Strecke zu Patchfeld-Port</Typography>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="subtitle2" component="h3">
+        Strecke zu Patchfeld-Port
+      </Typography>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         Physische Verbindung zu einem anderen Patchfeld-Port (z. B. Glasfaser-Strecke Gebäude A → B).
       </Typography>
       {disabled && (
         <Alert severity="info">
-          An diesem Port hängt die Datendose „{port.outlet?.label}". Eine Strecke ist nur an Ports ohne Datendose möglich.
+          An diesem Port hängt die Datendose „{port.outlet?.label}". Eine Strecke ist nur an Ports ohne Datendose
+          möglich.
         </Alert>
       )}
-      {!disabled && (lp ? (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Typography variant="body2" sx={{ flex: 1 }}>
-            {lp.patchPanel
-              ? <EntityLink to={panelPortPath(lp.patchPanel.id, lp.number)}>{lp.patchPanel.name} · Port {lp.number}</EntityLink>
-              : `Patchfeld · Port ${lp.number}`}
-          </Typography>
-          <Button size="small" color="error" startIcon={<LinkOffIcon />} disabled={link.isPending}
-            onClick={() => link.mutate(null)}>
-            Trennen
-          </Button>
-        </Box>
-      ) : (
-        <>
-          <EntitySelect label="Ziel-Patchfeld" value={targetPanelId}
-            onChange={(id) => { setTargetPanelId(id); setTargetPortId(''); }}
-            placeholder="Patchfeld suchen …" options={panelOptions} />
-          {siteId != null && (
-            <FormControlLabel
-              control={<Checkbox size="small" checked={allSites} onChange={(e) => setAllSites(e.target.checked)} />}
-              label={<Typography variant="body2">Patchfelder aller Standorte anzeigen</Typography>}
-            />
-          )}
+      {!disabled &&
+        (lp ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Box sx={{ flex: 1 }}>
-              <EntitySelect label="Ziel-Port" disabled={targetPanelId === ''} value={targetPortId} onChange={setTargetPortId}
-                options={(targetPanel?.ports ?? [])
-                  .filter((tp) => tp.id !== port.id)
-                  .map((tp) => {
-                    const busy = tp.linkedPanelPort ? 'Strecke belegt' : tp.outlet ? `Datendose ${tp.outlet.label}` : undefined;
-                    return { id: tp.id, label: `Port ${tp.number}`, sub: busy, disabled: !!busy };
-                  })} />
-            </Box>
-            <Button size="small" variant="contained" startIcon={<LinkIcon />}
-              disabled={link.isPending || targetPortId === ''}
-              onClick={() => link.mutate(Number(targetPortId))}>
-              Verbinden
+            <Typography variant="body2" sx={{ flex: 1 }}>
+              {lp.patchPanel ? (
+                <EntityLink to={panelPortPath(lp.patchPanel.id, lp.number)}>
+                  {lp.patchPanel.name} · Port {lp.number}
+                </EntityLink>
+              ) : (
+                `Patchfeld · Port ${lp.number}`
+              )}
+            </Typography>
+            <Button
+              size="small"
+              color="error"
+              startIcon={<LinkOffIcon />}
+              disabled={link.isPending}
+              onClick={() => link.mutate(null)}
+            >
+              Trennen
             </Button>
           </Box>
-        </>
-      ))}
+        ) : (
+          <>
+            <EntitySelect
+              label="Ziel-Patchfeld"
+              value={targetPanelId}
+              onChange={(id) => {
+                setTargetPanelId(id);
+                setTargetPortId('');
+              }}
+              placeholder="Patchfeld suchen …"
+              options={panelOptions}
+            />
+            {siteId != null && (
+              <FormControlLabel
+                control={<Checkbox size="small" checked={allSites} onChange={(e) => setAllSites(e.target.checked)} />}
+                label={<Typography variant="body2">Patchfelder aller Standorte anzeigen</Typography>}
+              />
+            )}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Box sx={{ flex: 1 }}>
+                <EntitySelect
+                  label="Ziel-Port"
+                  disabled={targetPanelId === ''}
+                  value={targetPortId}
+                  onChange={setTargetPortId}
+                  options={(targetPanel?.ports ?? [])
+                    .filter((tp) => tp.id !== port.id)
+                    .map((tp) => {
+                      const busy = tp.linkedPanelPort
+                        ? 'Strecke belegt'
+                        : tp.outlet
+                          ? `Datendose ${tp.outlet.label}`
+                          : undefined;
+                      return { id: tp.id, label: `Port ${tp.number}`, sub: busy, disabled: !!busy };
+                    })}
+                />
+              </Box>
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={<LinkIcon />}
+                disabled={link.isPending || targetPortId === ''}
+                onClick={() => link.mutate(Number(targetPortId))}
+              >
+                Verbinden
+              </Button>
+            </Box>
+          </>
+        ))}
     </Stack>
   );
 }
 
 /** Markierung (Farbe/Fremdnutzung) und Notiz des Ports. */
-function MarkSection({ port, onError, onDone }: {
+function MarkSection({
+  port,
+  onError,
+  onDone,
+}: {
   port: PatchPanelPort;
   onError: (m?: string) => void;
   onDone: () => void;
@@ -421,34 +596,62 @@ function MarkSection({ port, onError, onDone }: {
   const save = useMutation({
     mutationFn: async (body: { note: string | null; color: string | null; foreignUse: boolean }) =>
       (await api.patch(`/patchpanels/ports/${port.id}`, body)).data,
-    onSuccess: () => { onError(undefined); toast.success('Markierung gespeichert.'); onDone(); },
+    onSuccess: () => {
+      onError(undefined);
+      toast.success('Markierung gespeichert.');
+      onDone();
+    },
     onError: (e) => onError(errorMessage(e)),
   });
   const dirty = note !== (port.note ?? '') || color !== (port.color ?? '') || foreignUse !== !!port.foreignUse;
   return (
     <Stack spacing={1.5}>
-      <Typography variant="subtitle2" component="h3">Markierung / Notiz</Typography>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="subtitle2" component="h3">
+        Markierung / Notiz
+      </Typography>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         z. B. um Ports zu kennzeichnen, die in eine fremde Struktur gehen.
       </Typography>
       <FormControlLabel
         control={<Switch color="warning" checked={foreignUse} onChange={(e) => setForeignUse(e.target.checked)} />}
         label="Fremdnutzung (nur Fremdfarbe + Schraffur anzeigen)"
       />
-      <TextField label="Notiz" value={note} size="small" fullWidth multiline minRows={2}
-        onChange={(e) => setNote(e.target.value)} />
+      <TextField
+        label="Notiz"
+        value={note}
+        size="small"
+        fullWidth
+        multiline
+        minRows={2}
+        onChange={(e) => setNote(e.target.value)}
+      />
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <TextField type="color" label={foreignUse ? 'Fremdfarbe' : 'Farbe'} size="small" sx={{ width: 80 }}
-          value={color || FOREIGN_DEFAULT_COLOR} onChange={(e) => setColor(e.target.value)}
+        <TextField
+          type="color"
+          label={foreignUse ? 'Fremdfarbe' : 'Farbe'}
+          size="small"
+          sx={{ width: 80 }}
+          value={color || FOREIGN_DEFAULT_COLOR}
+          onChange={(e) => setColor(e.target.value)}
           slotProps={{
-            htmlInput: { 'aria-label': foreignUse ? 'Fremdfarbe' : 'Markierungsfarbe' }
-          }} />
-        <Button size="small" disabled={!color} onClick={() => setColor('')}>Farbe entfernen</Button>
+            htmlInput: { 'aria-label': foreignUse ? 'Fremdfarbe' : 'Markierungsfarbe' },
+          }}
+        />
+        <Button size="small" disabled={!color} onClick={() => setColor('')}>
+          Farbe entfernen
+        </Button>
         <Box sx={{ flex: 1 }} />
-        <Button size="small" variant="contained" disabled={!dirty || save.isPending}
-          onClick={() => save.mutate({ note: note.trim() || null, color: color || null, foreignUse })}>
+        <Button
+          size="small"
+          variant="contained"
+          disabled={!dirty || save.isPending}
+          onClick={() => save.mutate({ note: note.trim() || null, color: color || null, foreignUse })}
+        >
           Speichern
         </Button>
       </Box>

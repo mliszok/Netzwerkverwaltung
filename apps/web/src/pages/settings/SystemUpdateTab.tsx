@@ -1,8 +1,20 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress,
-  Stack, TextField, Typography,
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  LinearProgress,
+  Stack,
+  TextField,
+  Typography,
 } from '@mui/material';
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import { api } from '../../api/client';
@@ -63,14 +75,18 @@ export default function SystemUpdateTab() {
             direction={{ xs: 'column', sm: 'row' }}
             spacing={2}
             sx={{
-              justifyContent: "space-between",
-              alignItems: { xs: 'stretch', sm: 'flex-start' }
-            }}>
+              justifyContent: 'space-between',
+              alignItems: { xs: 'stretch', sm: 'flex-start' },
+            }}
+          >
             <Box>
               <Typography variant="h6">Anwendungsupdates</Typography>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Prüfung und Installation erfolgen über den getrennten, internen Dienst nv-updater.
               </Typography>
             </Box>
@@ -86,18 +102,32 @@ export default function SystemUpdateTab() {
           </Stack>
 
           {status.isLoading && <LinearProgress sx={{ mt: 2 }} />}
-          {status.isError && <Alert severity="error" sx={{ mt: 2 }}>{errorMessage(status.error)}</Alert>}
-          {error && <Alert severity="error" sx={{ mt: 2 }} role="alert">{error}</Alert>}
+          {status.isError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {errorMessage(status.error)}
+            </Alert>
+          )}
+          {error && (
+            <Alert severity="error" sx={{ mt: 2 }} role="alert">
+              {error}
+            </Alert>
+          )}
           {data && !data.configured && (
             <Alert severity="info" sx={{ mt: 2 }}>
-              {data.message ?? 'nv-updater ist noch nicht eingerichtet.'} Die Aktivierung erfolgt einmalig auf dem Docker-Host.
+              {data.message ?? 'nv-updater ist noch nicht eingerichtet.'} Die Aktivierung erfolgt einmalig auf dem
+              Docker-Host.
             </Alert>
           )}
           {data?.configured && (
             <Stack spacing={2} sx={{ mt: 2 }}>
-              <Stack direction="row" spacing={1} useFlexGap sx={{
-                flexWrap: "wrap"
-              }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{
+                  flexWrap: 'wrap',
+                }}
+              >
                 <Chip label={`Installiert: ${data.currentVersion}`} />
                 <Chip label={`Updater: ${data.updaterVersion ?? 'unbekannt'}`} variant="outlined" />
                 {data.latest && (
@@ -107,15 +137,32 @@ export default function SystemUpdateTab() {
                   />
                 )}
               </Stack>
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>Letzte Prüfung: {lastChecked}</Typography>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                Letzte Prüfung: {lastChecked}
+              </Typography>
               {data.updateAvailable && data.latest && !running && (
                 <Alert
                   severity="warning"
-                  action={<Button color="inherit" onClick={() => { apply.reset(); setError(undefined); setConfirmOpen(true); }}>Update installieren</Button>}
+                  action={
+                    <Button
+                      color="inherit"
+                      onClick={() => {
+                        apply.reset();
+                        setError(undefined);
+                        setConfirmOpen(true);
+                      }}
+                    >
+                      Update installieren
+                    </Button>
+                  }
                 >
-                  Version {data.latest.version} ist verfügbar. Vor der Installation wird automatisch ein Datenbank-Backup erstellt.
+                  Version {data.latest.version} ist verfügbar. Vor der Installation wird automatisch ein
+                  Datenbank-Backup erstellt.
                 </Alert>
               )}
               {!data.updateAvailable && data.latest && !running && (
@@ -125,14 +172,26 @@ export default function SystemUpdateTab() {
                 <Box>
                   <Alert severity="info">{data.job?.message ?? 'Update wird ausgeführt …'}</Alert>
                   <LinearProgress sx={{ mt: 1 }} />
-                  <Typography variant="caption" sx={{
-                    color: "text.secondary"
-                  }}>Phase: {data.job?.stage ?? 'Vorbereitung'}</Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
+                    Phase: {data.job?.stage ?? 'Vorbereitung'}
+                  </Typography>
                 </Box>
               )}
               {failed && <Alert severity="error">{data.job?.message ?? 'Das Update ist fehlgeschlagen.'}</Alert>}
               {success && (
-                <Alert severity="success" action={<Button color="inherit" onClick={() => window.location.reload()}>Neu laden</Button>}>
+                <Alert
+                  severity="success"
+                  action={
+                    <Button color="inherit" onClick={() => window.location.reload()}>
+                      Neu laden
+                    </Button>
+                  }
+                >
                   {data.job?.message ?? 'Update erfolgreich.'}
                 </Alert>
               )}
@@ -142,17 +201,28 @@ export default function SystemUpdateTab() {
       </Card>
 
       <Alert severity="warning">
-        nv-updater besitzt bewusst weitreichende Docker-Rechte. Sein Netzwerkzugriff ist intern, Update-Ziele sind fest begrenzt und Images werden vor der Installation geprüft.
+        nv-updater besitzt bewusst weitreichende Docker-Rechte. Sein Netzwerkzugriff ist intern, Update-Ziele sind fest
+        begrenzt und Images werden vor der Installation geprüft.
       </Alert>
 
-      <Dialog open={confirmOpen} onClose={() => !apply.isPending && setConfirmOpen(false)} maxWidth="sm" fullWidth
-        aria-labelledby="update-confirm-title">
+      <Dialog
+        open={confirmOpen}
+        onClose={() => !apply.isPending && setConfirmOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        aria-labelledby="update-confirm-title"
+      >
         <DialogTitle id="update-confirm-title">Update auf {data?.latest?.version} installieren?</DialogTitle>
         <DialogContent>
           <Alert severity="warning" sx={{ mb: 2 }}>
-            Die Anwendung ist während des Updates kurzzeitig nicht erreichbar. Bei einem Fehler wird ein Rollback versucht.
+            Die Anwendung ist während des Updates kurzzeitig nicht erreichbar. Bei einem Fehler wird ein Rollback
+            versucht.
           </Alert>
-          {apply.isError && <Alert severity="error" sx={{ mb: 2 }}>{errorMessage(apply.error)}</Alert>}
+          {apply.isError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {errorMessage(apply.error)}
+            </Alert>
+          )}
           <TextField
             // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
             autoFocus
@@ -165,7 +235,9 @@ export default function SystemUpdateTab() {
           />
         </DialogContent>
         <DialogActions>
-          <Button disabled={apply.isPending} onClick={() => setConfirmOpen(false)}>Abbrechen</Button>
+          <Button disabled={apply.isPending} onClick={() => setConfirmOpen(false)}>
+            Abbrechen
+          </Button>
           <Button
             variant="contained"
             color="warning"

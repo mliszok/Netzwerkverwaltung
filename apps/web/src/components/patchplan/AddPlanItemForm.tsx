@@ -19,7 +19,8 @@ export interface AddPlanItemFormProps {
 /** Text zur aktuellen Belegung eines Switch-Ports. */
 function switchPortOccupancy(p: Port): string | undefined {
   if (p.linkedPort) return `Uplink zu ${p.linkedPort.switch?.hostname ?? 'Netzwerkknoten'} ${p.linkedPort.name}`;
-  if (p.patchPanelPort) return `verbunden mit ${p.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${p.patchPanelPort.number}`;
+  if (p.patchPanelPort)
+    return `verbunden mit ${p.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${p.patchPanelPort.number}`;
   if (p.device) return `direktes Gerät: ${p.device.name}`;
   return undefined;
 }
@@ -81,7 +82,9 @@ export function AddPlanItemForm({ planId, items, onAdded }: AddPlanItemFormProps
     },
     onSuccess: async () => {
       setError(undefined);
-      setSwitchPortId(''); setPanelPortId(''); setNote('');
+      setSwitchPortId('');
+      setPanelPortId('');
+      setNote('');
       await qc.invalidateQueries({ queryKey: queryKeys.patchplans.all });
       onAdded();
     },
@@ -92,65 +95,104 @@ export function AddPlanItemForm({ planId, items, onAdded }: AddPlanItemFormProps
   // Standort des gewählten Netzwerkknotens → Patchfeld-Auswahl darauf einschränken.
   const switchSiteId = switches?.find((s) => String(s.id) === switchId)?.rack?.room?.floor?.building?.site?.id;
 
-  const switchOptions = useMemo<EntityOption[]>(() => (switches ?? []).map((s) => ({
-    id: s.id,
-    label: s.hostname,
-    sub: [s.kind ? nodeKindLabel[s.kind] : null, s.rack?.room?.name].filter(Boolean).join(' · ') || undefined,
-  })), [switches]);
+  const switchOptions = useMemo<EntityOption[]>(
+    () =>
+      (switches ?? []).map((s) => ({
+        id: s.id,
+        label: s.hostname,
+        sub: [s.kind ? nodeKindLabel[s.kind] : null, s.rack?.room?.name].filter(Boolean).join(' · ') || undefined,
+      })),
+    [switches],
+  );
 
-  const portOptions = useMemo<EntityOption[]>(() => (ports ?? []).map((p) => {
-    const occ = switchPortOccupancy(p);
-    const inPlanConnect = planned.connectSwitchPorts.has(p.id);
-    const inPlanDisconnect = planned.disconnectSwitchPorts.has(p.id);
-    let disabled = false;
-    let sub = occ;
-    if (action === 'CONNECT') {
-      // Belegt, außer der Plan trennt den Port vorher.
-      const freedByPlan = !!p.patchPanelPort && inPlanDisconnect;
-      disabled = (!!occ && !freedByPlan) || inPlanConnect;
-      if (inPlanConnect) sub = 'bereits im Plan (Verbinden)';
-      else if (freedByPlan) sub = `${occ} – wird im Plan getrennt`;
-      else if (!occ) sub = 'frei';
-    } else {
-      disabled = !p.patchPanelPort || inPlanDisconnect;
-      if (inPlanDisconnect) sub = 'bereits im Plan (Trennen)';
-      else if (!p.patchPanelPort) sub = occ ?? 'nicht gepatcht';
-    }
-    return { id: p.id, label: p.name, sub, disabled };
-  }), [ports, action, planned]);
+  const portOptions = useMemo<EntityOption[]>(
+    () =>
+      (ports ?? []).map((p) => {
+        const occ = switchPortOccupancy(p);
+        const inPlanConnect = planned.connectSwitchPorts.has(p.id);
+        const inPlanDisconnect = planned.disconnectSwitchPorts.has(p.id);
+        let disabled = false;
+        let sub = occ;
+        if (action === 'CONNECT') {
+          // Belegt, außer der Plan trennt den Port vorher.
+          const freedByPlan = !!p.patchPanelPort && inPlanDisconnect;
+          disabled = (!!occ && !freedByPlan) || inPlanConnect;
+          if (inPlanConnect) sub = 'bereits im Plan (Verbinden)';
+          else if (freedByPlan) sub = `${occ} – wird im Plan getrennt`;
+          else if (!occ) sub = 'frei';
+        } else {
+          disabled = !p.patchPanelPort || inPlanDisconnect;
+          if (inPlanDisconnect) sub = 'bereits im Plan (Trennen)';
+          else if (!p.patchPanelPort) sub = occ ?? 'nicht gepatcht';
+        }
+        return { id: p.id, label: p.name, sub, disabled };
+      }),
+    [ports, action, planned],
+  );
 
-  const panelOptions = useMemo<EntityOption[]>(() => (panels ?? [])
-    .filter((p) => switchSiteId == null || p.rack?.room?.floor?.building?.site?.id === switchSiteId)
-    .map((p) => ({
-      id: p.id,
-      label: p.name,
-      sub: [p.medium ? patchPanelMediumLabel[p.medium] : null, p.rack?.name].filter(Boolean).join(' · ') || undefined,
-    })), [panels, switchSiteId]);
+  const panelOptions = useMemo<EntityOption[]>(
+    () =>
+      (panels ?? [])
+        .filter((p) => switchSiteId == null || p.rack?.room?.floor?.building?.site?.id === switchSiteId)
+        .map((p) => ({
+          id: p.id,
+          label: p.name,
+          sub:
+            [p.medium ? patchPanelMediumLabel[p.medium] : null, p.rack?.name].filter(Boolean).join(' · ') || undefined,
+        })),
+    [panels, switchSiteId],
+  );
 
-  const panelPortOptions = useMemo<EntityOption[]>(() => (panel?.ports ?? []).map((pp) => {
-    const outletTxt = pp.outlet ? `Datendose ${pp.outlet.label}${pp.outlet.room ? ` · ${pp.outlet.room.name}` : ''}` : 'ohne Datendose';
-    const sp = pp.switchPort;
-    const inPlan = planned.panelPorts.has(pp.id);
-    const freedByPlan = !!sp && planned.disconnectSwitchPorts.has(sp.id);
-    let sub = outletTxt;
-    let disabled = false;
-    if (inPlan) { sub = `${outletTxt} – bereits im Plan`; disabled = true; }
-    else if (pp.linkedPanelPort) { sub = `Strecke zu ${pp.linkedPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${pp.linkedPanelPort.number}`; disabled = true; }
-    else if (sp) {
-      sub = `${outletTxt} – verbunden mit ${sp.switch?.hostname ?? 'Netzwerkknoten'} ${sp.name}${freedByPlan ? ' (wird im Plan getrennt)' : ''}`;
-      disabled = !freedByPlan;
-    }
-    return { id: pp.id, label: `Port ${pp.number}`, sub, disabled };
-  }), [panel, planned]);
+  const panelPortOptions = useMemo<EntityOption[]>(
+    () =>
+      (panel?.ports ?? []).map((pp) => {
+        const outletTxt = pp.outlet
+          ? `Datendose ${pp.outlet.label}${pp.outlet.room ? ` · ${pp.outlet.room.name}` : ''}`
+          : 'ohne Datendose';
+        const sp = pp.switchPort;
+        const inPlan = planned.panelPorts.has(pp.id);
+        const freedByPlan = !!sp && planned.disconnectSwitchPorts.has(sp.id);
+        let sub = outletTxt;
+        let disabled = false;
+        if (inPlan) {
+          sub = `${outletTxt} – bereits im Plan`;
+          disabled = true;
+        } else if (pp.linkedPanelPort) {
+          sub = `Strecke zu ${pp.linkedPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${pp.linkedPanelPort.number}`;
+          disabled = true;
+        } else if (sp) {
+          sub = `${outletTxt} – verbunden mit ${sp.switch?.hostname ?? 'Netzwerkknoten'} ${sp.name}${freedByPlan ? ' (wird im Plan getrennt)' : ''}`;
+          disabled = !freedByPlan;
+        }
+        return { id: pp.id, label: `Port ${pp.number}`, sub, disabled };
+      }),
+    [panel, planned],
+  );
 
   return (
     <Card sx={{ displayPrint: 'none' }}>
       <CardContent>
-        <Typography variant="subtitle1" sx={{ mb: 2 }}>Position hinzufügen</Typography>
-        {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>{error}</Alert>}
+        <Typography variant="subtitle1" sx={{ mb: 2 }}>
+          Position hinzufügen
+        </Typography>
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>
+            {error}
+          </Alert>
+        )}
         <Stack spacing={2}>
-          <TextField select label="Aktion" value={action} size="small" sx={{ maxWidth: 240 }}
-            onChange={(e) => { setAction(e.target.value as PatchPlanAction); setSwitchPortId(''); setPanelPortId(''); }}>
+          <TextField
+            select
+            label="Aktion"
+            value={action}
+            size="small"
+            sx={{ maxWidth: 240 }}
+            onChange={(e) => {
+              setAction(e.target.value as PatchPlanAction);
+              setSwitchPortId('');
+              setPanelPortId('');
+            }}
+          >
             <MenuItem value="CONNECT">{patchPlanActionLabel.CONNECT}</MenuItem>
             <MenuItem value="DISCONNECT">{patchPlanActionLabel.DISCONNECT}</MenuItem>
           </TextField>
@@ -159,7 +201,10 @@ export function AddPlanItemForm({ planId, items, onAdded }: AddPlanItemFormProps
             <EntitySelect
               label="Netzwerkknoten"
               value={switchId === '' ? '' : Number(switchId)}
-              onChange={(id) => { setSwitchId(id === '' ? '' : String(id)); setSwitchPortId(''); }}
+              onChange={(id) => {
+                setSwitchId(id === '' ? '' : String(id));
+                setSwitchPortId('');
+              }}
               placeholder="suchen…"
               options={switchOptions}
             />
@@ -178,7 +223,10 @@ export function AddPlanItemForm({ planId, items, onAdded }: AddPlanItemFormProps
               <EntitySelect
                 label="Patchfeld"
                 value={panelId === '' ? '' : Number(panelId)}
-                onChange={(id) => { setPanelId(id === '' ? '' : String(id)); setPanelPortId(''); }}
+                onChange={(id) => {
+                  setPanelId(id === '' ? '' : String(id));
+                  setPanelPortId('');
+                }}
                 placeholder="suchen…"
                 options={panelOptions}
               />
@@ -193,13 +241,22 @@ export function AddPlanItemForm({ planId, items, onAdded }: AddPlanItemFormProps
             </Stack>
           )}
 
-          <TextField label="Notiz (optional)" value={note} size="small" fullWidth
-            onChange={(e) => setNote(e.target.value)} />
+          <TextField
+            label="Notiz (optional)"
+            value={note}
+            size="small"
+            fullWidth
+            onChange={(e) => setNote(e.target.value)}
+          />
 
           <Divider />
           <Box>
-            <Button variant="contained" startIcon={<AddIcon />} disabled={!canAdd || add.isPending}
-              onClick={() => add.mutate()}>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              disabled={!canAdd || add.isPending}
+              onClick={() => add.mutate()}
+            >
               Hinzufügen
             </Button>
           </Box>

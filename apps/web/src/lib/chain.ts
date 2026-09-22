@@ -57,7 +57,11 @@ export const portPath = (switchId: number, portId: number) => `/switches/${switc
  */
 export const panelPortPath = (panelId: number, portNumber: number) => `/patchpanels/${panelId}?port=${portNumber}`;
 
-function portStep(port: Pick<Port, 'id' | 'name' | 'status' | 'vlan' | 'taggedVlans' | 'switchId'>, sw: SwitchRef, opts?: { direct?: boolean; current?: boolean }): ChainStep {
+function portStep(
+  port: Pick<Port, 'id' | 'name' | 'status' | 'vlan' | 'taggedVlans' | 'switchId'>,
+  sw: SwitchRef,
+  opts?: { direct?: boolean; current?: boolean },
+): ChainStep {
   const vlanTxt = vlanText(port);
   const switchId = sw?.id ?? port.switchId;
   return {
@@ -71,7 +75,11 @@ function portStep(port: Pick<Port, 'id' | 'name' | 'status' | 'vlan' | 'taggedVl
   };
 }
 
-function panelStep(pp: Pick<PatchPanelPort, 'number' | 'patchPanelId'> & { patchPanel?: PanelRef }, fallback?: PanelRef, current?: boolean): ChainStep {
+function panelStep(
+  pp: Pick<PatchPanelPort, 'number' | 'patchPanelId'> & { patchPanel?: PanelRef },
+  fallback?: PanelRef,
+  current?: boolean,
+): ChainStep {
   const panel = pp.patchPanel ?? fallback;
   const panelId = panel?.id ?? pp.patchPanelId;
   return {
@@ -106,7 +114,10 @@ function outletStep(outlet: Pick<Outlet, 'id' | 'label' | 'room' | 'defective'>,
   };
 }
 
-function deviceStep(device: Pick<Device, 'id' | 'name' | 'type' | 'ipAddress'>, opts?: { direct?: boolean; current?: boolean }): ChainStep {
+function deviceStep(
+  device: Pick<Device, 'id' | 'name' | 'type' | 'ipAddress'>,
+  opts?: { direct?: boolean; current?: boolean },
+): ChainStep {
   const type = labelDeviceType(device.type);
   return {
     icon: chainIcons.device,

@@ -73,7 +73,9 @@ let cacheKey = '';
 let cacheValue: RecentItem[] = [];
 let cacheVersion = 0;
 let version = 0;
-const bump = () => { version += 1; };
+const bump = () => {
+  version += 1;
+};
 listeners.add(bump);
 
 /** Liste der zuletzt geöffneten Objekte des aktuellen Mandanten (reaktiv). */
@@ -81,7 +83,12 @@ export function useRecentlyOpenedList(): RecentItem[] {
   const tenantId = useTenant((s) => s.currentId);
   const key = storageKey(tenantId);
   return useSyncExternalStore(
-    (cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; },
+    (cb) => {
+      listeners.add(cb);
+      return () => {
+        listeners.delete(cb);
+      };
+    },
     () => {
       if (cacheKey !== key || cacheVersion !== version) {
         cacheKey = key;
