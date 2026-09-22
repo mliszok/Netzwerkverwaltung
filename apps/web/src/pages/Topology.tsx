@@ -98,7 +98,9 @@ function ConfirmUplinkDialog({
       }}
     >
       <Stack spacing={2} sx={{ mt: 1 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {(link.localSwitch?.hostname ?? `#${link.localSwitchId}`)} ↔ {(link.matchedSwitch?.hostname ?? '?')}
           {link.localPortId == null && (link.localPortName || link.remotePortId)
             ? ' – Ports konnten nicht automatisch zugeordnet werden, bitte prüfen.'
@@ -258,7 +260,12 @@ export function Topology() {
         <Card>
           <CardContent>
             <Typography variant="h6" component="h2" gutterBottom>Netzwerk-Graph</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 2
+              }}>
               Bestätigte Switch-zu-Switch-Uplinks. Animierte Kanten stammen aus LLDP, graue aus
               manueller Pflege. Knoten anklicken öffnet den Netzwerkknoten.
             </Typography>
@@ -292,7 +299,9 @@ export function Topology() {
                   label={`dokumentierte Uplinks: ${drift.coverage.documentedUplinks}`} />
               </Stack>
               {drift.scan.startedAt && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   Grundlage: Scan vom {formatDateTime(drift.scan.startedAt)} · Status {drift.scan.status}
                   {drift.coverage.uncoveredUplinks > 0
                     ? ` · ${drift.coverage.uncoveredUplinks} Uplink(s) mangels Scandaten nicht bewertbar`
@@ -309,7 +318,12 @@ export function Topology() {
               <Card>
                 <CardContent>
                   <Typography variant="h6" component="h2" gutterBottom>Erkannt, aber nicht dokumentiert</Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 2
+                    }}>
                     Der Scan hat diese Switch-Verbindungen gefunden, sie sind aber (noch) nicht als
                     Uplink gepflegt. Übernehmen im Tab „Tabelle".
                   </Typography>
@@ -350,7 +364,12 @@ export function Topology() {
               <Card>
                 <CardContent>
                   <Typography variant="h6" component="h2" gutterBottom>Dokumentiert, aber im Scan nicht bestätigt</Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 2
+                    }}>
                     Diese gepflegten Uplinks wurden vom letzten Scan nicht mehr gesehen, obwohl mindestens
                     ein Ende erreichbar war – möglicher Kabelabbau oder Umzug.
                   </Typography>
@@ -393,7 +412,12 @@ export function Topology() {
                 <Card>
                   <CardContent>
                     <Typography variant="h6" component="h2" gutterBottom>Fremde Nachbarn</Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: "text.secondary",
+                        mb: 2
+                      }}>
                       Per LLDP gemeldete Geräte, die keinem gepflegten Switch zugeordnet werden konnten
                       (z. B. Access Points, Telefone oder noch nicht erfasste Switche).
                     </Typography>
@@ -483,7 +507,14 @@ export function Topology() {
                             <TableRow>
                               <TableCell colSpan={colSpan} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>
                                 <EntityLink to={`/switches/${g.id}`} fontWeight={600}>{g.hostname}</EntityLink>
-                                <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1, fontWeight: 400 }}>
+                                <Typography
+                                  component="span"
+                                  variant="caption"
+                                  sx={{
+                                    color: "text.secondary",
+                                    ml: 1,
+                                    fontWeight: 400
+                                  }}>
                                   {open} offen · {confirmed} übernommen
                                 </Typography>
                               </TableCell>
@@ -502,7 +533,12 @@ export function Topology() {
                                     {l.matchedSwitch
                                       ? <EntityLink to={`/switches/${l.matchedSwitch.id}`}>{l.matchedSwitch.hostname}</EntityLink>
                                       : (l.remoteSysName ?? l.remoteChassisId ?? '?')}
-                                    {l.remoteMgmtIp && <Typography variant="caption" display="block" color="text.secondary">{l.remoteMgmtIp}</Typography>}
+                                    {l.remoteMgmtIp && <Typography
+                                      variant="caption"
+                                      sx={{
+                                        display: "block",
+                                        color: "text.secondary"
+                                      }}>{l.remoteMgmtIp}</Typography>}
                                   </TableCell>
                                   <TableCell>{l.remotePortId ?? '–'}</TableCell>
                                   <TableCell>
@@ -512,7 +548,9 @@ export function Topology() {
                                   </TableCell>
                                   {canWrite && (
                                     <TableCell align="right">
-                                      <Stack direction="row" spacing={1} justifyContent="flex-end">
+                                      <Stack direction="row" spacing={1} sx={{
+                                        justifyContent: "flex-end"
+                                      }}>
                                         {!isConfirmed && (
                                           <Tooltip title={confirmHint}>
                                             <span>

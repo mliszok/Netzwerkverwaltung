@@ -93,7 +93,9 @@ export function PortRenameDialog({ open, onClose, sw }: PortRenameDialogProps) {
       submitLabel={`${dataPorts.length} Ports umbenennen`}
     >
       <Stack spacing={2} sx={{ mt: 1 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Alle {dataPorts.length} Daten-Ports werden in der bestehenden Reihenfolge neu benannt
           {sw.kind === 'SD_RED' ? ' (WAN-Ports bleiben unverändert)' : ''}. Verbindungen, VLANs und
           Beschreibungen bleiben erhalten. Hinweis: Die Topologieerkennung (LLDP) ordnet Nachbarn über
@@ -120,28 +122,39 @@ export function PortRenameDialog({ open, onClose, sw }: PortRenameDialogProps) {
             autoFocus={preset === CUSTOM}
             error={pattern !== '' && !validPattern}
             helperText={'Platzhalter {n} = Portnummer, z. B. „Gi1/0/{n}" oder „1/1/{n}"'}
-            inputProps={{ maxLength: PORT_PATTERN_MAX_LENGTH, spellCheck: false }}
             onChange={(e) => { setPattern(e.target.value); setPreset(CUSTOM); }}
+            slotProps={{
+              htmlInput: { maxLength: PORT_PATTERN_MAX_LENGTH, spellCheck: false }
+            }}
           />
           <TextField
             label="Startnummer" type="number" value={startIndex} sx={{ width: { sm: 160 } }}
             error={!validStart}
             helperText="Erste Portnummer (meist 1)"
-            inputProps={{ min: 0 }}
             onChange={(e) => setStartIndex(e.target.value)}
+            slotProps={{
+              htmlInput: { min: 0 }
+            }}
           />
         </Stack>
 
         {preview.length > 0 && (
           <Alert severity={unchanged ? 'info' : 'success'} icon={false}>
-            <Typography variant="caption" color="text.secondary" display="block">Vorschau</Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: "block"
+              }}>Vorschau</Typography>
             {preview.map((p) => (
               <Typography key={p.from} variant="body2" component="div">
                 <span style={{ opacity: 0.7 }}>{p.from}</span> → <strong>{p.to}</strong>
               </Typography>
             ))}
             {dataPorts.length > 3 && (
-              <Typography variant="body2" color="text.secondary">… bis {applyPortPattern(pattern, start + dataPorts.length - 1)}</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>… bis {applyPortPattern(pattern, start + dataPorts.length - 1)}</Typography>
             )}
             {unchanged && <Typography variant="body2" sx={{ mt: 0.5 }}>Die Ports heißen bereits so.</Typography>}
           </Alert>

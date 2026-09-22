@@ -15,7 +15,12 @@ export function KeyValueRow({ label, value, mono = false, empty = '–' }: {
   const isEmpty = value == null || value === '' || value === false;
   return (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, py: 0.5 }}>
-      <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>{label}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          flexShrink: 0
+        }}>{label}</Typography>
       <Typography
         variant="body2"
         component="div"

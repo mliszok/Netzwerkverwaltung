@@ -53,7 +53,9 @@ export function SearchPage() {
       />
       {query.isFetching && <LinearProgress sx={{ mb: 2, maxWidth: 720 }} aria-label="Suche läuft" />}
       {deferredQ.length === 0 ? (
-        <Typography color="text.secondary">Suchbegriff eingeben, um zu suchen.</Typography>
+        <Typography sx={{
+          color: "text.secondary"
+        }}>Suchbegriff eingeben, um zu suchen.</Typography>
       ) : (
         <QueryState query={query} skeleton={null}>
           {(results) => results.length === 0 ? (
@@ -68,7 +70,9 @@ export function SearchPage() {
                       <Chip label={labelSearchResultType(r.type)} size="small" color="primary" variant="outlined" sx={{ flexShrink: 0 }} />
                       <Box sx={{ minWidth: 0 }}>
                         <Typography variant="subtitle1" noWrap>{r.title}</Typography>
-                        <Typography variant="body2" color="text.secondary" noWrap>{r.subtitle}</Typography>
+                        <Typography variant="body2" noWrap sx={{
+                          color: "text.secondary"
+                        }}>{r.subtitle}</Typography>
                       </Box>
                     </CardContent>
                   </CardActionArea>

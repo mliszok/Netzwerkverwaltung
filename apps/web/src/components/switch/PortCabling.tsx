@@ -22,7 +22,13 @@ export interface PortCablingProps {
 /** Kopfzeile eines Abschnitts mit Symbol. */
 function SectionTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <Stack direction="row" spacing={0.75} alignItems="center" sx={{ color: 'text.secondary' }}>
+    <Stack
+      direction="row"
+      spacing={0.75}
+      sx={{
+        alignItems: "center",
+        color: 'text.secondary'
+      }}>
       <Box sx={{ display: 'flex' }} aria-hidden>{icon}</Box>
       <Typography variant="caption" component="h4" sx={{ fontWeight: 600 }}>{children}</Typography>
     </Stack>
@@ -209,7 +215,9 @@ export function PortCabling({ port, sw }: PortCablingProps) {
             </Box>
           ) : (
             <Stack spacing={1} sx={{ pl: 2 }}>
-              <Typography variant="caption" color="text.secondary">Datendose am Patchfeld-Port {pp.number} verbinden:</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>Datendose am Patchfeld-Port {pp.number} verbinden:</Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Box sx={{ flex: 1 }}>
                   <LazyField list="outlets" onActivate={activate}>
@@ -274,7 +282,9 @@ export function PortCabling({ port, sw }: PortCablingProps) {
             </Button>
           </Box>
           {panelId !== '' && panel && freePanelPorts.length === 0 && (
-            <Typography variant="caption" color="text.secondary">Keine freien Ports in diesem Patchfeld.</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Keine freien Ports in diesem Patchfeld.</Typography>
           )}
         </>
       )}
@@ -339,7 +349,9 @@ export function PortCabling({ port, sw }: PortCablingProps) {
           {port.linkDiscoverySource === 'LLDP' ? ' (automatisch erkannt)' : ''}
         </Connected>
       ) : directBlocked ? (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>
           Für eine direkte Port-Verbindung zuerst Patchfeld bzw. Endgerät trennen.
         </Typography>
       ) : (

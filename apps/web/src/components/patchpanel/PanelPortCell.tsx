@@ -55,17 +55,27 @@ export function PanelPortCell({ port, fiber, selected = false, onClick }: {
   const tooltip = (
     <Box sx={{ p: 0.5 }}>
       <Typography variant="subtitle2">Port {port.number}</Typography>
-      {foreign && <Typography variant="caption" display="block">Fremdnutzung</Typography>}
-      <Typography variant="caption" display="block">
+      {foreign && <Typography variant="caption" sx={{
+        display: "block"
+      }}>Fremdnutzung</Typography>}
+      <Typography variant="caption" sx={{
+        display: "block"
+      }}>
         Switch-Port: {port.switchPort ? `${port.switchPort.switch?.hostname ?? ''} ${port.switchPort.name}` : '–'}
       </Typography>
-      <Typography variant="caption" display="block">Datendose: {port.outlet?.label ?? '–'}</Typography>
+      <Typography variant="caption" sx={{
+        display: "block"
+      }}>Datendose: {port.outlet?.label ?? '–'}</Typography>
       {port.linkedPanelPort && (
-        <Typography variant="caption" display="block">
+        <Typography variant="caption" sx={{
+          display: "block"
+        }}>
           Strecke: {port.linkedPanelPort.patchPanel?.name ?? '?'} · Port {port.linkedPanelPort.number}
         </Typography>
       )}
-      {port.note && <Typography variant="caption" display="block">Notiz: {port.note}</Typography>}
+      {port.note && <Typography variant="caption" sx={{
+        display: "block"
+      }}>Notiz: {port.note}</Typography>}
     </Box>
   );
   return (
@@ -116,7 +126,9 @@ function LegendChip({ color, label, stripes = false, ring = false }: {
           ? 'repeating-linear-gradient(45deg, rgba(110,110,110,0.65) 0 3px, transparent 3px 6px)'
           : undefined,
       }} />
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>{label}</Typography>
     </Box>
   );
 }

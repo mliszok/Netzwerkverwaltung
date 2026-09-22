@@ -394,7 +394,12 @@ function RackPhotoCard({ rack, canEdit }: { rack: Rack; canEdit: boolean }) {
   return (
     <Card>
       <CardContent>
-        <Stack direction="row" alignItems="center" sx={{ mb: 1 }}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            mb: 1
+          }}>
           <Typography variant="subtitle2" component="h2" sx={{ flex: 1 }}>Foto</Typography>
           {canEdit && (
             <Button size="small" startIcon={<PhotoCameraIcon />} disabled={upload.isPending}
@@ -427,7 +432,9 @@ function RackPhotoCard({ rack, canEdit }: { rack: Rack; canEdit: boolean }) {
             </Dialog>
           </>
         ) : (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {upload.isPending ? 'Wird hochgeladen…' : 'Kein Foto hinterlegt.'}
           </Typography>
         )}
@@ -445,7 +452,9 @@ function Tray({ items, canEdit, onEditDevice }: {
       <CardContent ref={setNodeRef} sx={{ bgcolor: isOver ? 'action.hover' : undefined, minHeight: 120 }}>
         <Typography variant="subtitle2" component="h2" sx={{ mb: 1 }}>Nicht montiert</Typography>
         {items.length === 0 ? (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {canEdit ? 'Einbauten hierher ziehen, um sie aus dem Rack zu nehmen.' : 'Alle Einbauten sind montiert.'}
           </Typography>
         ) : (

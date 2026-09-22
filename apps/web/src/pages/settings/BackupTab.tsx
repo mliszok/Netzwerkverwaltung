@@ -48,14 +48,16 @@ function IssueList({ issues, severity }: { issues: string[]; severity: 'error' |
       <AlertTitle>{issues.length} Befund(e) in der Backup-Datei</AlertTitle>
       <List dense disablePadding sx={{ maxHeight: 220, overflow: 'auto' }}>
         {issues.slice(0, MAX_ISSUES).map((m, i) => (
-          <ListItem key={i} disablePadding><ListItemText primaryTypographyProps={{ variant: 'body2' }} primary={m} /></ListItem>
+          <ListItem key={i} disablePadding><ListItemText primary={m} slotProps={{
+            primary: { variant: 'body2' }
+          }} /></ListItem>
         ))}
       </List>
       {issues.length > MAX_ISSUES && (
         <Typography variant="caption">… und {issues.length - MAX_ISSUES} weitere.</Typography>
       )}
     </Alert>
-    );
+  );
 }
 
 /** Tab „Sicherung" (Admin): Mandanten-Backup als JSON exportieren / geführt importieren. */
@@ -117,7 +119,12 @@ export default function BackupTab() {
     <Card sx={{ maxWidth: 640 }}>
       <CardContent>
         <Typography variant="h6" gutterBottom>Sicherung</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 2
+          }}>
           Exportiert bzw. importiert einen kompletten Mandanten als JSON-Datei (Standorte, Hardware,
           VLANs, Subnetze, IP-Reservierungen, Verkabelung, Patchpläne). Benutzer, Änderungsprotokoll und
           Rack-Fotos sind nicht enthalten. Ein Import legt stets einen <strong>neuen</strong> Mandanten an.
@@ -170,7 +177,12 @@ export default function BackupTab() {
               {preview.data.version != null && ` · Version ${preview.data.version}`}
               {preview.data.exportedAt && ` · exportiert ${formatDateTime(preview.data.exportedAt)}`}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 0.5
+              }}>
               {countText(preview.data.counts) || 'Keine Datensätze'}
             </Typography>
             {preview.data.issues.length > 0 && (

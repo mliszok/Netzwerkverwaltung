@@ -108,14 +108,17 @@ export function BulkPortDialog({ open, onClose, switchId, ids, vlans, allowMediu
       submitLabel="Anwenden"
     >
       <Stack spacing={2} sx={{ mt: 1 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Die Änderungen werden in einem Schritt auf alle ausgewählten Ports angewendet.
           Felder auf „unverändert" bleiben, wie sie sind.
         </Typography>
 
         <FormControl size="small" fullWidth>
           <InputLabel id="bulk-vlan-label">VLAN (untagged/Access)</InputLabel>
-          <Select
+          {/* Typ ausdruecklich angeben: MUI 9 leitet ihn sonst nur aus dem Wert ab. */}
+          <Select<Keep | '' | number>
             labelId="bulk-vlan-label"
             label="VLAN (untagged/Access)"
             value={vlanId}

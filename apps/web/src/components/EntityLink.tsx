@@ -9,6 +9,14 @@ export interface EntityLinkProps extends Omit<LinkProps, 'href' | 'component' | 
   /** Klick nicht an die (klickbare) Tabellenzeile weiterreichen (Standard true). */
   stopPropagation?: boolean;
   onClick?: (e: MouseEvent<HTMLAnchorElement>) => void;
+  /**
+   * Schriftstärke, z. B. 600 für den Haupteintrag einer Tabellenzeile.
+   *
+   * Seit MUI 9 nimmt `Link` keine System-Kurzschreibweisen mehr entgegen; die
+   * Angabe wird deshalb hier in `sx` übersetzt. Das hält die Aufrufstellen
+   * unverändert kurz.
+   */
+  fontWeight?: number | string;
 }
 
 /**
@@ -19,7 +27,15 @@ export interface EntityLinkProps extends Omit<LinkProps, 'href' | 'component' | 
  *   <EntityLink to={`/rooms/${room.id}`}>{room.name}</EntityLink>
  *   <EntityLink to={`/racks/${r.id}`} fontWeight={600}>{r.name}</EntityLink>
  */
-export function EntityLink({ to, children, stopPropagation = true, onClick, sx, ...rest }: EntityLinkProps) {
+export function EntityLink({
+  to,
+  children,
+  stopPropagation = true,
+  onClick,
+  sx,
+  fontWeight,
+  ...rest
+}: EntityLinkProps) {
   return (
     <Link
       component={RouterLink}
@@ -30,7 +46,7 @@ export function EntityLink({ to, children, stopPropagation = true, onClick, sx, 
         if (stopPropagation) e.stopPropagation();
         onClick?.(e);
       }}
-      sx={{ '&:hover': { color: 'primary.main' }, ...sx }}
+      sx={[{ '&:hover': { color: 'primary.main' } }, fontWeight !== undefined && { fontWeight }, ...(Array.isArray(sx) ? sx : [sx])]}
       {...rest}
     >
       {children}

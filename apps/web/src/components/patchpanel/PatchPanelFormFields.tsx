@@ -136,8 +136,10 @@ export function PatchPanelFormFields({ form, patch, editing, racks, rooms, outle
         />
       </Stack>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-        <TextField label="Höhe (HE)" type="number" value={form.rackUnits} fullWidth inputProps={{ min: 1 }}
-          onChange={(e) => patch({ rackUnits: e.target.value })} />
+        <TextField label="Höhe (HE)" type="number" value={form.rackUnits} fullWidth onChange={(e) => patch({ rackUnits: e.target.value })}
+          slotProps={{
+            htmlInput: { min: 1 }
+          }} />
         <RackPositionField
           rackId={rackId}
           units={Number(form.rackUnits) || 1}
@@ -148,11 +150,13 @@ export function PatchPanelFormFields({ form, patch, editing, racks, rooms, outle
       </Stack>
 
       <Divider textAlign="left">Ports</Divider>
-      <TextField label="Port-Anzahl" type="number" value={form.portCount} fullWidth required inputProps={{ min: 1, max: 512 }}
-        helperText={editing
-          ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
-          : 'Legt die Ports beim Anlegen an'}
-        onChange={(e) => patch({ portCount: e.target.value })} />
+      <TextField label="Port-Anzahl" type="number" value={form.portCount} fullWidth required helperText={editing
+        ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
+        : 'Legt die Ports beim Anlegen an'}
+        onChange={(e) => patch({ portCount: e.target.value })}
+        slotProps={{
+          htmlInput: { min: 1, max: 512 }
+        }} />
       {!editing && (
         <>
           <Divider textAlign="left">Datendosen</Divider>

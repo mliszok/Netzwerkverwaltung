@@ -99,7 +99,9 @@ export function Vlans() {
           <>
             <TableSearch value={search} onChange={setSearch} placeholder="VLAN-ID, Name, Beschreibung …" label="VLANs durchsuchen" />
             {q.data && (
-              <Typography variant="body2" color="text.secondary">{filtered.length} von {q.data.length} VLANs</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{filtered.length} von {q.data.length} VLANs</Typography>
             )}
           </>
         )}
@@ -143,7 +145,9 @@ export function Vlans() {
                           checked={allChecked}
                           indeterminate={someChecked && !allChecked}
                           onChange={toggleBulkAll}
-                          inputProps={{ 'aria-label': 'Alle sichtbaren VLANs auswählen' }}
+                          slotProps={{
+                            input: { 'aria-label': 'Alle sichtbaren VLANs auswählen' }
+                          }}
                         />
                       </TableCell>
                     )}
@@ -165,7 +169,9 @@ export function Vlans() {
                             size="small"
                             checked={bulkIds.has(v.id)}
                             onChange={() => toggleBulk(v.id)}
-                            inputProps={{ 'aria-label': `VLAN ${v.vlanId} (${v.name}) auswählen` }}
+                            slotProps={{
+                              input: { 'aria-label': `VLAN ${v.vlanId} (${v.name}) auswählen` }
+                            }}
                           />
                         </TableCell>
                       )}
@@ -212,11 +218,13 @@ export function Vlans() {
             type="number"
             value={form.vlanId}
             onChange={(e) => patch({ vlanId: e.target.value })}
-            inputProps={{ min: 1, max: 4094 }}
             required
             fullWidth
             // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
             autoFocus
+            slotProps={{
+              htmlInput: { min: 1, max: 4094 }
+            }}
           />
           <TextField
             label="Name"
@@ -233,7 +241,9 @@ export function Vlans() {
               onChange={(e) => patch({ color: e.target.value })}
               sx={{ width: 80 }}
             />
-            <Typography variant="body2" color="text.secondary">{form.color}</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>{form.color}</Typography>
           </Box>
           <TextField
             label="Beschreibung"

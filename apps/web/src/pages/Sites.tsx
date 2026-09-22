@@ -231,7 +231,13 @@ function FloorRow({ floor }: { floor: Floor }) {
           {isLoading && <TreeSkeleton pl={10} />}
           {isError && <Alert severity="error" sx={{ ml: 10, mr: 2, my: 0.5 }}>{errorMessage(error)}</Alert>}
           {data && (data.rooms?.length ?? 0) === 0 && (
-            <Typography variant="body2" color="text.secondary" sx={{ pl: 10, py: 0.75 }}>Noch keine Räume.</Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                pl: 10,
+                py: 0.75
+              }}>Noch keine Räume.</Typography>
           )}
           {data?.rooms?.map((r) => <RoomRow key={r.id} room={r} />)}
         </List>
@@ -269,7 +275,13 @@ function BuildingRow({ building }: { building: Building }) {
           {isLoading && <TreeSkeleton pl={6} />}
           {isError && <Alert severity="error" sx={{ ml: 6, mr: 2, my: 0.5 }}>{errorMessage(error)}</Alert>}
           {data && (data.floors?.length ?? 0) === 0 && (
-            <Typography variant="body2" color="text.secondary" sx={{ pl: 6, py: 0.75 }}>Noch keine Etagen.</Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                pl: 6,
+                py: 0.75
+              }}>Noch keine Etagen.</Typography>
           )}
           {data?.floors?.map((f) => <FloorRow key={f.id} floor={f} />)}
         </List>
@@ -324,8 +336,10 @@ function SiteRow({ site, isFirst, isLast, onMove }: {
           <ListItemIcon sx={{ minWidth: 36, ml: 0.5 }}><PlaceIcon color="primary" /></ListItemIcon>
           <ListItemText
             primary={site.name}
-            primaryTypographyProps={{ fontWeight: 600 }}
             secondary={site.address ?? countLabel(site._count?.buildings ?? 0, 'Gebäude', 'Gebäude')}
+            slotProps={{
+              primary: { sx: { fontWeight: 600 } }
+            }}
           />
         </ListItemButton>
       </ListItem>
@@ -334,7 +348,13 @@ function SiteRow({ site, isFirst, isLast, onMove }: {
           {isLoading && <TreeSkeleton pl={4} />}
           {isError && <Alert severity="error" sx={{ ml: 4, mr: 2, my: 0.5 }}>{errorMessage(error)}</Alert>}
           {data && (data.buildings?.length ?? 0) === 0 && (
-            <Typography variant="body2" color="text.secondary" sx={{ pl: 4, py: 0.75 }}>Noch keine Gebäude.</Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                pl: 4,
+                py: 0.75
+              }}>Noch keine Gebäude.</Typography>
           )}
           {data?.buildings?.map((b) => <BuildingRow key={b.id} building={b} />)}
         </List>

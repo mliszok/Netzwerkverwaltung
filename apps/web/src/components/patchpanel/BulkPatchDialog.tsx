@@ -139,7 +139,12 @@ export function BulkPatchDialog({ open, onClose, panel, siteId, onApplied }: {
       aria-labelledby="bulk-patch-title">
       <DialogTitle id="bulk-patch-title">Patchfeld-Ports auf Netzwerkknoten patchen</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 2
+          }}>
           Verbindet die Patchfeld-Ports des Bereichs 1:1 mit aufeinanderfolgenden Switch-Ports.
           Erst Probelauf, dann Übernehmen – bereits belegte Ports werden als Konflikt gemeldet und nicht verändert.
         </Typography>
@@ -156,21 +161,29 @@ export function BulkPatchDialog({ open, onClose, panel, siteId, onApplied }: {
           )}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField label="Patchfeld-Port von" type="number" value={from} fullWidth required
-              inputProps={{ min: 1, max: panel.portCount }}
-              onChange={(e) => { setFrom(e.target.value); invalidate(); }} />
+              onChange={(e) => { setFrom(e.target.value); invalidate(); }}
+              slotProps={{
+                htmlInput: { min: 1, max: panel.portCount }
+              }} />
             <TextField label="Patchfeld-Port bis" type="number" value={to} fullWidth required
-              inputProps={{ min: 1, max: panel.portCount }}
-              onChange={(e) => { setTo(e.target.value); invalidate(); }} />
+              onChange={(e) => { setTo(e.target.value); invalidate(); }}
+              slotProps={{
+                htmlInput: { min: 1, max: panel.portCount }
+              }} />
             <TextField label="Start-Switch-Port (Nr.)" type="number" value={start} fullWidth required
-              inputProps={{ min: 1, max: Math.max(1, dataPorts.length) }}
               disabled={switchId === ''}
               helperText={switchId === ''
                 ? 'Position in der Portreihenfolge des Switches'
                 : startPort ? `= ${startPort.name}${endPort ? ` … ${endPort.name}` : ''}` : 'Kein Port an dieser Position'}
-              onChange={(e) => { setStart(e.target.value); invalidate(); }} />
+              onChange={(e) => { setStart(e.target.value); invalidate(); }}
+              slotProps={{
+                htmlInput: { min: 1, max: Math.max(1, dataPorts.length) }
+              }} />
           </Stack>
           {switchId !== '' && count > 0 && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {count} Verbindung(en): Port {from}–{to} → {selectedSwitch?.hostname}{' '}
               {startPort?.name ?? '?'} … {endPort?.name ?? '(nicht genug Ports)'}
               {selectedSwitch?.kind === 'SD_RED' ? ' (WAN-Ports ausgenommen)' : ''}
@@ -208,7 +221,9 @@ export function BulkPatchDialog({ open, onClose, panel, siteId, onApplied }: {
                         <TableCell>Port {r.panelPortNumber}</TableCell>
                         <TableCell>{r.switchPortName ?? '–'}</TableCell>
                         <TableCell><BulkStatusChip status={r.status} /></TableCell>
-                        <TableCell><Typography variant="body2" color="text.secondary">{r.reason ?? ''}</Typography></TableCell>
+                        <TableCell><Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>{r.reason ?? ''}</Typography></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

@@ -77,14 +77,16 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
       variant="persistent"
       open={!!port}
       sx={{ displayPrint: 'none' }}
-      PaperProps={{
-        role: 'complementary',
-        'aria-label': port ? `Port ${port.name}` : 'Port-Details',
-        sx: (t) => ({
-          zIndex: t.zIndex.drawer + 2,
-          width: { xs: '100vw', sm: 440 }, maxWidth: '100vw',
-          boxShadow: t.shadows[8],
-        }),
+      slotProps={{
+        paper: {
+          role: 'complementary',
+          'aria-label': port ? `Port ${port.name}` : 'Port-Details',
+          sx: (t) => ({
+            zIndex: t.zIndex.drawer + 2,
+            width: { xs: '100vw', sm: 440 }, maxWidth: '100vw',
+            boxShadow: t.shadows[8],
+          }),
+        }
       }}
     >
       {port && (
@@ -117,7 +119,9 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
           <Stack spacing={0.75} sx={{ mb: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               <StatusChip label={portStatusLabel[port.status]} color={portStatusColor[port.status]} />
-              <Typography variant="caption" color="text.secondary">(automatisch)</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>(automatisch)</Typography>
               <StatusChip variant="outlined" color={isSfpPort(port) ? statusColors.sfp : undefined}
                 label={isSfpPort(port) ? 'SFP (Glasfaser/DAC)' : 'Kupfer (RJ45)'} />
               {port.linkActive != null && (
@@ -130,12 +134,18 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
                 </Tooltip>
               )}
             </Box>
-            <Typography variant="body2" color="text.secondary">VLAN: {vlanText(port) || '–'}</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>VLAN: {vlanText(port) || '–'}</Typography>
             {!canEdit && port.description && (
-              <Typography variant="body2" color="text.secondary">Beschreibung: {port.description}</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>Beschreibung: {port.description}</Typography>
             )}
             {!canEdit && (port.speed || port.duplex) && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {[port.speed, port.duplex].filter(Boolean).join(' · ')}
               </Typography>
             )}
@@ -182,7 +192,8 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
               )}
               <FormControl size="small" fullWidth>
                 <InputLabel id="port-vlan-label">VLAN (untagged/Access)</InputLabel>
-                <Select
+                {/* Typ ausdruecklich angeben: MUI 9 leitet ihn sonst nur aus dem Wert ab. */}
+                <Select<number | ''>
                   labelId="port-vlan-label"
                   label="VLAN (untagged/Access)"
                   value={port.vlanId ?? ''}

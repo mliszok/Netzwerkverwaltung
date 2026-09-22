@@ -46,7 +46,15 @@ export function PortSelectionBar({ ports, selected, onChange, onBulk, disabled =
 
   return (
     <Stack spacing={1} sx={{ mb: 1.5, displayPrint: 'none' }} role="toolbar" aria-label="Mehrfachauswahl">
-      <Stack direction="row" spacing={1} alignItems="center" useFlexGap sx={{ flexWrap: 'wrap', rowGap: 1 }}>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{
+          alignItems: "center",
+          flexWrap: 'wrap',
+          rowGap: 1
+        }}>
         <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 130 }} aria-live="polite">
           {selected.size} {selected.size === 1 ? 'Port' : 'Ports'} ausgewählt
         </Typography>
@@ -60,7 +68,9 @@ export function PortSelectionBar({ ports, selected, onChange, onBulk, disabled =
           error={!!rangeHint && rangeHint.startsWith('Bitte')}
           helperText={rangeHint}
           sx={{ width: 190 }}
-          inputProps={{ 'aria-label': 'Portnummern-Bereich, z. B. 1-24, 30' }}
+          slotProps={{
+            htmlInput: { 'aria-label': 'Portnummern-Bereich, z. B. 1-24, 30' }
+          }}
         />
         <Button size="small" variant="outlined" onClick={applyRange} disabled={disabled || !range.trim()}>
           Hinzufügen
@@ -74,8 +84,18 @@ export function PortSelectionBar({ ports, selected, onChange, onBulk, disabled =
           {selected.size > 0 ? `${selected.size} Ports bearbeiten …` : 'Ports bearbeiten …'}
         </Button>
       </Stack>
-      <Stack direction="row" spacing={1} alignItems="center" useFlexGap sx={{ flexWrap: 'wrap', rowGap: 1 }}>
-        <Typography variant="caption" color="text.secondary">Auswählen:</Typography>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{
+          alignItems: "center",
+          flexWrap: 'wrap',
+          rowGap: 1
+        }}>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>Auswählen:</Typography>
         <Button size="small" disabled={disabled || !has((p) => p.status === 'FREE')} onClick={() => selectWhere((p) => p.status === 'FREE')}>
           Alle freien
         </Button>
@@ -93,7 +113,12 @@ export function PortSelectionBar({ ports, selected, onChange, onBulk, disabled =
         <Button size="small" disabled={disabled || selected.size === 0} onClick={() => onChange(new Set())}>
           Auswahl aufheben
         </Button>
-        <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            ml: 'auto'
+          }}>
           Tipp: Shift-Klick wählt einen Bereich, Strg-Klick einzelne Ports.
         </Typography>
       </Stack>

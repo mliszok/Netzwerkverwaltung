@@ -84,13 +84,21 @@ export default function OperationsTab() {
     <Stack spacing={2} sx={{ maxWidth: 640 }}>
       <Card>
         <CardContent>
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              mb: 1
+            }}>
             <Typography variant="h6">Systemzustand</Typography>
             <Button size="small" onClick={refresh}>Aktualisieren</Button>
           </Stack>
           {health.isError && <Alert severity="error">{errorMessage(health.error)}</Alert>}
           {health.isLoading ? <LinearProgress /> : health.data && (
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               <Chip size="small" color={health.data.status === 'ok' ? 'success' : 'error'}
                 label={`Status: ${health.data.status === 'ok' ? 'OK' : 'eingeschränkt'}`} />
               <Chip size="small" color={health.data.db === 'up' ? 'success' : 'error'}
@@ -105,18 +113,27 @@ export default function OperationsTab() {
       <Card>
         <CardContent>
           <Typography variant="h6" gutterBottom>Betriebsmetriken</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Zähler seit dem letzten API-Start – nicht persistent, dienen der schnellen Betriebsübersicht.
           </Typography>
           {metrics.isError && <Alert severity="error">{errorMessage(metrics.error)}</Alert>}
           {metrics.isLoading ? <LinearProgress /> : metrics.data && (
             <>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Seit {formatDateTime(metrics.data.since)}
               </Typography>
               {METRIC_GROUPS.map((g) => (
                 <Box key={g.title} sx={{ mt: 2 }}>
-                  <Typography variant="subtitle2" color="text.secondary" gutterBottom>{g.title}</Typography>
+                  <Typography variant="subtitle2" gutterBottom sx={{
+                    color: "text.secondary"
+                  }}>{g.title}</Typography>
                   <Table size="small" aria-label={g.title}>
                     <TableBody>
                       {g.items.map((it) => (

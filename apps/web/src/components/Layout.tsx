@@ -169,7 +169,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const [options, setOptions] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
-  const searchTimer = useRef<number>();
+  const searchTimer = useRef<number | undefined>(undefined);
   const searchRequest = useRef<AbortController | null>(null);
   // Bis 1200 px bleibt die Navigation im temporaeren Drawer, damit die AppBar genug Platz hat.
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -244,13 +244,22 @@ export function Layout({ children }: { children: ReactNode }) {
         component={RouterLink}
         to="/release-notes"
         variant="caption"
-        color="text.secondary"
         onClick={closeMobile}
-        sx={{ display: 'block', mb: 0.25, textDecoration: 'none', '&:hover': { color: 'primary.main', textDecoration: 'underline' } }}
-      >
+        sx={{
+          color: "text.secondary",
+          display: 'block',
+          mb: 0.25,
+          textDecoration: 'none',
+          '&:hover': { color: 'primary.main', textDecoration: 'underline' }
+        }}>
         Version {APP_VERSION_LABEL}
       </Typography>
-      <Typography variant="caption" color="text.secondary" display="block">
+      <Typography
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          display: "block"
+        }}>
         © {copyrightYears} Max Liszok. Alle Rechte vorbehalten.
       </Typography>
     </Box>
@@ -295,7 +304,9 @@ export function Layout({ children }: { children: ReactNode }) {
           <Avatar sx={{ width: 36, height: 36 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="body2" noWrap>{user?.name}</Typography>
-            <Typography variant="caption" color="text.secondary">{roleText}</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>{roleText}</Typography>
           </Box>
         </Box>
         {tenants.length > 0 && tenantSelect('mobile-tenant-switch', true)}
@@ -398,7 +409,9 @@ export function Layout({ children }: { children: ReactNode }) {
                 <Chip label={searchResultTypeLabel[o.type]} size="small" sx={{ mr: 1 }} />
                 <Box>
                   <Typography variant="body2">{o.title}</Typography>
-                  <Typography variant="caption" color="text.secondary">{o.subtitle}</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>{o.subtitle}</Typography>
                 </Box>
               </Box>
             )}
@@ -406,18 +419,22 @@ export function Layout({ children }: { children: ReactNode }) {
               <TextField
                 {...params}
                 placeholder="Globale Suche: Netzwerkknoten, Port, VLAN, Datendose, IP, MAC …"
-                inputProps={{ ...params.inputProps, 'aria-label': 'Globale Suche' }}
-                InputProps={{
-                  ...params.InputProps,
-                  startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} aria-hidden />,
-                  endAdornment: (
-                    <>
-                      {loading ? <CircularProgress size={16} aria-label="Suche läuft" /> : null}
-                      {params.InputProps.endAdornment}
-                    </>
-                  ),
-                }}
-              />
+                slotProps={{
+                  ...params.slotProps,
+
+                  input: {
+                    ...params.slotProps.input,
+                    startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} aria-hidden />,
+                    endAdornment: (
+                      <>
+                        {loading ? <CircularProgress size={16} aria-label="Suche läuft" /> : null}
+                        {params.slotProps.input.endAdornment}
+                      </>
+                    ),
+                  },
+
+                  htmlInput: { ...params.slotProps.htmlInput, 'aria-label': 'Globale Suche' }
+                }} />
             )}
           />
           <Box sx={{ flexGrow: 1, display: { xs: 'none', lg: 'block' } }} />

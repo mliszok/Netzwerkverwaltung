@@ -83,7 +83,13 @@ function PortPanelContent({ panel, port, siteId, canEdit, onClose, onChanged }: 
     <>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
         <Box>
-          <Typography variant="overline" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2 }}>
+          <Typography
+            variant="overline"
+            sx={{
+              color: "text.secondary",
+              display: 'block',
+              lineHeight: 1.2
+            }}>
             {panel.name}
           </Typography>
           <Typography variant="h6" component="h2">Port {port.number}</Typography>
@@ -100,7 +106,9 @@ function PortPanelContent({ panel, port, siteId, canEdit, onClose, onChanged }: 
           {port.foreignUse && (
             <Alert severity="warning">Fremdnutzung – Port gehört zu einer fremden Struktur.</Alert>
           )}
-          {port.note && <Typography variant="body2" color="text.secondary">Notiz: {port.note}</Typography>}
+          {port.note && <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>Notiz: {port.note}</Typography>}
         </Stack>
       )}
 
@@ -346,7 +354,9 @@ function PanelLinkSection({ port, siteId, disabled, onError, onDone }: {
   return (
     <Stack spacing={1.5}>
       <Typography variant="subtitle2" component="h3">Strecke zu Patchfeld-Port</Typography>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         Physische Verbindung zu einem anderen Patchfeld-Port (z. B. Glasfaser-Strecke Gebäude A → B).
       </Typography>
       {disabled && (
@@ -418,7 +428,9 @@ function MarkSection({ port, onError, onDone }: {
   return (
     <Stack spacing={1.5}>
       <Typography variant="subtitle2" component="h3">Markierung / Notiz</Typography>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         z. B. um Ports zu kennzeichnen, die in eine fremde Struktur gehen.
       </Typography>
       <FormControlLabel
@@ -430,7 +442,9 @@ function MarkSection({ port, onError, onDone }: {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <TextField type="color" label={foreignUse ? 'Fremdfarbe' : 'Farbe'} size="small" sx={{ width: 80 }}
           value={color || FOREIGN_DEFAULT_COLOR} onChange={(e) => setColor(e.target.value)}
-          inputProps={{ 'aria-label': foreignUse ? 'Fremdfarbe' : 'Markierungsfarbe' }} />
+          slotProps={{
+            htmlInput: { 'aria-label': foreignUse ? 'Fremdfarbe' : 'Markierungsfarbe' }
+          }} />
         <Button size="small" disabled={!color} onClick={() => setColor('')}>Farbe entfernen</Button>
         <Box sx={{ flex: 1 }} />
         <Button size="small" variant="contained" disabled={!dirty || save.isPending}

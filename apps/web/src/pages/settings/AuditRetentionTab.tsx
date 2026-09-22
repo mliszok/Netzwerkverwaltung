@@ -52,7 +52,9 @@ export default function AuditRetentionTab() {
                   Über die Umgebungsvariable <code>AUDIT_RETENTION_DAYS</code> (z.&nbsp;B. 365) aktivierbar.
                 </Alert>
               ) : (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   Der Purge läuft täglich automatisch (nachts). „Jetzt anwenden" startet ihn sofort.
                 </Typography>
               )}

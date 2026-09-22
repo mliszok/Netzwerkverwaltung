@@ -48,7 +48,7 @@ export function DeviceDetail() {
             )}
           />
           <Grid container spacing={2}>
-            <Grid item xs={12} md={5}>
+            <Grid size={{ xs: 12, md: 5 }}>
               <Stack spacing={2}>
                 <Card>
                   <CardContent>
@@ -82,7 +82,12 @@ export function DeviceDetail() {
                       )}
                       {(d.replaces?.length ?? 0) > 0 && (
                         <Box sx={{ py: 0.5 }}>
-                          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Ersetzt folgende Geräte</Typography>
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: "text.secondary",
+                              mb: 0.5
+                            }}>Ersetzt folgende Geräte</Typography>
                           <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
                             {d.replaces!.map((r) => (
                               <Chip key={r.id} size="small" variant="outlined" clickable label={r.name}
@@ -102,11 +107,16 @@ export function DeviceDetail() {
                 </Card>
               </Stack>
             </Grid>
-            <Grid item xs={12} md={7}>
+            <Grid size={{ xs: 12, md: 7 }}>
               <Typography variant="h6" sx={{ mb: 1 }}>Verbindungskette</Typography>
               <ConnectionChain steps={chainFromDevice(d)} />
               {!d.port && !d.outlet && (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    mt: 1
+                  }}>
                   Das Gerät ist weder an einer Datendose noch direkt an einem Switch-Port angeschlossen.
                   {canWrite ? ' Über „Bearbeiten" lässt sich der Anschluss festlegen.' : ''}
                 </Typography>

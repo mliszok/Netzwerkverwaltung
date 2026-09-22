@@ -83,8 +83,10 @@ export function SnmpCredentialFields({ form, setForm, status }: Props) {
           </Select>
         </FormControl>
         <TextField size="small" label="Port" value={form.port} sx={{ width: 100 }}
-          inputProps={{ inputMode: 'numeric', min: 1, max: 65535 }}
-          onChange={(e) => setForm((f) => ({ ...f, port: e.target.value }))} />
+          onChange={(e) => setForm((f) => ({ ...f, port: e.target.value }))}
+          slotProps={{
+            htmlInput: { inputMode: 'numeric', min: 1, max: 65535 }
+          }} />
       </Stack>
 
       {form.version === 'v2c' ? (
@@ -95,8 +97,10 @@ export function SnmpCredentialFields({ form, setForm, status }: Props) {
           helperText={communityMissing
             ? 'Ohne Community gilt SNMPv2c als nicht konfiguriert – bitte die Read-Community eingeben.'
             : 'Nur lesender Zugriff nötig (Read-Community).'}
-          FormHelperTextProps={{ sx: communityMissing ? { color: 'warning.main' } : undefined }}
-          onChange={(e) => setForm((f) => ({ ...f, community: e.target.value }))} />
+          onChange={(e) => setForm((f) => ({ ...f, community: e.target.value }))}
+          slotProps={{
+            formHelperText: { sx: communityMissing ? { color: 'warning.main' } : undefined }
+          }} />
       ) : (
         <>
           <TextField size="small" label="Benutzername (SecurityName)" fullWidth value={form.securityName}

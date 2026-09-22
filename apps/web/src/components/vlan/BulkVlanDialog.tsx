@@ -84,7 +84,9 @@ export function BulkVlanDialog({ open, onClose, ids, onDone }: BulkVlanDialogPro
       submitLabel="Anwenden"
     >
       <Stack spacing={2} sx={{ mt: 1 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Die Änderungen werden in einem Schritt auf alle ausgewählten VLANs angewendet.
           Nicht angehakte Felder bleiben unverändert.
         </Typography>
@@ -102,7 +104,9 @@ export function BulkVlanDialog({ open, onClose, ids, onDone }: BulkVlanDialogPro
               onChange={(e) => setColor(e.target.value)}
               sx={{ width: 80 }}
             />
-            <Typography variant="body2" color="text.secondary">{color}</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>{color}</Typography>
           </Box>
         )}
 

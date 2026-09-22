@@ -106,7 +106,9 @@ export function RoomDetail() {
                     <ListItemText
                       primary={o.label}
                       secondary={o.defective ? 'defekt' : undefined}
-                      primaryTypographyProps={o.defective ? { sx: { textDecoration: 'line-through', color: 'text.disabled' } } : undefined}
+                      slotProps={{
+                        primary: o.defective ? { sx: { textDecoration: 'line-through', color: 'text.disabled' } } : undefined
+                      }}
                     />
                   </ListItemButton>
                 ))}

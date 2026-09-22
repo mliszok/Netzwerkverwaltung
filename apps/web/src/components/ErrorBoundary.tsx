@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Stack, Typography } from '@mui/material';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import HomeIcon from '@mui/icons-material/Home';
 import RefreshIcon from '@mui/icons-material/Refresh';
 
@@ -37,14 +37,32 @@ export class ErrorBoundary extends Component<Props, State> {
       <Box role="alert" sx={{ minHeight: '50vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, p: 3, textAlign: 'center' }}>
         <ErrorOutlineIcon color="error" sx={{ fontSize: 56 }} />
         <Typography variant="h5">Es ist ein Fehler aufgetreten</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            maxWidth: 480
+          }}>
           Die Ansicht konnte nicht angezeigt werden. Sie können zum Dashboard zurückkehren oder
           die Seite neu laden. Bleibt der Fehler bestehen, wenden Sie sich an die Administration.
         </Typography>
-        <Typography variant="caption" color="text.disabled" sx={{ maxWidth: 480, wordBreak: 'break-word' }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.disabled",
+            maxWidth: 480,
+            wordBreak: 'break-word'
+          }}>
           {this.state.error.message}
         </Typography>
-        <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="center" useFlexGap>
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{
+            flexWrap: "wrap",
+            justifyContent: "center"
+          }}>
           <Button variant="contained" startIcon={<HomeIcon />} component={RouterLink} to={homeTo}
             onClick={() => this.setState({ error: null })}>
             {homeLabel}

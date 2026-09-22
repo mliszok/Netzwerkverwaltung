@@ -2,6 +2,24 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.50.0",
+      "date": "2026-09-22",
+      "title": "Neues Fundament der Oberfläche",
+      "added": [],
+      "changed": [
+        "Die Oberfläche steht auf einem neuen Fundament: React 19, Material UI 9, Vite 8 und React Router 7. Bedienung und Aussehen bleiben gleich; die Grundlage ist wieder aktuell und wird weiter gepflegt.",
+        "Die Bauzeit der Oberfläche sank von etwa 67 auf unter 2 Sekunden, weil der neue Bündler in Rust arbeitet. Das verkürzt jede Auslieferung spürbar.",
+        "Material UI 9 bringt bessere Tastaturbedienung und Barrierefreiheit, unter anderem bei Menüs, Registerkarten und mehrstufigen Abläufen.",
+        "Die Topologie-Ansicht nutzt die weitergeführte Fassung ihrer Grafikbibliothek; die bisherige wird nicht mehr gepflegt."
+      ],
+      "fixed": [
+        "Im Reiter „Updates\" blieb der Hinweis „Oberfläche bitte neu laden\" nach einem erfolgreichen Update dauerhaft stehen. Er verschwindet jetzt, sobald die neue Fassung tatsächlich geladen ist."
+      ],
+      "security": [
+        "Mit React Router 7 entfällt der letzte Abhängigkeitsbefund, der die ausgelieferte Anwendung betraf. Die verbliebenen Funde stammen sämtlich aus Werkzeugen, die im Betrieb nicht geladen werden."
+      ]
+    },
+    {
       "version": "1.49.1",
       "date": "2026-09-21",
       "title": "Schlankere Abhängigkeiten für den Excel-Export",

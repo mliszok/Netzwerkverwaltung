@@ -61,7 +61,11 @@ function ConnectionCell({ d }: { d: Device }) {
   if (d.outlet) {
     return <EntityLink to={`/outlets/${d.outlet.id}`} title="Datendose">{d.outlet.label}</EntityLink>;
   }
-  return <Typography variant="body2" color="text.disabled" component="span">–</Typography>;
+  return (
+    <Typography variant="body2" component="span" sx={{
+      color: "text.disabled"
+    }}>–</Typography>
+  );
 }
 
 type ImportKind = 'devices' | 'connections' | null;
@@ -197,7 +201,9 @@ export function Devices() {
               ))}
             </TextField>
             {q.data && (
-              <Typography variant="body2" color="text.secondary">{filtered.length} von {q.data.length} Geräten</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{filtered.length} von {q.data.length} Geräten</Typography>
             )}
           </>
         )}
@@ -275,7 +281,9 @@ export function Devices() {
                           checked={allChecked}
                           indeterminate={someChecked && !allChecked}
                           onChange={toggleBulkAll}
-                          inputProps={{ 'aria-label': 'Alle sichtbaren Geräte auswählen' }}
+                          slotProps={{
+                            input: { 'aria-label': 'Alle sichtbaren Geräte auswählen' }
+                          }}
                         />
                       </TableCell>
                     )}
@@ -306,7 +314,9 @@ export function Devices() {
                                     size="small"
                                     checked={bulkIds.has(d.id)}
                                     onChange={() => toggleBulk(d.id)}
-                                    inputProps={{ 'aria-label': `${d.name} auswählen` }}
+                                    slotProps={{
+                                      input: { 'aria-label': `${d.name} auswählen` }
+                                    }}
                                   />
                                 </TableCell>
                               )}
@@ -354,7 +364,13 @@ export function Devices() {
             )}
           </QueryState>
           {filterActive && groups.length > 0 && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: 'block',
+                mt: 1
+              }}>
               Filter aktiv – {filtered.length} Geräte angezeigt.
             </Typography>
           )}
@@ -386,7 +402,9 @@ export function Devices() {
         error={bulkError}
       >
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Die gewählten Werte werden auf alle ausgewählten Geräte angewendet – in einem Schritt
             (alles oder nichts). Felder auf „unverändert" bleiben wie sie sind.
           </Typography>

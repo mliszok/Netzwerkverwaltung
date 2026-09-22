@@ -84,21 +84,27 @@ export function PortEditor({ port, onSaved }: PortEditorProps) {
         <TextField
           size="small" fullWidth required label="Name" value={form.name}
           error={!!nameError} helperText={nameError}
-          inputProps={{ maxLength: 100, spellCheck: false }}
           onChange={(e) => { setForm((f) => ({ ...f, name: e.target.value })); setNameError(undefined); }}
+          slotProps={{
+            htmlInput: { maxLength: 100, spellCheck: false }
+          }}
         />
         <TextField
           size="small" fullWidth label="Beschreibung" value={form.description}
           placeholder="z. B. Büro 214 links"
-          inputProps={{ maxLength: 1000 }}
           onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+          slotProps={{
+            htmlInput: { maxLength: 1000 }
+          }}
         />
         <Stack direction="row" spacing={1.5}>
           <TextField
             size="small" fullWidth label="Geschwindigkeit" value={form.speed}
             placeholder="z. B. 1G"
-            inputProps={{ list: speedListId, maxLength: 200, autoComplete: 'off' }}
             onChange={(e) => setForm((f) => ({ ...f, speed: e.target.value }))}
+            slotProps={{
+              htmlInput: { list: speedListId, maxLength: 200, autoComplete: 'off' }
+            }}
           />
           <datalist id={speedListId}>
             {SPEED_OPTIONS.map((s) => <option key={s} value={s} />)}

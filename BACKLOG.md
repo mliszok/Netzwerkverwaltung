@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-09-21 (v1.49.1)
+Stand: 2026-09-22 (v1.50)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -113,26 +113,29 @@ genannten Größen; Begründung in `docs/ENTSCHEIDUNG-2026-09-21.md`.
 
 ### Abhaengigkeiten: geplante Major-Upgrades
 
-Mit v1.49 sind NestJS 12, Jest 30, zustand 5, helmet 8, pdfkit 0.20,
-bcryptjs 3 und class-validator 0.15 erledigt; damit ist auch der letzte hohe
-Audit-Befund im Backend (`multer`) geschlossen. Offen bleiben:
+Mit v1.49 (NestJS 12, Jest 30 u. a.) und v1.50 (React 19, MUI 9, Vite 8,
+React Router 7, @xyflow/react) sind die grossen Spruenge erledigt. Offen:
 
-- **react-router-dom 6 → 7**: schliesst den `react-router`-Befund und bringt
-  den Data-Router (damit waere die Warnung bei ungespeicherten Aenderungen im
-  Port-Tabellenmodus auch bei Navigation innerhalb der Anwendung moeglich).
-- **TypeScript 5 → 7**: Voraussetzung fuer `@nestjs/cli` und
-  `@nestjs/schematics` 12, die TypeScript ≥ 6 verlangen. Beide sind deshalb
-  bewusst auf der 11er-Reihe festgehalten; die Laufzeitpakete sind auf 12.
-- **React 18 → 19, MUI 5 → 9, Vite 5 → 8**: zusammen als eigenes Vorhaben;
-  MUI ueberspringt dabei vier Hauptversionen.
-- **Ersatz fuer `reactflow`** (wird nur noch als `@xyflow/react` gepflegt).
-  `exceljs` ist mit v1.49.1 ersetzt.
+- **TypeScript 5 -> 7**: zurueckgestellt. TypeScript 7 ist ein Neubau des
+  Compilers in Go (8- bis 12-mal schneller, keine neue Syntax), hat aber noch
+  keine stabile Programmierschnittstelle. **typescript-eslint haengt daran**,
+  und unsere Lint-Pruefung ist Pflicht in der CI. Fruehestens mit 7.1.
+  Solange bleiben auch `@nestjs/cli` und `@nestjs/schematics` auf 11, deren
+  12er-Reihe TypeScript >= 6 verlangt.
 - **GitHub Actions**: `upload-artifact`, `download-artifact`,
   `attest-build-provenance` und die `docker/*`-Actions stehen noch auf der
   vorigen Hauptversion. Sie laufen ausschliesslich im Release-Workflow und
   lassen sich deshalb erst beim Setzen eines Tags pruefen.
 - **Docker-CLI im Updater-Image** bleibt bewusst auf der 27er-Reihe, siehe
   Kommentar in `apps/updater/Dockerfile`.
+
+### Codeformatierung des Frontends
+
+`apps/web` war nie mit Prettier formatiert (121 Dateien weichen ab); geprueft
+und formatiert wird bisher nur `apps/api`. Die MUI-9-Codemods haben zusaetzlich
+doppelte Anfuehrungszeichen eingebracht. Eine einmalige Formatierung samt
+Aufnahme in `format:check` waere sinnvoll - bewusst **nicht** zusammen mit der
+Migration gemacht, weil der Diff sonst nicht mehr pruefbar gewesen waere.
 
 ### Automatisierung
 

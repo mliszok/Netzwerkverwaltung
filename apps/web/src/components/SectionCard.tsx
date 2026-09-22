@@ -17,13 +17,21 @@ export function SectionCard({ icon, title, count, emptyText = 'Keine Einträge.'
   return (
     <Card component="section" aria-label={title}>
       <CardContent>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: count ? 1 : 0 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "center",
+            mb: count ? 1 : 0
+          }}>
           {icon}
           <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>{title}</Typography>
           <Chip size="small" label={count} />
         </Stack>
         {count === 0
-          ? <Typography variant="body2" color="text.secondary">{emptyText}</Typography>
+          ? <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>{emptyText}</Typography>
           : list ? <List dense disablePadding>{children}</List> : children}
       </CardContent>
     </Card>

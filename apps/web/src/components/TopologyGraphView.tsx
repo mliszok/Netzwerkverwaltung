@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ReactFlow, { Background, Controls, MiniMap, type Edge, type Node } from 'reactflow';
-import 'reactflow/dist/style.css';
+import { ReactFlow, Background, Controls, MiniMap, type Edge, type Node } from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
 import { Box, Typography, useTheme } from '@mui/material';
 import { contrastText } from '../theme';
 import type { TopologyGraph } from '../types';
@@ -9,7 +9,7 @@ import type { TopologyGraph } from '../types';
 /**
  * Grafische Switch<->Switch-Topologie. Knoten = Switche, Kanten = bestätigte
  * Uplinks (aus `/topology/links`). Layout: einfacher Kreis, da i.d.R. wenige
- * Netzwerkknoten – reactflow erlaubt anschließend freies Verschieben/Zoomen.
+ * Netzwerkknoten – der Graph erlaubt anschließend freies Verschieben/Zoomen.
  * Farben kommen aus dem Theme; Controls/MiniMap werden per CSS-Override an den
  * Dark-Mode angepasst.
  */
@@ -55,7 +55,11 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
   }, [graph, colors, theme.palette.text.secondary, theme.palette.background.paper]);
 
   if (graph.nodes.length === 0) {
-    return <Typography color="text.secondary">Keine Netzwerkknoten vorhanden.</Typography>;
+    return (
+      <Typography sx={{
+        color: "text.secondary"
+      }}>Keine Netzwerkknoten vorhanden.</Typography>
+    );
   }
 
   return (
@@ -64,7 +68,7 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
       aria-label="Topologie-Graph der Netzwerkknoten"
       sx={{
         height: 560, border: '1px solid', borderColor: 'divider', borderRadius: 1,
-        // reactflow-Controls/MiniMap sind standardmäßig hell – an das Theme anpassen.
+        // Die Controls und die MiniMap sind standardmäßig hell – an das Theme anpassen.
         '& .react-flow__controls': { boxShadow: 2, borderRadius: 1, overflow: 'hidden' },
         '& .react-flow__controls-button': {
           bgcolor: 'background.paper', color: 'text.primary', borderBottom: '1px solid', borderColor: 'divider',

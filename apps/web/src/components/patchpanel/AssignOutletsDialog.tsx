@@ -192,7 +192,13 @@ export function AssignOutletsDialog({ open, onClose, panel, rooms, outlets, canC
         {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>{error}</Alert>}
 
         <Typography variant="subtitle2" sx={{ mb: 1 }}>Ausfüllhilfe: Bezeichnungen</Typography>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'flex-start' }} sx={{ mb: 2 }}>
+        <Stack
+          direction={{ xs: 'column', md: 'row' }}
+          spacing={1.5}
+          sx={{
+            alignItems: { md: 'flex-start' },
+            mb: 2
+          }}>
           <TextField size="small" label="Präfix" value={prefix} placeholder="z. B. D-214-" sx={{ flex: 1 }}
             onChange={(e) => setPrefix(e.target.value)} />
           <TextField size="small" label="Start" type="number" value={start} sx={{ width: { md: 90 } }}
@@ -200,9 +206,13 @@ export function AssignOutletsDialog({ open, onClose, panel, rooms, outlets, canC
           <TextField size="small" label="Stellen" type="number" value={padding} sx={{ width: { md: 90 } }}
             onChange={(e) => setPadding(e.target.value)} />
           <TextField size="small" label="Ports von" type="number" value={from} sx={{ width: { md: 100 } }}
-            inputProps={{ min: 1, max }} onChange={(e) => setFrom(e.target.value)} />
+            onChange={(e) => setFrom(e.target.value)} slotProps={{
+            htmlInput: { min: 1, max }
+          }} />
           <TextField size="small" label="bis" type="number" value={to} sx={{ width: { md: 90 } }}
-            inputProps={{ min: 1, max }} onChange={(e) => setTo(e.target.value)} />
+            onChange={(e) => setTo(e.target.value)} slotProps={{
+            htmlInput: { min: 1, max }
+          }} />
           <Button startIcon={<AutoFixHighIcon />} onClick={applyPattern} sx={{ flexShrink: 0 }}>
             Muster ausfüllen
           </Button>
@@ -216,7 +226,9 @@ export function AssignOutletsDialog({ open, onClose, panel, rooms, outlets, canC
             <ToggleButton value="groups">Raumgruppen</ToggleButton>
           </ToggleButtonGroup>
           {roomMode === 'single' ? (
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{
+              alignItems: { sm: 'center' }
+            }}>
               <Box sx={{ flex: 1 }}>
                 <RoomSelect rooms={allRooms} options={roomOpts} value={singleRoom} onChange={setSingleRoom}
                   allowCreate={canCreateRoom} onCreated={addRoom} />
@@ -230,7 +242,9 @@ export function AssignOutletsDialog({ open, onClose, panel, rooms, outlets, canC
               <Box><Button onClick={applyRooms} disabled={groups.length === 0}>Räume übernehmen</Button></Box>
             </Stack>
           )}
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             Die Ausfüllhilfen setzen nur Zeilen mit Aktion „Neue Datendose"; jede Zeile bleibt danach einzeln änderbar.
           </Typography>
         </Stack>
@@ -261,19 +275,25 @@ export function AssignOutletsDialog({ open, onClose, panel, rooms, outlets, canC
                         ? <EntityLink to={`/outlets/${p.outlet.id}`}>{p.outlet.label}</EntityLink>
                         : p.linkedPanelPort
                           ? <Chip size="small" variant="outlined" label={`Strecke → ${p.linkedPanelPort.patchPanel?.name ?? 'Patchfeld'} ${p.linkedPanelPort.number}`} />
-                          : <Typography variant="body2" color="text.secondary">–</Typography>}
+                          : <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>–</Typography>}
                     </TableCell>
                     <TableCell>
                       {editable ? (
                         <TextField select size="small" fullWidth value={r.action}
-                          inputProps={{ 'aria-label': `Aktion Port ${p.number}` }}
-                          onChange={(e) => setRow(p.number, { action: e.target.value as RowAction })}>
+                          onChange={(e) => setRow(p.number, { action: e.target.value as RowAction })}
+                          slotProps={{
+                            htmlInput: { 'aria-label': `Aktion Port ${p.number}` }
+                          }}>
                           <MenuItem value="keep">Keine</MenuItem>
                           <MenuItem value="existing">Bestehende Datendose</MenuItem>
                           <MenuItem value="new">Neue Datendose</MenuItem>
                         </TextField>
                       ) : (
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {p.outlet ? 'bereits verknüpft (im Port-Drawer trennen)' : 'Strecke – keine Datendose möglich'}
                         </Typography>
                       )}
@@ -288,8 +308,10 @@ export function AssignOutletsDialog({ open, onClose, panel, rooms, outlets, canC
                       )}
                       {editable && r.action === 'new' && (
                         <TextField size="small" fullWidth label="Bezeichnung" value={r.label} required
-                          inputProps={{ 'aria-label': `Bezeichnung Port ${p.number}` }}
-                          onChange={(e) => setRow(p.number, { label: e.target.value })} />
+                          onChange={(e) => setRow(p.number, { label: e.target.value })}
+                          slotProps={{
+                            htmlInput: { 'aria-label': `Bezeichnung Port ${p.number}` }
+                          }} />
                       )}
                     </TableCell>
                     <TableCell>
@@ -299,7 +321,9 @@ export function AssignOutletsDialog({ open, onClose, panel, rooms, outlets, canC
                           allowCreate={canCreateRoom} onCreated={addRoom} />
                       )}
                       {editable && r.action === 'existing' && r.outletId !== '' && (
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {freeOutlets.find((o) => o.id === r.outletId)?.room?.name ?? '–'}
                         </Typography>
                       )}
@@ -307,9 +331,13 @@ export function AssignOutletsDialog({ open, onClose, panel, rooms, outlets, canC
                     {preview && (
                       <TableCell>
                         {pv && (
-                          <Stack direction="row" spacing={1} alignItems="center">
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
                             <BulkStatusChip status={pv.status} />
-                            <Typography variant="caption" color="text.secondary">{pv.reason ?? pv.outletLabel ?? ''}</Typography>
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>{pv.reason ?? pv.outletLabel ?? ''}</Typography>
                           </Stack>
                         )}
                       </TableCell>

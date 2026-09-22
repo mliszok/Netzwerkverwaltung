@@ -169,7 +169,9 @@ export function Outlets() {
               aria-pressed={connectedOnly}
             />
             {q.data && (
-              <Typography variant="body2" color="text.secondary">{filtered.length} von {q.data.length} Datendosen</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{filtered.length} von {q.data.length} Datendosen</Typography>
             )}
           </>
         )}

@@ -80,8 +80,10 @@ export function BulkOutletFields({ rooms, onChange, allowCreateRoom = false, ini
         value={text}
         onChange={(e) => { setManual(true); setManualText(e.target.value); }}
         multiline minRows={4} maxRows={12} fullWidth
-        inputProps={{ 'aria-label': 'Bezeichnungen, eine je Zeile' }}
         helperText="Eine Bezeichnung pro Zeile – aus dem Muster erzeugt und frei editierbar"
+        slotProps={{
+          htmlInput: { 'aria-label': 'Bezeichnungen, eine je Zeile' }
+        }}
       />
     </Stack>
   );

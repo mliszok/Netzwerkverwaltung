@@ -1,6 +1,6 @@
 {
   "name": "@netzwerkverwaltung/updater",
-  "version": "1.49.1",
+  "version": "1.50.0",
   "private": true,
   "description": "Separater, interner Update-Dienst fuer Netzwerkverwaltung"
 }

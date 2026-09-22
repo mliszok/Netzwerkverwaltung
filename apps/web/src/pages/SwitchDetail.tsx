@@ -226,9 +226,19 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
       {/* Grafische Switchansicht */}
       <Card sx={{ mb: 2, bgcolor: 'background.default' }}>
         <CardContent>
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5, flexWrap: 'wrap', rowGap: 1 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              mb: 1.5,
+              flexWrap: 'wrap',
+              rowGap: 1
+            }}>
             <Typography variant="h6" component="h2" sx={{ flex: 1 }}>
-              Ports <Typography component="span" variant="body2" color="text.secondary">({sw.ports?.length ?? 0})</Typography>
+              Ports <Typography component="span" variant="body2" sx={{
+              color: "text.secondary"
+            }}>({sw.ports?.length ?? 0})</Typography>
             </Typography>
             {(sw.ports?.length ?? 0) > 0 && (
               <ToggleButtonGroup
@@ -262,7 +272,9 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
             />
           )}
           {(sw.ports?.length ?? 0) === 0 ? (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Dieser Netzwerkknoten hat noch keine Ports. Die Portanzahl lässt sich über „Bearbeiten" setzen.
             </Typography>
           ) : view === 'table' ? (

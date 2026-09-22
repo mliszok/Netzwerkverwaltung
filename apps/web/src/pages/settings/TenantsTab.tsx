@@ -56,7 +56,12 @@ export default function TenantsTab() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack
+        direction="row"
+        sx={{
+          alignItems: "center",
+          mb: 2
+        }}>
         <Typography variant="h6" component="h2">Mandanten</Typography>
         <Box sx={{ flex: 1 }} />
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>Neuer Mandant</Button>
@@ -89,8 +94,10 @@ export default function TenantsTab() {
                             size="small"
                             checked={t.patchPlanningEnabled}
                             disabled={toggleFeature.isPending}
-                            inputProps={{ 'aria-label': `Patchplanung für ${t.name}` }}
                             onChange={(e) => toggleFeature.mutate({ id: t.id, patchPlanningEnabled: e.target.checked })}
+                            slotProps={{
+                              input: { 'aria-label': `Patchplanung für ${t.name}` }
+                            }}
                           />
                         </Tooltip>
                       </TableCell>

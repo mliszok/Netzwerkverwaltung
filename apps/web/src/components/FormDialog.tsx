@@ -1,7 +1,7 @@
 import type { FormEvent, ReactNode } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions, Button, Alert, CircularProgress, Box,
-  useMediaQuery, useTheme, type Breakpoint,
+  useMediaQuery, useTheme, type Breakpoint, type DialogProps,
 } from '@mui/material';
 
 interface FormDialogProps {
@@ -38,12 +38,26 @@ export function FormDialog({
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  // Der Paper-Slot des Dialogs ist als <div> typisiert, auch wenn er ueber
+  // `component: 'form'` als Formular gerendert wird. Seit MUI 9 passt der
+  // Handler deshalb nicht mehr auf FormEvent<HTMLFormElement>. Wir brauchen vom
+  // Ereignis ohnehin nur preventDefault und stopPropagation.
+  const handleSubmit = (e: FormEvent<HTMLElement>) => {
     e.preventDefault();
     // React reicht Submit-Events durch Portale an äußere Formulare weiter – hier stoppen.
     e.stopPropagation();
     if (!loading) void onSubmit();
   };
+
+  // Der Dialog rendert seine Flaeche als Formular, damit Enter absendet. MUI
+  // typisiert diesen Slot aber fest als <div>, sodass `onSubmit` und
+  // `noValidate` dort unbekannt sind. Die Zusicherung haelt das an einer Stelle
+  // fest, statt sie ueber die Aufrufstellen zu verteilen.
+  const paperAlsFormular = {
+    component: 'form',
+    onSubmit: handleSubmit,
+    noValidate: true,
+  } as NonNullable<DialogProps['slotProps']>['paper'];
 
   return (
     <Dialog
@@ -52,8 +66,8 @@ export function FormDialog({
       maxWidth={maxWidth}
       fullWidth
       fullScreen={fullScreen}
-      PaperProps={{ component: 'form', onSubmit: handleSubmit, noValidate: true }}
       aria-labelledby="form-dialog-title"
+      slotProps={{ paper: paperAlsFormular }}
     >
       <DialogTitle id="form-dialog-title">{title}</DialogTitle>
       <DialogContent sx={{ pt: 2 }}>

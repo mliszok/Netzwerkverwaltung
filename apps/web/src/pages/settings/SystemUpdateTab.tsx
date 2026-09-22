@@ -8,6 +8,7 @@ import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import { api } from '../../api/client';
 import { errorMessage, formatDateTime } from '../../lib/format';
 import { systemUpdateQueryKey, isObsoleteFailure, useSystemUpdateStatus } from '../../lib/systemUpdate';
+import { APP_VERSION } from '../../version';
 
 /** Tab „Updates" (Admin): Prüfung und Installation über den internen Dienst nv-updater. */
 export default function SystemUpdateTab() {
@@ -46,7 +47,12 @@ export default function SystemUpdateTab() {
   // Ein fehlgeschlagener Auftrag bleibt dauerhaft in der Statusdatei des
   // Updaters stehen; siehe isObsoleteFailure.
   const failed = data?.job?.state === 'failed' && !isObsoleteFailure(data.job, data.currentVersion);
-  const success = data?.job?.state === 'success';
+  // Der Hinweis "bitte neu laden" gilt nur, solange dieser Browser noch die
+  // alte Oberflaeche ausfuehrt. Nach dem Neuladen stimmt die eincompilierte
+  // APP_VERSION mit der installierten ueberein - dann ist der Hinweis erledigt.
+  // Ohne diese Bedingung bliebe er stehen, weil der Updater den letzten
+  // Auftrag dauerhaft in seiner Statusdatei haelt (wie bei isObsoleteFailure).
+  const success = data?.job?.state === 'success' && APP_VERSION !== data.currentVersion;
   const lastChecked = data?.lastCheckedAt ? formatDateTime(data.lastCheckedAt) : 'noch nicht geprüft';
 
   return (
@@ -55,13 +61,16 @@ export default function SystemUpdateTab() {
         <CardContent>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
-            justifyContent="space-between"
-            alignItems={{ xs: 'stretch', sm: 'flex-start' }}
             spacing={2}
-          >
+            sx={{
+              justifyContent: "space-between",
+              alignItems: { xs: 'stretch', sm: 'flex-start' }
+            }}>
             <Box>
               <Typography variant="h6">Anwendungsupdates</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Prüfung und Installation erfolgen über den getrennten, internen Dienst nv-updater.
               </Typography>
             </Box>
@@ -86,7 +95,9 @@ export default function SystemUpdateTab() {
           )}
           {data?.configured && (
             <Stack spacing={2} sx={{ mt: 2 }}>
-              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              <Stack direction="row" spacing={1} useFlexGap sx={{
+                flexWrap: "wrap"
+              }}>
                 <Chip label={`Installiert: ${data.currentVersion}`} />
                 <Chip label={`Updater: ${data.updaterVersion ?? 'unbekannt'}`} variant="outlined" />
                 {data.latest && (
@@ -96,7 +107,9 @@ export default function SystemUpdateTab() {
                   />
                 )}
               </Stack>
-              <Typography variant="caption" color="text.secondary">Letzte Prüfung: {lastChecked}</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>Letzte Prüfung: {lastChecked}</Typography>
               {data.updateAvailable && data.latest && !running && (
                 <Alert
                   severity="warning"
@@ -112,7 +125,9 @@ export default function SystemUpdateTab() {
                 <Box>
                   <Alert severity="info">{data.job?.message ?? 'Update wird ausgeführt …'}</Alert>
                   <LinearProgress sx={{ mt: 1 }} />
-                  <Typography variant="caption" color="text.secondary">Phase: {data.job?.stage ?? 'Vorbereitung'}</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>Phase: {data.job?.stage ?? 'Vorbereitung'}</Typography>
                 </Box>
               )}
               {failed && <Alert severity="error">{data.job?.message ?? 'Das Update ist fehlgeschlagen.'}</Alert>}

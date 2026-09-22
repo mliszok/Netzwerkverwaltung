@@ -101,7 +101,12 @@ export function OutletImportDialog({ open, onClose, onImported }: {
       aria-labelledby="outlet-import-title">
       <DialogTitle id="outlet-import-title">Datendosen importieren (CSV)</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 2
+          }}>
           Kopfzeile <code>label;raum;beschreibung</code> (Semikolon-getrennt; Aliasse „bezeichnung", „room", „description").
           Der Raum wird über seinen Namen gefunden – bei mehrdeutigen Namen bitte Gebäude/Etage ergänzen, z. B.
           „Raum 101 (Haus A, 1. OG)". Ohne Raum wird die Datendose ohne Raum angelegt. Doppelte Bezeichnungen im selben
@@ -109,7 +114,14 @@ export function OutletImportDialog({ open, onClose, onImported }: {
         </Typography>
         {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>{error}</Alert>}
 
-        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{
+            flexWrap: "wrap",
+            mb: 2
+          }}>
           <Button startIcon={<DownloadIcon />} size="small" onClick={downloadTemplate}>Vorlage herunterladen</Button>
           <Button startIcon={<UploadFileIcon />} size="small" disabled={busy} onClick={() => fileRef.current?.click()}>
             CSV-Datei wählen
@@ -122,9 +134,11 @@ export function OutletImportDialog({ open, onClose, onImported }: {
         <TextField
           label="CSV-Inhalt" value={csv} multiline minRows={6} maxRows={14} fullWidth
           placeholder={'label;raum;beschreibung\nD-101-01;Raum 101;Dose links neben der Tür'}
-          inputProps={{ spellCheck: false, style: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 13 } }}
           onChange={(e) => { setCsv(e.target.value); setResult(null); }}
           helperText="Dateiinhalt – hier auch direkt einfügbar oder korrigierbar"
+          slotProps={{
+            htmlInput: { spellCheck: false, style: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 13 } }
+          }}
         />
 
         {result && (

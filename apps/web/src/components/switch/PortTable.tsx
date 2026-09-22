@@ -89,8 +89,16 @@ export function PortTable({ sw, ports, vlans, canEdit, draft }: PortTableProps) 
   return (
     <Box>
       {canEdit && (
-        <Stack direction="row" spacing={1} alignItems="center"
-          sx={{ mb: 1, flexWrap: 'wrap', rowGap: 1, displayPrint: 'none' }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "center",
+            mb: 1,
+            flexWrap: 'wrap',
+            rowGap: 1,
+            displayPrint: 'none'
+          }}>
           <Chip
             size="small" color={dirty ? 'warning' : 'default'} variant={dirty ? 'filled' : 'outlined'}
             label={dirty ? plural(items.length, 'Änderung', 'Änderungen') : 'Keine Änderungen'}
@@ -99,7 +107,13 @@ export function PortTable({ sw, ports, vlans, canEdit, draft }: PortTableProps) 
           {conflicts.size > 0 && (
             <Chip size="small" color="error" label={plural(conflicts.size, 'Konflikt', 'Konflikte')} />
           )}
-          <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 200 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              flex: 1,
+              minWidth: 200
+            }}>
             Tab: nächste Zelle · Enter: gleiche Spalte, nächste Zeile
           </Typography>
           <Button size="small" startIcon={<UndoIcon />} disabled={!dirty || busy} onClick={() => { reset(); setError(undefined); }}>

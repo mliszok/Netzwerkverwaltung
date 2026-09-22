@@ -83,7 +83,9 @@ function SubnetDetailRow({ subnetId, open, onEditReservation }: {
               </Alert>
             )}
             {data.used.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">Keine belegten Adressen in diesem Netz.</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>Keine belegten Adressen in diesem Netz.</Typography>
             ) : (
               <ScrollTable size="small" aria-label="Belegte Adressen">
                 <TableHead>
@@ -146,8 +148,14 @@ function ReservationsCard({ crud, onCreateDevice }: {
 
   return (
     <Box component="section" aria-labelledby="reservations-title" sx={{ mt: 4 }}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}
-        sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        sx={{
+          alignItems: { xs: 'stretch', sm: 'center' },
+          mb: 2,
+          flexWrap: 'wrap',
+          gap: 1
+        }}>
         <Typography id="reservations-title" variant="h6" component="h2">IP-Reservierungen</Typography>
         <Box sx={{ flex: 1 }} />
         {canWrite && (
@@ -225,8 +233,10 @@ function ReservationsCard({ crud, onCreateDevice }: {
           <TextField label="IP-Adresse" value={form.ipAddress} required fullWidth
             // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
             autoFocus placeholder="192.168.10.50"
-            inputProps={{ inputMode: 'decimal' }}
-            onChange={(e) => patch({ ipAddress: e.target.value })} />
+            onChange={(e) => patch({ ipAddress: e.target.value })}
+            slotProps={{
+              htmlInput: { inputMode: 'decimal' }
+            }} />
           <TextField label="Hostname / Zweck (optional)" value={form.hostname} fullWidth
             onChange={(e) => patch({ hostname: e.target.value })} />
           <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
