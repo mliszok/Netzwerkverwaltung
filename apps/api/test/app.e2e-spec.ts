@@ -1,6 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { unzipSync, strFromU8 } from 'fflate';
 import * as bcrypt from 'bcryptjs';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -36,6 +37,22 @@ describe('Netzwerkverwaltung API (e2e)', () => {
     const r = request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${token}`).send(body);
     return tenant !== undefined ? r.set('X-Tenant-Id', String(tenant)) : r;
   };
+  // Der Backup-Export liefert ein ZIP. Ohne eigenen Parser wuerde supertest den
+  // Body als Zeichenkette behandeln und die Binaerdaten unbrauchbar machen.
+  const getBinary = (path: string, token: string, tenant: number) =>
+    get(path, token, tenant)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
+  const postFile = (path: string, token: string, file: Buffer, name: string, tenant: number) =>
+    request(app.getHttpServer())
+      .post(path)
+      .set('Authorization', `Bearer ${token}`)
+      .set('X-Tenant-Id', String(tenant))
+      .attach('file', file, name);
   const patch = (path: string, token: string, body: object, tenant?: number) => {
     const r = request(app.getHttpServer()).patch(path).set('Authorization', `Bearer ${token}`).send(body);
     return tenant !== undefined ? r.set('X-Tenant-Id', String(tenant)) : r;
@@ -641,12 +658,13 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       );
       await post('/api/patchpanels', adminToken, { name: 'pp-backup', medium: 'FIBER', portCount: 2 }, t1).expect(201);
 
-      const exported = await get(`/api/backup/tenant/${t1}/export`, adminToken, t1).expect(200);
-      // SNMP-Secrets dürfen NICHT im JSON stehen.
-      const dump = JSON.stringify(exported.body);
-      expect(dump).not.toMatch(/snmpCommunityEnc|snmpV3AuthKeyEnc|snmpV3PrivKeyEnc/);
+      const exported = await getBinary(`/api/backup/tenant/${t1}/export`, adminToken, t1).expect(200);
+      const archiv = exported.body as Buffer;
+      // Im Archiv liegt backup.json; SNMP-Secrets duerfen dort NICHT auftauchen.
+      const backupJson = strFromU8(unzipSync(new Uint8Array(archiv))['backup.json']);
+      expect(backupJson).not.toMatch(/snmpCommunityEnc|snmpV3AuthKeyEnc|snmpV3PrivKeyEnc/);
 
-      const imp = await post('/api/backup/import', adminToken, { backup: exported.body }, t1).expect(201);
+      const imp = await postFile('/api/backup/import', adminToken, archiv, 'backup.zip', t1).expect(201);
       const newTenantId = imp.body.tenantId as number;
       expect(newTenantId).toBeTruthy();
 
@@ -746,8 +764,10 @@ describe('Netzwerkverwaltung API (e2e)', () => {
 
   describe('Geführte Workflows', () => {
     it('Backup-Vorschau meldet Mandant/Counts (valid) und falsche Version (invalid)', async () => {
-      const exported = await get(`/api/backup/tenant/${t1}/export`, adminToken, t1).expect(200);
-      const ok = await post('/api/backup/preview', adminToken, { backup: exported.body }, t1).expect(200);
+      const exported = await getBinary(`/api/backup/tenant/${t1}/export`, adminToken, t1).expect(200);
+      const ok = await postFile('/api/backup/preview', adminToken, exported.body as Buffer, 'backup.zip', t1).expect(
+        200,
+      );
       expect(ok.body.valid).toBe(true);
       expect(ok.body.tenantName).toBe('T1');
       expect(typeof ok.body.counts.switches).toBe('number');

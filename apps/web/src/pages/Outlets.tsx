@@ -43,6 +43,7 @@ import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
+import { SavedViews, viewFlag, viewId, viewText } from '../components/SavedViews';
 import { BulkOutletFields, type BulkOutletData } from '../components/BulkOutletFields';
 import { GroupRow } from '../components/GroupRow';
 import { PageHeader } from '../components/PageHeader';
@@ -232,6 +233,15 @@ export function Outlets() {
               variant={connectedOnly ? 'filled' : 'outlined'}
               onClick={() => setConnectedOnly(!connectedOnly)}
               aria-pressed={connectedOnly}
+            />
+            <SavedViews
+              scope="outlets"
+              fields={{
+                site: viewId(siteId, setSiteId),
+                search: viewText(search, setSearch),
+                defectiveOnly: viewFlag(defectiveOnly, setDefectiveOnly),
+                connectedOnly: viewFlag(connectedOnly, setConnectedOnly),
+              }}
             />
             {q.data && (
               <Typography

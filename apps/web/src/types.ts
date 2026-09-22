@@ -12,6 +12,11 @@ export interface Tenant {
   id: number;
   name: string;
   patchPlanningEnabled: boolean;
+  // Zeitgesteuerter Topologie-Scan (SNMP/LLDP); Intervall in Stunden (1–168).
+  // `topologyScanLastRun` setzt ausschließlich der Planer im Backend.
+  topologyScanEnabled?: boolean;
+  topologyScanInterval?: number;
+  topologyScanLastRun?: string | null;
   _count?: {
     sites: number;
     buildings: number;
@@ -296,6 +301,10 @@ export interface TopologyScan {
     switchesScanned: number;
     linksFound: number;
     errors: { switchId: number; hostname: string; error: string }[];
+    /** true = zeitgesteuerter Lauf (kein Benutzer hat ihn ausgelöst). */
+    automatic?: boolean;
+    /** Kennzahlen des Soll/Ist-Abgleichs direkt nach diesem Lauf. */
+    drift?: { undocumented: number; missing: number; unknownNeighbors: number };
   } | null;
   links?: NeighborLink[];
 }
@@ -547,4 +556,17 @@ export interface PatchPlan {
   createdAt: string;
   updatedAt: string;
   _count?: { items: number };
+}
+
+// Benannte, serverseitig gespeicherte Ansicht (Filterzustand) einer Listenseite.
+// `state` ist bewusst formfrei: Welche Filter eine Seite kennt, entscheidet die
+// Oberfläche (siehe components/SavedViews.tsx); das Backend speichert nur.
+export interface SavedView {
+  id: number;
+  /** Listenseite, z. B. 'devices'. */
+  scope: string;
+  name: string;
+  state: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
 }

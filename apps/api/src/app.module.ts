@@ -33,6 +33,7 @@ import { TopologyModule } from './topology/topology.module';
 import { HealthModule } from './health/health.module';
 import { MetricsModule } from './common/metrics/metrics.module';
 import { SystemUpdateModule } from './system-update/system-update.module';
+import { SavedViewsModule } from './saved-views/saved-views.module';
 
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -82,6 +83,7 @@ import { PrismaExceptionFilter } from './common/prisma/prisma-exception.filter';
     HealthModule,
     MetricsModule,
     SystemUpdateModule,
+    SavedViewsModule,
   ],
   providers: [
     // Rate-Limit zuerst (greift auch fuer @Public-Routen wie /auth/login),

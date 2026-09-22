@@ -19,10 +19,11 @@ Anwendersicht (Stand v1.45). Sie setzt voraus, dass die Anwendung bereits läuft
 - [10. QR-Etiketten](#10-qr-etiketten)
 - [11. Patchplanung](#11-patchplanung)
 - [12. Export & Dokumentation](#12-export--dokumentation)
-- [13. Einstellungen](#13-einstellungen)
-- [14. Tipps & häufige Fragen](#14-tipps--häufige-fragen)
-- [15. Tastaturbedienung](#15-tastaturbedienung)
-- [16. Begriffe (Glossar)](#16-begriffe-glossar)
+- [13. Zeitgesteuerter Topologie-Scan](#13-zeitgesteuerter-topologie-scan)
+- [14. Einstellungen](#14-einstellungen)
+- [15. Tipps & häufige Fragen](#15-tipps--häufige-fragen)
+- [16. Tastaturbedienung](#16-tastaturbedienung)
+- [17. Begriffe (Glossar)](#17-begriffe-glossar)
 
 ---
 
@@ -260,6 +261,28 @@ Schritt ändern. Nicht angehakte Felder bleiben unverändert.
 
 ---
 
+### 5.7 Gespeicherte Ansichten
+
+Auf allen Listenseiten lassen sich die eingestellten Filter unter einem Namen
+speichern und später mit einem Klick wieder laden – etwa „Defekte Dosen im
+Rathaus" oder „Drucker Verwaltung".
+
+- Filter wie gewohnt einstellen, dann auf das **Speichern-Symbol** neben dem
+  Feld **Ansicht** klicken und einen Namen vergeben.
+- Über das Feld **Ansicht** wird eine gespeicherte Ansicht geladen; die leere
+  Auswahl setzt die Filter zurück.
+- Vorhandene Ansichten lassen sich **umbenennen** und **löschen**. Wird ein
+  bereits vergebener Name verwendet, fragt die Anwendung nach, ob die
+  vorhandene Ansicht mit den aktuellen Filtern überschrieben werden soll.
+- Sobald ein Filter von Hand geändert wird, springt die Auswahl von selbst auf
+  „ohne Ansicht" zurück – die gespeicherte Ansicht bleibt unverändert.
+
+Ansichten gehören **Ihnen persönlich** und gelten je Mandant: Andere Benutzer
+sehen sie nicht, und beim Wechsel des Mandanten erscheinen dessen eigene
+Ansichten.
+
+---
+
 ## 6. Die Verbindungskette
 
 Kernidee der Anwendung ist die durchgängige Dokumentation der physischen
@@ -439,7 +462,31 @@ Ablage.
 
 ---
 
-## 13. Einstellungen
+## 13. Zeitgesteuerter Topologie-Scan
+
+Der Abgleich zwischen dokumentierter und tatsächlicher Verkabelung lässt sich
+automatisch laufen lassen, statt ihn von Hand anzustoßen.
+
+- **Einschalten** unter **Einstellungen → SNMP** (nur Administrator): Schalter
+  **„Zeitgesteuerten Scan aktivieren"**, dazu das **Intervall in Stunden**
+  (1 bis 168, also bis zu einer Woche). Standardmäßig ist die Funktion **aus**.
+- Der Zeitpunkt des letzten automatischen Laufs steht daneben.
+- Die Läufe brauchen hinterlegte SNMP-Zugangsdaten – ohne sie findet der Scan
+  nichts.
+
+**Wo Abweichungen auftauchen:** Meldet ein Lauf Unterschiede zwischen Soll und
+Ist, erscheint ein Hinweis **„Topologie weicht ab"** in der
+[Konsistenzprüfung](#4-dashboard--konsistenzprüfung); ein Klick führt direkt in
+die Soll/Ist-Ansicht der Topologie. Jeder automatische Lauf wird zusätzlich im
+**Audit-Log** festgehalten.
+
+Es werden bewusst **keine E-Mails** verschickt: Die Anwendung kennt keinen
+Mailversand, und ein Hinweis, der unbemerkt im Spam landet, wäre schlechter als
+einer, der beim nächsten Öffnen sichtbar ist.
+
+---
+
+## 14. Einstellungen
 
 Über **Einstellungen** (Zahnrad in der Kopfzeile) stehen je nach Rolle
 folgende Reiter bereit. Der aktive Reiter steht in der Adresse (`?tab=…`) und
@@ -455,11 +502,14 @@ lässt sich so direkt verlinken:
 - **Mandanten** *(nur Administrator)* – Mandanten verwalten und u. a. die
   **Patchplanung pro Mandant** aktivieren/deaktivieren.
 - **SNMP** *(nur Administrator)* – SNMP-Standardzugangsdaten des Mandanten
-  (v2c/v3), die Netzwerkknoten erben können.
-- **Sicherung** *(nur Administrator)* – Mandanten-Export als JSON und
-  geführter Import: erst **Vorschau mit Strukturprüfung** (Zähler je
-  Objekttyp, Befundliste), dann Import als **neuer Mandant**. Nicht enthalten:
-  Benutzer, Audit-Log, Rack-Fotos (siehe [BACKUP.md](BACKUP.md)).
+  (v2c/v3), die Netzwerkknoten erben können. Dort lässt sich außerdem der
+  **zeitgesteuerte Topologie-Scan** einschalten (siehe unten).
+- **Sicherung** *(nur Administrator)* – Mandanten-Export als **ZIP-Datei**
+  (Daten und Rack-Fotos) und geführter Import: erst **Vorschau mit
+  Strukturprüfung** (Zähler je Objekttyp, Befundliste, Anzahl der Fotos), dann
+  Import als **neuer Mandant**. Ältere Sicherungen im reinen JSON-Format
+  lassen sich unverändert weiter einspielen. Nicht enthalten: Benutzer und
+  Audit-Log (siehe [BACKUP.md](BACKUP.md)).
 - **Audit** *(nur Administrator)* – Aufbewahrungsdauer des Audit-Logs.
 - **Betrieb** *(nur Administrator)* – Systemzustand und Betriebsmetriken.
 - **Updates** *(nur Administrator, falls nv-updater eingerichtet ist)* – neue
@@ -471,7 +521,7 @@ lässt sich so direkt verlinken:
 
 ---
 
-## 14. Tipps & häufige Fragen
+## 15. Tipps & häufige Fragen
 
 **Ich sehe keine „Neu"-/„Löschen"-Schaltflächen.**
 Deine Rolle reicht dafür nicht aus (siehe [Rollen](#2-rollen--berechtigungen)).
@@ -507,7 +557,7 @@ Auf dem Dashboard unter „Zuletzt geöffnet" (pro Mandant, die letzten fünf).
 
 ---
 
-## 15. Tastaturbedienung
+## 16. Tastaturbedienung
 
 - **Enter** sendet jeden Dialog (in mehrzeiligen Feldern erzeugt Enter eine
   neue Zeile).
@@ -525,7 +575,7 @@ Auf dem Dashboard unter „Zuletzt geöffnet" (pro Mandant, die letzten fünf).
 
 ---
 
-## 16. Begriffe (Glossar)
+## 17. Begriffe (Glossar)
 
 | Begriff                   | Bedeutung                                                                                   |
 | ------------------------- | ------------------------------------------------------------------------------------------- |

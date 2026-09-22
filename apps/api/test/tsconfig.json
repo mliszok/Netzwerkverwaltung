@@ -3,7 +3,11 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "incremental": false
+    "incremental": false,
+    // Die Einbindung umfasst test/ UND ../src/. Ohne ausdrueckliches Wurzel-
+    // verzeichnis leitet TypeScript es aus der Projektdatei ab und meldet fuer
+    // jede Datei unter src/ ein TS6059 ("not under rootDir").
+    "rootDir": ".."
   },
   "include": ["./**/*.ts", "../src/**/*.ts"]
 }

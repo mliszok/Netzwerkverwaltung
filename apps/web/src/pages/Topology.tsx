@@ -614,6 +614,8 @@ export function Topology() {
                         {scan.finishedAt && (
                           <Chip size="small" variant="outlined" label={formatDateTime(scan.finishedAt)} />
                         )}
+                        {/* Zeitgesteuerte Läufe kenntlich machen – sie erscheinen ohne Zutun in der Liste. */}
+                        {scan.summary.automatic && <Chip size="small" variant="outlined" label="automatisch" />}
                       </Stack>
                     )}
                     {scan?.summary?.errors?.length ? (

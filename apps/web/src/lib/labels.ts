@@ -104,6 +104,7 @@ export const auditObjectTypeLabel: Record<string, string> = {
   Audit: 'Audit-Aufbewahrung',
   Import: 'CSV-Import',
   SnmpDefault: 'SNMP-Standard',
+  SavedViews: 'Gespeicherte Ansicht',
 };
 export const labelAuditObjectType = (t: string): string => auditObjectTypeLabel[t] ?? t;
 
@@ -117,6 +118,7 @@ export const consistencyTypeLabel: Record<string, string> = {
   GERAET_OHNE_DOSE: 'Gerät ohne Datendose',
   MAC_DOPPELT: 'MAC-Adresse doppelt',
   IP_DOPPELT: 'IP-Adresse doppelt',
+  TOPOLOGIE_ABWEICHUNG: 'Topologie weicht ab',
 };
 export const labelConsistencyType = (t: string): string => consistencyTypeLabel[t] ?? t;
 

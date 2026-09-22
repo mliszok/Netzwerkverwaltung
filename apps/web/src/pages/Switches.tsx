@@ -37,6 +37,7 @@ import { SwitchFormDialog } from '../components/SwitchFormDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
+import { SavedViews, viewId, viewText } from '../components/SavedViews';
 import { GroupRow } from '../components/GroupRow';
 import { PageHeader } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
@@ -162,6 +163,10 @@ export function Switches() {
               label="Netzwerkknoten durchsuchen"
             />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
+            <SavedViews
+              scope="switches"
+              fields={{ site: viewId(siteId, setSiteId), search: viewText(search, setSearch) }}
+            />
             {q.data && (
               <Typography
                 variant="body2"

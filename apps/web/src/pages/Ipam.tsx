@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import {
   Alert,
   Box,
@@ -29,7 +29,10 @@ import DevicesIcon from '@mui/icons-material/Devices';
 import { queryKeys, useDetail, useIpReservations, useSubnets, useVlans } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { numberOrNull, useCrudDialog, type CrudDialog } from '../lib/useCrudDialog';
+import { usePersistentState } from '../lib/usePersistentState';
 import { ScrollTable } from '../components/ScrollTable';
+import { TableSearch, matchesSearch } from '../components/TableSearch';
+import { SavedViews, viewText } from '../components/SavedViews';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PageHeader } from '../components/PageHeader';
@@ -339,6 +342,18 @@ export function Ipam() {
   const { data: vlans } = useVlans({ enabled: canWrite });
   const [open, setOpen] = useState<number | null>(null);
 
+  // Freitextsuche über die Subnetzliste (wie auf den übrigen Listenseiten) –
+  // zugleich der Filterzustand, den eine gespeicherte Ansicht festhält.
+  const [search, setSearch] = usePersistentState<string>('nv_search_ipam', '');
+  const deferredSearch = useDeferredValue(search);
+  const filtered = useMemo(
+    () =>
+      (q.data ?? []).filter((s) =>
+        matchesSearch(deferredSearch, [s.name, s.cidr, s.gateway, s.description, s.vlan?.name]),
+      ),
+    [q.data, deferredSearch],
+  );
+
   const crud = useCrudDialog<Subnet, SubnetForm>({
     endpoint: '/subnets',
     invalidate: [queryKeys.subnets.all, queryKeys.subnets.details],
@@ -388,6 +403,27 @@ export function Ipam() {
       <PageHeader
         title="IP-Adressen"
         subtitle="Subnetze mit Belegung und Konflikten sowie fest reservierte Adressen"
+        filters={
+          <>
+            <TableSearch
+              value={search}
+              onChange={setSearch}
+              placeholder="Name, CIDR, Gateway, VLAN …"
+              label="Subnetze durchsuchen"
+            />
+            <SavedViews scope="ipam" fields={{ search: viewText(search, setSearch) }} />
+            {q.data && (
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                {filtered.length} von {q.data.length} Subnetzen
+              </Typography>
+            )}
+          </>
+        }
         actions={
           canWrite && (
             <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
@@ -413,6 +449,8 @@ export function Ipam() {
                     )
                   }
                 />
+              ) : filtered.length === 0 ? (
+                <EmptyState variant="filtered" onResetFilter={() => setSearch('')} />
               ) : (
                 <ScrollTable size="small" aria-label="Subnetze">
                   <TableHead>
@@ -428,7 +466,7 @@ export function Ipam() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {subnets.map((s) => {
+                    {filtered.map((s) => {
                       const expanded = open === s.id;
                       return (
                         <Fragment key={s.id}>

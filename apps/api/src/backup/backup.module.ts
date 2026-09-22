@@ -12,9 +12,15 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { Prisma, Role } from '@prisma/client';
-import { IsObject } from 'class-validator';
+import { IsObject, IsOptional } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
@@ -22,14 +28,32 @@ import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { NoAudit } from '../common/decorators/no-audit.decorator';
 import { MetricsService } from '../common/metrics/metrics.service';
 import { SUPPORTED_BACKUP_VERSION, validateBackupDocument, type BackupIssue } from './backup-validation';
+import {
+  buildBackupArchive,
+  readBackupFile,
+  toImageType,
+  MAX_ARCHIVE_BYTES,
+  type BackupPhoto,
+  type ReadBackupResult,
+} from './backup-archive';
 
-// Backup eines kompletten Mandanten als JSON (Export/Import). Benutzer und
-// Audit-Log werden bewusst NICHT mit gesichert (Benutzer sind global, E-Mail
-// ist eindeutig → würde beim Import kollidieren). Rack-Fotos (Binärdaten) sind
-// ebenfalls nicht enthalten: sie würden das 5-MB-Body-Limit des Imports
-// sprengen – dafür ist das Voll-Backup (pg_dump) zuständig, siehe BACKUP.md.
+// Backup eines kompletten Mandanten als ZIP-Archiv (`backup.json` + Rack-Fotos
+// unter `photos/`). Benutzer und Audit-Log werden bewusst NICHT mit gesichert
+// (Benutzer sind global, E-Mail ist eindeutig → würde beim Import kollidieren);
+// dafür ist das Voll-Backup (pg_dump) zuständig, siehe BACKUP.md.
+//
+// Import und Vorschau nehmen sowohl das Archiv als auch – wie bisher – eine
+// reine JSON-Datei entgegen (ältere Sicherungen bleiben lesbar): entweder als
+// Datei-Upload (Feld „file", auch JSON) oder als JSON-Body `{ backup: … }`.
 class ImportBackupDto {
-  @IsObject() backup!: Record<string, unknown>;
+  @IsOptional() @IsObject() backup?: Record<string, unknown>;
+}
+
+// Minimal benoetigte Felder der von Multer (Memory-Storage) gelieferten Datei –
+// vermeidet die Abhaengigkeit auf @types/multer (wie beim Rack-Foto-Upload).
+interface UploadedBackupFile {
+  buffer: Buffer;
+  size: number;
 }
 
 // Hilfstyp: Zuordnung alte ID -> neue ID je Entität beim Import.
@@ -63,6 +87,16 @@ function countLists(doc: Row): Record<(typeof COUNT_KEYS)[number], number> {
 
 function formatIssue(i: BackupIssue): string {
   return `${i.path}: ${i.message}`;
+}
+
+/** Rack-IDs, die im Backup-Dokument selbst enthalten sind (Ziel der Fotozuordnung). */
+function rackIdsOf(doc: Row): Set<number> {
+  return new Set((Array.isArray(doc.racks) ? doc.racks : []).map((r: Row) => r.id as number));
+}
+
+/** Für Dateinamen entschärfter Mandantenname. */
+function safeName(name: string): string {
+  return name.replace(/[^\w.-]+/g, '_').slice(0, 60) || 'mandant';
 }
 
 @Injectable()
@@ -146,20 +180,57 @@ export class BackupService {
   }
 
   /**
+   * Export als ZIP-Archiv: `backup.json` plus die Rack-Fotos des Mandanten.
+   * Fotos ohne erkennbaren Bildtyp werden übersprungen (Altbestand).
+   */
+  async exportArchive(tenantId: number) {
+    const doc = await this.export(tenantId);
+    const stored = await this.prisma.rackPhoto.findMany({
+      where: { rack: { tenantId } },
+      select: { rackId: true, mimeType: true, data: true },
+    });
+    const photos: BackupPhoto[] = [];
+    for (const p of stored) {
+      const mimeType = toImageType(p.mimeType);
+      if (!mimeType) {
+        this.logger.warn(`Rack-Foto ${p.rackId} übersprungen: unbekannter Typ „${p.mimeType}".`);
+        continue;
+      }
+      photos.push({ rackId: p.rackId, mimeType, data: new Uint8Array(p.data) });
+    }
+    const date = new Date().toISOString().slice(0, 10);
+    return {
+      fileName: `backup-${safeName(doc.tenant.name)}-${date}.zip`,
+      data: buildBackupArchive(doc, photos),
+      photoCount: photos.length,
+    };
+  }
+
+  /**
    * Vorschau eines Backups vor dem Import (geführter Workflow): prüft Struktur/
    * Version/Verweise und zählt die Datensätze je Typ, ohne etwas anzulegen.
+   * Fotos werden nur gezählt – Fotos zu unbekannten Racks sind ein Hinweis,
+   * kein Fehler.
    */
-  preview(doc: unknown) {
+  preview({ doc, photos, notes }: ReadBackupResult) {
     const issues = validateBackupDocument(doc).map(formatIssue);
     const d = (doc && typeof doc === 'object' ? doc : {}) as Row;
-    if (!Array.isArray(d.sites)) return { valid: false, issues };
+    if (!Array.isArray(d.sites)) return { valid: false, issues, notes };
+    const racks = rackIdsOf(d);
+    const assignable = photos.filter((p) => racks.has(p.rackId)).length;
+    const hints = [...notes];
+    if (photos.length > assignable) {
+      hints.push(`${photos.length - assignable} Foto(s) gehören zu keinem Rack der Sicherung und werden übergangen.`);
+    }
     return {
       valid: issues.length === 0,
       version: d.version ?? null,
       tenantName: d.tenant?.name ?? null,
       exportedAt: d.exportedAt ?? null,
       counts: countLists(d),
+      photos: { total: photos.length, assignable },
       issues,
+      notes: hints,
     };
   }
 
@@ -169,7 +240,7 @@ export class BackupService {
    * Pfadangabe); Datenbankfehler innerhalb der Transaktion werden nicht 1:1
    * an den Client gegeben.
    */
-  async import(doc: unknown) {
+  async import({ doc, photos }: ReadBackupResult) {
     const issues = validateBackupDocument(doc);
     if (issues.length > 0) {
       const shown = issues.slice(0, 5).map(formatIssue).join('; ');
@@ -189,7 +260,7 @@ export class BackupService {
     }
 
     try {
-      return await this.prisma.$transaction(async (tx) => this.importInto(tx, d, name), {
+      return await this.prisma.$transaction(async (tx) => this.importInto(tx, d, name, photos), {
         timeout: 120000,
         maxWait: 120000,
       });
@@ -212,7 +283,7 @@ export class BackupService {
   }
 
   /** Eigentlicher Import innerhalb der Transaktion. Reihenfolge = FK-Abhängigkeiten. */
-  private async importInto(tx: Prisma.TransactionClient, doc: Row, name: string) {
+  private async importInto(tx: Prisma.TransactionClient, doc: Row, name: string, photos: BackupPhoto[]) {
     const tenant = await tx.tenant.create({
       data: { name, patchPlanningEnabled: !!doc.tenant?.patchPlanningEnabled },
     });
@@ -267,6 +338,23 @@ export class BackupService {
         },
       });
       rack[r.id] = c.id;
+    }
+    // Rack-Fotos aus dem Archiv. Die Zuordnung läuft über die IM BACKUP
+    // enthaltene Rack-ID, die hier bereits auf die neu vergebene ID abgebildet
+    // ist (`rack`-Map wie bei allen anderen Verweisen). Fotos zu unbekannten
+    // Racks werden gezählt und gemeldet, brechen den Import aber nicht ab.
+    // `upsert` statt `create`: ein Archiv könnte zwei Dateien zum selben Rack
+    // enthalten (rackId ist eindeutig), die letzte gewinnt.
+    let photosImported = 0;
+    for (const p of photos) {
+      const rackId = rack[p.rackId];
+      if (rackId == null) continue;
+      await tx.rackPhoto.upsert({
+        where: { rackId },
+        create: { rackId, mimeType: p.mimeType, data: p.data },
+        update: { mimeType: p.mimeType, data: p.data },
+      });
+      photosImported++;
     }
     for (const c of list('rackDeviceCategories')) {
       const created = await tx.rackDeviceCategory.create({
@@ -482,7 +570,12 @@ export class BackupService {
       });
     }
 
-    return { tenantId: tid, name, counts: countLists(doc) };
+    return {
+      tenantId: tid,
+      name,
+      counts: countLists(doc),
+      photos: { imported: photosImported, skipped: photos.length - photosImported },
+    };
   }
 }
 
@@ -495,26 +588,41 @@ class BackupController {
     private readonly metrics: MetricsService,
   ) {}
 
+  /**
+   * Eingabe für Vorschau/Import: hochgeladene Datei (ZIP oder JSON) hat Vorrang,
+   * sonst der bisherige JSON-Body `{ backup: … }` (Kompatibilität für Skripte).
+   */
+  private read(file: UploadedBackupFile | undefined, dto: ImportBackupDto): ReadBackupResult {
+    if (file?.buffer) return readBackupFile(file.buffer);
+    if (dto.backup) return { doc: dto.backup, photos: [], notes: [] };
+    throw new BadRequestException('Keine Sicherungsdatei empfangen.');
+  }
+
   // Lesezugriff auf die Massendaten eines Mandanten – als EXPORT protokolliert
   // (DSGVO: Nachvollziehbarkeit, wer wann welchen Mandanten exportiert hat).
+  // Antwort ist ein ZIP-Archiv (backup.json + photos/), deshalb als Datei.
   @Roles(Role.ADMIN)
   @AuditAction('EXPORT')
   @AuditObject('Backup')
   @Get('tenant/:id/export')
-  async export(@Param('id', ParseIntPipe) id: number) {
-    const doc = await this.svc.export(id);
+  async export(@Param('id', ParseIntPipe) id: number, @Res({ passthrough: true }) res: Response) {
+    const { fileName, data } = await this.svc.exportArchive(id);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     this.metrics.inc('backup_export');
-    return doc;
+    return new StreamableFile(data);
   }
 
   // Reine Prüfung ohne Schreibzugriff – kein Audit (und keine Maskierung des
-  // bis zu 5 MB großen Bodys).
+  // großen Bodys). Der FileInterceptor greift nur bei multipart-Anfragen; ein
+  // reiner JSON-Body läuft unverändert durch.
   @Roles(Role.ADMIN)
   @NoAudit()
   @Post('preview')
   @HttpCode(HttpStatus.OK)
-  preview(@Body() dto: ImportBackupDto) {
-    return this.svc.preview(dto.backup);
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ARCHIVE_BYTES, files: 1 } }))
+  preview(@Body() dto: ImportBackupDto, @UploadedFile() file?: UploadedBackupFile) {
+    return this.svc.preview(this.read(file, dto));
   }
 
   // Import legt einen neuen Mandanten an: objectId = neue Mandanten-ID,
@@ -525,8 +633,9 @@ class BackupController {
     newValueFrom: ({ result }) => result,
   })
   @Post('import')
-  async import(@Body() dto: ImportBackupDto) {
-    const res = await this.svc.import(dto.backup);
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ARCHIVE_BYTES, files: 1 } }))
+  async import(@Body() dto: ImportBackupDto, @UploadedFile() file?: UploadedBackupFile) {
+    const res = await this.svc.import(this.read(file, dto));
     this.metrics.inc('backup_import');
     return res;
   }
