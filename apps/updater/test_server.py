@@ -108,5 +108,53 @@ class UpdaterJobStateTests(unittest.TestCase):
         self.assertEqual(job['message'], 'fertig')
 
 
+class DeploymentInstallTests(unittest.TestCase):
+    """Regressionsschutz: Die Skripte im Release-Paket sind 0555.
+
+    Beim ersten Ausrollen landeten sie mit diesen Rechten unter /installation;
+    jedes weitere Update scheiterte danach mit
+    "[Errno 13] Permission denied", weil der Dienst mit cap_drop: ALL laeuft
+    und das fehlende Schreibbit nicht uebergehen darf.
+    """
+
+    def test_install_file_ersetzt_auch_schreibgeschuetzte_datei(self):
+        with tempfile.TemporaryDirectory() as ordner:
+            quelle = Path(ordner, 'neu.sh')
+            quelle.write_text('#!/bin/sh\necho neu\n', encoding='utf-8')
+            quelle.chmod(0o555)
+            ziel = Path(ordner, 'ziel.sh')
+            ziel.write_text('#!/bin/sh\necho alt\n', encoding='utf-8')
+            ziel.chmod(0o555)
+
+            updater.install_file(quelle, ziel)
+
+            self.assertIn('echo neu', ziel.read_text(encoding='utf-8'))
+            self.assertEqual([], [p.name for p in Path(ordner).glob('.*nv-neu*')])
+
+    def test_install_deployment_ueberschreibt_schreibgeschuetzte_skripte(self):
+        with tempfile.TemporaryDirectory() as paket, tempfile.TemporaryDirectory() as ziel:
+            quell_skripte = Path(paket, 'scripts', 'deploy')
+            quell_skripte.mkdir(parents=True)
+            for name in ('update.sh', 'common.sh'):
+                datei = quell_skripte / name
+                datei.write_text(f'# neu {name}\n', encoding='utf-8')
+                datei.chmod(0o555)
+
+            ziel_skripte = Path(ziel, 'scripts', 'deploy')
+            ziel_skripte.mkdir(parents=True)
+            for name in ('update.sh', 'common.sh'):
+                datei = ziel_skripte / name
+                datei.write_text(f'# alt {name}\n', encoding='utf-8')
+                datei.chmod(0o555)
+
+            with patch.object(updater, 'INSTALL_DIR', Path(ziel)):
+                updater.install_deployment(Path(paket))
+
+            for name in ('update.sh', 'common.sh'):
+                inhalt = (ziel_skripte / name).read_text(encoding='utf-8')
+                self.assertEqual(f'# neu {name}\n', inhalt)
+                self.assertTrue((ziel_skripte / name).stat().st_mode & 0o100, 'muss ausfuehrbar bleiben')
+
+
 if __name__ == '__main__':
     unittest.main()

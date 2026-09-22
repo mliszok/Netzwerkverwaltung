@@ -343,17 +343,43 @@ def backup_deployment(destination: Path) -> None:
         shutil.copytree(scripts, destination / "scripts" / "deploy")
 
 
+def install_file(quelle: Path, ziel: Path) -> None:
+    """Eine Datei ersetzen, auch wenn das Ziel schreibgeschuetzt ist.
+
+    Die Skripte im Release-Paket sind bewusst 0555 – lesbar und ausfuehrbar,
+    aber nicht schreibbar. Beim ersten Ausrollen landen sie mit diesen Rechten
+    unter /installation. Ein direktes Ueberschreiben (shutil.copy2) scheitert
+    dann beim naechsten Update an EACCES: Der Dienst laeuft mit cap_drop: ALL
+    und darf Dateirechte auch als Eigentuemer nicht uebergehen.
+
+    Schreiben unter temporaerem Namen mit anschliessendem Umbenennen braucht
+    nur das Schreibrecht am Verzeichnis – und ist zusaetzlich atomar, sodass
+    ein Abbruch keine halb geschriebene Datei hinterlaesst.
+    """
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    temp = ziel.with_name(f".{ziel.name}.nv-neu.{os.getpid()}")
+    try:
+        shutil.copyfile(quelle, temp)
+        shutil.copymode(quelle, temp)
+        os.replace(temp, ziel)
+    finally:
+        if temp.exists():
+            temp.unlink()
+
+
 def install_deployment(source: Path) -> None:
     for relative in DEPLOY_FILES:
         candidate = source / relative
         if candidate.is_file():
-            shutil.copy2(candidate, INSTALL_DIR / relative)
+            install_file(candidate, INSTALL_DIR / relative)
     source_scripts = source / "scripts" / "deploy"
     if not source_scripts.is_dir():
         raise RuntimeError("Deployment-Paket enthält keine Update-Skripte.")
     target_scripts = INSTALL_DIR / "scripts" / "deploy"
     target_scripts.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(source_scripts, target_scripts, dirs_exist_ok=True)
+    for datei in sorted(source_scripts.rglob("*")):
+        if datei.is_file():
+            install_file(datei, target_scripts / datei.relative_to(source_scripts))
     for script in target_scripts.glob("*.sh"):
         script.chmod(script.stat().st_mode | 0o100)
 

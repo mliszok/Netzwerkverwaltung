@@ -302,6 +302,27 @@ Besitzer ab v1.48 selbst und bricht mit einer Anleitung ab, wenn ihm dafuer die
 Rechte fehlen. Auf aelteren Staenden hilft ein Update ueber die Kommandozeile
 (siehe oben), weil es ganz ohne den Updater-Container auskommt.
 
+### Update meldet "Permission denied" bei scripts/deploy
+
+Bis v1.50.0 kopierte der Update-Dienst die Installationsskripte direkt ueber
+die vorhandenen. Die Skripte werden aber bewusst schreibgeschuetzt
+ausgeliefert (Modus 0555), und der Dienst laeuft mit `cap_drop: ALL` – er darf
+das fehlende Schreibbit auch als Eigentuemer nicht uebergehen. Das erste
+Update ueber die Oberflaeche lief deshalb durch, jedes weitere brach ab mit:
+
+```
+[Errno 13] Permission denied: '/installation/scripts/deploy/update.sh'
+```
+
+Ab v1.50.1 schreibt der Dienst unter einem Zwischennamen und benennt um; das
+gelingt auch bei schreibgeschuetzten Dateien. Wer noch auf einem aelteren Stand
+steckt, macht die Skripte einmalig beschreibbar und aktualisiert dann normal:
+
+```sh
+cd /pfad/zur/installation
+chmod u+w scripts/deploy/*.sh
+```
+
 ## Rollback
 
 Ein kontrollierter Container-Rollback auf eine vorhandene Version:
