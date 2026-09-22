@@ -49,8 +49,10 @@ export function RackPositionField({ rackId, units, value, onChange, currentPosit
   }
   if (q.isError) {
     return (
-      <TextField label={label} type="number" value={value} fullWidth disabled={disabled} inputProps={{ min: 1 }}
-        helperText="Freie Positionen konnten nicht geladen werden" onChange={(e) => onChange(e.target.value)} />
+      <TextField label={label} type="number" value={value} fullWidth disabled={disabled} helperText="Freie Positionen konnten nicht geladen werden"
+        onChange={(e) => onChange(e.target.value)} slotProps={{
+        htmlInput: { min: 1 }
+      }} />
     );
   }
   // Ein unbekannter Wert (z. B. bei noch ladender Liste) bleibt als Option sichtbar.

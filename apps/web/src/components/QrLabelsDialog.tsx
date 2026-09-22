@@ -68,7 +68,9 @@ export function QrLabelsDialog({
           <Button size="small" onClick={() => setAll(!allSelected)}>
             {allSelected ? 'Keine auswählen' : 'Alle auswählen'}
           </Button>
-          <Typography variant="body2" color="text.secondary" aria-live="polite">
+          <Typography variant="body2" aria-live="polite" sx={{
+            color: "text.secondary"
+          }}>
             {selected.size} von {labels.length} ausgewählt
           </Typography>
         </Box>
@@ -95,8 +97,10 @@ export function QrLabelsDialog({
                   size="small"
                   checked={isSel}
                   onChange={() => toggle(id)}
-                  inputProps={{ 'aria-label': `Etikett ${l.title} drucken` }}
                   sx={{ position: 'absolute', top: 2, right: 2, p: 0.25 }}
+                  slotProps={{
+                    input: { 'aria-label': `Etikett ${l.title} drucken` }
+                  }}
                 />
                 <QRCodeSVG value={`${origin}${l.path}`} size={104} level="M" aria-label={`QR-Code für ${l.title}`} />
                 <Typography variant="caption" sx={{ fontWeight: 700, mt: 0.5, lineHeight: 1.15, wordBreak: 'break-word' }}>

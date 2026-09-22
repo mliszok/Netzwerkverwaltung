@@ -121,7 +121,9 @@ export function RackDeviceDialog({ open, onClose, rackId, device }: {
             // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
             autoFocus
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <TextField select label="Kategorie" value={form.categoryId} fullWidth required
               onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}>
               {categories?.map((c) => (
@@ -138,8 +140,10 @@ export function RackDeviceDialog({ open, onClose, rackId, device }: {
           </Stack>
           <Stack direction="row" spacing={2}>
             <TextField label="Höhe (HE)" type="number" value={form.rackUnits} sx={{ maxWidth: 120 }}
-              inputProps={{ min: 1 }}
-              onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))} />
+              onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))}
+              slotProps={{
+                htmlInput: { min: 1 }
+              }} />
             <TextField label="Management-IP" value={form.managementIp} fullWidth
               onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))} />
           </Stack>

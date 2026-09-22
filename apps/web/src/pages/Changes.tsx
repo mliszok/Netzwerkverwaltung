@@ -18,7 +18,9 @@ function ValueBlock({ title, value }: { title: string; value: unknown }) {
   if (value == null) return null;
   return (
     <Box sx={{ minWidth: 220 }}>
-      <Typography variant="caption" color="text.secondary">{title}</Typography>
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>{title}</Typography>
       <Box component="pre" sx={{
         m: 0, mt: 0.5, p: 1, borderRadius: 1, bgcolor: 'action.hover', fontSize: 12,
         fontFamily: 'monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
@@ -103,7 +105,9 @@ export function Changes() {
               {AUDIT_ACTIONS.map((a) => <MenuItem key={a} value={a}>{auditActionLabel[a]}</MenuItem>)}
             </TextField>
             {data && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {filtered.length} von {data.length} Einträgen
               </Typography>
             )}
@@ -135,7 +139,13 @@ export function Changes() {
             )}
           </QueryState>
           {filterActive && filtered.length > 0 && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: 'block',
+                mt: 1
+              }}>
               Filter aktiv – {filtered.length} Einträge angezeigt.
             </Typography>
           )}

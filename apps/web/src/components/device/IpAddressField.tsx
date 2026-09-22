@@ -127,27 +127,29 @@ export function IpAddressField({
         disabled={disabled}
         fullWidth={fullWidth}
         error={helper.severity === 'error'}
-        inputProps={{ inputMode: 'decimal', autoComplete: 'off', spellCheck: false }}
-        InputProps={{
-          endAdornment: (
-            <InputAdornment position="end">
-              {(lookup.isFetching && valid) || fetching ? (
-                <CircularProgress size={16} sx={{ mr: 1 }} aria-label="Prüfe IP-Adresse" />
-              ) : null}
-              <Button
-                size="small"
-                startIcon={<AutoFixHighIcon fontSize="small" />}
-                disabled={disabled || fetching}
-                onClick={(e) => openPicker(e.currentTarget)}
-                sx={{ whiteSpace: 'nowrap' }}
-                aria-haspopup={detectedId == null ? 'menu' : undefined}
-              >
-                Nächste freie
-              </Button>
-            </InputAdornment>
-          ),
-        }}
-      />
+        slotProps={{
+          input: {
+            endAdornment: (
+              <InputAdornment position="end">
+                {(lookup.isFetching && valid) || fetching ? (
+                  <CircularProgress size={16} sx={{ mr: 1 }} aria-label="Prüfe IP-Adresse" />
+                ) : null}
+                <Button
+                  size="small"
+                  startIcon={<AutoFixHighIcon fontSize="small" />}
+                  disabled={disabled || fetching}
+                  onClick={(e) => openPicker(e.currentTarget)}
+                  sx={{ whiteSpace: 'nowrap' }}
+                  aria-haspopup={detectedId == null ? 'menu' : undefined}
+                >
+                  Nächste freie
+                </Button>
+              </InputAdornment>
+            ),
+          },
+
+          htmlInput: { inputMode: 'decimal', autoComplete: 'off', spellCheck: false }
+        }} />
       <Typography variant="caption" component="div" sx={{ mt: 0.5, ml: 1.75, color: helperColor, minHeight: 18 }}
         role={helper.severity === 'warning' || helper.severity === 'error' ? 'alert' : undefined}>
         {helper.text}

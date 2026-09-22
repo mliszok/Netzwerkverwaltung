@@ -43,7 +43,9 @@ export function GroupRow({
           <Typography component="span" variant="body2" sx={{ fontWeight: isSite ? 700 : 600 }}>
             {label}
           </Typography>
-          <Typography component="span" variant="body2" color="text.secondary">({count})</Typography>
+          <Typography component="span" variant="body2" sx={{
+            color: "text.secondary"
+          }}>({count})</Typography>
         </ButtonBase>
       </TableCell>
     </TableRow>

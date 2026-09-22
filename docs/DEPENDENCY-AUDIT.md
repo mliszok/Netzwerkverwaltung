@@ -1,6 +1,6 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
-Stand: 2026-09-21 (v1.49.1, nach NestJS 12 und exceljs-Ersatz)
+Stand: 2026-09-22 (v1.50, nach dem Frontend-Sprung)
 
 Grundlage: `npm audit --omit=dev` (nur produktive Abhaengigkeiten – Dev-Tools
 wie Jest/ts-node sind nicht Teil des ausgelieferten Containers).
@@ -182,6 +182,31 @@ Pakete versionsgenau: `esbuild`, `@parcel/watcher` (Vite), `unrs-resolver`
 Stand danach: `npm audit --omit=dev` meldet **6 Findings (4 High)**:
 unveraendert `mysql2` und `deepmerge-ts` (Prisma-CLI, im Betrieb nie geladen)
 sowie `react-router` (Fix erst mit react-router-dom 7).
+
+## Nachtrag 2026-09-22 (v1.50): React 19, MUI 9, Vite 8, React Router 7
+
+**Kein Befund betrifft mehr die ausgelieferte Anwendung.** React Router 7
+schliesst den letzten (offener Redirect ueber Backslash). Uebrig bleiben vier
+High-Eintraege, alle ueber die Prisma-CLI: `mysql2` (wir nutzen PostgreSQL,
+das Paket wird nie geladen) und `deepmerge-ts` (nur beim Laden der eigenen
+`prisma.config.ts`). Von 12 Findings im September auf 4.
+
+Ersetzt wurde ausserdem `reactflow` durch `@xyflow/react` - dieselbe
+Bibliothek unter neuem Namen, die alte Fassung wird nicht mehr gepflegt.
+
+### Stolperstein: zwei React-Kopien
+
+Nach dem Sprung auf React 19 startete die Oberflaeche nicht mehr
+("Cannot read properties of null (reading 'useEffect')"), obwohl
+Typpruefung, Lint und Build fehlerfrei durchliefen. Ursache: Im
+Wurzel-`node_modules` liegt ein aelteres React, das die Abhaengigkeiten der
+Prisma-CLI mitbringen. Pakete, die npm nach oben gehoben hat (hier
+`@dnd-kit`), loesen `react` von dort auf - zwei Instanzen im Bundle.
+
+Behoben mit `resolve.dedupe: ['react', 'react-dom']` in
+`apps/web/vite.config.ts`. **Diesen Eintrag nicht entfernen**, solange die
+Prisma-CLI React-Abhaengigkeiten mitbringt. Der Fehler faellt bei keiner
+statischen Pruefung auf, nur beim tatsaechlichen Laden der Seite.
 
 ## Restbehebung (Backlog)
 

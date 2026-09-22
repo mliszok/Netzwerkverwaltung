@@ -12,8 +12,8 @@ import UndoIcon from '@mui/icons-material/Undo';
 import PrintIcon from '@mui/icons-material/Print';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import AssignmentIcon from '@mui/icons-material/Assignment';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import { api } from '../api/client';
 import { queryKeys, useDetail } from '../api/queries';
 import { useRole } from '../lib/useRole';
@@ -240,10 +240,20 @@ export function PatchPlanDetail() {
 
             <Card sx={{ mb: 2, '@media print': { boxShadow: 'none' } }}>
               <CardContent>
-                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
+                <Stack
+                  direction="row"
+                  useFlexGap
+                  sx={{
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    mb: 1
+                  }}>
                   <Typography variant="subtitle1" component="h2">Geplante Änderungen</Typography>
                   {items.length > 0 && (
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       {doneCount} von {items.length} erledigt
                     </Typography>
                   )}
@@ -285,8 +295,10 @@ export function PatchPlanDetail() {
                                 <span>
                                   <Checkbox size="small" checked={isDone} disabled={!canTick}
                                     onChange={(e) => setDone.mutate({ itemId: it.id, done: e.target.checked })}
-                                    inputProps={{ 'aria-label': `Position ${it.id} als erledigt markieren` }}
-                                    sx={{ '@media print': { '& svg': { color: 'black' } } }} />
+                                    sx={{ '@media print': { '& svg': { color: 'black' } } }}
+                                    slotProps={{
+                                      input: { 'aria-label': `Position ${it.id} als erledigt markieren` }
+                                    }} />
                                 </span>
                               </Tooltip>
                             </TableCell>
@@ -298,7 +310,12 @@ export function PatchPlanDetail() {
                               {sp?.switch
                                 ? <EntityLink to={portPath(sp.switch.id, sp.id)} fontWeight={600}>{sp.switch.hostname} · {sp.name}</EntityLink>
                                 : <>{sp?.name ?? `#${it.switchPortId}`}</>}
-                              <Typography variant="caption" color="text.secondary" display="block">{switchPortCurrent(it)}</Typography>
+                              <Typography
+                                variant="caption"
+                                sx={{
+                                  color: "text.secondary",
+                                  display: "block"
+                                }}>{switchPortCurrent(it)}</Typography>
                             </TableCell>
                             <TableCell>
                               {pp ? (
@@ -306,7 +323,12 @@ export function PatchPlanDetail() {
                                   <EntityLink to={panelPortPath(pp.patchPanel?.id ?? pp.patchPanelId, pp.number)} fontWeight={600}>
                                     {pp.patchPanel?.name ?? 'Patchfeld'} · Port {pp.number}
                                   </EntityLink>
-                                  <Typography variant="caption" color="text.secondary" display="block">
+                                  <Typography
+                                    variant="caption"
+                                    sx={{
+                                      color: "text.secondary",
+                                      display: "block"
+                                    }}>
                                     {pp.outlet
                                       ? <>Datendose <EntityLink to={`/outlets/${pp.outlet.id}`}>{pp.outlet.label}</EntityLink>{pp.outlet.room ? <> · Raum <EntityLink to={`/rooms/${pp.outlet.room.id}`}>{pp.outlet.room.name}</EntityLink></> : ''}</>
                                       : 'ohne Datendose'}
@@ -314,7 +336,9 @@ export function PatchPlanDetail() {
                                   </Typography>
                                 </>
                               ) : (
-                                <Typography variant="body2" color="text.secondary">
+                                <Typography variant="body2" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   {it.action === 'DISCONNECT' ? 'Verbindung des Switch-Ports lösen' : '-'}
                                 </Typography>
                               )}
@@ -324,7 +348,12 @@ export function PatchPlanDetail() {
                               {it.doneAt && (
                                 <>
                                   {it.doneBy?.name ?? 'unbekannt'}
-                                  <Typography variant="caption" color="text.secondary" display="block">{formatDateTime(it.doneAt)}</Typography>
+                                  <Typography
+                                    variant="caption"
+                                    sx={{
+                                      color: "text.secondary",
+                                      display: "block"
+                                    }}>{formatDateTime(it.doneAt)}</Typography>
                                 </>
                               )}
                             </TableCell>
@@ -332,13 +361,28 @@ export function PatchPlanDetail() {
                               {conflicts.length > 0 ? (
                                 <Stack spacing={0.25}>
                                   {conflicts.map((m, i) => (
-                                    <Typography key={i} variant="caption" color="error.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    <Typography
+                                      key={i}
+                                      variant="caption"
+                                      sx={{
+                                        color: "error.main",
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 0.5
+                                      }}>
                                       <ErrorOutlineIcon fontSize="inherit" /> {m}
                                     </Typography>
                                   ))}
                                 </Stack>
                               ) : check ? (
-                                <Typography variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                <Typography
+                                  variant="caption"
+                                  sx={{
+                                    color: "success.main",
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 0.5
+                                  }}>
                                   <CheckCircleOutlineIcon fontSize="inherit" /> ok
                                 </Typography>
                               ) : null}

@@ -80,7 +80,12 @@ export default function UsersTab() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+      <Stack
+        direction="row"
+        sx={{
+          alignItems: "center",
+          mb: 2
+        }}>
         <Typography variant="h6" component="h2">Benutzer</Typography>
         <Box sx={{ flex: 1 }} />
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>Neuer Benutzer</Button>
@@ -115,7 +120,9 @@ export default function UsersTab() {
                             ? <Chip size="small" variant="outlined" label="alle" />
                             : (u.tenants?.length
                                 ? u.tenants.map((t) => <Chip key={t.id} size="small" label={t.name} sx={{ mr: 0.5 }} />)
-                                : <Typography variant="caption" color="text.secondary">—</Typography>)}
+                                : <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>—</Typography>)}
                         </TableCell>
                         <TableCell align="right">
                           <Tooltip title="Bearbeiten">
@@ -169,7 +176,9 @@ export default function UsersTab() {
             {ROLES.map((r) => <MenuItem key={r.value} value={r.value}>{r.label}</MenuItem>)}
           </TextField>
           {form.role === 'ADMIN' ? (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               Administratoren haben Zugriff auf alle Mandanten.
             </Typography>
           ) : (
@@ -177,15 +186,17 @@ export default function UsersTab() {
               select
               label="Mandanten"
               value={form.tenantIds.map(String)}
-              SelectProps={{
-                multiple: true,
-                renderValue: (sel) => (sel as string[]).map((id) => tenantName(Number(id))).join(', ') || '—',
-              }}
               helperText="Auf welche Mandanten dieser Benutzer zugreifen darf"
               fullWidth
               onChange={(e) => {
                 const val = e.target.value as unknown as string[];
                 patch({ tenantIds: val.map(Number) });
+              }}
+              slotProps={{
+                select: {
+                  multiple: true,
+                  renderValue: (sel) => (sel as string[]).map((id) => tenantName(Number(id))).join(', ') || '—',
+                }
               }}
             >
               {tenants?.map((t) => <MenuItem key={t.id} value={String(t.id)}>{t.name}</MenuItem>)}

@@ -173,7 +173,12 @@ function PanelView({ panel }: { panel: PatchPanel }) {
 
       <Card sx={{ mb: 2 }}>
         <CardContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 1
+            }}>
             {connected} durchgehend verbunden · {free} frei · Klick auf einen Port öffnet die Details
           </Typography>
           <Box role="group" aria-label={`Ports des Patchfelds ${panel.name}`}
@@ -187,7 +192,7 @@ function PanelView({ panel }: { panel: PatchPanel }) {
       </Card>
 
       <Grid container spacing={2}>
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <Card>
             <CardContent>
               <Typography variant="h6" gutterBottom>Verlauf</Typography>

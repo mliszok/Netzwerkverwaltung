@@ -271,12 +271,16 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
               {DEVICE_STATUSES.map((s) => <MenuItem key={s} value={s}>{deviceStatusLabel[s]}</MenuItem>)}
             </TextField>
           </Stack>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{
+            alignItems: "flex-start"
+          }}>
             <IpAddressField value={form.ipAddress} onChange={(ipAddress) => patch({ ipAddress })}
               excludeDeviceId={device?.id} />
             <TextField label="MAC-Adresse" value={form.macAddress} fullWidth placeholder="aa:bb:cc:dd:ee:ff"
-              inputProps={{ spellCheck: false, autoComplete: 'off' }}
-              onChange={(e) => patch({ macAddress: e.target.value })} />
+              onChange={(e) => patch({ macAddress: e.target.value })}
+              slotProps={{
+                htmlInput: { spellCheck: false, autoComplete: 'off' }
+              }} />
           </Stack>
 
           {/* Standort → Gebäude → Etage → Raum; Raumwechsel löst eine Datendose aus einem anderen Raum. */}
@@ -291,7 +295,9 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
           />
 
           <Divider textAlign="left">
-            <Typography variant="caption" color="text.secondary">Anschluss</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Anschluss</Typography>
           </Divider>
           <ToggleButtonGroup
             exclusive
@@ -360,32 +366,48 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
                   placeholder="Port suchen…"
                   options={portOptions}
                 />
-                {portError && <Typography variant="caption" color="error.main" role="alert">{portError}</Typography>}
+                {portError && <Typography variant="caption" role="alert" sx={{
+                  color: "error.main"
+                }}>{portError}</Typography>}
               </Stack>
             </Stack>
           )}
 
           <Divider textAlign="left">
-            <Typography variant="caption" color="text.secondary">Lebenszyklus / Inventar</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Lebenszyklus / Inventar</Typography>
           </Divider>
           <TextField label="Seriennummer" value={form.serialNumber} fullWidth
             onChange={(e) => patch({ serialNumber: e.target.value })} />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField type="date" label="In Betrieb seit" InputLabelProps={{ shrink: true }} fullWidth
-              value={form.commissionedAt} onChange={(e) => patch({ commissionedAt: e.target.value })} />
-            <TextField type="date" label="Außer Betrieb am" InputLabelProps={{ shrink: true }} fullWidth
-              value={form.decommissionedAt} onChange={(e) => patch({ decommissionedAt: e.target.value })} />
-            <TextField type="date" label="Garantie bis" InputLabelProps={{ shrink: true }} fullWidth
-              value={form.warrantyUntil} onChange={(e) => patch({ warrantyUntil: e.target.value })}
-              InputProps={{
-                endAdornment: form.warrantyUntil ? (
-                  <InputAdornment position="end">
-                    <IconButton size="small" edge="end" aria-label="Garantie-Datum entfernen"
-                      onClick={() => patch({ warrantyUntil: '' })}>
-                      <ClearIcon fontSize="small" />
-                    </IconButton>
-                  </InputAdornment>
-                ) : null,
+            <TextField type="date" label="In Betrieb seit" fullWidth value={form.commissionedAt}
+              onChange={(e) => patch({ commissionedAt: e.target.value })} slotProps={{
+              inputLabel: { shrink: true }
+            }} />
+            <TextField type="date" label="Außer Betrieb am" fullWidth value={form.decommissionedAt}
+              onChange={(e) => patch({ decommissionedAt: e.target.value })} slotProps={{
+              inputLabel: { shrink: true }
+            }} />
+            <TextField
+              type="date"
+              label="Garantie bis"
+              fullWidth
+              value={form.warrantyUntil}
+              onChange={(e) => patch({ warrantyUntil: e.target.value })}
+              slotProps={{
+                input: {
+                  endAdornment: form.warrantyUntil ? (
+                    <InputAdornment position="end">
+                      <IconButton size="small" edge="end" aria-label="Garantie-Datum entfernen"
+                        onClick={() => patch({ warrantyUntil: '' })}>
+                        <ClearIcon fontSize="small" />
+                      </IconButton>
+                    </InputAdornment>
+                  ) : null,
+                },
+
+                inputLabel: { shrink: true }
               }} />
           </Stack>
           {/* Nachfolgegerät (Selbst-Referenz); das aktuelle Gerät ist ausgeschlossen. */}

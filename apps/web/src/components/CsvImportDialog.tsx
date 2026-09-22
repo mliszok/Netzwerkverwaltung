@@ -109,7 +109,13 @@ export function CsvImportDialog({
       aria-labelledby="csv-import-title">
       <DialogTitle id="csv-import-title">{title}</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary" component="div" sx={{ mb: columnsHint ? 1 : 2 }}>
+        <Typography
+          variant="body2"
+          component="div"
+          sx={{
+            color: "text.secondary",
+            mb: columnsHint ? 1 : 2
+          }}>
           {description ?? (
             <>
               CSV-Datei mit Kopfzeile hochladen (Trennzeichen „;" oder „,"). Die Spaltenreihenfolge ist egal;
@@ -123,7 +129,13 @@ export function CsvImportDialog({
           )}
         </Typography>
         {columnsHint && (
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 2 }}>
+          <Typography
+            variant="caption"
+            component="div"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Spalten: <Box component="code" sx={{ fontFamily: 'monospace' }}>{columnsHint}</Box>
           </Typography>
         )}
@@ -190,23 +202,33 @@ export function CsvImportDialog({
                 {rowErrors.map((m, i) => (
                   <ListItem key={`e${i}`} disablePadding>
                     <ListItemText
-                      primaryTypographyProps={{ color: 'error', variant: 'body2' }}
                       primary={`${lineLabel(m)}${m.message}`}
+                      slotProps={{
+                        primary: { color: 'error', variant: 'body2' }
+                      }}
                     />
                   </ListItem>
                 ))}
                 {rowWarnings.map((m, i) => (
                   <ListItem key={`w${i}`} disablePadding>
                     <ListItemText
-                      primaryTypographyProps={{ color: 'warning.main', variant: 'body2' }}
                       primary={`${lineLabel(m)}${m.message}`}
+                      slotProps={{
+                        primary: { color: 'warning.main', variant: 'body2' }
+                      }}
                     />
                   </ListItem>
                 ))}
               </List>
             )}
             {!result.dryRun && (result.auditIds?.length ?? 0) > 0 && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  display: 'block',
+                  mt: 1
+                }}>
                 {result.auditIds!.length} Objekt(e) angelegt bzw. geändert – Einzelheiten im Änderungsprotokoll.
               </Typography>
             )}

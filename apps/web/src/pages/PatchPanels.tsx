@@ -110,7 +110,9 @@ export function PatchPanels() {
             <TableSearch value={search} onChange={setSearch} placeholder="Name, Rack, Raum, Beschreibung …" label="Patchfelder durchsuchen" />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
             {q.data && (
-              <Typography variant="body2" color="text.secondary">{filtered.length} von {q.data.length} Patchfeldern</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{filtered.length} von {q.data.length} Patchfeldern</Typography>
             )}
           </>
         )}
@@ -173,7 +175,13 @@ export function PatchPanels() {
                                 <EntityLink to={`/patchpanels/${p.id}`} fontWeight={600}>{p.name}</EntityLink>
                               </TableCell>
                               <TableCell>
-                                <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: 260 }}>
+                                <Typography
+                                  variant="body2"
+                                  noWrap
+                                  sx={{
+                                    color: "text.secondary",
+                                    maxWidth: 260
+                                  }}>
                                   {p.description ?? ''}
                                 </Typography>
                               </TableCell>

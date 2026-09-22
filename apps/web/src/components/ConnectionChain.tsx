@@ -25,12 +25,16 @@ export function ConnectionChain({ steps }: { steps: ChainStep[] }) {
               {step.icon}
             </Box>
             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-              <Typography variant="caption" color="text.secondary">{step.label}</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>{step.label}</Typography>
               <Typography variant="subtitle1" sx={{ fontWeight: 600, lineHeight: 1.2, wordBreak: 'break-word' }}>
                 {step.value}
               </Typography>
               {step.sub && (
-                <Typography variant="body2" color="text.secondary">{step.sub}</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>{step.sub}</Typography>
               )}
             </Box>
             {step.color && (

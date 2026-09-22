@@ -23,7 +23,13 @@ export function PageSkeleton({
   return (
     <Box aria-busy="true" aria-label="Wird geladen" role="status">
       {breadcrumbs && <Skeleton variant="text" width={220} height={20} sx={{ mb: 0.5 }} />}
-      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: filters ? 1 : 2 }}>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{
+          alignItems: "center",
+          mb: filters ? 1 : 2
+        }}>
         <Skeleton variant="text" width={220} height={40} />
         <Box sx={{ flex: 1 }} />
         <Skeleton variant="rounded" width={140} height={36} sx={{ display: { xs: 'none', sm: 'block' } }} />

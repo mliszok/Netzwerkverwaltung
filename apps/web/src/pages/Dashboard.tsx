@@ -25,7 +25,9 @@ import type { DashboardStats } from '../types';
 function StatRow({ label, value, color }: { label: string; value: number; color?: string }) {
   return (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{label}</Typography>
       <Typography variant="body1" sx={{ fontWeight: 700, color }}>{value}</Typography>
     </Box>
   );
@@ -37,7 +39,9 @@ function Kpi({ label, value, color, to }: { label: string; value: number; color?
       <CardActionArea component={RouterLink} to={to} sx={{ height: '100%' }}>
         <CardContent sx={{ py: 2 }}>
           <Typography variant="h4" sx={{ fontWeight: 700, color }}>{value}</Typography>
-          <Typography variant="body2" color="text.secondary">{label}</Typography>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>{label}</Typography>
         </CardContent>
       </CardActionArea>
     </Card>
@@ -62,12 +66,23 @@ function GettingStarted({ stats, roomCount }: { stats: DashboardStats; roomCount
   return (
     <Card sx={{ mb: 2, borderColor: 'primary.main' }}>
       <CardContent>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "center",
+            mb: 0.5
+          }}>
           <RocketLaunchIcon color="primary" />
           <Typography variant="h6">Erste Schritte</Typography>
           <Chip size="small" label={`${steps.length - open} von ${steps.length} erledigt`} />
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 1
+          }}>
           Empfohlene Reihenfolge für einen neuen Mandanten. Jeder Punkt führt direkt zur passenden Seite.
         </Typography>
         <List dense disablePadding sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, columnGap: 2 }}>
@@ -82,7 +97,9 @@ function GettingStarted({ stats, roomCount }: { stats: DashboardStats; roomCount
               <ListItemText
                 primary={s.label}
                 secondary={s.hint}
-                primaryTypographyProps={s.done ? { sx: { textDecoration: 'line-through', color: 'text.disabled' } } : undefined}
+                slotProps={{
+                  primary: s.done ? { sx: { textDecoration: 'line-through', color: 'text.disabled' } } : undefined
+                }}
               />
             </ListItemButton>
           ))}
@@ -119,11 +136,23 @@ function ConnectionExportCard() {
     <Card>
       <CardContent>
         <Typography variant="h6" gutterBottom>Verbindungsliste exportieren</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 1.5
+          }}>
           Switch-Port → Patchfeld → Datendose je Verteiler als CSV, Excel oder PDF.
           Die Eingrenzung gilt nur für den Export, nicht für die Kennzahlen oben.
         </Typography>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} flexWrap="wrap" useFlexGap>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1}
+          useFlexGap
+          sx={{
+            alignItems: { sm: 'center' },
+            flexWrap: "wrap"
+          }}>
           <LocationFilter
             label="Standort (Export)"
             siteId={exportSiteId}
@@ -138,9 +167,10 @@ function ConnectionExportCard() {
             onChange={(e) => setExportFloorId(e.target.value === '' ? null : Number(e.target.value))}
             disabled={exportSiteId == null}
             sx={{ minWidth: 180 }}
-            InputLabelProps={{ shrink: true }}
-            SelectProps={{ displayEmpty: true }}
-          >
+            slotProps={{
+              select: { displayEmpty: true },
+              inputLabel: { shrink: true }
+            }}>
             <MenuItem value="">Alle Etagen</MenuItem>
             {siteFloors.map((f) => (
               <MenuItem key={f.id} value={String(f.id)}>{f.name}</MenuItem>
@@ -164,12 +194,20 @@ function RecentlyOpenedCard() {
   return (
     <Card sx={{ height: '100%' }}>
       <CardContent>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "center",
+            mb: 1
+          }}>
           <HistoryIcon color="action" />
           <Typography variant="h6">Zuletzt geöffnet</Typography>
         </Stack>
         {recent.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Detailseiten (Racks, Netzwerkknoten, Räume …), die Sie öffnen, erscheinen hier.
           </Typography>
         ) : (
@@ -179,9 +217,10 @@ function RecentlyOpenedCard() {
                 <ListItemText
                   primary={r.label}
                   secondary={[r.type, r.sub].filter(Boolean).join(' · ')}
-                  primaryTypographyProps={{ fontWeight: 600, noWrap: true }}
-                  secondaryTypographyProps={{ noWrap: true }}
-                />
+                  slotProps={{
+                    primary: { sx: { fontWeight: 600 }, noWrap: true },
+                    secondary: { noWrap: true }
+                  }} />
               </ListItemButton>
             ))}
           </List>
@@ -236,21 +275,23 @@ export function Dashboard() {
               </Box>
 
               <Grid container spacing={2} sx={{ mt: 0 }}>
-                <Grid item xs={12} lg={6}>
+                <Grid size={{ xs: 12, lg: 6 }}>
                   <Card sx={{ height: '100%' }}>
                     <CardContent>
                       <Typography variant="h6" gutterBottom>Portauslastung</Typography>
                       <Typography variant="h3" sx={{ fontWeight: 700 }}>{usage}%</Typography>
                       <LinearProgress variant="determinate" value={usage} sx={{ height: 10, borderRadius: 5, my: 1 }}
                         aria-label={`Portauslastung ${usage} Prozent`} />
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         {stats.usedPorts} von {stats.ports} Ports belegt
                       </Typography>
                     </CardContent>
                   </Card>
                 </Grid>
 
-                <Grid item xs={12} lg={6}>
+                <Grid size={{ xs: 12, lg: 6 }}>
                   <Card sx={{ height: '100%' }}>
                     <CardContent>
                       <Typography variant="h6" gutterBottom>Verkabelung & Link-Status</Typography>
@@ -261,17 +302,28 @@ export function Dashboard() {
                         <StatRow label="Link aktiv (SNMP)" value={stats.linkUp} color={statusColors.link.up} />
                         <StatRow label="kein Link" value={stats.linkDown} color={stats.linkDown ? statusColors.link.down : undefined} />
                       </Stack>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          display: 'block',
+                          mt: 1
+                        }}>
                         Link-Status je Switch über „Link-Status abrufen" aktualisieren.
                       </Typography>
                     </CardContent>
                   </Card>
                 </Grid>
 
-                <Grid item xs={12} lg={8}>
+                <Grid size={{ xs: 12, lg: 8 }}>
                   <Card sx={{ height: '100%' }}>
                     <CardContent>
-                      <Stack direction="row" alignItems="baseline" justifyContent="space-between">
+                      <Stack
+                        direction="row"
+                        sx={{
+                          alignItems: "baseline",
+                          justifyContent: "space-between"
+                        }}>
                         <Typography variant="h6" gutterBottom>Letzte Änderungen</Typography>
                         <Link component={RouterLink} to="/changes" variant="body2">Alle anzeigen</Link>
                       </Stack>
@@ -308,10 +360,15 @@ export function Dashboard() {
                   </Card>
                 </Grid>
 
-                <Grid item xs={12} lg={4}>
+                <Grid size={{ xs: 12, lg: 4 }}>
                   <Card sx={{ height: '100%' }}>
                     <CardContent>
-                      <Stack direction="row" alignItems="baseline" justifyContent="space-between">
+                      <Stack
+                        direction="row"
+                        sx={{
+                          alignItems: "baseline",
+                          justifyContent: "space-between"
+                        }}>
                         <Typography variant="h6" gutterBottom>Konsistenzprüfung</Typography>
                         <Link component={RouterLink} to="/consistency" variant="body2">Alle anzeigen</Link>
                       </Stack>
@@ -338,10 +395,10 @@ export function Dashboard() {
                   </Card>
                 </Grid>
 
-                <Grid item xs={12} lg={4}>
+                <Grid size={{ xs: 12, lg: 4 }}>
                   <RecentlyOpenedCard />
                 </Grid>
-                <Grid item xs={12} lg={8}>
+                <Grid size={{ xs: 12, lg: 8 }}>
                   <ConnectionExportCard />
                 </Grid>
               </Grid>

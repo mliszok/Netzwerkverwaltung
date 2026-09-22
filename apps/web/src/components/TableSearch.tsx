@@ -27,20 +27,22 @@ export function TableSearch({ value, onChange, placeholder, label = 'Suche', aut
       // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Opt-in über Prop, nur für reine Suchseiten
       autoFocus={autoFocus}
       sx={{ minWidth: 220, ...sx }}
-      inputProps={{ 'aria-label': label, autoComplete: 'off' }}
-      InputProps={{
-        startAdornment: (
-          <InputAdornment position="start"><SearchIcon fontSize="small" color="disabled" /></InputAdornment>
-        ),
-        endAdornment: value ? (
-          <InputAdornment position="end">
-            <IconButton size="small" edge="end" onClick={() => onChange('')} aria-label="Suche löschen">
-              <ClearIcon fontSize="small" />
-            </IconButton>
-          </InputAdornment>
-        ) : null,
-      }}
-    />
+      slotProps={{
+        input: {
+          startAdornment: (
+            <InputAdornment position="start"><SearchIcon fontSize="small" color="disabled" /></InputAdornment>
+          ),
+          endAdornment: value ? (
+            <InputAdornment position="end">
+              <IconButton size="small" edge="end" onClick={() => onChange('')} aria-label="Suche löschen">
+                <ClearIcon fontSize="small" />
+              </IconButton>
+            </InputAdornment>
+          ) : null,
+        },
+
+        htmlInput: { 'aria-label': label, autoComplete: 'off' }
+      }} />
   );
 }
 

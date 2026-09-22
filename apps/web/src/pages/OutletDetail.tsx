@@ -85,7 +85,7 @@ function OutletView({ outlet }: { outlet: Outlet }) {
       />
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)}>{error}</Alert>}
       <Grid container spacing={2}>
-        <Grid item xs={12} md={5}>
+        <Grid size={{ xs: 12, md: 5 }}>
           <Stack spacing={2}>
             <Card>
               <CardContent>
@@ -135,7 +135,7 @@ function OutletView({ outlet }: { outlet: Outlet }) {
             </Card>
           </Stack>
         </Grid>
-        <Grid item xs={12} md={7}>
+        <Grid size={{ xs: 12, md: 7 }}>
           <Typography variant="h6" sx={{ mb: 1 }}>Verbindungskette</Typography>
           <ConnectionChain steps={steps} />
           {!outlet.patchPanelPort && (
@@ -239,7 +239,9 @@ function PatchAssignmentCard({ outlet, onError }: { outlet: Outlet; onError: (m?
               </Button>
             </Box>
             {siteId != null && panelOptions.length === 0 && (
-              <Typography variant="caption" color="text.secondary">Keine Patchfelder an diesem Standort.</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>Keine Patchfelder an diesem Standort.</Typography>
             )}
           </Stack>
         )}

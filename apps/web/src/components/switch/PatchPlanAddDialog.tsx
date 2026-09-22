@@ -140,12 +140,16 @@ export function PatchPlanAddDialog({ open, onClose, port, sw }: PatchPlanAddDial
               }))}
             />
             {panelId !== '' && panel && freePanelPorts.length === 0 && (
-              <Typography variant="caption" color="text.secondary">Keine freien Ports in diesem Patchfeld.</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>Keine freien Ports in diesem Patchfeld.</Typography>
             )}
           </>
         ) : (
           pp && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Geplant wird das Trennen von {pp.patchPanel?.name ?? 'Patchfeld'} · Port {pp.number}
               {pp.outlet ? ` (Datendose ${pp.outlet.label})` : ''}.
             </Typography>
@@ -153,8 +157,10 @@ export function PatchPlanAddDialog({ open, onClose, port, sw }: PatchPlanAddDial
         )}
 
         <TextField fullWidth label="Notiz" value={note} multiline minRows={2}
-          inputProps={{ maxLength: 1000 }}
-          onChange={(e) => setNote(e.target.value)} />
+          onChange={(e) => setNote(e.target.value)}
+          slotProps={{
+            htmlInput: { maxLength: 1000 }
+          }} />
       </Stack>
     </FormDialog>
   );

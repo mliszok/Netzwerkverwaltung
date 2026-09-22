@@ -126,7 +126,9 @@ export function QrScan() {
             </Alert>
           ) : (
             <Stack spacing={2}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Ein in der App gedrucktes QR-Etikett (Gerät, Netzwerkknoten, Datendose …) vor die
                 Kamera halten – die passende Detailseite öffnet sich automatisch.
               </Typography>

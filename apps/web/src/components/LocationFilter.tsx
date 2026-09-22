@@ -67,11 +67,10 @@ export function LocationFilter({
       onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
       sx={{ minWidth: 220 }}
       helperText={helperText}
-      // Label dauerhaft anheben, damit „Alle Standorte" (leerer Wert) im Feld
-      // sichtbar ist und nicht hinter dem Label „Standort" verschwindet.
-      InputLabelProps={{ shrink: true }}
-      SelectProps={{ displayEmpty: true }}
-    >
+      slotProps={{
+        select: { displayEmpty: true },
+        inputLabel: { shrink: true }
+      }}>
       {includeAll
         ? <MenuItem value="">{allLabel}</MenuItem>
         : <MenuItem value="" disabled><em>— bitte wählen —</em></MenuItem>}

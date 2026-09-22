@@ -120,14 +120,26 @@ export function RoomGroupsEditor({ groups, onChange, rooms, min = 1, max, allowC
   return (
     <Stack spacing={1}>
       {groups.map((g, i) => (
-        <Stack key={i} direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+        <Stack
+          key={i}
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{
+            alignItems: "center",
+            flexWrap: "wrap"
+          }}>
           <Typography variant="body2" sx={{ flexShrink: 0 }}>Ports</Typography>
           <TextField size="small" type="number" label="von" value={g.from} sx={{ width: 84 }}
-            inputProps={{ min, max, 'aria-label': `Gruppe ${i + 1}: von Port` }}
-            onChange={(e) => update(i, { from: e.target.value })} />
+            onChange={(e) => update(i, { from: e.target.value })}
+            slotProps={{
+              htmlInput: { min, max, 'aria-label': `Gruppe ${i + 1}: von Port` }
+            }} />
           <TextField size="small" type="number" label="bis" value={g.to} sx={{ width: 84 }}
-            inputProps={{ min, max, 'aria-label': `Gruppe ${i + 1}: bis Port` }}
-            onChange={(e) => update(i, { to: e.target.value })} />
+            onChange={(e) => update(i, { to: e.target.value })}
+            slotProps={{
+              htmlInput: { min, max, 'aria-label': `Gruppe ${i + 1}: bis Port` }
+            }} />
           <Box sx={{ flex: '1 1 200px', minWidth: 180 }}>
             <RoomSelect rooms={rooms} options={opts} value={g.roomId} onChange={(roomId) => update(i, { roomId })}
               allowCreate={allowCreate} onCreated={onRoomCreated} />
@@ -140,11 +152,15 @@ export function RoomGroupsEditor({ groups, onChange, rooms, min = 1, max, allowC
           </Tooltip>
         </Stack>
       ))}
-      <Stack direction="row" spacing={1} alignItems="center">
+      <Stack direction="row" spacing={1} sx={{
+        alignItems: "center"
+      }}>
         <Button size="small" startIcon={<AddIcon />} onClick={() => onChange([...groups, nextRoomGroup(groups, max)])}>
           Raumgruppe hinzufügen
         </Button>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>
           {assigned} von {total} Ports mit Raum
         </Typography>
       </Stack>

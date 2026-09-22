@@ -28,17 +28,33 @@ export const PortCell = memo(function PortCell({ port, onClick, selected = false
   const tooltip = (
     <Box sx={{ p: 0.5 }}>
       <Typography variant="subtitle2">{port.name}</Typography>
-      <Typography variant="caption" display="block">Status: {portStatusLabel[port.status]}</Typography>
-      <Typography variant="caption" display="block">Anschluss: {sfp ? 'SFP (Glasfaser/DAC)' : 'Kupfer (RJ45)'}</Typography>
-      <Typography variant="caption" display="block">VLAN: {vlanText(port) || '–'}</Typography>
-      <Typography variant="caption" display="block">Beschreibung: {port.description || '–'}</Typography>
-      <Typography variant="caption" display="block">
+      <Typography variant="caption" sx={{
+        display: "block"
+      }}>Status: {portStatusLabel[port.status]}</Typography>
+      <Typography variant="caption" sx={{
+        display: "block"
+      }}>Anschluss: {sfp ? 'SFP (Glasfaser/DAC)' : 'Kupfer (RJ45)'}</Typography>
+      <Typography variant="caption" sx={{
+        display: "block"
+      }}>VLAN: {vlanText(port) || '–'}</Typography>
+      <Typography variant="caption" sx={{
+        display: "block"
+      }}>Beschreibung: {port.description || '–'}</Typography>
+      <Typography variant="caption" sx={{
+        display: "block"
+      }}>
         Patchfeld: {port.patchPanelPort ? `${port.patchPanelPort.patchPanel?.name ?? ''}:${port.patchPanelPort.number}` : '–'}
       </Typography>
-      <Typography variant="caption" display="block">Datendose: {port.patchPanelPort?.outlet?.label ?? '–'}</Typography>
-      {port.device && <Typography variant="caption" display="block">Endgerät (direkt): {port.device.name}</Typography>}
+      <Typography variant="caption" sx={{
+        display: "block"
+      }}>Datendose: {port.patchPanelPort?.outlet?.label ?? '–'}</Typography>
+      {port.device && <Typography variant="caption" sx={{
+        display: "block"
+      }}>Endgerät (direkt): {port.device.name}</Typography>}
       {port.linkActive != null && (
-        <Typography variant="caption" display="block">
+        <Typography variant="caption" sx={{
+          display: "block"
+        }}>
           Link: {port.linkActive ? 'aktiv (up)' : 'kein Link (down)'}
           {port.linkStatusAt ? ` · ${formatDateTime(port.linkStatusAt)}` : ''}
         </Typography>

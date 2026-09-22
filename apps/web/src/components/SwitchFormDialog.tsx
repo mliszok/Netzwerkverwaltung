@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Autocomplete, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
+import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutlined';
 import { api } from '../api/client';
 import { queryKeys, useRacks, useSites, useSwitches } from '../api/queries';
 import { FormDialog } from './FormDialog';
@@ -329,8 +329,10 @@ export function SwitchFormDialog({ open, value, onClose }: {
 
         <TextField label="Hostname" value={form.hostname} required fullWidth
           error={!!fieldErrors.hostname} helperText={fieldErrors.hostname}
-          inputProps={{ maxLength: 100, spellCheck: false }}
-          onChange={(e) => { setForm((f) => ({ ...f, hostname: e.target.value })); setFieldErrors((fe) => ({ ...fe, hostname: undefined })); }} />
+          onChange={(e) => { setForm((f) => ({ ...f, hostname: e.target.value })); setFieldErrors((fe) => ({ ...fe, hostname: undefined })); }}
+          slotProps={{
+            htmlInput: { maxLength: 100, spellCheck: false }
+          }} />
 
         {form.kind === 'SWITCH' ? (
           <>
@@ -342,8 +344,10 @@ export function SwitchFormDialog({ open, value, onClose }: {
             </Stack>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField label="Management-IP" value={form.managementIp} fullWidth
-                inputProps={{ inputMode: 'decimal', spellCheck: false }}
-                onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))} />
+                onChange={(e) => setForm((f) => ({ ...f, managementIp: e.target.value }))}
+                slotProps={{
+                  htmlInput: { inputMode: 'decimal', spellCheck: false }
+                }} />
               <TextField label="Firmware" value={form.firmware} fullWidth
                 onChange={(e) => setForm((f) => ({ ...f, firmware: e.target.value }))} />
             </Stack>
@@ -351,15 +355,19 @@ export function SwitchFormDialog({ open, value, onClose }: {
               onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))} />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField label="Port-Anzahl" type="number" value={form.portCount} fullWidth
-                inputProps={{ min: 0, max: 512 }}
                 helperText={isEdit
                   ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
                   : 'Legt die Ports beim Anlegen an (Standard 48)'}
-                onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))} />
+                onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
+                slotProps={{
+                  htmlInput: { min: 0, max: 512 }
+                }} />
               <TextField label="davon SFP-Ports" type="number" value={form.sfpPortCount} fullWidth
-                inputProps={{ min: 0, max: 8 }}
                 helperText={isEdit ? 'setzt die letzten N Ports auf SFP' : 'die letzten N Ports als SFP'}
-                onChange={(e) => setForm((f) => ({ ...f, sfpPortCount: e.target.value }))} />
+                onChange={(e) => setForm((f) => ({ ...f, sfpPortCount: e.target.value }))}
+                slotProps={{
+                  htmlInput: { min: 0, max: 8 }
+                }} />
             </Stack>
           </>
         ) : (
@@ -382,16 +390,20 @@ export function SwitchFormDialog({ open, value, onClose }: {
               onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))} />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField label="LAN-Ports" type="number" value={form.portCount} fullWidth
-                inputProps={{ min: 0, max: 512 }}
                 helperText={isEdit
                   ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
                   : 'aus Modell vorbelegt'}
-                onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))} />
+                onChange={(e) => setForm((f) => ({ ...f, portCount: e.target.value }))}
+                slotProps={{
+                  htmlInput: { min: 0, max: 512 }
+                }} />
               {!isEdit && (
                 <TextField label="WAN-Ports" type="number" value={form.wanPortCount} fullWidth
-                  inputProps={{ min: 0, max: 4 }}
                   helperText="aus Modell vorbelegt"
-                  onChange={(e) => setForm((f) => ({ ...f, wanPortCount: e.target.value }))} />
+                  onChange={(e) => setForm((f) => ({ ...f, wanPortCount: e.target.value }))}
+                  slotProps={{
+                    htmlInput: { min: 0, max: 4 }
+                  }} />
               )}
             </Stack>
           </>
@@ -415,8 +427,10 @@ export function SwitchFormDialog({ open, value, onClose }: {
               <TextField
                 fullWidth label="Muster" value={form.portNamePattern} required
                 error={form.portNamePattern !== '' && !patternValid}
-                inputProps={{ maxLength: PORT_PATTERN_MAX_LENGTH, spellCheck: false }}
                 onChange={(e) => setForm((f) => ({ ...f, portNamePattern: e.target.value, patternPreset: CUSTOM_PATTERN }))}
+                slotProps={{
+                  htmlInput: { maxLength: PORT_PATTERN_MAX_LENGTH, spellCheck: false }
+                }}
               />
             </Stack>
             <Typography variant="caption" color={patternValid ? 'text.secondary' : 'error'} sx={{ display: 'block', mt: 0.5 }}>
@@ -448,8 +462,10 @@ export function SwitchFormDialog({ open, value, onClose }: {
             ))}
           </TextField>
           <TextField label="Höhe (HE)" type="number" value={form.rackUnits} sx={{ width: { sm: 140 } }}
-            inputProps={{ min: 1 }}
-            onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))} />
+            onChange={(e) => setForm((f) => ({ ...f, rackUnits: e.target.value }))}
+            slotProps={{
+              htmlInput: { min: 1 }
+            }} />
         </Stack>
         <Autocomplete
           freeSolo
@@ -466,7 +482,9 @@ export function SwitchFormDialog({ open, value, onClose }: {
             return (
               <Box component="li" key={option} {...rest} sx={{ display: 'flex', gap: 1, alignItems: 'baseline' }}>
                 <Typography variant="body2">HE {option}</Typography>
-                {hint && <Typography variant="caption" color="text.secondary">{hint}</Typography>}
+                {hint && <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>{hint}</Typography>}
               </Box>
             );
           }}
@@ -476,7 +494,10 @@ export function SwitchFormDialog({ open, value, onClose }: {
               label="Position (HE)"
               error={!!fieldErrors.rackPosition}
               helperText={fieldErrors.rackPosition ?? positionHint}
-              inputProps={{ ...params.inputProps, inputMode: 'numeric' }}
+              slotProps={{
+                ...params.slotProps,
+                htmlInput: { ...params.slotProps.htmlInput, inputMode: 'numeric' }
+              }}
             />
           )}
         />
@@ -496,8 +517,10 @@ export function SwitchFormDialog({ open, value, onClose }: {
           </Box>
         )}
         <TextField label="Beschreibung" value={form.description} multiline minRows={2} fullWidth
-          inputProps={{ maxLength: 1000 }}
-          onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+          onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+          slotProps={{
+            htmlInput: { maxLength: 1000 }
+          }} />
       </Stack>
     </FormDialog>
   );

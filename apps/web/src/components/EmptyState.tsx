@@ -41,14 +41,29 @@ export function EmptyState({
         py: compact ? 2 : 6, px: 2,
       }}
     >
-      <Stack spacing={1} alignItems="center" sx={{ maxWidth: 460 }}>
+      <Stack
+        spacing={1}
+        sx={{
+          alignItems: "center",
+          maxWidth: 460
+        }}>
         <Box sx={{ fontSize: compact ? 32 : 48, color: 'text.disabled', display: 'flex' }} aria-hidden>
           {icon ?? (filtered ? <FilterAltOffIcon fontSize="inherit" /> : <InboxIcon fontSize="inherit" />)}
         </Box>
         <Typography variant={compact ? 'subtitle1' : 'h6'} sx={{ fontWeight: 600 }}>{heading}</Typography>
-        {text && <Typography variant="body2" color="text.secondary">{text}</Typography>}
+        {text && <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>{text}</Typography>}
         {(action || (filtered && onResetFilter)) && (
-          <Stack direction="row" spacing={1} sx={{ pt: 1 }} flexWrap="wrap" justifyContent="center" useFlexGap>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{
+              flexWrap: "wrap",
+              justifyContent: "center",
+              pt: 1
+            }}>
             {filtered && onResetFilter && (
               <Button variant="outlined" startIcon={<FilterAltOffIcon />} onClick={onResetFilter}>
                 Filter zurücksetzen

@@ -80,7 +80,9 @@ export default function AccountTab() {
               {tenants.map((t) => <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}
             </TextField>
           )}
-          <Typography variant="subtitle2" color="text.secondary">Passwort ändern (leer lassen, um es beizubehalten)</Typography>
+          <Typography variant="subtitle2" sx={{
+            color: "text.secondary"
+          }}>Passwort ändern (leer lassen, um es beizubehalten)</Typography>
           <TextField label="Neues Passwort" type="password" value={password}
             helperText={PASSWORD_RULE_TEXT}
             onChange={(e) => setPassword(e.target.value)} fullWidth autoComplete="new-password" />
@@ -90,8 +92,19 @@ export default function AccountTab() {
             <Button type="submit" variant="contained" disabled={save.isPending}>Speichern</Button>
           </Box>
           <Box sx={{ pt: 1, borderTop: 1, borderColor: 'divider' }}>
-            <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 1 }}>Meine Daten</Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+            <Typography
+              variant="subtitle2"
+              sx={{
+                color: "text.secondary",
+                mt: 1
+              }}>Meine Daten</Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: "block",
+                mb: 1
+              }}>
               Auskunft nach Art. 15 DSGVO: lädt die zu Ihrem Konto gespeicherten Daten und
               Ihre protokollierten Aktionen als JSON-Datei.
             </Typography>

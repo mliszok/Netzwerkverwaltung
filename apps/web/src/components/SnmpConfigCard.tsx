@@ -107,7 +107,16 @@ export function SnmpConfigCard({ switchId, canEdit }: Props) {
   return (
     <Card sx={{ mb: 2 }} component="section" aria-labelledby="snmp-card-title">
       <CardContent>
-        <Stack direction="row" alignItems="center" spacing={1} useFlexGap sx={{ mb: 1, flexWrap: 'wrap', rowGap: 1 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{
+            alignItems: "center",
+            mb: 1,
+            flexWrap: 'wrap',
+            rowGap: 1
+          }}>
           <Typography variant="h6" component="h2" id="snmp-card-title">SNMP / Topologie</Typography>
           {sourceChip}
           <Box sx={{ flex: 1 }} />
@@ -137,7 +146,9 @@ export function SnmpConfigCard({ switchId, canEdit }: Props) {
 
         {cfg && !editing && (
           <Stack spacing={1}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {cfg.inherit
                 ? `Erbt den Mandanten-Standard: ${statusLine(cfg.tenantDefault)}`
                 : `Eigene Zugangsdaten: ${statusLine(cfg.own)}`}

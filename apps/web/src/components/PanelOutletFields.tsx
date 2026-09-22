@@ -120,7 +120,9 @@ export function PanelOutletFields({ portCount, rooms, outlets, onChange, allowCr
 
       {mode === 'create' && (
         <>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             Je Port eine Datendose – Zeile 1 = Port 1 usw. Bezeichnungen aus dem Muster erzeugt und frei editierbar.
           </Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -147,7 +149,9 @@ export function PanelOutletFields({ portCount, rooms, outlets, onChange, allowCr
           )}
           {roomMode === 'groups' && (
             <>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Ports bereichsweise Räumen zuordnen, z. B. „Ports 1–4 → Raum 214". Ports ohne Gruppe erhalten keinen Raum.
               </Typography>
               <RoomGroupsEditor groups={groups} onChange={setGroups} rooms={allRooms} max={Math.max(1, safePortCount)}
@@ -158,11 +162,15 @@ export function PanelOutletFields({ portCount, rooms, outlets, onChange, allowCr
           {roomMode === 'perPort' ? (
             <Stack spacing={1} sx={{ maxHeight: 360, overflowY: 'auto', pr: 1 }} role="list" aria-label="Datendosen je Port">
               {portNumbers.map((pn) => (
-                <Stack key={pn} direction="row" spacing={1} alignItems="center" role="listitem">
+                <Stack key={pn} direction="row" spacing={1} role="listitem" sx={{
+                  alignItems: "center"
+                }}>
                   <Typography variant="body2" sx={{ width: 56, flexShrink: 0 }}>Port {pn}</Typography>
                   <TextField size="small" label="Bezeichnung" value={lines[pn - 1] ?? ''} sx={{ flex: '1 1 140px' }}
-                    inputProps={{ 'aria-label': `Bezeichnung Port ${pn}` }}
-                    onChange={(e) => setLine(pn - 1, e.target.value)} />
+                    onChange={(e) => setLine(pn - 1, e.target.value)}
+                    slotProps={{
+                      htmlInput: { 'aria-label': `Bezeichnung Port ${pn}` }
+                    }} />
                   <Box sx={{ flex: '1 1 180px', minWidth: 160 }}>
                     <RoomSelect rooms={allRooms} options={roomOpts} value={perPortRooms[pn] ?? ''}
                       onChange={(id) => setPerPortRooms((m) => {
@@ -185,7 +193,9 @@ export function PanelOutletFields({ portCount, rooms, outlets, onChange, allowCr
 
       {mode === 'link' && (
         <>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             Bestehende Datendose je Port zuordnen (bereits verbundene Datendosen werden nicht angeboten).
           </Typography>
           <Stack spacing={1} sx={{ maxHeight: 320, overflowY: 'auto', pr: 1 }} role="list" aria-label="Datendosen verknüpfen">

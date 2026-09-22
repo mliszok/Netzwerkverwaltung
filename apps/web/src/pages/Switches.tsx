@@ -135,7 +135,9 @@ export function Switches() {
             <TableSearch value={search} onChange={setSearch} placeholder="Hostname, IP, Modell, Rack …" label="Netzwerkknoten durchsuchen" />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
             {q.data && (
-              <Typography variant="body2" color="text.secondary">{filtered.length} von {q.data.length} Netzwerkknoten</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{filtered.length} von {q.data.length} Netzwerkknoten</Typography>
             )}
           </>
         )}
@@ -207,7 +209,9 @@ export function Switches() {
                             >
                               <TableCell><ReachChip r={reach[sw.id]} /></TableCell>
                               <TableCell>
-                                <Stack direction="row" spacing={1} alignItems="center">
+                                <Stack direction="row" spacing={1} sx={{
+                                  alignItems: "center"
+                                }}>
                                   {sw.kind === 'SD_RED'
                                     ? <LanIcon fontSize="small" color="secondary" titleAccess="SD-RED" />
                                     : <RouterIcon fontSize="small" color="primary" titleAccess="Switch" />}
@@ -222,7 +226,9 @@ export function Switches() {
                               <TableCell>
                                 {sw.rack ? <EntityLink to={`/racks/${sw.rack.id}`}>{sw.rack.name}</EntityLink> : '–'}
                                 {sw.rack && sw.rackPosition != null && (
-                                  <Typography component="span" variant="caption" color="text.secondary"> · HE {sw.rackPosition}</Typography>
+                                  <Typography component="span" variant="caption" sx={{
+                                    color: "text.secondary"
+                                  }}> · HE {sw.rackPosition}</Typography>
                                 )}
                               </TableCell>
                               <TableCell align="right">{sw._count?.ports ?? sw.portCount}</TableCell>
@@ -273,19 +279,27 @@ export function Switches() {
         open={preview !== null}
         onClose={() => setPreviewId(null)}
         sx={(theme) => ({ zIndex: theme.zIndex.drawer + 2 })}
-        PaperProps={{ sx: { bgcolor: 'background.paper' }, 'aria-label': 'Schnellansicht' }}
+        slotProps={{
+          paper: { sx: { bgcolor: 'background.paper' }, 'aria-label': 'Schnellansicht' }
+        }}
       >
         <Box sx={{ width: { xs: '100vw', sm: 380 }, maxWidth: '100vw', p: 2.5, boxSizing: 'border-box' }}>
           {preview && (
             <Stack spacing={2}>
-              <Stack direction="row" alignItems="center" spacing={1}>
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                   <Typography variant="h6" component="h2" noWrap>{preview.hostname}</Typography>
-                  <Typography variant="caption" color="text.secondary">Schnellansicht</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>Schnellansicht</Typography>
                 </Box>
                 <IconButton aria-label="Schnellansicht schließen" onClick={() => setPreviewId(null)}><CloseIcon /></IconButton>
               </Stack>
-              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              <Stack direction="row" spacing={1} useFlexGap sx={{
+                flexWrap: "wrap"
+              }}>
                 <ReachChip r={reach[preview.id]} />
                 {preview.kind === 'SD_RED' && <Chip size="small" color="secondary" label="SD-RED" />}
                 <Chip size="small" variant="outlined" label={`${preview._count?.ports ?? preview.portCount} Ports`} />

@@ -123,7 +123,9 @@ export function Racks() {
             <TableSearch value={search} onChange={setSearch} placeholder="Name, Raum, Beschreibung …" label="Racks durchsuchen" />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
             {q.data && (
-              <Typography variant="body2" color="text.secondary">{filtered.length} von {q.data.length} Racks</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{filtered.length} von {q.data.length} Racks</Typography>
             )}
           </>
         )}
@@ -227,7 +229,13 @@ export function Racks() {
             )}
           </QueryState>
           {filterActive && groups.length > 0 && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: 'block',
+                mt: 1
+              }}>
               Filter aktiv – Racks ohne Raum bleiben immer sichtbar.
             </Typography>
           )}
@@ -241,8 +249,10 @@ export function Racks() {
             autoFocus
             onChange={(e) => patch({ name: e.target.value })} />
           <TextField label="Höheneinheiten (HE)" type="number" value={form.heightUnits} fullWidth
-            inputProps={{ min: 1 }}
-            onChange={(e) => patch({ heightUnits: e.target.value })} />
+            onChange={(e) => patch({ heightUnits: e.target.value })}
+            slotProps={{
+              htmlInput: { min: 1 }
+            }} />
           <RoomPicker
             rooms={rooms ?? []}
             value={form.roomId}

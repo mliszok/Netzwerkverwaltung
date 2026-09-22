@@ -42,13 +42,26 @@ export function PageHeader({
         columnGap: 2, rowGap: 1,
       }}>
         <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
-          <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap" useFlexGap>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{
+              alignItems: "center",
+              flexWrap: "wrap"
+            }}>
             {icon && <Box sx={{ display: 'flex', color: 'primary.main' }} aria-hidden>{icon}</Box>}
             <Typography variant="h5" component="h1" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{title}</Typography>
             {meta}
           </Stack>
           {subtitle && (
-            <Typography variant="body2" color="text.secondary" component="div" sx={{ mt: 0.25 }}>
+            <Typography
+              variant="body2"
+              component="div"
+              sx={{
+                color: "text.secondary",
+                mt: 0.25
+              }}>
               {subtitle}
             </Typography>
           )}

@@ -3,7 +3,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert, Box, Button, Card, CardContent, Chip, List, ListItem, ListItemButton, ListItemText, Stack,
 } from '@mui/material';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { useConsistency } from '../api/queries';
 import { PageHeader } from '../components/PageHeader';
@@ -44,7 +44,14 @@ export function Consistency() {
             ) : (
               <>
                 <Alert severity="warning" sx={{ mb: 1 }}>{data.count} Hinweise gefunden</Alert>
-                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1 }}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  useFlexGap
+                  sx={{
+                    flexWrap: "wrap",
+                    mb: 1
+                  }}>
                   {summary.map(([type, n]) => (
                     <Chip key={type} size="small" variant="outlined" label={`${labelConsistencyType(type)}: ${n}`} />
                   ))}

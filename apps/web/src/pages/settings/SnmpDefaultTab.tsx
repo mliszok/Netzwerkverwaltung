@@ -47,7 +47,12 @@ export default function SnmpDefaultTab() {
     <Card sx={{ maxWidth: 640 }}>
       <CardContent>
         <Typography variant="h6" gutterBottom>SNMP-Standard (Topologie)</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 2
+          }}>
           Zugangsdaten, die alle Netzwerkknoten dieses Mandanten standardmäßig für die Topologieerkennung
           (LLDP via SNMP) verwenden. Einzelne Netzwerkknoten können auf ihrer Detailseite eigene Daten
           hinterlegen. Die Management-IP wird je Netzwerkknoten gepflegt. Read-only; Secrets werden verschlüsselt gespeichert.

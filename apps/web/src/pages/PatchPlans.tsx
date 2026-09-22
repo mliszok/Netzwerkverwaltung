@@ -68,7 +68,9 @@ export function PatchPlans() {
               {STATUS_ORDER.map((s) => <MenuItem key={s} value={s}>{PATCH_PLAN_STATUS[s].label}</MenuItem>)}
             </TextField>
             {q.data && (
-              <Typography variant="body2" color="text.secondary">{filtered.length} von {q.data.length} Plänen</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{filtered.length} von {q.data.length} Plänen</Typography>
             )}
           </>
         )}
@@ -106,7 +108,14 @@ export function PatchPlans() {
                       <TableCell>
                         <EntityLink to={`/patchplans/${p.id}`} fontWeight={600}>{p.title}</EntityLink>
                         {p.description && (
-                          <Typography variant="caption" color="text.secondary" display="block" noWrap sx={{ maxWidth: 420 }}>
+                          <Typography
+                            variant="caption"
+                            noWrap
+                            sx={{
+                              color: "text.secondary",
+                              display: "block",
+                              maxWidth: 420
+                            }}>
                             {p.description}
                           </Typography>
                         )}
@@ -131,7 +140,13 @@ export function PatchPlans() {
             )}
           </QueryState>
           {filterActive && filtered.length > 0 && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: 'block',
+                mt: 1
+              }}>
               Filter aktiv – {filtered.length} Pläne angezeigt.
             </Typography>
           )}

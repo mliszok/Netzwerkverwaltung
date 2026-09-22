@@ -61,7 +61,12 @@ export function Login() {
           <Typography id="login-title" variant="h5" component="h1" sx={{ color: 'primary.main', fontWeight: 700 }}>
             Netzwerkverwaltung
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 3
+            }}>
             Netzwerkdokumentation & Patchmanagement
           </Typography>
           <Stack spacing={2}>
@@ -92,14 +97,21 @@ export function Login() {
               {busy ? 'Anmelden ...' : 'Anmelden'}
             </Button>
             {isFirstLogin && (
-              <Typography variant="caption" color="text.secondary" align="center">
+              <Typography variant="caption" align="center" sx={{
+                color: "text.secondary"
+              }}>
                 Demo: admin@example.com / admin123
               </Typography>
             )}
           </Stack>
         </CardContent>
       </Card>
-      <Typography variant="caption" color="text.secondary" sx={{ mt: 2 }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          mt: 2
+        }}>
         Version {APP_VERSION_LABEL}
       </Typography>
     </Box>

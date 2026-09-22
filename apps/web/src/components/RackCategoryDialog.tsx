@@ -37,14 +37,26 @@ function CategoryRow({ cat, onError }: { cat: RackDeviceCategory; onError: (m: s
   });
 
   return (
-    <Stack direction="row" alignItems="center" spacing={1}
-      component="form" onSubmit={(e) => { e.preventDefault(); if (dirty) save.mutate(); }}>
+    <Stack direction="row" spacing={1} component="form"
+      onSubmit={(e) => { e.preventDefault(); if (dirty) save.mutate(); }} sx={{
+      alignItems: "center"
+    }}>
       <TextField type="color" value={color} onChange={(e) => setColor(e.target.value)} sx={{ width: 56 }} size="small"
-        inputProps={{ 'aria-label': `Farbe der Kategorie ${cat.name}` }} />
+        slotProps={{
+          htmlInput: { 'aria-label': `Farbe der Kategorie ${cat.name}` }
+        }} />
       <TextField value={name} onChange={(e) => setName(e.target.value)} size="small" sx={{ flex: 1 }}
-        inputProps={{ 'aria-label': `Name der Kategorie ${cat.name}` }} />
+        slotProps={{
+          htmlInput: { 'aria-label': `Name der Kategorie ${cat.name}` }
+        }} />
       {cat.isBuiltin && <Chip size="small" label="Standard" variant="outlined" />}
-      <Typography variant="caption" color="text.secondary" sx={{ minWidth: 56, textAlign: 'right' }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          minWidth: 56,
+          textAlign: 'right'
+        }}>
         {cat._count?.devices ?? 0} Geräte
       </Typography>
       <Tooltip title="Speichern">
@@ -99,11 +111,17 @@ export function RackCategoryDialog({ open, onClose }: { open: boolean; onClose: 
           <Box component="form" onSubmit={(e) => { e.preventDefault(); if (newName.trim()) add.mutate(); }}
             sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 1.5 }}>
             <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>Neue Kategorie</Typography>
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <TextField type="color" value={newColor} onChange={(e) => setNewColor(e.target.value)} sx={{ width: 56 }} size="small"
-                inputProps={{ 'aria-label': 'Farbe der neuen Kategorie' }} />
+                slotProps={{
+                  htmlInput: { 'aria-label': 'Farbe der neuen Kategorie' }
+                }} />
               <TextField placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} size="small" sx={{ flex: 1 }}
-                inputProps={{ 'aria-label': 'Name der neuen Kategorie' }} />
+                slotProps={{
+                  htmlInput: { 'aria-label': 'Name der neuen Kategorie' }
+                }} />
               <Button type="submit" startIcon={<AddIcon />} variant="contained" disabled={!newName.trim() || add.isPending}>
                 Hinzufügen
               </Button>

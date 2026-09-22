@@ -21,7 +21,13 @@ function ChangedFields({ value }: { value: unknown }) {
   return (
     <Box sx={{ pl: 1, mt: 0.25 }}>
       {entries.map(([k, v]) => (
-        <Typography key={k} variant="caption" color="text.secondary" display="block">
+        <Typography
+          key={k}
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            display: "block"
+          }}>
           {k}: {formatValue(v)}
         </Typography>
       ))}
@@ -51,17 +57,29 @@ export function HistoryPanel({ objectType, objectId }: { objectType: string; obj
     return <Alert severity="error">Verlauf konnte nicht geladen werden: {errorMessage(error)}</Alert>;
   }
   if (!data || data.length === 0) {
-    return <Typography variant="body2" color="text.secondary">Keine Änderungen protokolliert.</Typography>;
+    return (
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>Keine Änderungen protokolliert.</Typography>
+    );
   }
 
   return (
     <Stack spacing={1.5} component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
       {data.map((e) => (
         <Box key={e.id} component="li" sx={{ borderLeft: '2px solid', borderColor: 'divider', pl: 1.5 }}>
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              flexWrap: "wrap"
+            }}>
             <Chip size="small" color={auditActionColor[e.action] ?? 'default'} label={auditActionLabel[e.action] ?? e.action} />
             <Typography variant="caption">{formatDateTime(e.createdAt)}</Typography>
-            <Typography variant="caption" color="text.secondary">· {e.user?.name ?? 'System'}</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>· {e.user?.name ?? 'System'}</Typography>
           </Stack>
           {e.action !== 'DELETE' && <ChangedFields value={e.newValue} />}
         </Box>
