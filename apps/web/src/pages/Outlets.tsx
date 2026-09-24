@@ -29,14 +29,14 @@ import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import SettingsInputHdmiIcon from '@mui/icons-material/SettingsInputHdmi';
 import { api } from '../api/client';
-import { queryKeys, useOutlets, useRooms } from '../api/queries';
+import { queryKeys, useOutlets, useRooms, useSites } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { useCrudDialog } from '../lib/useCrudDialog';
 import { errorMessage } from '../lib/format';
 import { toast } from '../lib/toast';
 import { panelPortPath } from '../lib/chain';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
-import { useCollapse } from '../lib/useCollapse';
+import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
 import { usePersistentState } from '../lib/usePersistentState';
 import { ScrollTable } from '../components/ScrollTable';
 import { FormDialog } from '../components/FormDialog';
@@ -46,7 +46,7 @@ import { TableSearch, matchesSearch } from '../components/TableSearch';
 import { SavedViews, viewFlag, viewId, viewText } from '../components/SavedViews';
 import { BulkOutletFields, type BulkOutletData } from '../components/BulkOutletFields';
 import { GroupRow } from '../components/GroupRow';
-import { PageHeader } from '../components/PageHeader';
+import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
@@ -69,13 +69,14 @@ export function Outlets() {
 
   const q = useOutlets();
   const { data: rooms } = useRooms({ enabled: canWrite });
+  // Nur für die Beschriftung des aktiven Standortfilters (gleicher Cache wie der LocationFilter).
+  const { data: sites } = useSites();
 
   // Filter bleiben (wie der Standortfilter) über Besuche hinweg erhalten.
   const [defectiveOnly, setDefectiveOnly] = usePersistentState('nv_defective_outlets', false);
   const [connectedOnly, setConnectedOnly] = usePersistentState('nv_connected_outlets', false);
   const [search, setSearch] = usePersistentState<string>('nv_search_outlets', '');
   const deferredSearch = useDeferredValue(search);
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_outlets');
   const { siteId, setSiteId } = useSiteFilter('nv_filter_outlets');
   const [importOpen, setImportOpen] = useState(false);
   // Anlege-Modus: einzeln oder mehrere (Muster-Generator).
@@ -195,6 +196,10 @@ export function Outlets() {
   );
   const groups = useMemo(() => groupBySiteThenFloor(filtered, (o) => o.room), [filtered]);
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
+  // Kleine Bestände starten aufgeklappt (Gruppen und Zeilen sind hier schon berechnet).
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_outlets', {
+    defaultOpen: shouldStartExpanded(groups.length, filtered.length),
+  });
   const defectiveCount = useMemo(() => q.data?.filter((o) => o.defective).length ?? 0, [q.data]);
   const connectedCount = useMemo(() => q.data?.filter((o) => (o.devices?.length ?? 0) > 0).length ?? 0, [q.data]);
   const resetFilters = () => {
@@ -205,18 +210,59 @@ export function Outlets() {
   };
   const colSpan = 6;
 
+  // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
+  const activeFilters: ActiveFilter[] = [];
+  if (siteId != null) {
+    activeFilters.push({
+      key: 'site',
+      label: `Standort: ${sites?.find((s) => s.id === siteId)?.name ?? siteId}`,
+      onClear: () => setSiteId(null),
+    });
+  }
+  if (defectiveOnly)
+    activeFilters.push({ key: 'defective', label: 'Nur defekte', onClear: () => setDefectiveOnly(false) });
+  if (connectedOnly) {
+    activeFilters.push({ key: 'connected', label: 'Nur mit Gerät', onClear: () => setConnectedOnly(false) });
+  }
+
+  const actionItems: HeaderAction[] = [
+    {
+      key: 'toggle-all',
+      label: allOpen ? 'Alle einklappen' : 'Alle ausklappen',
+      icon: allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />,
+      disabled: groups.length === 0,
+      disabledReason: 'Keine Gruppen in der Liste',
+      onClick: () => toggleAll(groupKeys),
+    },
+  ];
+  if (canWrite) {
+    actionItems.push(
+      { key: 'import', label: 'CSV-Import', icon: <UploadFileIcon />, onClick: () => setImportOpen(true) },
+      { key: 'create', label: 'Neue Datendose', icon: <AddIcon />, primary: true, onClick: () => openCreate() },
+    );
+  }
+
   return (
     <Box>
       <PageHeader
         title="Datendosen"
+        meta={
+          q.data && (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {filtered.length} von {q.data.length}
+            </Typography>
+          )
+        }
+        search={
+          <TableSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="Bezeichnung, Raum, Standort, Gerät …"
+            label="Datendosen durchsuchen"
+          />
+        }
         filters={
           <>
-            <TableSearch
-              value={search}
-              onChange={setSearch}
-              placeholder="Bezeichnung, Raum, Standort, Gerät …"
-              label="Datendosen durchsuchen"
-            />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
             <Chip
               icon={<ReportProblemIcon />}
@@ -243,39 +289,10 @@ export function Outlets() {
                 connectedOnly: viewFlag(connectedOnly, setConnectedOnly),
               }}
             />
-            {q.data && (
-              <Typography
-                variant="body2"
-                sx={{
-                  color: 'text.secondary',
-                }}
-              >
-                {filtered.length} von {q.data.length} Datendosen
-              </Typography>
-            )}
           </>
         }
-        actions={
-          <>
-            <Button
-              startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
-              disabled={groups.length === 0}
-              onClick={() => toggleAll(groupKeys)}
-            >
-              {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-            </Button>
-            {canWrite && (
-              <Button startIcon={<UploadFileIcon />} onClick={() => setImportOpen(true)}>
-                CSV-Import
-              </Button>
-            )}
-            {canWrite && (
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => openCreate()}>
-                Neue Datendose
-              </Button>
-            )}
-          </>
-        }
+        activeFilters={activeFilters}
+        actionItems={actionItems}
       />
       <Card>
         <CardContent>

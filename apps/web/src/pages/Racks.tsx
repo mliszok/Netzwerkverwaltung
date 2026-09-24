@@ -24,20 +24,20 @@ import QrCode2Icon from '@mui/icons-material/QrCode2';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import DnsIcon from '@mui/icons-material/Dns';
-import { queryKeys, useRacks, useRooms } from '../api/queries';
+import { queryKeys, useRacks, useRooms, useSites } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { numberOrNull, numberOrUndefined, useCrudDialog } from '../lib/useCrudDialog';
 import { usePersistentState } from '../lib/usePersistentState';
 import { roomLabel } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
-import { useCollapse } from '../lib/useCollapse';
+import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
 import { ScrollTable } from '../components/ScrollTable';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { GroupRow } from '../components/GroupRow';
-import { PageHeader } from '../components/PageHeader';
+import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
@@ -77,6 +77,8 @@ export function Racks() {
 
   const q = useRacks();
   const { data: rooms } = useRooms({ enabled: canWrite });
+  // Nur für die Beschriftung des aktiven Standortfilters (gleicher Cache wie der LocationFilter).
+  const { data: sites } = useSites();
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_racks');
   const [search, setSearch] = usePersistentState<string>('nv_search_racks', '');
@@ -134,63 +136,82 @@ export function Racks() {
   );
   const groups = useMemo(() => groupBySiteThenFloor(filtered, (r) => r.room), [filtered]);
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_racks');
+  // Kleine Bestände starten aufgeklappt (Gruppen und Zeilen sind hier schon berechnet).
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_racks', {
+    defaultOpen: shouldStartExpanded(groups.length, filtered.length),
+  });
   const filterActive = siteId != null || deferredSearch.trim() !== '';
 
   const colSpan = 6;
+
+  // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
+  const activeFilters: ActiveFilter[] = [];
+  if (siteId != null) {
+    activeFilters.push({
+      key: 'site',
+      label: `Standort: ${sites?.find((s) => s.id === siteId)?.name ?? siteId}`,
+      onClear: () => setSiteId(null),
+    });
+  }
+
+  const actionItems: HeaderAction[] = [
+    {
+      key: 'toggle-all',
+      label: allOpen ? 'Alle einklappen' : 'Alle ausklappen',
+      icon: allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />,
+      disabled: groups.length === 0,
+      disabledReason: 'Keine Gruppen in der Liste',
+      onClick: () => toggleAll(groupKeys),
+    },
+    {
+      key: 'labels',
+      label: 'Etiketten drucken',
+      icon: <QrCode2Icon />,
+      disabled: !filtered.length,
+      disabledReason: 'Keine Racks in der Liste',
+      onClick: () => setQr({ title: 'QR-Etiketten – Racks', labels: filtered.map(rackLabel) }),
+    },
+  ];
+  if (canWrite) {
+    actionItems.push({
+      key: 'create',
+      label: 'Neues Rack',
+      icon: <AddIcon />,
+      primary: true,
+      onClick: () => crud.open(),
+    });
+  }
 
   return (
     <Box>
       <PageHeader
         title="Racks"
+        meta={
+          q.data && (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {filtered.length} von {q.data.length}
+            </Typography>
+          )
+        }
+        search={
+          <TableSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="Name, Raum, Beschreibung …"
+            label="Racks durchsuchen"
+          />
+        }
         filters={
           <>
-            <TableSearch
-              value={search}
-              onChange={setSearch}
-              placeholder="Name, Raum, Beschreibung …"
-              label="Racks durchsuchen"
-            />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
             <SavedViews
               scope="racks"
               fields={{ site: viewId(siteId, setSiteId), search: viewText(search, setSearch) }}
             />
-            {q.data && (
-              <Typography
-                variant="body2"
-                sx={{
-                  color: 'text.secondary',
-                }}
-              >
-                {filtered.length} von {q.data.length} Racks
-              </Typography>
-            )}
           </>
         }
-        actions={
-          <>
-            <Button
-              startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
-              disabled={groups.length === 0}
-              onClick={() => toggleAll(groupKeys)}
-            >
-              {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-            </Button>
-            <Button
-              startIcon={<QrCode2Icon />}
-              disabled={!filtered.length}
-              onClick={() => setQr({ title: 'QR-Etiketten – Racks', labels: filtered.map(rackLabel) })}
-            >
-              Etiketten drucken
-            </Button>
-            {canWrite && (
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
-                Neues Rack
-              </Button>
-            )}
-          </>
-        }
+        activeFilters={activeFilters}
+        actionItems={actionItems}
       />
       <Card>
         <CardContent>

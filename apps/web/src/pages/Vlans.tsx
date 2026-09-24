@@ -30,7 +30,7 @@ import { statusColors } from '../theme';
 import { ScrollTable } from '../components/ScrollTable';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { PageHeader } from '../components/PageHeader';
+import { PageHeader, type HeaderAction } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
@@ -107,53 +107,53 @@ export function Vlans() {
   });
   const { form, patch } = crud;
 
+  // Aktionen im Seitenkopf; die laufende Sammelbearbeitung bleibt auch auf schmalen Bildschirmen sichtbar.
+  const actionItems: HeaderAction[] = [];
+  if (canWrite && selectedIds.length > 0) {
+    actionItems.push(
+      {
+        key: 'bulk',
+        label: `Sammelbearbeitung (${selectedIds.length})`,
+        icon: <DoneAllIcon />,
+        keepVisible: true,
+        variant: 'contained',
+        color: 'secondary',
+        onClick: () => setBulkDialog((d) => ({ open: true, key: d.key + 1 })),
+      },
+      { key: 'bulk-clear', label: 'Auswahl aufheben', variant: 'text', onClick: () => setBulkIds(new Set()) },
+    );
+  }
+  if (canWrite) {
+    actionItems.push({
+      key: 'create',
+      label: 'Neues VLAN',
+      icon: <AddIcon />,
+      primary: true,
+      onClick: () => crud.open(),
+    });
+  }
+
   return (
     <Box>
       <PageHeader
         title="VLANs"
-        filters={
-          <>
-            <TableSearch
-              value={search}
-              onChange={setSearch}
-              placeholder="VLAN-ID, Name, Beschreibung …"
-              label="VLANs durchsuchen"
-            />
-            <SavedViews scope="vlans" fields={{ search: viewText(search, setSearch) }} />
-            {q.data && (
-              <Typography
-                variant="body2"
-                sx={{
-                  color: 'text.secondary',
-                }}
-              >
-                {filtered.length} von {q.data.length} VLANs
-              </Typography>
-            )}
-          </>
-        }
-        actions={
-          canWrite && (
-            <>
-              {selectedIds.length > 0 && (
-                <>
-                  <Button
-                    variant="contained"
-                    color="secondary"
-                    startIcon={<DoneAllIcon />}
-                    onClick={() => setBulkDialog((d) => ({ open: true, key: d.key + 1 }))}
-                  >
-                    Sammelbearbeitung ({selectedIds.length})
-                  </Button>
-                  <Button onClick={() => setBulkIds(new Set())}>Auswahl aufheben</Button>
-                </>
-              )}
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
-                Neues VLAN
-              </Button>
-            </>
+        meta={
+          q.data && (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {filtered.length} von {q.data.length}
+            </Typography>
           )
         }
+        search={
+          <TableSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="VLAN-ID, Name, Beschreibung …"
+            label="VLANs durchsuchen"
+          />
+        }
+        filters={<SavedViews scope="vlans" fields={{ search: viewText(search, setSearch) }} />}
+        actionItems={actionItems}
       />
       <Card>
         <CardContent>

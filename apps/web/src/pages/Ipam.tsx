@@ -35,7 +35,7 @@ import { TableSearch, matchesSearch } from '../components/TableSearch';
 import { SavedViews, viewText } from '../components/SavedViews';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { PageHeader } from '../components/PageHeader';
+import { PageHeader, type HeaderAction } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
@@ -398,39 +398,32 @@ export function Ipam() {
   } | null>(null);
   const [releaseAsk, setReleaseAsk] = useState<{ reservation: IpReservation; device: Device } | null>(null);
 
+  const actionItems: HeaderAction[] = canWrite
+    ? [{ key: 'create', label: 'Neues Subnetz', icon: <AddIcon />, primary: true, onClick: () => crud.open() }]
+    : [];
+
   return (
     <Box>
       <PageHeader
         title="IP-Adressen"
         subtitle="Subnetze mit Belegung und Konflikten sowie fest reservierte Adressen"
-        filters={
-          <>
-            <TableSearch
-              value={search}
-              onChange={setSearch}
-              placeholder="Name, CIDR, Gateway, VLAN …"
-              label="Subnetze durchsuchen"
-            />
-            <SavedViews scope="ipam" fields={{ search: viewText(search, setSearch) }} />
-            {q.data && (
-              <Typography
-                variant="body2"
-                sx={{
-                  color: 'text.secondary',
-                }}
-              >
-                {filtered.length} von {q.data.length} Subnetzen
-              </Typography>
-            )}
-          </>
-        }
-        actions={
-          canWrite && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
-              Neues Subnetz
-            </Button>
+        meta={
+          q.data && (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {filtered.length} von {q.data.length} Subnetzen
+            </Typography>
           )
         }
+        search={
+          <TableSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="Name, CIDR, Gateway, VLAN …"
+            label="Subnetze durchsuchen"
+          />
+        }
+        filters={<SavedViews scope="ipam" fields={{ search: viewText(search, setSearch) }} />}
+        actionItems={actionItems}
       />
       <Card>
         <CardContent>

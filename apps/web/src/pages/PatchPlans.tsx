@@ -28,7 +28,7 @@ import { PATCH_PLAN_STATUS } from '../lib/labels';
 import { ScrollTable } from '../components/ScrollTable';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { PageHeader } from '../components/PageHeader';
+import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
@@ -75,53 +75,60 @@ export function PatchPlans() {
   );
   const filterActive = statusFilter !== '' || deferredSearch.trim() !== '';
 
+  // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
+  const activeFilters: ActiveFilter[] =
+    statusFilter !== ''
+      ? [
+          {
+            key: 'status',
+            label: `Status: ${PATCH_PLAN_STATUS[statusFilter].label}`,
+            onClear: () => setStatusFilter(''),
+          },
+        ]
+      : [];
+  const actionItems: HeaderAction[] = canWrite
+    ? [{ key: 'create', label: 'Neuer Plan', icon: <AddIcon />, primary: true, onClick: () => crud.open() }]
+    : [];
+
   return (
     <Box>
       <PageHeader
         title="Patchplanung"
         subtitle="Geplante Patchänderungen (Verbinden/Trennen) erfassen, prüfen, genehmigen und umsetzen"
-        filters={
-          <>
-            <TableSearch
-              value={search}
-              onChange={setSearch}
-              placeholder="Titel, Beschreibung, Ersteller …"
-              label="Patchpläne durchsuchen"
-            />
-            <TextField
-              select
-              size="small"
-              label="Status"
-              value={statusFilter}
-              sx={{ minWidth: 150 }}
-              onChange={(e) => setStatusFilter(e.target.value as PatchPlanStatus | '')}
-            >
-              <MenuItem value="">Alle Status</MenuItem>
-              {STATUS_ORDER.map((s) => (
-                <MenuItem key={s} value={s}>
-                  {PATCH_PLAN_STATUS[s].label}
-                </MenuItem>
-              ))}
-            </TextField>
-            {q.data && (
-              <Typography
-                variant="body2"
-                sx={{
-                  color: 'text.secondary',
-                }}
-              >
-                {filtered.length} von {q.data.length} Plänen
-              </Typography>
-            )}
-          </>
-        }
-        actions={
-          canWrite && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
-              Neuer Plan
-            </Button>
+        meta={
+          q.data && (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {filtered.length} von {q.data.length} Plänen
+            </Typography>
           )
         }
+        search={
+          <TableSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="Titel, Beschreibung, Ersteller …"
+            label="Patchpläne durchsuchen"
+          />
+        }
+        filters={
+          <TextField
+            select
+            size="small"
+            label="Status"
+            value={statusFilter}
+            sx={{ minWidth: 150 }}
+            onChange={(e) => setStatusFilter(e.target.value as PatchPlanStatus | '')}
+          >
+            <MenuItem value="">Alle Status</MenuItem>
+            {STATUS_ORDER.map((s) => (
+              <MenuItem key={s} value={s}>
+                {PATCH_PLAN_STATUS[s].label}
+              </MenuItem>
+            ))}
+          </TextField>
+        }
+        activeFilters={activeFilters}
+        actionItems={actionItems}
       />
       <Card>
         <CardContent>

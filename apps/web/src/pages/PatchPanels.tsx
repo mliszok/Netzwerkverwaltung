@@ -21,20 +21,20 @@ import QrCode2Icon from '@mui/icons-material/QrCode2';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
-import { queryKeys, useOutlets, usePatchPanels, useRacks, useRooms } from '../api/queries';
+import { queryKeys, useOutlets, usePatchPanels, useRacks, useRooms, useSites } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { useCrudDialog } from '../lib/useCrudDialog';
 import { usePersistentState } from '../lib/usePersistentState';
 import { patchPanelMediumLabel } from '../lib/labels';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
-import { useCollapse } from '../lib/useCollapse';
+import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
 import { ScrollTable } from '../components/ScrollTable';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { GroupRow } from '../components/GroupRow';
-import { PageHeader } from '../components/PageHeader';
+import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
@@ -68,6 +68,8 @@ export function PatchPanels() {
   // Räume & Dosen nur für den Anlegedialog (direkt Datendosen mit anlegen/verknüpfen).
   const { data: rooms } = useRooms({ enabled: canWrite });
   const { data: outlets } = useOutlets({ enabled: canWrite });
+  // Nur für die Beschriftung des aktiven Standortfilters (gleicher Cache wie der LocationFilter).
+  const { data: sites } = useSites();
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_patchpanels');
   const [search, setSearch] = usePersistentState<string>('nv_search_patchpanels', '');
@@ -142,61 +144,80 @@ export function PatchPanels() {
   );
   const groups = useMemo(() => groupBySiteThenFloor(filtered, getRoom), [filtered]);
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_patchpanels');
+  // Kleine Bestände starten aufgeklappt (Gruppen und Zeilen sind hier schon berechnet).
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_patchpanels', {
+    defaultOpen: shouldStartExpanded(groups.length, filtered.length),
+  });
   const colCount = 8;
+
+  // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
+  const activeFilters: ActiveFilter[] = [];
+  if (siteId != null) {
+    activeFilters.push({
+      key: 'site',
+      label: `Standort: ${sites?.find((s) => s.id === siteId)?.name ?? siteId}`,
+      onClear: () => setSiteId(null),
+    });
+  }
+
+  const actionItems: HeaderAction[] = [
+    {
+      key: 'toggle-all',
+      label: allOpen ? 'Alle einklappen' : 'Alle ausklappen',
+      icon: allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />,
+      disabled: groups.length === 0,
+      disabledReason: 'Keine Gruppen in der Liste',
+      onClick: () => toggleAll(groupKeys),
+    },
+    {
+      key: 'labels',
+      label: 'Etiketten drucken',
+      icon: <QrCode2Icon />,
+      disabled: !filtered.length,
+      disabledReason: 'Keine Patchfelder in der Liste',
+      onClick: () => setQr({ title: 'QR-Etiketten – Patchfelder', labels: filtered.map(panelLabel) }),
+    },
+  ];
+  if (canWrite) {
+    actionItems.push({
+      key: 'create',
+      label: 'Neues Patchfeld',
+      icon: <AddIcon />,
+      primary: true,
+      onClick: () => openCreate(),
+    });
+  }
 
   return (
     <Box>
       <PageHeader
         title="Patchfelder"
+        meta={
+          q.data && (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {filtered.length} von {q.data.length}
+            </Typography>
+          )
+        }
+        search={
+          <TableSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="Name, Rack, Raum, Beschreibung …"
+            label="Patchfelder durchsuchen"
+          />
+        }
         filters={
           <>
-            <TableSearch
-              value={search}
-              onChange={setSearch}
-              placeholder="Name, Rack, Raum, Beschreibung …"
-              label="Patchfelder durchsuchen"
-            />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
             <SavedViews
               scope="patchpanels"
               fields={{ site: viewId(siteId, setSiteId), search: viewText(search, setSearch) }}
             />
-            {q.data && (
-              <Typography
-                variant="body2"
-                sx={{
-                  color: 'text.secondary',
-                }}
-              >
-                {filtered.length} von {q.data.length} Patchfeldern
-              </Typography>
-            )}
           </>
         }
-        actions={
-          <>
-            <Button
-              startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
-              disabled={groups.length === 0}
-              onClick={() => toggleAll(groupKeys)}
-            >
-              {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-            </Button>
-            <Button
-              startIcon={<QrCode2Icon />}
-              disabled={!filtered.length}
-              onClick={() => setQr({ title: 'QR-Etiketten – Patchfelder', labels: filtered.map(panelLabel) })}
-            >
-              Etiketten drucken
-            </Button>
-            {canWrite && (
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => openCreate()}>
-                Neues Patchfeld
-              </Button>
-            )}
-          </>
-        }
+        activeFilters={activeFilters}
+        actionItems={actionItems}
       />
       <Card>
         <CardContent>

@@ -527,52 +527,58 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
             fullWidth
             onChange={(e) => patch({ serialNumber: e.target.value })}
           />
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField
-              type="date"
-              label="In Betrieb seit"
-              fullWidth
-              value={form.commissionedAt}
-              onChange={(e) => patch({ commissionedAt: e.target.value })}
-              slotProps={{
-                inputLabel: { shrink: true },
-              }}
-            />
-            <TextField
-              type="date"
-              label="Außer Betrieb am"
-              fullWidth
-              value={form.decommissionedAt}
-              onChange={(e) => patch({ decommissionedAt: e.target.value })}
-              slotProps={{
-                inputLabel: { shrink: true },
-              }}
-            />
-            <TextField
-              type="date"
-              label="Garantie bis"
-              fullWidth
-              value={form.warrantyUntil}
-              onChange={(e) => patch({ warrantyUntil: e.target.value })}
-              slotProps={{
-                input: {
-                  endAdornment: form.warrantyUntil ? (
-                    <InputAdornment position="end">
-                      <IconButton
-                        size="small"
-                        edge="end"
-                        aria-label="Garantie-Datum entfernen"
-                        onClick={() => patch({ warrantyUntil: '' })}
-                      >
-                        <ClearIcon fontSize="small" />
-                      </IconButton>
-                    </InputAdornment>
-                  ) : null,
-                },
+          <Stack spacing={0.5}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField
+                type="date"
+                label="In Betrieb seit"
+                fullWidth
+                value={form.commissionedAt}
+                onChange={(e) => patch({ commissionedAt: e.target.value })}
+                slotProps={{
+                  inputLabel: { shrink: true },
+                }}
+              />
+              <TextField
+                type="date"
+                label="Außer Betrieb am"
+                fullWidth
+                value={form.decommissionedAt}
+                onChange={(e) => patch({ decommissionedAt: e.target.value })}
+                slotProps={{
+                  inputLabel: { shrink: true },
+                }}
+              />
+              <TextField
+                type="date"
+                label="Garantie bis"
+                fullWidth
+                value={form.warrantyUntil}
+                onChange={(e) => patch({ warrantyUntil: e.target.value })}
+                slotProps={{
+                  input: {
+                    endAdornment: form.warrantyUntil ? (
+                      <InputAdornment position="end">
+                        <IconButton
+                          size="small"
+                          edge="end"
+                          aria-label="Garantie-Datum entfernen"
+                          onClick={() => patch({ warrantyUntil: '' })}
+                        >
+                          <ClearIcon fontSize="small" />
+                        </IconButton>
+                      </InputAdornment>
+                    ) : null,
+                  },
 
-                inputLabel: { shrink: true },
-              }}
-            />
+                  inputLabel: { shrink: true },
+                }}
+              />
+            </Stack>
+            {/* Native Datumsfelder: Anzeigeformat (z. B. mm/dd/yyyy) kommt vom Browser, nicht von der App. */}
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+              Das Datumsformat richtet sich nach der Sprache Ihres Browsers.
+            </Typography>
           </Stack>
           {/* Nachfolgegerät (Selbst-Referenz); das aktuelle Gerät ist ausgeschlossen. */}
           <EntitySelect

@@ -3,19 +3,40 @@ import { useState } from 'react';
 /**
  * Klapp-Zustand für gruppierte Listen (Standort/Etage).
  *
- * Standard: Standorte EINgeklappt; Etagen (innerhalb eines aufgeklappten
- * Standorts) offen. Abweichungen vom Standard werden je Seite in localStorage
- * gemerkt und beim nächsten Login zurückgesetzt (s. clearSessionFilters in
+ * Etagen (innerhalb eines aufgeklappten Standorts) sind immer offen. Ob die
+ * Standorte offen oder geschlossen STARTEN, entscheidet die Seite über
+ * `defaultOpen` – bei kleinen Beständen offen (die Daten sind sofort da), bei
+ * großen geschlossen (Übersicht zuerst). Siehe `shouldStartExpanded`.
+ *
+ * Gespeichert werden je Seite nur Abweichungen vom jeweiligen Standard; sie
+ * werden beim nächsten Login zurückgesetzt (s. clearSessionFilters in
  * usePersistentState.ts – der `storageKey` muss daher mit `nv_collapse_` beginnen).
+ * Kippt der Standard, weil der Bestand wächst, verlieren gespeicherte
+ * Abweichungen ihre Bedeutung; das ist gewollt: Ein bewusst zugeklappter
+ * Standort bleibt bis zum nächsten Login zu, danach gilt wieder der Standard.
  *
  * Schlüsselformat aus groupBySiteThenFloor: Standorte `s<id>`/`none` (ohne '-'),
  * Etagen `<siteKey>-f<id>`/`<siteKey>-none` (mit '-').
  */
 const isFloorKey = (key: string) => key.includes('-');
 
-export function useCollapse(storageKey: string) {
-  // Gespeichert werden nur Abweichungen vom Standard: enthaltene
-  // Standort-Schlüssel = aufgeklappt, enthaltene Etagen-Schlüssel = eingeklappt.
+/** Schwellen, ab denen eine Liste eingeklappt startet. */
+export const EXPAND_MAX_GROUPS = 3;
+export const EXPAND_MAX_ROWS = 50;
+
+/**
+ * Sollen die Gruppen einer Liste offen starten? Bei wenigen Gruppen ODER
+ * wenigen Zeilen ja – dann kostet das Einklappen nur einen Klick, ohne
+ * Übersicht zu bringen.
+ */
+export function shouldStartExpanded(groupCount: number, rowCount: number): boolean {
+  return groupCount <= EXPAND_MAX_GROUPS || rowCount <= EXPAND_MAX_ROWS;
+}
+
+export function useCollapse(storageKey: string, options: { defaultOpen?: boolean } = {}) {
+  const defaultOpen = options.defaultOpen ?? false;
+  // Gespeichert werden nur Abweichungen vom Standard: enthaltene Standort-
+  // Schlüssel = anders als der Standard, enthaltene Etagen-Schlüssel = eingeklappt.
   const [toggled, setToggled] = useState<Set<string>>(() => {
     try {
       const raw = localStorage.getItem(storageKey);
@@ -34,18 +55,37 @@ export function useCollapse(storageKey: string) {
     }
   };
 
-  const isOpen = (key: string) => (isFloorKey(key) ? !toggled.has(key) : toggled.has(key));
+  const isOpen = (key: string) => {
+    if (isFloorKey(key)) return !toggled.has(key);
+    return defaultOpen ? !toggled.has(key) : toggled.has(key);
+  };
   const toggle = (key: string) => {
     const next = new Set(toggled);
     if (next.has(key)) next.delete(key);
     else next.add(key);
     persist(next);
   };
-  /** True, sobald mindestens ein Standort aufgeklappt ist (steuert die Button-Beschriftung). */
-  const allOpen = [...toggled].some((k) => !isFloorKey(k));
-  /** Umschalten: alle Standorte aufklappen bzw. zurück auf den Standard (alles eingeklappt). */
-  const toggleAll = (allKeys: string[]) =>
-    persist(allOpen ? new Set() : new Set(allKeys.filter((k) => !isFloorKey(k))));
+  const toggledSites = [...toggled].filter((k) => !isFloorKey(k));
+  /**
+   * Steuert die Beschriftung „Alle einklappen“ / „Alle ausklappen“. Der Hook
+   * kennt die Gesamtzahl der Standorte nicht, deshalb eine Näherung: Bei
+   * offenem Standard gilt „alle offen“, solange nichts weggeklappt wurde; bei
+   * geschlossenem Standard, sobald irgendetwas aufgeklappt wurde. toggleAll
+   * rechnet mit den tatsächlichen Schlüsseln und trifft deshalb immer.
+   */
+  const allOpen = defaultOpen ? toggledSites.length === 0 : toggledSites.length > 0;
+  /**
+   * Umschalten zwischen „alle offen“ und „alle zu“. Welche Menge dafür gespeichert
+   * werden muss, hängt vom Standard ab: Bei offenem Standard heißt „alle zu“ =
+   * alle Standort-Schlüssel gespeichert, bei geschlossenem Standard = leer.
+   */
+  const toggleAll = (allKeys: string[]) => {
+    const siteKeys = allKeys.filter((k) => !isFloorKey(k));
+    const currentlyAllOpen = defaultOpen ? toggledSites.length === 0 : toggledSites.length >= siteKeys.length;
+    const wantOpen = !currentlyAllOpen;
+    const storeAll = defaultOpen ? !wantOpen : wantOpen;
+    persist(new Set(storeAll ? siteKeys : []));
+  };
 
   return { isOpen, toggle, allOpen, toggleAll };
 }

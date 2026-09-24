@@ -1,5 +1,7 @@
+import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Box, Chip, Skeleton, Stack, Typography } from '@mui/material';
+import { Alert, Box, ButtonBase, Chip, Collapse, Skeleton, Stack, Typography } from '@mui/material';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { api } from '../api/client';
 import { queryKeys } from '../api/queries';
 import { errorMessage, formatDateTime } from '../lib/format';
@@ -37,16 +39,91 @@ function ChangedFields({ value }: { value: unknown }) {
   );
 }
 
+export interface HistoryPanelProps {
+  objectType: string;
+  objectId: number | string;
+  /**
+   * Einklappbarer Modus: Das Panel bringt einen eigenen Kopf „Verlauf (n)" mit
+   * und startet zu (`true`) oder offen (`false`). Ohne die Prop rendert es wie
+   * bisher nur die Liste – die Überschrift setzt dann die Seite.
+   */
+  defaultCollapsed?: boolean;
+}
+
 /**
  * Änderungsverlauf eines Objekts (aus dem Auditlog). objectType = Controller-Name
  * (z.B. "Devices", "Outlets", "Racks", "Switches").
  */
-export function HistoryPanel({ objectType, objectId }: { objectType: string; objectId: number | string }) {
+export function HistoryPanel({ objectType, objectId, defaultCollapsed }: HistoryPanelProps) {
+  const bodyId = useId();
+  // Nur von Hand gesetzte Abweichung vom Standard – so springt der Zustand nicht,
+  // wenn sich `defaultCollapsed` (z. B. durch Drehen des Geräts) ändert.
+  const [openOverride, setOpenOverride] = useState<boolean | null>(null);
   const { data, isLoading, isError, error } = useQuery({
     queryKey: queryKeys.audit.object(objectType, objectId),
     queryFn: async () => (await api.get<AuditEntry[]>('/audit/object', { params: { objectType, objectId } })).data,
   });
+  const list = <HistoryList data={data} isLoading={isLoading} isError={isError} error={error} />;
 
+  if (defaultCollapsed === undefined) return list;
+
+  const open = openOverride ?? !defaultCollapsed;
+  const count = data?.length;
+  return (
+    <Box>
+      <ButtonBase
+        onClick={() => setOpenOverride(!open)}
+        aria-expanded={open}
+        aria-controls={bodyId}
+        sx={{
+          width: '100%',
+          justifyContent: 'flex-start',
+          gap: 1,
+          textAlign: 'left',
+          borderRadius: 1,
+          mx: -1,
+          px: 1,
+          py: 0.5,
+          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+        }}
+      >
+        <ExpandMoreIcon
+          fontSize="small"
+          sx={{
+            color: 'text.secondary',
+            transform: open ? 'rotate(0deg)' : 'rotate(-90deg)',
+            transition: 'transform .2s',
+            '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+          }}
+        />
+        <Typography variant="h6" component="h2">
+          Verlauf{' '}
+          {count != null && (
+            <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
+              ({count})
+            </Typography>
+          )}
+        </Typography>
+      </ButtonBase>
+      <Collapse in={open} id={bodyId}>
+        <Box sx={{ pt: 1.5 }}>{list}</Box>
+      </Collapse>
+    </Box>
+  );
+}
+
+/** Die eigentliche Liste (Lade-/Fehler-/Leerzustand + Einträge). */
+function HistoryList({
+  data,
+  isLoading,
+  isError,
+  error,
+}: {
+  data: AuditEntry[] | undefined;
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+}) {
   if (isLoading) {
     return (
       <Stack spacing={1} aria-busy="true">

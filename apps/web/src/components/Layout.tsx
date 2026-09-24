@@ -294,9 +294,15 @@ export function Layout({ children }: { children: ReactNode }) {
         sx={{
           color: 'text.secondary',
           display: 'block',
+          // In der 240 px schmalen Leiste wurde die Zeile sonst hinter
+          // „Alle Rechte" abgeschnitten – hier darf sie umbrechen.
+          whiteSpace: 'normal',
+          lineHeight: 1.4,
         }}
       >
-        © {copyrightYears} Max Liszok. Alle Rechte vorbehalten.
+        © {copyrightYears} Max Liszok.
+        <br />
+        Alle Rechte vorbehalten.
       </Typography>
     </Box>
   );
