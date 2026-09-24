@@ -111,7 +111,8 @@ Das **Dashboard** (Startseite) zeigt:
 Die **Konsistenzprüfung** (Navigation → Betrieb) deckt typische
 Dokumentationsfehler auf, z. B.
 
-- Port ohne Patchfeld, Port ohne VLAN, Port mit Gerät ohne Link,
+- Port ohne Gegenstelle (weder Patchfeld noch direktes Endgerät noch Uplink),
+  Port ohne VLAN, Port mit Gerät ohne Link,
 - Datendose defekt, Datendose ohne Patchfeld,
 - Gerät ohne Datendose, MAC-Adresse doppelt, IP-Adresse doppelt.
 
