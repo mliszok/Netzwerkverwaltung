@@ -110,7 +110,7 @@ export const labelAuditObjectType = (t: string): string => auditObjectTypeLabel[
 
 /** Hinweistypen der Konsistenzprüfung (Enum-Namen des Backends). */
 export const consistencyTypeLabel: Record<string, string> = {
-  PORT_OHNE_GEGENSTELLE: 'Port ohne Patchfeld',
+  PORT_OHNE_GEGENSTELLE: 'Port ohne Gegenstelle',
   PORT_OHNE_VLAN: 'Port ohne VLAN',
   PORT_GERAET_OHNE_LINK: 'Port mit Gerät ohne Link',
   DOSE_DEFEKT: 'Datendose defekt',

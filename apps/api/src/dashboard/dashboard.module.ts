@@ -106,6 +106,8 @@ export class DashboardService {
           status: true,
           vlanId: true,
           patchPanelPortId: true,
+          linkedPortId: true,
+          linkedFrom: { select: { id: true } },
           linkActive: true,
           switch: { select: { hostname: true } },
           device: { select: { name: true } },
@@ -139,12 +141,18 @@ export class DashboardService {
       }),
     ]);
 
-    // Aktive Ports ohne dokumentierte Gegenstelle (Patchfeld)
+    // Aktive Ports ohne dokumentierte Gegenstelle. Als Gegenstelle zählt jede
+    // der drei Verkabelungsarten: Patchfeld-Port, direkt angeschlossenes
+    // Endgerät (z. B. AP an einer SD-RED) oder direkte Port-Verbindung/Uplink
+    // (in beide Richtungen, da die Relation nur auf einer Seite gespeichert ist).
     for (const p of ports) {
-      if (p.status !== PortStatus.ACTIVE || p.patchPanelPortId != null) continue;
+      if (p.status !== PortStatus.ACTIVE) continue;
+      const documented =
+        p.patchPanelPortId != null || p.device != null || p.linkedPortId != null || p.linkedFrom != null;
+      if (documented) continue;
       issues.push({
         type: 'PORT_OHNE_GEGENSTELLE',
-        message: `Aktiver Port ${p.switch.hostname} ${p.name} hat keine dokumentierte Patchfeld-Gegenstelle`,
+        message: `Aktiver Port ${p.switch.hostname} ${p.name} hat keine dokumentierte Gegenstelle (Patchfeld, Endgerät oder Uplink)`,
         objectType: 'Port',
         objectId: p.id,
         link: `/switches/${p.switchId}?port=${p.id}`,

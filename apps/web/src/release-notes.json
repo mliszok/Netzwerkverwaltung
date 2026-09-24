@@ -2,6 +2,19 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.52.1",
+      "date": "2026-09-24",
+      "title": "Konsistenzprüfung: direkt angeschlossene Endgeräte und Uplinks zählen als Gegenstelle",
+      "added": [],
+      "changed": [
+        "Der Hinweis heißt jetzt „Port ohne Gegenstelle“ statt „Port ohne Patchfeld“ und nennt die drei anerkannten Verkabelungsarten."
+      ],
+      "fixed": [
+        "Ein aktiver Port mit direkt angeschlossenem Endgerät (z. B. Access Point an einer SD-RED) oder mit direkter Port-Verbindung/Uplink wurde fälschlich als „ohne Patchfeld-Gegenstelle“ gemeldet. Gezählt wird jetzt jede dokumentierte Gegenstelle: Patchfeld-Port, direktes Endgerät oder Uplink (in beide Richtungen)."
+      ],
+      "security": []
+    },
+    {
       "version": "1.52.0",
       "date": "2026-09-24",
       "title": "Oberfläche: Smartphone-Ansicht, Listen sofort offen, aufgeräumtes Dashboard",
