@@ -171,8 +171,9 @@ function PanelView({ panel }: { panel: PatchPanel }) {
         subtitle={
           <>
             {rack ? (
+              // Ohne Beschriftung „Rack": Racknamen enthalten das Wort meist selbst („Rack OG2-A").
               <>
-                Rack <EntityLink to={`/racks/${rack.id}`}>{rack.name}</EntityLink>
+                <EntityLink to={`/racks/${rack.id}`}>{rack.name}</EntityLink>
                 {panel.rackPosition ? ` · Position ${panel.rackPosition} HE` : ' · nicht positioniert'}
               </>
             ) : (

@@ -104,9 +104,21 @@ const safeName = (name: string) => name.replace(/[^\w.-]+/g, '_');
 export default function BackupTab() {
   const qc = useQueryClient();
   const reloadTenants = useTenant((s) => s.load);
+  const currentTenantId = useTenant((s) => s.currentId);
   const { data: tenants } = useTenants();
 
-  const [exportId, setExportId] = useState('');
+  // Export-Mandant: manuell gewählt hat Vorrang; sonst der aktive Mandant, damit
+  // ein schneller Klick auf „Exportieren" nicht den falschen Mandanten sichert.
+  // Abgeleitet statt per Effekt gesetzt – so folgt die Vorbelegung einem Wechsel
+  // des aktiven Mandanten, solange der Nutzer das Feld nicht selbst angefasst hat.
+  const [chosenExportId, setChosenExportId] = useState<string | null>(null);
+  const preferredExportId = chosenExportId ?? (currentTenantId != null ? String(currentTenantId) : '');
+  // Nur Werte aus der geladenen Liste anzeigen (sonst warnt das Select); Fallback erster Mandant.
+  const exportId = tenants?.some((t) => String(t.id) === preferredExportId)
+    ? preferredExportId
+    : tenants?.[0]
+      ? String(tenants[0].id)
+      : '';
   const [error, setError] = useState<string>();
   const [errorIssues, setErrorIssues] = useState<string[]>([]);
   const [info, setInfo] = useState<string>();
@@ -138,7 +150,7 @@ export default function BackupTab() {
     setError(undefined);
     setErrorIssues([]);
     setInfo(undefined);
-    const id = exportId || (tenants?.[0] && String(tenants[0].id)) || '';
+    const id = exportId;
     if (!id) {
       setError('Kein Mandant ausgewählt.');
       return;
@@ -232,14 +244,15 @@ export default function BackupTab() {
         <Typography variant="subtitle2" sx={{ mb: 1 }}>
           Exportieren
         </Typography>
-        <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
+        <Stack direction="row" spacing={2} sx={{ mb: 3, alignItems: 'flex-start' }}>
           <TextField
             select
             size="small"
             label="Mandant"
             sx={{ minWidth: 220 }}
-            value={exportId || (tenants?.[0] ? String(tenants[0].id) : '')}
-            onChange={(e) => setExportId(e.target.value)}
+            value={exportId}
+            onChange={(e) => setChosenExportId(e.target.value)}
+            helperText="Vorbelegt mit dem aktiven Mandanten."
           >
             {tenants?.map((t) => (
               <MenuItem key={t.id} value={String(t.id)}>

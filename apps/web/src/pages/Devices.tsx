@@ -33,9 +33,8 @@ import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import DevicesIcon from '@mui/icons-material/Devices';
 import CableIcon from '@mui/icons-material/Cable';
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import { api } from '../api/client';
-import { queryKeys, useDevices, useRooms } from '../api/queries';
+import { queryKeys, useDevices, useRooms, useSites } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { useCrudDialog } from '../lib/useCrudDialog';
 import { toast } from '../lib/toast';
@@ -43,7 +42,7 @@ import { errorMessage } from '../lib/format';
 import { portPath } from '../lib/chain';
 import { DEVICE_STATUSES, DEVICE_TYPES, deviceStatusLabel, labelDeviceType } from '../lib/labels';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
-import { useCollapse } from '../lib/useCollapse';
+import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
 import { usePersistentState } from '../lib/usePersistentState';
 import { deviceStatusColor } from '../theme';
 import { ScrollTable } from '../components/ScrollTable';
@@ -56,7 +55,7 @@ import { TableSearch, matchesSearch } from '../components/TableSearch';
 import { SavedViews, viewId, viewText } from '../components/SavedViews';
 import { GroupRow } from '../components/GroupRow';
 import { RoomPicker } from '../components/RoomPicker';
-import { PageHeader } from '../components/PageHeader';
+import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
@@ -114,6 +113,8 @@ export function Devices() {
 
   const q = useDevices();
   const { data: rooms } = useRooms({ enabled: canWrite });
+  // Nur für die Beschriftung des aktiven Standortfilters (gleicher Cache wie der LocationFilter).
+  const { data: sites } = useSites();
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_devices');
   // Suche und Statusfilter bleiben (wie der Standortfilter) über Besuche hinweg erhalten.
@@ -156,7 +157,10 @@ export function Devices() {
 
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
   const [importKind, setImportKind] = useState<ImportKind>(null);
-  const [importMenu, setImportMenu] = useState<HTMLElement | null>(null);
+  // Das Import-Menü wird aus einer HeaderAction geöffnet (ohne Klick-Ereignis, auf schmalen
+  // Bildschirmen aus dem ⋮-Menü) und hängt deshalb am Seitenkopf statt am Knopf.
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const [headerEl, setHeaderEl] = useState<HTMLElement | null>(null);
 
   // Deep-Link aus der Raum-Detailseite: /devices?roomId=12 öffnet den Dialog mit vorbelegtem Raum.
   const presetRoomId = params.get('roomId');
@@ -206,7 +210,10 @@ export function Devices() {
   );
   const groups = useMemo(() => groupBySiteThenFloor(filtered, (d) => d.room), [filtered]);
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_devices');
+  // Kleine Bestände starten aufgeklappt (Gruppen und Zeilen sind hier schon berechnet).
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_devices', {
+    defaultOpen: shouldStartExpanded(groups.length, filtered.length),
+  });
   const filterActive = siteId != null || statusFilter !== '' || deferredSearch.trim() !== '';
   const resetFilters = () => {
     setSiteId(null);
@@ -265,135 +272,155 @@ export function Devices() {
       qc.invalidateQueries({ queryKey: queryKeys.dashboard.stats }),
     ]);
 
+  // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
+  const activeFilters: ActiveFilter[] = [];
+  if (siteId != null) {
+    activeFilters.push({
+      key: 'site',
+      label: `Standort: ${sites?.find((s) => s.id === siteId)?.name ?? siteId}`,
+      onClear: () => setSiteId(null),
+    });
+  }
+  if (statusFilter !== '') {
+    activeFilters.push({
+      key: 'status',
+      label: `Status: ${deviceStatusLabel[statusFilter]}`,
+      onClear: () => setStatusFilter(''),
+    });
+  }
+
+  // Aktionen im Seitenkopf; auf schmalen Bildschirmen bleiben nur Hauptaktion und
+  // laufende Sammelbearbeitung sichtbar, der Rest wandert ins ⋮-Menü.
+  const actionItems: HeaderAction[] = [];
+  if (canWrite && bulkIds.size > 0) {
+    actionItems.push(
+      {
+        key: 'bulk',
+        label: `Sammelbearbeitung (${bulkIds.size})`,
+        icon: <DoneAllIcon />,
+        keepVisible: true,
+        variant: 'contained',
+        color: 'secondary',
+        onClick: () => {
+          setBulkForm({ status: '', type: '', roomId: '' });
+          setBulkError(undefined);
+          setBulkOpen(true);
+        },
+      },
+      { key: 'bulk-clear', label: 'Auswahl aufheben', variant: 'text', onClick: () => setBulkIds(new Set()) },
+    );
+  }
+  actionItems.push(
+    {
+      key: 'toggle-all',
+      label: allOpen ? 'Alle einklappen' : 'Alle ausklappen',
+      icon: allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />,
+      disabled: groups.length === 0,
+      disabledReason: 'Keine Gruppen in der Liste',
+      onClick: () => toggleAll(groupKeys),
+    },
+    {
+      key: 'labels',
+      label: 'Etiketten drucken',
+      icon: <QrCode2Icon />,
+      disabled: !filtered.length,
+      disabledReason: 'Keine Geräte in der Liste',
+      onClick: () => setQr({ title: 'QR-Etiketten – Geräte', labels: filtered.map(deviceLabel) }),
+    },
+  );
+  if (canWrite) {
+    actionItems.push(
+      { key: 'import', label: 'CSV-Import', icon: <UploadFileIcon />, onClick: () => setImportMenuOpen(true) },
+      { key: 'create', label: 'Neues Gerät', icon: <AddIcon />, primary: true, onClick: () => openCreate() },
+    );
+  }
+
   return (
     <Box>
-      <PageHeader
-        title="Geräte"
-        filters={
-          <>
+      <Box ref={setHeaderEl}>
+        <PageHeader
+          title="Geräte"
+          meta={
+            q.data && (
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                {filtered.length} von {q.data.length}
+              </Typography>
+            )
+          }
+          search={
             <TableSearch
               value={search}
               onChange={setSearch}
               placeholder="Name, IP, MAC, Seriennummer, Raum, Anschluss …"
               label="Geräte durchsuchen"
             />
-            <LocationFilter siteId={siteId} onChange={setSiteId} />
-            <TextField
-              select
-              size="small"
-              label="Status"
-              value={statusFilter}
-              sx={{ minWidth: 150 }}
-              onChange={(e) => setStatusFilter(e.target.value as DeviceStatus | '')}
-            >
-              <MenuItem value="">Alle Status</MenuItem>
-              {DEVICE_STATUSES.map((s) => (
-                <MenuItem key={s} value={s}>
-                  {deviceStatusLabel[s]}
-                </MenuItem>
-              ))}
-            </TextField>
-            <SavedViews
-              scope="devices"
-              fields={{
-                site: viewId(siteId, setSiteId),
-                search: viewText(search, setSearch),
-                status: viewText(statusFilter, (v) => setStatusFilter(v as DeviceStatus | '')),
-              }}
-            />
-            {q.data && (
-              <Typography
-                variant="body2"
-                sx={{
-                  color: 'text.secondary',
-                }}
+          }
+          filters={
+            <>
+              <LocationFilter siteId={siteId} onChange={setSiteId} />
+              <TextField
+                select
+                size="small"
+                label="Status"
+                value={statusFilter}
+                sx={{ minWidth: 150 }}
+                onChange={(e) => setStatusFilter(e.target.value as DeviceStatus | '')}
               >
-                {filtered.length} von {q.data.length} Geräten
-              </Typography>
-            )}
-          </>
-        }
-        actions={
-          <>
-            {canWrite && bulkIds.size > 0 && (
-              <>
-                <Button
-                  variant="contained"
-                  color="secondary"
-                  startIcon={<DoneAllIcon />}
-                  onClick={() => {
-                    setBulkForm({ status: '', type: '', roomId: '' });
-                    setBulkError(undefined);
-                    setBulkOpen(true);
-                  }}
-                >
-                  Sammelbearbeitung ({bulkIds.size})
-                </Button>
-                <Button onClick={() => setBulkIds(new Set())}>Auswahl aufheben</Button>
-              </>
-            )}
-            <Button
-              startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
-              disabled={groups.length === 0}
-              onClick={() => toggleAll(groupKeys)}
-            >
-              {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-            </Button>
-            <Button
-              startIcon={<QrCode2Icon />}
-              disabled={!filtered.length}
-              onClick={() => setQr({ title: 'QR-Etiketten – Geräte', labels: filtered.map(deviceLabel) })}
-            >
-              Etiketten drucken
-            </Button>
-            {canWrite && (
-              <>
-                <Button
-                  startIcon={<UploadFileIcon />}
-                  endIcon={<ArrowDropDownIcon />}
-                  aria-haspopup="menu"
-                  aria-expanded={importMenu != null}
-                  onClick={(e) => setImportMenu(e.currentTarget)}
-                >
-                  CSV-Import
-                </Button>
-                <Menu open={importMenu != null} anchorEl={importMenu} onClose={() => setImportMenu(null)}>
-                  <MenuItem
-                    onClick={() => {
-                      setImportMenu(null);
-                      setImportKind('devices');
-                    }}
-                  >
-                    <ListItemIcon>
-                      <DevicesIcon fontSize="small" />
-                    </ListItemIcon>
-                    <ListItemText primary="Geräte importieren" secondary="name, type, ipAddress, macAddress, room" />
+                <MenuItem value="">Alle Status</MenuItem>
+                {DEVICE_STATUSES.map((s) => (
+                  <MenuItem key={s} value={s}>
+                    {deviceStatusLabel[s]}
                   </MenuItem>
-                  <MenuItem
-                    onClick={() => {
-                      setImportMenu(null);
-                      setImportKind('connections');
-                    }}
-                  >
-                    <ListItemIcon>
-                      <CableIcon fontSize="small" />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary="Verbindungen importieren"
-                      secondary="Switch-Port ↔ Patchfeld-Port ↔ Datendose"
-                    />
-                  </MenuItem>
-                </Menu>
-              </>
-            )}
-            {canWrite && (
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => openCreate()}>
-                Neues Gerät
-              </Button>
-            )}
-          </>
-        }
-      />
+                ))}
+              </TextField>
+              <SavedViews
+                scope="devices"
+                fields={{
+                  site: viewId(siteId, setSiteId),
+                  search: viewText(search, setSearch),
+                  status: viewText(statusFilter, (v) => setStatusFilter(v as DeviceStatus | '')),
+                }}
+              />
+            </>
+          }
+          activeFilters={activeFilters}
+          actionItems={actionItems}
+        />
+      </Box>
+      {/* Import-Auswahl: am Seitenkopf verankert, weil die auslösende HeaderAction auf
+          schmalen Bildschirmen im ⋮-Menü liegt und kein eigenes Element bietet. */}
+      {canWrite && (
+        <Menu
+          open={importMenuOpen && headerEl != null}
+          anchorEl={headerEl}
+          anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          onClose={() => setImportMenuOpen(false)}
+        >
+          <MenuItem
+            onClick={() => {
+              setImportMenuOpen(false);
+              setImportKind('devices');
+            }}
+          >
+            <ListItemIcon>
+              <DevicesIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Geräte importieren" secondary="name, type, ipAddress, macAddress, room" />
+          </MenuItem>
+          <MenuItem
+            onClick={() => {
+              setImportMenuOpen(false);
+              setImportKind('connections');
+            }}
+          >
+            <ListItemIcon>
+              <CableIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Verbindungen importieren" secondary="Switch-Port ↔ Patchfeld-Port ↔ Datendose" />
+          </MenuItem>
+        </Menu>
+      )}
       <Card>
         <CardContent>
           <QueryState query={q}>

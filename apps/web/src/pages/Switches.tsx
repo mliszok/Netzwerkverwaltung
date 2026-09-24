@@ -30,7 +30,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import { api } from '../api/client';
-import { queryKeys, useSwitches } from '../api/queries';
+import { queryKeys, useSites, useSwitches } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SwitchFormDialog } from '../components/SwitchFormDialog';
@@ -39,7 +39,7 @@ import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
 import { SavedViews, viewId, viewText } from '../components/SavedViews';
 import { GroupRow } from '../components/GroupRow';
-import { PageHeader } from '../components/PageHeader';
+import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
@@ -47,7 +47,7 @@ import { ScrollTable } from '../components/ScrollTable';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { errorMessage, roomLabel } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
-import { useCollapse } from '../lib/useCollapse';
+import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
 import { usePersistentState } from '../lib/usePersistentState';
 import type { ReachabilityResult, SwitchModel } from '../types';
 
@@ -78,6 +78,8 @@ export function Switches() {
   const qc = useQueryClient();
 
   const q = useSwitches();
+  // Nur für die Beschriftung des aktiven Standortfilters (gleicher Cache wie der LocationFilter).
+  const { data: sites } = useSites();
   const { siteId, setSiteId } = useSiteFilter('nv_filter_switches');
   // Suchbegriff bleibt (wie der Standortfilter) über Besuche hinweg erhalten.
   const [search, setSearch] = usePersistentState<string>('nv_search_switches', '');
@@ -141,7 +143,10 @@ export function Switches() {
   );
   const groups = useMemo(() => groupBySiteThenFloor(filtered, (sw) => sw.rack?.room), [filtered]);
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
-  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_switches');
+  // Kleine Bestände starten aufgeklappt (Gruppen und Zeilen sind hier schon berechnet).
+  const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_switches', {
+    defaultOpen: shouldStartExpanded(groups.length, filtered.length),
+  });
 
   const editingSwitch = editing?.id != null ? ((q.data ?? []).find((s) => s.id === editing.id) ?? null) : null;
   const preview = previewId != null ? ((q.data ?? []).find((s) => s.id === previewId) ?? null) : null;
@@ -149,66 +154,88 @@ export function Switches() {
   const openEdit = (sw: SwitchModel) => setEditing({ id: sw.id });
 
   const colSpan = 8;
+  const total = q.data?.length ?? 0;
+
+  // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
+  const activeFilters: ActiveFilter[] = [];
+  if (siteId != null) {
+    activeFilters.push({
+      key: 'site',
+      label: `Standort: ${sites?.find((s) => s.id === siteId)?.name ?? siteId}`,
+      onClear: () => setSiteId(null),
+    });
+  }
+
+  const actionItems: HeaderAction[] = [
+    {
+      key: 'toggle-all',
+      label: allOpen ? 'Alle einklappen' : 'Alle ausklappen',
+      icon: allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />,
+      disabled: groups.length === 0,
+      disabledReason: 'Keine Gruppen in der Liste',
+      onClick: () => toggleAll(groupKeys),
+    },
+    {
+      // Feste, kurze Beschriftung – der Knopf wechselt nicht mehr die Breite;
+      // Details zum Lauf stehen im Tooltip des (währenddessen deaktivierten) Knopfs.
+      key: 'reachability',
+      label: checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit',
+      icon: <NetworkPingIcon />,
+      disabled: total === 0 || checkReach.isPending,
+      disabledReason: checkReach.isPending
+        ? `${total} Netzwerkknoten werden per TCP geprüft …`
+        : 'Keine Netzwerkknoten vorhanden',
+      onClick: () => checkReach.mutate(),
+    },
+    {
+      key: 'labels',
+      label: 'Etiketten drucken',
+      icon: <QrCode2Icon />,
+      disabled: !filtered.length,
+      disabledReason: 'Keine Netzwerkknoten in der Liste',
+      onClick: () => setQr({ title: 'QR-Etiketten – Netzwerkknoten', labels: filtered.map(switchLabel) }),
+    },
+  ];
+  if (canWrite) {
+    actionItems.push({
+      key: 'create',
+      label: 'Neuer Netzwerkknoten',
+      icon: <AddIcon />,
+      primary: true,
+      onClick: openCreate,
+    });
+  }
 
   return (
     <Box>
       <PageHeader
         title="Netzwerkknoten"
+        meta={
+          q.data && (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {filtered.length} von {q.data.length}
+            </Typography>
+          )
+        }
+        search={
+          <TableSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="Hostname, IP, Modell, Rack …"
+            label="Netzwerkknoten durchsuchen"
+          />
+        }
         filters={
           <>
-            <TableSearch
-              value={search}
-              onChange={setSearch}
-              placeholder="Hostname, IP, Modell, Rack …"
-              label="Netzwerkknoten durchsuchen"
-            />
             <LocationFilter siteId={siteId} onChange={setSiteId} />
             <SavedViews
               scope="switches"
               fields={{ site: viewId(siteId, setSiteId), search: viewText(search, setSearch) }}
             />
-            {q.data && (
-              <Typography
-                variant="body2"
-                sx={{
-                  color: 'text.secondary',
-                }}
-              >
-                {filtered.length} von {q.data.length} Netzwerkknoten
-              </Typography>
-            )}
           </>
         }
-        actions={
-          <>
-            <Button
-              startIcon={allOpen ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
-              disabled={groups.length === 0}
-              onClick={() => toggleAll(groupKeys)}
-            >
-              {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-            </Button>
-            <Button
-              startIcon={<NetworkPingIcon />}
-              disabled={!q.data?.length || checkReach.isPending}
-              onClick={() => checkReach.mutate()}
-            >
-              {checkReach.isPending ? 'Prüfe …' : 'Erreichbarkeit prüfen'}
-            </Button>
-            <Button
-              startIcon={<QrCode2Icon />}
-              disabled={!filtered.length}
-              onClick={() => setQr({ title: 'QR-Etiketten – Netzwerkknoten', labels: filtered.map(switchLabel) })}
-            >
-              Etiketten drucken
-            </Button>
-            {canWrite && (
-              <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-                Neuer Netzwerkknoten
-              </Button>
-            )}
-          </>
-        }
+        activeFilters={activeFilters}
+        actionItems={actionItems}
       />
 
       <Card>

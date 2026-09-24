@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
@@ -62,12 +62,16 @@ function StatRow({ label, value, color }: { label: string; value: number; color?
   );
 }
 
-function Kpi({ label, value, color, to }: { label: string; value: number; color?: string; to: string }) {
+/**
+ * Kompakte Kennzahl-Kachel mit Deep-Link. `children` erlaubt eine Zusatzzeile
+ * unter der Beschriftung (z. B. Auslastungsbalken der Port-Kachel).
+ */
+function Kpi({ label, value, to, children }: { label: string; value: number; to: string; children?: ReactNode }) {
   return (
     <Card sx={{ height: '100%' }}>
       <CardActionArea component={RouterLink} to={to} sx={{ height: '100%' }}>
-        <CardContent sx={{ py: 2 }}>
-          <Typography variant="h4" sx={{ fontWeight: 700, color }}>
+        <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+          <Typography variant="h5" component="p" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
             {value}
           </Typography>
           <Typography
@@ -78,6 +82,7 @@ function Kpi({ label, value, color, to }: { label: string; value: number; color?
           >
             {label}
           </Typography>
+          {children}
         </CardContent>
       </CardActionArea>
     </Card>
@@ -321,118 +326,100 @@ export function Dashboard() {
       <QueryState
         query={statsQ}
         skeleton={
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: {
-                xs: 'repeat(2, 1fr)',
-                sm: 'repeat(3, 1fr)',
-                lg: 'repeat(4, 1fr)',
-                xl: 'repeat(7, 1fr)',
-              },
-              gap: 2,
-            }}
-            aria-busy="true"
-          >
-            {Array.from({ length: 7 }, (_, i) => (
-              <Skeleton key={i} variant="rounded" height={92} />
+          <Grid container spacing={2} aria-busy="true">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Grid key={i} size={{ xs: 6, md: 3 }}>
+                <Skeleton variant="rounded" height={84} />
+              </Grid>
             ))}
-          </Box>
+          </Grid>
         }
       >
         {(stats) => {
           const usage = stats.ports ? Math.round((stats.usedPorts / stats.ports) * 100) : 0;
-          const errorCount = stats.errors + stats.defectiveOutlets;
-          const kpis = [
-            { label: 'Standorte', value: stats.sites, path: '/sites' },
-            { label: 'Racks', value: stats.racks, path: '/racks' },
-            { label: 'Netzwerkknoten', value: stats.switches + stats.sdReds, path: '/switches' },
-            { label: 'Ports', value: stats.ports, path: '/switches' },
-            { label: 'Belegte Ports', value: stats.usedPorts, color: statusColors.kpi.used, path: '/switches' },
-            { label: 'Freie Ports', value: stats.freePorts, color: statusColors.kpi.free, path: '/switches' },
-            {
-              label: 'Hinweise',
-              value: errorCount,
-              color: errorCount ? statusColors.kpi.error : undefined,
-              path: '/consistency',
-            },
-          ];
           return (
             <>
               <GettingStarted stats={stats} roomCount={roomCount} />
 
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: {
-                    xs: 'repeat(2, minmax(0, 1fr))',
-                    sm: 'repeat(3, minmax(0, 1fr))',
-                    lg: 'repeat(4, minmax(0, 1fr))',
-                    xl: 'repeat(7, minmax(0, 1fr))',
-                  },
-                  gap: 2,
-                }}
-              >
-                {kpis.map((k) => (
-                  <Kpi key={k.label} label={k.label} value={k.value} color={k.color} to={k.path} />
-                ))}
-              </Box>
-
-              <Grid container spacing={2} sx={{ mt: 0 }}>
-                <Grid size={{ xs: 12, lg: 6 }}>
-                  <Card sx={{ height: '100%' }}>
-                    <CardContent>
-                      <Typography variant="h6" gutterBottom>
-                        Portauslastung
-                      </Typography>
-                      <Typography variant="h3" sx={{ fontWeight: 700 }}>
-                        {usage}%
-                      </Typography>
-                      <LinearProgress
-                        variant="determinate"
-                        value={usage}
-                        sx={{ height: 10, borderRadius: 5, my: 1 }}
-                        aria-label={`Portauslastung ${usage} Prozent`}
-                      />
-                      <Typography
-                        variant="body2"
-                        sx={{
-                          color: 'text.secondary',
-                        }}
-                      >
-                        {stats.usedPorts} von {stats.ports} Ports belegt
-                      </Typography>
-                    </CardContent>
-                  </Card>
+              {/* Eine Reihe mit vier Kennzahlen; auf dem Smartphone zwei Zeilen à zwei Kacheln. */}
+              <Grid container spacing={2}>
+                <Grid size={{ xs: 6, md: 3 }}>
+                  <Kpi label="Standorte" value={stats.sites} to="/sites" />
                 </Grid>
+                <Grid size={{ xs: 6, md: 3 }}>
+                  <Kpi label="Racks" value={stats.racks} to="/racks" />
+                </Grid>
+                <Grid size={{ xs: 6, md: 3 }}>
+                  <Kpi label="Netzwerkknoten" value={stats.switches + stats.sdReds} to="/switches" />
+                </Grid>
+                <Grid size={{ xs: 6, md: 3 }}>
+                  <Kpi label="Ports" value={stats.ports} to="/switches">
+                    {/* Auslastung direkt in der Port-Kachel statt als eigene Karte. */}
+                    <LinearProgress
+                      variant="determinate"
+                      value={usage}
+                      sx={{ height: 6, borderRadius: 3, mt: 1, mb: 0.5 }}
+                      aria-label={`Portauslastung ${usage} Prozent`}
+                    />
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+                      <Box component="span" sx={{ color: statusColors.kpi.used, fontWeight: 600 }}>
+                        {stats.usedPorts} belegt
+                      </Box>
+                      {` · ${stats.freePorts} frei · ${usage} %`}
+                    </Typography>
+                  </Kpi>
+                </Grid>
+              </Grid>
 
-                <Grid size={{ xs: 12, lg: 6 }}>
+              {/* Zuerst die Karten, die Handlung auslösen (Konsistenz, Änderungen), dann Übersicht/Export. */}
+              <Grid container spacing={2} sx={{ mt: 2 }}>
+                <Grid size={{ xs: 12, lg: 4 }}>
                   <Card sx={{ height: '100%' }}>
                     <CardContent>
-                      <Typography variant="h6" gutterBottom>
-                        Verkabelung & Link-Status
-                      </Typography>
-                      <Stack spacing={0.75}>
-                        <StatRow label="Kupfer-Ports" value={stats.copperPorts} />
-                        <StatRow label="SFP-/Glasfaser-Ports" value={stats.sfpPorts} />
-                        <Divider sx={{ my: 0.5 }} />
-                        <StatRow label="Link aktiv (SNMP)" value={stats.linkUp} color={statusColors.link.up} />
-                        <StatRow
-                          label="kein Link"
-                          value={stats.linkDown}
-                          color={stats.linkDown ? statusColors.link.down : undefined}
-                        />
-                      </Stack>
-                      <Typography
-                        variant="caption"
+                      <Stack
+                        direction="row"
                         sx={{
-                          color: 'text.secondary',
-                          display: 'block',
-                          mt: 1,
+                          alignItems: 'baseline',
+                          justifyContent: 'space-between',
                         }}
                       >
-                        Link-Status je Switch über „Link-Status abrufen" aktualisieren.
-                      </Typography>
+                        <Typography variant="h6" gutterBottom>
+                          Konsistenzprüfung
+                        </Typography>
+                        <Link component={RouterLink} to="/consistency" variant="body2">
+                          Alle anzeigen
+                        </Link>
+                      </Stack>
+                      {consistencyQ.isLoading ? (
+                        <Skeleton variant="rounded" height={48} />
+                      ) : consistencyQ.isError ? (
+                        <Alert severity="error">{errorMessage(consistencyQ.error)}</Alert>
+                      ) : !consistencyQ.data || consistencyQ.data.count === 0 ? (
+                        <Alert severity="success">Keine Dokumentationsfehler gefunden.</Alert>
+                      ) : (
+                        <Stack spacing={1}>
+                          <Alert severity="warning">{consistencyQ.data.count} Hinweise gefunden</Alert>
+                          {consistencyQ.data.issues.slice(0, 4).map((issue, index) => (
+                            <Box key={index} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
+                              <Chip
+                                size="small"
+                                label={labelConsistencyType(issue.type)}
+                                color="warning"
+                                variant="outlined"
+                              />
+                              <Typography variant="body2">
+                                {issue.link ? (
+                                  <Link component={RouterLink} to={issue.link} color="inherit">
+                                    {issue.message}
+                                  </Link>
+                                ) : (
+                                  issue.message
+                                )}
+                              </Typography>
+                            </Box>
+                          ))}
+                        </Stack>
+                      )}
                     </CardContent>
                   </Card>
                 </Grid>
@@ -501,50 +488,30 @@ export function Dashboard() {
                 <Grid size={{ xs: 12, lg: 4 }}>
                   <Card sx={{ height: '100%' }}>
                     <CardContent>
-                      <Stack
-                        direction="row"
+                      <Typography variant="h6" gutterBottom>
+                        Verkabelung & Link-Status
+                      </Typography>
+                      <Stack spacing={0.75}>
+                        <StatRow label="Kupfer-Ports" value={stats.copperPorts} />
+                        <StatRow label="SFP-/Glasfaser-Ports" value={stats.sfpPorts} />
+                        <Divider sx={{ my: 0.5 }} />
+                        <StatRow label="Link aktiv (SNMP)" value={stats.linkUp} color={statusColors.link.up} />
+                        <StatRow
+                          label="kein Link"
+                          value={stats.linkDown}
+                          color={stats.linkDown ? statusColors.link.down : undefined}
+                        />
+                      </Stack>
+                      <Typography
+                        variant="caption"
                         sx={{
-                          alignItems: 'baseline',
-                          justifyContent: 'space-between',
+                          color: 'text.secondary',
+                          display: 'block',
+                          mt: 1,
                         }}
                       >
-                        <Typography variant="h6" gutterBottom>
-                          Konsistenzprüfung
-                        </Typography>
-                        <Link component={RouterLink} to="/consistency" variant="body2">
-                          Alle anzeigen
-                        </Link>
-                      </Stack>
-                      {consistencyQ.isLoading ? (
-                        <Skeleton variant="rounded" height={48} />
-                      ) : consistencyQ.isError ? (
-                        <Alert severity="error">{errorMessage(consistencyQ.error)}</Alert>
-                      ) : !consistencyQ.data || consistencyQ.data.count === 0 ? (
-                        <Alert severity="success">Keine Dokumentationsfehler gefunden.</Alert>
-                      ) : (
-                        <Stack spacing={1}>
-                          <Alert severity="warning">{consistencyQ.data.count} Hinweise gefunden</Alert>
-                          {consistencyQ.data.issues.slice(0, 4).map((issue, index) => (
-                            <Box key={index} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-                              <Chip
-                                size="small"
-                                label={labelConsistencyType(issue.type)}
-                                color="warning"
-                                variant="outlined"
-                              />
-                              <Typography variant="body2">
-                                {issue.link ? (
-                                  <Link component={RouterLink} to={issue.link} color="inherit">
-                                    {issue.message}
-                                  </Link>
-                                ) : (
-                                  issue.message
-                                )}
-                              </Typography>
-                            </Box>
-                          ))}
-                        </Stack>
-                      )}
+                        Link-Status je Switch über „Link-Status abrufen" aktualisieren.
+                      </Typography>
                     </CardContent>
                   </Card>
                 </Grid>
@@ -552,7 +519,7 @@ export function Dashboard() {
                 <Grid size={{ xs: 12, lg: 4 }}>
                   <RecentlyOpenedCard />
                 </Grid>
-                <Grid size={{ xs: 12, lg: 8 }}>
+                <Grid size={{ xs: 12, lg: 4 }}>
                   <ConnectionExportCard />
                 </Grid>
               </Grid>

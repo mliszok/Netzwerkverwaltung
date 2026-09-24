@@ -676,12 +676,18 @@ export function Sites() {
         <PageHeader
           title="Standorte"
           subtitle="Standort › Gebäude › Etage › Raum – Räume sind der Ort für Racks, Datendosen und Geräte."
-          actions={
-            canWrite && (
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open({ kind: 'site' })}>
-                Neuer Standort
-              </Button>
-            )
+          actionItems={
+            canWrite
+              ? [
+                  {
+                    key: 'create',
+                    label: 'Neuer Standort',
+                    icon: <AddIcon />,
+                    primary: true,
+                    onClick: () => crud.open({ kind: 'site' }),
+                  },
+                ]
+              : []
           }
         />
         <Card>

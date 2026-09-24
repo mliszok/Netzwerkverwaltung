@@ -97,15 +97,16 @@ Das **Dashboard** (Startseite) zeigt:
   Raum, Rack, Netzwerkknoten, Patchfeld, VLAN). Jeder offene Punkt ist ein
   Link direkt zur passenden Seite; die Karte verschwindet, sobald alles
   angelegt ist.
-- **Kennzahlen** – Standorte, Racks, Netzwerkknoten, Ports, belegte/freie
-  Ports und offene Hinweise; jede Kachel führt zur zugehörigen Liste.
-- **Portauslastung** und **Verkabelung & Link-Status** (Link-Status nur, wenn
-  per SNMP abgerufen).
+- **Kennzahlen** – Standorte, Racks, Netzwerkknoten und Ports in einer Reihe;
+  die Port-Kachel zeigt zusätzlich die Auslastung (belegt/frei). Jede Kachel
+  führt zur zugehörigen Liste.
+- **Konsistenzprüfung** – Anzahl offener Hinweise mit Sprung in die Prüfung.
+- **Letzte Änderungen** – die jüngsten Einträge des Audit-Logs.
+- **Verkabelung & Link-Status** (Link-Status nur, wenn per SNMP abgerufen).
 - **Zuletzt geöffnet** – die letzten fünf Detailseiten (pro Mandant).
 - **Verbindungsliste exportieren** – Export der dokumentierten
   Verbindungsketten, optional eingegrenzt auf Standort/Etage (die Eingrenzung
   wirkt nur auf den Export, nicht auf die Kennzahlen).
-- **Letzte Änderungen** – die jüngsten Einträge des Audit-Logs.
 
 Die **Konsistenzprüfung** (Navigation → Betrieb) deckt typische
 Dokumentationsfehler auf, z. B.
@@ -135,7 +136,16 @@ verwaltet. Das Bedienmuster ist überall gleich:
 Alle Listen haben ein **Suchfeld** und – wo sinnvoll – einen
 **Standortfilter**, der in der Adresse (`?site=`) und als Voreinstellung
 gespeichert wird. Listen mit Standortbezug sind nach Standort › Etage
-gruppiert; die Gruppen lassen sich auf- und zuklappen.
+gruppiert; die Gruppen lassen sich auf- und zuklappen. Kleine Bestände (bis
+drei Standorte oder bis 50 Zeilen) starten aufgeklappt, größere eingeklappt;
+„Alle ein-/ausklappen" schaltet um.
+
+**Auf dem Smartphone** zeigt der Seitenkopf nur die Hauptaktion (z. B. „Neues
+Gerät"); alle weiteren Aktionen liegen im **⋮-Menü** daneben. Suchfeld und
+Anzahl bleiben sichtbar, die übrigen Filter öffnen sich über den Knopf
+**„Filter"** – ein Zähler daran zeigt, wie viele gesetzt sind, und gesetzte
+Filter erscheinen als abwählbare Chips. Auf Detailseiten von Netzwerkknoten
+stehen die Ports an erster Stelle; SNMP/Topologie und Verlauf sind eingeklappt.
 
 Empfohlene Reihenfolge beim Erstaufbau, weil die Objekte aufeinander aufbauen:
 

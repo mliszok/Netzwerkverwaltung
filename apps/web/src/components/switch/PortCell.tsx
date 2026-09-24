@@ -1,5 +1,5 @@
-import { memo, type MouseEvent } from 'react';
-import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
+import { memo, useEffect, useRef, type MouseEvent } from 'react';
+import { Box, ButtonBase, Tooltip, Typography, useTheme } from '@mui/material';
 import { contrastText, portStatusColor, portStatusLabel, statusColors } from '../../theme';
 import { formatDateTime, vlanText } from '../../lib/format';
 import type { Port } from '../../types';
@@ -15,7 +15,16 @@ export interface PortCellProps {
   active?: boolean;
   /** Mehrfachauswahl aktiv → Kachel ist ein Umschalter (aria-pressed). */
   multiMode?: boolean;
+  /**
+   * Beim Öffnen per Link (`?port=` aus QR-Etikett/Suche) die Kachel ins
+   * Sichtfeld scrollen und einmal kurz hervorheben. Wird nur gesetzt, wenn der
+   * Parameter von außen kam – nicht bei Klicks auf der Seite.
+   */
+  reveal?: boolean;
 }
+
+/** Dauer der Hervorhebung nach dem Sprung zur Kachel. */
+const REVEAL_MS = 1500;
 
 /**
  * Port-Kachel im Switch-Raster: echte Schaltfläche (Tastatur, Fokusring,
@@ -28,9 +37,48 @@ export const PortCell = memo(function PortCell({
   selected = false,
   active = false,
   multiMode = false,
+  reveal = false,
 }: PortCellProps) {
+  const theme = useTheme();
   const color = portStatusColor[port.status];
   const sfp = isSfpPort(port);
+  const ref = useRef<HTMLButtonElement>(null);
+  const paper = theme.palette.background.paper;
+  const primary = theme.palette.primary.main;
+  // Ring des im Drawer geöffneten Ports – auch Endzustand der Hervorhebung,
+  // damit sie ohne Sprung in den Ruhezustand übergeht.
+  const activeRing = `0 0 0 3px ${paper}, 0 0 0 5px ${primary}`;
+
+  // Sprung zur Kachel: horizontal innerhalb des Rasters, vertikal auf der Seite.
+  // Ein Frame warten, damit das Raster nach dem ersten Rendern fertig gelegt ist.
+  // Die Hervorhebung läuft über die Web-Animations-API statt über State – so
+  // löst sie kein erneutes Rendern des memoisierten Rasters aus.
+  useEffect(() => {
+    if (!reveal) return;
+    const el = ref.current;
+    if (!el) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const wideRing = `0 0 0 3px ${paper}, 0 0 0 8px ${primary}`;
+    let animation: Animation | undefined;
+    const frame = requestAnimationFrame(() => {
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+      if (typeof el.animate === 'function') {
+        // Kein Bewegen, nur Ein-/Ausblenden des Rings – daher auch bei reduzierter Bewegung vertretbar.
+        animation = el.animate(
+          [
+            { boxShadow: wideRing, offset: 0 },
+            { boxShadow: wideRing, offset: 0.7 },
+            { boxShadow: active ? activeRing : 'none', offset: 1 },
+          ],
+          { duration: REVEAL_MS, easing: 'ease-out' },
+        );
+      }
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      animation?.cancel();
+    };
+  }, [reveal, active, activeRing, paper, primary]);
   const tooltip = (
     <Box sx={{ p: 0.5 }}>
       <Typography variant="subtitle2">{port.name}</Typography>
@@ -110,6 +158,7 @@ export const PortCell = memo(function PortCell({
   return (
     <Tooltip title={tooltip} arrow enterDelay={400}>
       <ButtonBase
+        ref={ref}
         focusRipple
         onClick={(e) => onClick(port, e)}
         aria-label={portAriaLabel(port, { selected, active })}
@@ -142,7 +191,7 @@ export const PortCell = memo(function PortCell({
           // Im Drawer geöffneter Port: Ring in Primärfarbe.
           ...(active &&
             !selected && {
-              boxShadow: `0 0 0 3px ${t.palette.background.paper}, 0 0 0 5px ${t.palette.primary.main}`,
+              boxShadow: activeRing,
               zIndex: 1,
             }),
           // Kleiner Eck-Punkt als zusätzlicher SFP-Indikator.

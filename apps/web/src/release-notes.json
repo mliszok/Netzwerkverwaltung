@@ -2,6 +2,25 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.52.0",
+      "date": "2026-09-24",
+      "title": "Oberfläche: Smartphone-Ansicht, Listen sofort offen, aufgeräumtes Dashboard",
+      "added": [
+        "Auf schmalen Bildschirmen zeigt der Seitenkopf nur noch die Hauptaktion; alle weiteren Aktionen liegen in einem ⋮-Menü. Filter sind hinter einem „Filter“-Knopf mit Zähler eingeklappt, gesetzte Filter erscheinen als abwählbare Chips. Suche und Anzahl („n von m“) bleiben immer sichtbar.",
+        "Port-Raster auf dem Smartphone: Ein Verlauf am rechten Rand und der Hinweis „wischen für weitere Ports“ zeigen, dass rechts weitere Ports folgen. Ein über den Link geöffneter Port wird ins Bild gescrollt und kurz hervorgehoben."
+      ],
+      "changed": [
+        "Kleine Bestände starten aufgeklappt: Listen mit höchstens drei Standorten oder höchstens 50 Zeilen zeigen ihre Daten sofort statt hinter zugeklappten Standorten. Größere Bestände starten wie bisher eingeklappt; „Alle ein-/ausklappen“ funktioniert in beiden Fällen.",
+        "Netzwerkknoten-Detail: Auf dem Smartphone stehen die Ports an erster Stelle, SNMP/Topologie und Verlauf sind eingeklappt und lassen sich per Klick öffnen. Am Desktop ist SNMP/Topologie nur dann von Anfang an offen, wenn SNMP konfiguriert ist.",
+        "Dashboard: vier Kennzahlen in einer Reihe, die Portauslastung steht direkt in der Port-Kachel; die Karten „Hinweise“ und „Portauslastung“ entfallen. Konsistenzprüfung und letzte Änderungen stehen jetzt oben, Verkabelung, zuletzt geöffnet und Export darunter.",
+        "Sicherung: Der Export ist mit dem aktiven Mandanten vorbelegt statt mit dem ersten der Liste.",
+        "Geräte-Dialog: Ein Hinweis erklärt, dass das Datumsformat vom Browser bestimmt wird.",
+        "Der Fußzeilenhinweis im Seitenmenü wird auf zwei Zeilen umgebrochen statt abgeschnitten."
+      ],
+      "fixed": ["Patchfeld-Detail: Der Standortpfad zeigte „Rack Rack …“ statt „Rack …“."],
+      "security": []
+    },
+    {
       "version": "1.51.0",
       "date": "2026-09-22",
       "title": "Zeitgesteuerte Scans, gespeicherte Ansichten, Fotos im Backup",
