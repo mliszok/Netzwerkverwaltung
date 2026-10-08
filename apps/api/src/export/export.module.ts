@@ -1,10 +1,22 @@
-import { Controller, Get, Injectable, Module, Param, ParseIntPipe, Query, Res } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Injectable,
+  Module,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { PortStatus, PortMode } from '@prisma/client';
 import { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { rackLocationInclude } from '../locations/location-chain.include';
 import { contentType, ExportFormat, ExportReport, render } from './export.formatters';
+import { buildCabinetReport, cabinetSwitchSelect } from './cabinet-report';
+import { toCabinetPdf } from './cabinet-pdf';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 const statusLabel: Record<PortStatus, string> = {
@@ -50,6 +62,16 @@ export class ExportService {
     private prisma: PrismaService,
     private tenant: TenantContext,
   ) {}
+
+  async cabinetReport(switchId: number) {
+    const tenantId = this.tenant.requireTenantId();
+    const sw = await this.prisma.switch.findFirst({
+      where: { id: switchId, tenantId },
+      select: cabinetSwitchSelect,
+    });
+    if (!sw) throw new NotFoundException('Netzwerkknoten nicht gefunden');
+    return buildCabinetReport(sw);
+  }
 
   private vlanText(p: {
     vlan: { vlanId: number; name: string } | null;
@@ -224,6 +246,15 @@ class ExportController {
     const f = this.parseFormat(format);
     const report = await this.svc.portsReport(id);
     await this.send(res, report, f, `portliste-switch-${id}`);
+  }
+
+  @Get('switches/:id/cabinet.pdf')
+  async cabinet(@Res() res: Response, @Param('id', ParseIntPipe) id: number) {
+    const report = await this.svc.cabinetReport(id);
+    const buffer = await toCabinetPdf(report);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="schrankdokumentation-switch-' + id + '.pdf"');
+    res.send(buffer);
   }
 
   @Get('connections')

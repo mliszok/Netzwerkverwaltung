@@ -460,6 +460,7 @@ Beteiligten sehen denselben Stand, auch auf dem Smartphone am Schrank, samt
 Listen lassen sich als Dokument exportieren – in den Formaten **CSV, Excel und
 PDF**:
 
+- **Schrankdokumentation (PDF)** – auf der Detailseite eines Netzwerkknotens, bei schmalem Fenster im ⋮-Menü. Druckfertige A4-Querformatseiten mit Standort, Schrank/HE, Switch, Erstellungszeit und Seitenzahlen. Pro Port werden Patchfeld-Port, Datendose, Zielraum, Endgeräte/Gegenstelle, VLANs und dokumentierte Belegung ausgegeben. Auch Patchfeld-Strecken, direkte Geräte und Uplinks werden berücksichtigt. Lange Angaben werden umgebrochen und bei Bedarf auf Folgeseiten fortgesetzt; Kopf und Spaltenüberschriften wiederholen sich. „Prüfen“ markiert fehlende oder widersprüchliche Zuordnungen. Die PDF bildet gespeicherte Dokumentation ab, keinen Live-Linkstatus. Ungespeicherte Tabellenänderungen zuerst speichern oder verwerfen. Nach Änderungen neu ausdrucken.
 - **Portliste** – alle Ports eines Netzwerkknotens (Detailseite → „Portliste
   exportieren").
 - **Verbindungsliste** – die dokumentierten Verbindungsketten, vom Dashboard

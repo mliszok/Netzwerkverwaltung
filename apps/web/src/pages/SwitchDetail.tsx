@@ -23,6 +23,7 @@ import {
 import EditIcon from '@mui/icons-material/Edit';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import PrintIcon from '@mui/icons-material/Print';
+import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import DownloadIcon from '@mui/icons-material/Download';
 import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
 import RouterIcon from '@mui/icons-material/Router';
@@ -150,6 +151,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
   const [editOpen, setEditOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [cabinetBusy, setCabinetBusy] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   // Mehrfachauswahl für Sammelaktionen (VLAN/Modus/… auf mehrere Ports anwenden).
   const [multiMode, setMultiMode] = useState(false);
@@ -316,7 +318,28 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
   );
 
   const portCount = sw.ports?.length ?? 0;
+  const downloadCabinet = async () => {
+    setCabinetBusy(true);
+    try {
+      await downloadExport(
+        '/export/switches/' + sw.id + '/cabinet.pdf',
+        'schrankdokumentation-' + sw.hostname.replace(/[^\p{L}\p{N}._-]+/gu, '_') + '.pdf',
+      );
+    } catch (e) {
+      toast.error('Schrankdokumentation fehlgeschlagen: ' + errorMessage(e));
+    } finally {
+      setCabinetBusy(false);
+    }
+  };
   const headerActions: HeaderAction[] = [
+    {
+      key: 'cabinet',
+      label: cabinetBusy ? 'PDF wird erstellt …' : 'Schrankdokumentation (PDF)',
+      icon: <PictureAsPdfIcon />,
+      onClick: () => void downloadCabinet(),
+      disabled: cabinetBusy || portDraft.dirty,
+      disabledReason: portDraft.dirty ? 'Erst die Änderungen der Portliste speichern oder verwerfen.' : undefined,
+    },
     { key: 'print', label: 'Drucken', icon: <PrintIcon />, onClick: () => window.print(), variant: 'text' },
     {
       key: 'export',

@@ -1,6 +1,6 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, Divider, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, Divider, FormControlLabel, Stack, Typography } from '@mui/material';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import { api } from '../../api/client';
@@ -118,6 +118,7 @@ export function PortCabling({ port, sw }: PortCablingProps) {
   const [panelId, setPanelId] = useState<number | ''>('');
   const [ppPortId, setPpPortId] = useState<number | ''>('');
   const [outletId, setOutletId] = useState<number | ''>('');
+  const [allOutletSites, setAllOutletSites] = useState(false);
   const [targetSwitchId, setTargetSwitchId] = useState<number | ''>('');
   const [targetPortId, setTargetPortId] = useState<number | ''>('');
   const [deviceId, setDeviceId] = useState<number | ''>('');
@@ -146,8 +147,8 @@ export function PortCabling({ port, sw }: PortCablingProps) {
 
   const { data: switches } = useSwitches({ enabled: wants('switches') });
   const { data: panels } = usePatchPanels({ enabled: wants('panels') });
-  // Dosen sind raumübergreifend wählbar – ein Filter wie /outlets?roomId= passt hier
-  // fachlich nicht (das Patchfeld steht im Technikraum, die Dose im Büro).
+  // Dosen bleiben raumübergreifend wählbar, werden unten aber wie im
+  // Patchfeld-Dialog standardmäßig auf den Standort des Switches eingegrenzt.
   const { data: outlets } = useOutlets({ enabled: wants('outlets') });
   const { data: devices } = useDevices({ enabled: wants('devices') });
   const { data: targetSwitch } = useDetail<SwitchModel>(
@@ -237,6 +238,18 @@ export function PortCabling({ port, sw }: PortCablingProps) {
       return { id: p.id, label: p.name, sub: busyReason, disabled: !!busyReason };
     });
 
+  const outletOptions = useMemo(
+    () =>
+      (outlets ?? [])
+        .filter((o) => !o.patchPanelPort)
+        .filter((o) => allOutletSites || siteId == null || o.room?.floor?.building?.site?.id === siteId)
+        .map((o) => ({ id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum' })),
+    [outlets, allOutletSites, siteId],
+  );
+  // Auch nach einer Aktualisierung der Daten darf keine ausgeblendete oder
+  // inzwischen belegte Dose über eine alte Auswahl verbunden werden.
+  const selectedOutletId = outletOptions.some((o) => o.id === outletId) ? outletId : '';
+
   const patchPlanning = !!tenant?.patchPlanningEnabled;
 
   return (
@@ -315,24 +328,44 @@ export function PortCabling({ port, sw }: PortCablingProps) {
                   <LazyField list="outlets" onActivate={activate}>
                     <EntitySelect
                       label="Datendose"
-                      value={outletId}
+                      value={selectedOutletId}
                       onChange={setOutletId}
                       placeholder="suchen …"
-                      options={(outlets ?? [])
-                        .filter((o) => !o.patchPanelPort)
-                        .map((o) => ({ id: o.id, label: o.label, group: o.room?.name ?? 'Ohne Raum' }))}
+                      options={outletOptions}
                     />
                   </LazyField>
                 </Box>
                 <Button
                   size="small"
                   variant="contained"
-                  disabled={busy || outletId === ''}
-                  onClick={() => linkOutlet.mutate({ panelPortId: pp.id, outlet: Number(outletId) })}
+                  disabled={busy || selectedOutletId === ''}
+                  onClick={() => linkOutlet.mutate({ panelPortId: pp.id, outlet: Number(selectedOutletId) })}
                 >
                   Verbinden
                 </Button>
               </Box>
+              {siteId != null && (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={allOutletSites}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const showAll = e.target.checked;
+                        setAllOutletSites(showAll);
+                        if (
+                          !showAll &&
+                          !outlets?.some((o) => o.id === outletId && o.room?.floor?.building?.site?.id === siteId)
+                        ) {
+                          setOutletId('');
+                        }
+                      }}
+                    />
+                  }
+                  label={<Typography variant="body2">Datendosen aller Standorte anzeigen</Typography>}
+                />
+              )}
             </Stack>
           )}
         </>
