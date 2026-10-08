@@ -2,6 +2,22 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.53.0",
+      "date": "2026-10-08",
+      "title": "Schrankdokumentation als PDF und Standortfilter für Datendosen",
+      "added": [
+        "Auf der Detailseite eines Netzwerkknotens steht der neue Export „Schrankdokumentation (PDF)“ bereit. Die druckfertigen A4-Querformatseiten zeigen Standort, Schrank und Höheneinheit sowie pro Switch-Port die zugehörigen Patchfelder, Datendosen, Zielräume, Endgeräte, Uplinks und VLANs. Lange Angaben werden vollständig umgebrochen; Dokumentkopf, Tabellenüberschriften und Seitenzahlen wiederholen sich.",
+        "Direkte Geräteanschlüsse und Verbindungen über zwei Patchfelder werden berücksichtigt. Fehlende oder widersprüchliche Zuordnungen erhalten einen Prüfhinweis. Ein Feld für handschriftliche Prüfvermerke erleichtert die Ablage im Netzwerkschrank."
+      ],
+      "changed": [
+        "Beim Verbinden einer Datendose über den Switch-Port werden standardmäßig nur freie Dosen am Standort des Switches angeboten. Die Checkbox „Datendosen aller Standorte anzeigen“ erweitert die Auswahl wie im Patchpanel-Dialog. Ohne Standortzuordnung bleiben alle freien Dosen verfügbar."
+      ],
+      "fixed": [
+        "Eine durch den Standortfilter ausgeblendete oder inzwischen belegte Datendose kann nicht über eine alte Auswahl verbunden werden. Beim Einschränken des Filters wird eine nicht mehr passende Auswahl zurückgesetzt."
+      ],
+      "security": []
+    },
+    {
       "version": "1.52.1",
       "date": "2026-09-24",
       "title": "Konsistenzprüfung: direkt angeschlossene Endgeräte und Uplinks zählen als Gegenstelle",
