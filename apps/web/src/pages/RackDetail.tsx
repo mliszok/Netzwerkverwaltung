@@ -28,8 +28,11 @@ import { api } from '../api/client';
 import { queryKeys, useDetail } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { RackDeviceDialog } from '../components/RackDeviceDialog';
+import { RackAddDialog } from '../components/RackAddDialog';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { PageHeader } from '../components/PageHeader';
+import { DocumentationCard } from '../components/DocumentationCard';
+import { CabinetBundleDialog } from '../components/CabinetBundleDialog';
 import { QueryState } from '../components/QueryState';
 import { roomCrumbs } from '../components/Breadcrumbs';
 import { errorMessage, roomLabel } from '../lib/format';
@@ -129,6 +132,7 @@ const screenReaderInstructions = {
 };
 
 export function RackDetail() {
+  const [addOpen, setAddOpen] = useState(false);
   const { id } = useParams();
   const qc = useQueryClient();
   const { canWrite: canEdit } = useRole();
@@ -208,25 +212,15 @@ export function RackDetail() {
             ]
               .filter(Boolean)
               .join(' · ')}
-            actions={
-              <>
-                <Button size="small" startIcon={<PrintIcon />} onClick={() => window.print()}>
-                  Drucken
-                </Button>
-                {canEdit && (
-                  <Button
-                    variant="contained"
-                    size="small"
-                    startIcon={<AddIcon />}
-                    onClick={() => setDeviceDialog({ open: true, device: null })}
-                  >
-                    Rack-Gerät hinzufügen
-                  </Button>
-                )}
-              </>
-            }
+            actionItems={[
+              { key: 'print', label: 'Drucken', icon: <PrintIcon />, onClick: () => window.print() },
+              ...(canEdit ? [{ key: 'add', label: 'Einbau hinzuf\u00fcgen', icon: <AddIcon />, primary: true, onClick: () => setAddOpen(true) }] : []),
+            ]}
+            actions={<CabinetBundleDialog initialIds={[r.id]} />}
           />
 
+          <DocumentationCard kind="rack" id={r.id} />
+          {addOpen && <RackAddDialog rack={r} onClose={() => setAddOpen(false)} />}
           <DndContext sensors={sensors} onDragEnd={handleDragEnd} accessibility={{ screenReaderInstructions }}>
             {/* Umbrechen statt Abschneiden: Rack, Ablage und Foto stehen nebeneinander, sobald Platz ist. */}
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3, alignItems: 'flex-start' }}>
@@ -404,6 +398,7 @@ function MountedItem({
   return (
     <Box
       ref={setNodeRef}
+      id={item.type + '-' + item.id}
       {...listeners}
       {...attributes}
       aria-label={`${TYPE_LABEL[item.type]} ${item.label}, HE ${item.rackPosition}${item.rackUnits > 1 ? ` bis ${item.rackPosition! + item.rackUnits - 1}` : ''}`}
@@ -684,6 +679,7 @@ function TrayItem({
       {...listeners}
       {...attributes}
       aria-label={`${TYPE_LABEL[item.type]} ${item.label}, nicht montiert`}
+      id={item.type + '-' + item.id}
       onClick={openItem}
       onKeyDown={(e) => {
         if (!canEdit && (e.key === 'Enter' || e.key === ' ')) {

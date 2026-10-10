@@ -175,7 +175,7 @@ export function Vlans() {
               ) : filtered.length === 0 ? (
                 <EmptyState variant="filtered" onResetFilter={() => setSearch('')} />
               ) : (
-                <ScrollTable size="small" aria-label="VLANs">
+                <ScrollTable scope="vlans" size="small" aria-label="VLANs">
                   <TableHead>
                     <TableRow>
                       {canWrite && (

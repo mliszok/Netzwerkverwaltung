@@ -20,6 +20,8 @@ import {
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import { Breadcrumbs, type Crumb } from './Breadcrumbs';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
+import { ExportDialog, type ExportContext } from './ExportDialog';
 
 /**
  * Eine Aktion im Seitenkopf. Auf breiten Bildschirmen wird jede als Knopf
@@ -32,6 +34,7 @@ export interface HeaderAction {
   label: string;
   icon?: ReactNode;
   onClick?: () => void;
+  to?: string;
   /** Hauptaktion: `contained`, steht rechts außen, bleibt überall sichtbar. */
   primary?: boolean;
   /** Auch auf schmalen Bildschirmen als Knopf zeigen (z. B. eine laufende Sammelaktion). */
@@ -73,6 +76,7 @@ export interface PageHeaderProps {
   activeFilters?: ActiveFilter[];
   /** Strukturierte Aktionen – bevorzugt; erlauben das ⋮-Menü auf schmalen Bildschirmen. */
   actionItems?: HeaderAction[];
+  exportContext?: ExportContext;
   /**
    * Freie Aktionen (Menüs, Umschalter …) – werden immer gezeigt. Nur für das,
    * was sich nicht als HeaderAction ausdrücken lässt.
@@ -101,6 +105,7 @@ export function PageHeader({
   filters,
   activeFilters = [],
   actionItems = [],
+  exportContext,
   actions,
   hideOnPrint = false,
 }: PageHeaderProps) {
@@ -108,6 +113,11 @@ export function PageHeader({
   const narrow = useMediaQuery(theme.breakpoints.down('md'));
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const location = useLocation();
+  const objectMatch = /^\/(devices|outlets|racks|switches|patchpanels)(?:\/(\d+))?$/.exec(location.pathname);
+  const exportOptions = exportContext ?? (objectMatch ? { kind: objectMatch[1], objectId: objectMatch[2] ? Number(objectMatch[2]) : undefined } : undefined);
+  if (exportOptions) actionItems = [...actionItems, { key: 'inventory-export', label: 'Exportauswahl', onClick: () => setExportOpen(true) }];
 
   const visible = narrow ? actionItems.filter((a) => a.primary || a.keepVisible) : actionItems;
   const inMenu = narrow ? actionItems.filter((a) => !a.primary && !a.keepVisible) : [];
@@ -124,6 +134,7 @@ export function PageHeader({
         color={a.color}
         startIcon={a.icon}
         onClick={a.onClick}
+        {...(a.to ? { component: RouterLink, to: a.to } : {})}
         disabled={a.disabled}
         aria-label={a.ariaLabel}
         sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
@@ -146,18 +157,20 @@ export function PageHeader({
 
   return (
     <Box component="header" sx={{ mb: 2, displayPrint: hideOnPrint ? 'none' : undefined }}>
+      {exportOpen && exportOptions && <ExportDialog context={exportOptions} onClose={() => setExportOpen(false)} />}
       {breadcrumbs && breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
       <Box
         sx={{
           display: 'flex',
           flexDirection: { xs: 'column', md: 'row' },
+          flexWrap: 'wrap',
           alignItems: { xs: 'stretch', md: 'flex-start' },
           justifyContent: 'space-between',
           columnGap: 2,
           rowGap: 1,
         }}
       >
-        <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
+        <Box sx={{ minWidth: 0, maxWidth: '100%', flex: { xs: '1 1 auto', md: '1 1 260px' } }}>
           <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             {icon && (
               <Box sx={{ display: 'flex', color: 'primary.main' }} aria-hidden>
@@ -182,7 +195,9 @@ export function PageHeader({
               alignItems: 'center',
               flexWrap: 'wrap',
               gap: 1,
-              flexShrink: 0,
+              flexShrink: 1,
+              maxWidth: '100%',
+              ml: { md: 'auto' },
               justifyContent: { xs: 'flex-start', md: 'flex-end' },
               displayPrint: 'none',
               '& .MuiButton-root': { flexShrink: 0 },
@@ -206,6 +221,7 @@ export function PageHeader({
                     <MenuItem
                       key={a.key}
                       disabled={a.disabled}
+                      {...(a.to ? { component: RouterLink, to: a.to } : {})}
                       onClick={() => {
                         setMenuAnchor(null);
                         a.onClick?.();

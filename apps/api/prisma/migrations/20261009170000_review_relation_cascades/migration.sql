@@ -1,0 +1,10 @@
+ALTER TABLE "DocumentationEvent" DROP CONSTRAINT "DocumentationEvent_tenantId_fkey";
+ALTER TABLE "DocumentationEvent" ADD CONSTRAINT "DocumentationEvent_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "IssueWorkflow" DROP CONSTRAINT "IssueWorkflow_tenantId_fkey";
+ALTER TABLE "IssueWorkflow" ADD CONSTRAINT "IssueWorkflow_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "ObjectResource" DROP CONSTRAINT "ObjectResource_tenantId_fkey";
+ALTER TABLE "ObjectResource" ADD CONSTRAINT "ObjectResource_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "WalkthroughDraft" DROP CONSTRAINT "WalkthroughDraft_tenantId_fkey";
+ALTER TABLE "WalkthroughDraft" ADD CONSTRAINT "WalkthroughDraft_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "WalkthroughDraft" DROP CONSTRAINT "WalkthroughDraft_roomId_fkey";
+ALTER TABLE "WalkthroughDraft" ADD CONSTRAINT "WalkthroughDraft_roomId_fkey" FOREIGN KEY ("roomId") REFERENCES "Room"("id") ON DELETE CASCADE ON UPDATE CASCADE;

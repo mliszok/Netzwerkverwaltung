@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { IsStrongPassword } from '../../common/validators/strong-password.validator';
 
 export class LoginDto {
@@ -10,6 +10,15 @@ export class LoginDto {
   @IsString()
   @MinLength(6)
   password!: string;
+  @IsOptional() @IsString() @MaxLength(64) otpCode?: string;
+}
+
+export class MfaPasswordDto {
+  @IsString() @MaxLength(512) password!: string;
+  @IsOptional() @IsString() @MaxLength(64) otpCode?: string;
+}
+export class MfaCodeDto {
+  @IsString() @MaxLength(64) otpCode!: string;
 }
 
 export class RegisterDto {

@@ -19,6 +19,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsDefined,
+  IsDateString,
   IsEnum,
   IsInt,
   IsOptional,
@@ -27,6 +28,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertPortAssignment } from '../common/port-status/port-assignment';
 import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
@@ -40,6 +42,7 @@ import { portChainInclude } from './port-chain.include';
 // Der Status (FREE/ACTIVE/UPLINK) wird automatisch abgeleitet und ist hier
 // nicht setzbar. Manuell steuerbar ist nur mode (ACCESS bzw. TRUNK/Uplink).
 export class UpdatePortDto {
+  @IsOptional() @IsDateString() expectedUpdatedAt?: string;
   @IsOptional() @IsString() @MaxLength(100) name?: string;
   @IsOptional() @IsString() @MaxLength(1000) description?: string | null;
   @IsOptional() @IsEnum(PortMode) mode?: PortMode;
@@ -122,7 +125,7 @@ export class PortsService {
     const before = await this.findOne(id);
     const tenantId = this.tenant.requireTenantId();
     // taggedVlanIds ist kein Port-Skalarfeld – getrennt behandeln.
-    const { taggedVlanIds, ...portData } = dto;
+    const { taggedVlanIds, expectedUpdatedAt, ...portData } = dto;
     // Fremdschluessel aus dem Body muessen zum aktiven Mandanten gehoeren.
     await this.fk.assertPatchPanelPort(dto.patchPanelPortId);
     await this.fk.assertVlan(dto.vlanId);
@@ -171,6 +174,9 @@ export class PortsService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      if (dto.patchPanelPortId != null) await assertPortAssignment(tx, id, tenantId, 'PATCH', before.patchPanelPortId);
+      const current = await tx.port.findUnique({ where: { id }, select: { updatedAt: true } });
+      if (!current || current.updatedAt.toISOString() !== (expectedUpdatedAt ?? before.updatedAt.toISOString())) throw new ConflictException('Der Port wurde inzwischen geändert. Bitte neu laden und die Änderungen vergleichen.');
       await tx.port.update({ where: { id }, data: portData });
       // Getaggte VLANs nur ersetzen, wenn das Feld übergeben wurde.
       if (taggedIds) {
@@ -179,7 +185,7 @@ export class PortsService {
           await tx.portTaggedVlan.createMany({ data: taggedIds.map((vlanId) => ({ portId: id, vlanId })) });
         }
       }
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     // Status automatisch ableiten (z.B. mode-Wechsel oder neue Verkabelung).
     await this.portStatus.recompute(id);
     const updated = await this.findOne(id);
@@ -290,8 +296,10 @@ export class PortsService {
       if (affected.length === 1) return this.findOne(id);
 
       await this.prisma.$transaction(async (tx) => {
+        const current = await tx.port.findFirst({ where: { id, switch: { tenantId: this.tenant.requireTenantId() } }, include: { linkedFrom: { select: { id: true } } } });
+        if (!current || (current.linkedPortId ?? current.linkedFrom?.id ?? null) !== (source.linkedPortId ?? source.linkedFrom?.id ?? null)) throw new ConflictException('Die Verbindung wurde zwischenzeitlich geändert. Bitte neu laden.');
         await tx.port.updateMany({
-          where: { OR: [{ id: { in: affected } }, { linkedPortId: { in: affected } }] },
+          where: { switch: { tenantId: this.tenant.requireTenantId() }, OR: [{ id: { in: affected } }, { linkedPortId: { in: affected } }] },
           data: {
             linkedPortId: null,
             linkDiscoverySource: null,
@@ -299,7 +307,7 @@ export class PortsService {
             mode: PortMode.ACCESS,
           },
         });
-      });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
       for (const portId of affected) await this.portStatus.recompute(portId);
       await this.audit.log({
         userId,
@@ -332,6 +340,9 @@ export class PortsService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      const tenantId = this.tenant.requireTenantId();
+      await assertPortAssignment(tx, source.id, tenantId, 'UPLINK', target.id);
+      await assertPortAssignment(tx, target.id, tenantId, 'UPLINK', source.id);
       await tx.port.updateMany({
         where: { linkedPortId: { in: [source.id, target.id] } },
         data: { linkedPortId: null, linkDiscoverySource: null, linkLastSeenAt: null },
@@ -364,7 +375,7 @@ export class PortsService {
           status: PortStatus.UPLINK,
         },
       });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     // Status beider Ports (und evtl. vorher verbundener Gegenstellen) neu ableiten.
     for (const portId of new Set([source.id, target.id, sourceExisting, targetExisting])) {
       await this.portStatus.recompute(portId);

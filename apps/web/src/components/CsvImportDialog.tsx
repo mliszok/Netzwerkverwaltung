@@ -3,6 +3,11 @@ import {
   Alert,
   AlertTitle,
   Box,
+  Checkbox,
+  FormControlLabel,
+  MenuItem,
+  Stack,
+  TextField,
   Button,
   Dialog,
   DialogActions,
@@ -27,7 +32,7 @@ export interface CsvImportDialogProps {
   onClose: () => void;
   /** Dialogtitel, z. B. „Geräte aus CSV importieren". */
   title: string;
-  /** Import-Endpunkt (POST, Body `{ csv, dryRun }`), z. B. `/import/devices`, `/import/outlets`, `/import/connections`. */
+  /** Import-Endpunkt (POST, Body `{ csv, dryRun: preview, columnMap: mapping, updateExisting, allowMissingRoom }`), z. B. `/import/devices`, `/import/outlets`, `/import/connections`. */
   endpoint: string;
   /** Vorlagen-Endpunkt (GET → `{ filename, csv }`), z. B. `/import/devices/template`. Ohne Angabe kein Vorlagen-Button. */
   templateEndpoint?: string;
@@ -80,12 +85,32 @@ export function CsvImportDialog({
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<ImportResult | null>(null);
   // Welcher Modus beim nächsten Dateidialog gilt: Probelauf oder echter Import.
-  const [dryRun, setDryRun] = useState(false);
+  const [dryRun, setDryRun] = useState(true);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [headers, setHeaders] = useState<string[]>([]);
+  const [columnMap, setColumnMap] = useState<Record<string, string>>({});
+  const [updateExisting, setUpdateExisting] = useState(false);
+  const [allowMissingRoom, setAllowMissingRoom] = useState(false);
+  const fields = postTo.endsWith('/devices') ? ['id', 'name', 'type', 'ipaddress', 'macaddress', 'serialnumber', 'site', 'building', 'floor', 'room', 'roomid'] : postTo.endsWith('/outlets') ? ['label', 'raum', 'beschreibung'] : ['switch', 'port', 'patchfeld', 'panelport', 'dose', 'raum'];
+  const headerOf = (csv: string) => {
+    const delimiter = csv.split('\n')[0].includes(';') ? ';' : ',';
+    const cells: string[] = []; let cell = ''; let quoted = false;
+    for (let i = 0; i < csv.length; i++) { const c = csv[i]; if (c === '"') { if (quoted && csv[i + 1] === '"') { cell += c; i++; } else quoted = !quoted; } else if (!quoted && (c === delimiter || c === '\n' || c === '\r')) { cells.push(cell.trim().replace(/^\uFEFF/, '')); cell = ''; if (c !== delimiter) return cells; } else cell += c; }
+    return [...cells, cell.trim()];
+  };
+  const exportMessages = () => {
+    const escape = (s: string) => '"' + s.replace(/"/g, '""') + '"';
+    const csv = 'Typ;Zeile;Meldung\n' + [...(result?.errors ?? []).map((m) => ['Fehler', m]), ...(result?.warnings ?? []).map((m) => ['Hinweis', m])].map(([kind, msg]) => { const m = msg as ImportMessage; return [kind as string, String(m.line), m.message].map(escape).join(';'); }).join('\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a'); a.href = url; a.download = 'import-meldungen.csv'; a.click(); URL.revokeObjectURL(url);
+  };
 
   const reset = () => {
+    setUpdateExisting(false);
+    setAllowMissingRoom(false);
     setError(undefined);
     setResult(null);
     setBusy(false);
+    setSelectedFile(null); setHeaders([]); setColumnMap({});
   };
 
   const pickFile = (asDryRun: boolean) => {
@@ -110,16 +135,17 @@ export function CsvImportDialog({
     }
   };
 
-  const onFile = async (file: File) => {
+  const onFile = async (file: File, preview = true, mapping = columnMap) => {
+    setDryRun(preview);
     setError(undefined);
     setResult(null);
     setBusy(true);
     try {
       const csv = await file.text();
-      const { data } = await api.post<ImportResult>(postTo, { csv, dryRun });
+      const { data } = await api.post<ImportResult>(postTo, { csv, dryRun: preview, columnMap: mapping, updateExisting, allowMissingRoom });
       setResult(data);
       // Nur beim echten Import die übergeordneten Listen aktualisieren.
-      if (!data.dryRun && (data.created > 0 || (data.createdOutlets ?? 0) > 0)) onImported?.(data);
+      if (!data.dryRun && (data.created > 0 || (data.updated ?? 0) > 0 || (data.createdOutlets ?? 0) > 0)) onImported?.(data);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -191,21 +217,22 @@ export function CsvImportDialog({
           </Typography>
         )}
 
+        <Typography variant="body2" sx={{ mb: 2 }} aria-live="polite">Datei → Spaltenzuordnung → Vorschau → Ausführen → Ergebnis. Aktueller Schritt: {!selectedFile ? 'Datei wählen' : !result ? 'Spalten zuordnen und Vorschau prüfen' : result.dryRun ? 'Vorschau kontrollieren' : 'Import-Ergebnis'}</Typography>
         <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
           {templateFrom && (
             <Button startIcon={<DownloadIcon />} onClick={downloadTemplate} size="small">
               Vorlage herunterladen
             </Button>
           )}
-          <Button startIcon={<UploadFileIcon />} size="small" disabled={busy} onClick={() => pickFile(true)}>
-            {busy && dryRun ? 'Prüfe …' : 'Probelauf (Vorschau)'}
+          <Button startIcon={<UploadFileIcon />} size="small" disabled={busy} onClick={() => selectedFile ? void onFile(selectedFile) : pickFile(true)}>
+            {busy && dryRun ? 'Prüfe …' : selectedFile ? 'Vorschau prüfen' : 'Datei wählen und prüfen'}
           </Button>
           <Button
             variant="contained"
             startIcon={<UploadFileIcon />}
             size="small"
-            disabled={busy}
-            onClick={() => pickFile(false)}
+            disabled={busy || !selectedFile || !result?.dryRun || result.errors.some((e) => e.line === 0)}
+            onClick={() => selectedFile && void onFile(selectedFile, false)}
           >
             {busy && !dryRun ? 'Importiere …' : 'CSV-Datei importieren'}
           </Button>
@@ -217,11 +244,22 @@ export function CsvImportDialog({
             aria-label="CSV-Datei wählen"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) onFile(f);
+              if (f) void f.text().then((csv) => {
+                const columns = headerOf(csv); const mapping = Object.fromEntries(fields.filter((field) => columns.some((h) => h.toLowerCase() === field)).map((field) => [field, columns.find((h) => h.toLowerCase() === field)!]));
+                setSelectedFile(f); setHeaders(columns); setColumnMap(mapping); void onFile(f, true, mapping);
+              });
             }}
           />
         </Box>
 
+        {selectedFile && <Stack spacing={1} sx={{ mb: 2 }}>
+          <Typography variant="body2">Datei: {selectedFile.name} · dieselbe Datei wird nach der Vorschau importiert.</Typography>
+          <Button size="small" onClick={() => pickFile(true)} disabled={busy}>Andere Datei wählen</Button>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
+            {fields.map((field) => <TextField key={field} size="small" select label={'Spalte für ' + field} value={columnMap[field] ?? ''} disabled={busy} onChange={(e) => { setColumnMap((m) => { const next = { ...m }; if (e.target.value) next[field] = e.target.value; else delete next[field]; return next; }); setResult(null); }}><MenuItem value="">Automatisch / nicht angegeben</MenuItem>{headers.map((h) => <MenuItem key={h} value={h}>{h}</MenuItem>)}</TextField>)}
+          </Box>
+          {postTo.endsWith('/devices') && <><FormControlLabel control={<Checkbox checked={updateExisting} disabled={busy} onChange={(e) => { setUpdateExisting(e.target.checked); setResult(null); }} />} label="Eindeutig erkannte Geräte aktualisieren (sonst überspringen)" /><FormControlLabel control={<Checkbox checked={allowMissingRoom} disabled={busy} onChange={(e) => { setAllowMissingRoom(e.target.checked); setResult(null); }} />} label="Nicht zuordenbare Räume ausdrücklich ohne Raum importieren" /></>}
+        </Stack>}
         {error && (
           <Alert severity="error" sx={{ mb: 2 }} role="alert">
             {error}
@@ -230,10 +268,12 @@ export function CsvImportDialog({
 
         {result && (
           <Box>
+            <Typography variant="body2">Neu: {result.created} · Aktualisiert: {result.updated ?? 0} · Übersprungen: {result.skipped ?? 0} · Konflikte: {result.errors.length}</Typography>
+            {(result.errors.length > 0 || result.warnings.length > 0) && <Button startIcon={<DownloadIcon />} onClick={exportMessages}>Meldungen herunterladen</Button>}
             <Alert severity={result.errors.length > 0 ? 'warning' : result.dryRun ? 'info' : 'success'} sx={{ mb: 1 }}>
               {result.dryRun
-                ? `Probelauf: ${result.created} von ${result.total} Zeilen würden übernommen`
-                : `${result.created} von ${result.total} Zeilen übernommen`}
+                ? `Probelauf: ${result.created + (result.updated ?? 0)} von ${result.total} Zeilen würden übernommen`
+                : `${result.created + (result.updated ?? 0)} von ${result.total} Zeilen übernommen`}
               {result.errors.length > 0 ? `, ${result.errors.length} Fehler` : ''}
               {result.warnings.length > 0 ? `, ${result.warnings.length} Hinweis(e)` : ''}.
               {result.createdOutlets != null && result.createdOutlets > 0

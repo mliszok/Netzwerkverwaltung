@@ -78,6 +78,21 @@ jobs:
       - name: e2e-Tests
         run: npm run test:e2e --workspace apps/api
 
+      - name: Browser installieren
+        run: npx playwright install --with-deps chromium
+
+      - name: Browserabläufe mit eigenem Testbestand
+        run: npm run test:browser
+
+      - name: Browserbericht aufbewahren
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-review
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+
       - name: TypeScript-Prüfung (API + Web)
         run: |
           npx tsc --noEmit -p apps/api/tsconfig.json

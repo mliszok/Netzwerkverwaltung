@@ -1,0 +1,8 @@
+import { validateAttachment, validateCable } from './resource-validation';
+import { validateBackupDocument } from '../backup/backup-validation';
+describe('supplementary object data', () => {
+  it('accepts a matching PDF and rejects disguised HTML/SVG', () => { expect(validateAttachment(Buffer.from('%PDF-1.7\nexample').toString('base64'), 'application/pdf')).toBeNull(); expect(validateAttachment(Buffer.from('<script>example</script>').toString('base64'), 'application/pdf')).not.toBeNull(); expect(validateAttachment(Buffer.from('<svg />').toString('base64'), 'image/svg+xml')).not.toBeNull(); });
+  it('rejects malformed/oversized attachment encodings', () => { expect(validateAttachment('!!!!', 'text/plain')).not.toBeNull(); expect(validateAttachment(Buffer.alloc(2 * 1024 * 1024 + 1).toString('base64'), 'text/plain')).not.toBeNull(); });
+  it('validates physical cable quantities and accepted fields', () => { expect(validateCable({ cableId: 'A01', type: 'Cat6A', length: 12.5, measuredAt: '2026-10-09' })).toBeNull(); expect(validateCable({ cableId: 'A01', length: -1 })).not.toBeNull(); expect(validateCable({ cableId: 'A01', arbitrary: true })).not.toBeNull(); });
+  it('validates resource references and content during backup preview', () => { const doc = { version: 1, sites: [], devices: [{ id: 7, name: 'PC' }], objectResources: [{ kind: 'device', objectId: 8, category: 'ATTACHMENT', name: 'manual.pdf', contentType: 'application/pdf', content: Buffer.from('%PDF-1.7').toString('base64'), data: {} }] }; expect(validateBackupDocument(doc).some(issue => issue.path.endsWith('objectId'))).toBe(true); doc.objectResources[0].objectId = 7; expect(validateBackupDocument(doc)).toEqual([]); });
+});

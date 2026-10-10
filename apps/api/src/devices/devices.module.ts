@@ -15,11 +15,13 @@ import {
   Query,
 } from '@nestjs/common';
 import { DeviceStatus, DeviceType, Prisma, Role } from '@prisma/client';
+import { assertPortAssignment } from '../common/port-status/port-assignment';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -42,7 +44,14 @@ const TEXT_MAX = 200;
 /** Obergrenze für Massenänderungen je Aufruf. */
 const BULK_MAX = 500;
 
+class ReplaceDeviceDto {
+  @IsOptional() @IsDateString() expectedUpdatedAt?: string;
+  @IsOptional() @IsDateString() replacementUpdatedAt?: string;
+  @IsInt() replacementId!: number;
+  @IsOptional() @IsBoolean() transferIp?: boolean;
+}
 class CreateDeviceDto {
+  @IsOptional() @IsInt() reservationId?: number;
   @IsString() @MaxLength(NAME_MAX) name!: string;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
   @IsOptional() @IsEnum(DeviceStatus) status?: DeviceStatus;
@@ -59,6 +68,7 @@ class CreateDeviceDto {
   @IsOptional() @IsInt() replacedById?: number | null;
 }
 class UpdateDeviceDto {
+  @IsOptional() @IsDateString() expectedUpdatedAt?: string;
   @IsOptional() @IsString() @MaxLength(NAME_MAX) name?: string;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
   @IsOptional() @IsEnum(DeviceStatus) status?: DeviceStatus;
@@ -131,6 +141,7 @@ const roomListSelect = {
  */
 const deviceListSelect = {
   id: true,
+  updatedAt: true,
   name: true,
   type: true,
   status: true,
@@ -249,10 +260,14 @@ export class DevicesService {
         switch: { select: { hostname: true } },
         patchPanelPort: { select: { number: true, patchPanel: { select: { name: true } } } },
         device: { select: { id: true, name: true } },
+        linkedPortId: true,
+        linkedFrom: { select: { id: true } },
       },
     });
     if (!port) throw new NotFoundException('Switch-Port nicht gefunden');
     const label = `${port.switch.hostname} ${port.name}`;
+    if (port.linkedPortId || port.linkedFrom)
+      throw new ConflictException(`Der Switch-Port ${label} ist bereits als Uplink verbunden.`);
     if (port.patchPanelPort) {
       throw new ConflictException(
         `Der Switch-Port ${label} ist bereits über Patchfeld „${port.patchPanelPort.patchPanel.name}" ` +
@@ -269,9 +284,9 @@ export class DevicesService {
    * markierte Dose darf nicht neu belegt werden. Liefert die Dose (mit Raum),
    * damit der Geräte-Raum daraus übernommen werden kann.
    */
-  private async loadUsableOutlet(outletId: number | null | undefined, tenantId: number) {
+  private async loadUsableOutlet(outletId: number | null | undefined, tenantId: number, db: Prisma.TransactionClient | PrismaService = this.prisma) {
     if (outletId == null) return null;
-    const outlet = await this.prisma.outlet.findFirst({
+    const outlet = await db.outlet.findFirst({
       where: { id: outletId, tenantId },
       select: { id: true, roomId: true, defective: true },
     });
@@ -331,39 +346,72 @@ export class DevicesService {
     this.assertSingleConnection(dto.portId ?? null, dto.outletId ?? null);
     await this.fk.assertRoom(dto.roomId);
     await this.assertPortFree(dto.portId, tenantId);
-    const outlet = await this.loadUsableOutlet(dto.outletId, tenantId);
+    await this.loadUsableOutlet(dto.outletId, tenantId);
     await this.assertReplacedBy(dto.replacedById, undefined, tenantId);
-    const device = await this.prisma.device.create({
-      data: {
-        ...this.toDeviceData(dto),
-        // Raum von der Dose übernehmen, damit Gerät und Dose nicht auseinanderdriften.
-        ...(outlet?.roomId != null ? { roomId: outlet.roomId } : {}),
-        tenantId,
+    const { reservationId, ...values } = dto;
+    const device = await this.prisma.$transaction(
+      async (tx) => {
+        const outlet = await this.loadUsableOutlet(dto.outletId, tenantId, tx);
+        await assertPortAssignment(tx, dto.portId, tenantId, 'DEVICE');
+        const reservation = reservationId
+          ? await tx.ipReservation.findFirst({ where: { id: reservationId, tenantId } })
+          : null;
+        if (reservationId && !reservation) throw new NotFoundException('IP-Reservierung nicht gefunden');
+        if (reservation && dto.ipAddress !== reservation.ipAddress)
+          throw new ConflictException('Die Geräte-IP stimmt nicht mit der Reservierung überein.');
+        if (reservation) {
+          const occupied =
+            (await tx.device.count({ where: { tenantId, ipAddress: reservation.ipAddress } })) +
+            (await tx.switch.count({ where: { tenantId, managementIp: reservation.ipAddress } }));
+          if (occupied) throw new ConflictException('Die reservierte IP-Adresse ist inzwischen belegt.');
+        }
+        const created = await tx.device.create({
+          data: {
+            ...this.toDeviceData(values),
+            ...(outlet ? { roomId: outlet.roomId } : {}),
+            tenantId,
+          },
+        });
+        if (reservation) await tx.ipReservation.delete({ where: { id: reservation.id } });
+        return created;
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
     await this.refreshPorts(device);
     return device;
   }
 
   async update(id: number, dto: UpdateDeviceDto) {
+    const { expectedUpdatedAt, ...values } = dto;
     const before = await this.findOne(id);
     const tenantId = this.tenant.requireTenantId();
     // Effektive Anschlusswerte nach dem Update gegen Doppelanschluss prüfen.
     const effPort = dto.portId !== undefined ? dto.portId : before.portId;
     const effOutlet = dto.outletId !== undefined ? dto.outletId : before.outletId;
+    if (effOutlet != null && dto.roomId !== undefined) {
+      const connected = await this.prisma.outlet.findFirst({ where: { id: effOutlet, tenantId }, select: { roomId: true } });
+      if (connected && dto.roomId !== connected.roomId) throw new ConflictException('Der Raum wird aus der Datendose abgeleitet. Für den Umzug einen passenden Anschluss wählen oder die Verbindung trennen.');
+    }
     this.assertSingleConnection(effPort, effOutlet);
     await this.fk.assertRoom(dto.roomId);
     await this.assertPortFree(dto.portId, tenantId, id);
     // Nur bei aktiver Neu-Zuordnung prüfen – bestehende Belegungen bleiben unberührt.
-    const outlet = dto.outletId != null ? await this.loadUsableOutlet(dto.outletId, tenantId) : null;
+    if (dto.outletId != null) await this.loadUsableOutlet(dto.outletId, tenantId);
     await this.assertReplacedBy(dto.replacedById, id, tenantId);
-    const updated = await this.prisma.device.update({
-      where: { id },
-      data: {
-        ...this.toDeviceData(dto),
-        ...(outlet?.roomId != null ? { roomId: outlet.roomId } : {}),
+    const updated = await this.prisma.$transaction(
+      async (tx) => {
+        const outlet = dto.outletId != null ? await this.loadUsableOutlet(dto.outletId, tenantId, tx) : effOutlet != null ? await tx.outlet.findFirst({ where: { id: effOutlet, tenantId }, select: { roomId: true } }) : null;
+        if (outlet && dto.roomId !== undefined && dto.roomId !== outlet.roomId) throw new ConflictException('Raum und Datendose passen nicht zusammen. Den Umzug erneut prüfen.');
+        await assertPortAssignment(tx, effPort, tenantId, 'DEVICE', id);
+        const current = await tx.device.findFirst({ where: { id, tenantId }, select: { updatedAt: true } });
+        if (!current || current.updatedAt.toISOString() !== (expectedUpdatedAt ?? before.updatedAt.toISOString())) throw new ConflictException('Das Gerät wurde inzwischen geändert. Bitte den aktuellen Stand laden und die Änderungen vergleichen.');
+        return tx.device.update({
+          where: { id },
+          data: { ...this.toDeviceData(values), ...(outlet ? { roomId: outlet.roomId } : {}) },
+        });
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
     // alte und neue Anschlussstellen aktualisieren
     await this.refreshPorts(before);
     await this.refreshPorts(updated);
@@ -393,6 +441,10 @@ export class DevicesService {
 
     await this.fk.assertRoom(roomId);
     const outlet = await this.loadUsableOutlet(outletId, tenantId);
+    if (roomId !== undefined && outletId === undefined) {
+      const attached = await this.prisma.outlet.findMany({ where: { tenantId, id: { in: devices.flatMap(d => d.outletId == null ? [] : [d.outletId]) } }, select: { roomId: true } });
+      if (attached.some(o => o.roomId !== roomId)) throw new ConflictException('Für angeschlossene Geräte muss der Zielraum zum Raum der Dose passen. Beim Umzug die Verbindung ausdrücklich trennen oder neu zuordnen.');
+    }
     if (outletId != null) {
       // Dose und direkter Switch-Port schließen sich aus.
       const direct = devices.filter((d) => d.portId != null);
@@ -409,13 +461,22 @@ export class DevicesService {
     if (roomId !== undefined) data.roomId = roomId;
     if (outletId !== undefined) data.outletId = outletId;
     // Raum der Dose gewinnt (kein Auseinanderdriften von Gerät und Dose).
-    if (outlet?.roomId != null) data.roomId = outlet.roomId;
+    if (outlet) data.roomId = outlet.roomId;
 
     // Ein einzelnes updateMany ist atomar; die Transaktion hält den Rahmen für
     // spätere Erweiterungen (z.B. Verlauf je Gerät) offen.
-    const res = await this.prisma.$transaction((tx) =>
-      tx.device.updateMany({ where: { id: { in: ids }, tenantId }, data }),
-    );
+    const res = await this.prisma.$transaction(async tx => {
+      const current = await tx.device.findMany({ where: { id: { in: ids }, tenantId }, select: { portId: true, outletId: true } });
+      if (current.length !== ids.length) throw new ConflictException('Die Auswahl wurde zwischenzeitlich geändert.');
+      if (outletId != null && current.some(d => d.portId != null)) throw new ConflictException('Ein Gerät ist inzwischen direkt angeschlossen.');
+      if (roomId !== undefined && outletId === undefined) {
+        const connected = await tx.outlet.findMany({ where: { tenantId, id: { in: current.flatMap(d => d.outletId == null ? [] : [d.outletId]) } }, select: { roomId: true } });
+        if (connected.some(o => o.roomId !== roomId)) throw new ConflictException('Zielraum und bestehender Anschluss passen nicht zusammen.');
+      }
+      const selectedOutlet = await this.loadUsableOutlet(outletId, tenantId, tx);
+      if (selectedOutlet) data.roomId = selectedOutlet.roomId;
+      return tx.device.updateMany({ where: { id: { in: ids }, tenantId }, data });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     // Port-Status hinter alten und neuer Dose neu ableiten.
     if (outletId !== undefined) {
@@ -425,6 +486,62 @@ export class DevicesService {
       for (const oid of affected) await this.portStatus.recomputeForOutlet(oid);
     }
     return { updated: res.count, ids };
+  }
+
+  async replace(id: number, dto: ReplaceDeviceDto) {
+    const tenantId = this.tenant.requireTenantId();
+    if (id === dto.replacementId) throw new BadRequestException('Ein Gerät kann sich nicht selbst ersetzen.');
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        const before = await tx.device.findFirst({ where: { id, tenantId } });
+        const target = await tx.device.findFirst({ where: { id: dto.replacementId, tenantId } });
+        if (!before || !target) throw new NotFoundException('Gerät nicht gefunden');
+        if (dto.expectedUpdatedAt && before.updatedAt.toISOString() !== dto.expectedUpdatedAt || dto.replacementUpdatedAt && target.updatedAt.toISOString() !== dto.replacementUpdatedAt) throw new ConflictException('Ein Gerät wurde inzwischen geändert. Bitte den Tausch neu prüfen.');
+        if (dto.transferIp && before.ipAddress) {
+          if (target.ipAddress && target.ipAddress !== before.ipAddress) throw new ConflictException('Das Ersatzgerät besitzt bereits eine andere IP-Adresse. Vor dem Tausch bewusst bereinigen oder die IP-Übernahme deaktivieren.');
+          const conflicts = await tx.device.count({ where: { tenantId, ipAddress: before.ipAddress, id: { notIn: [id, target.id] } } }) + await tx.switch.count({ where: { tenantId, managementIp: before.ipAddress } }) + await tx.ipReservation.count({ where: { tenantId, ipAddress: before.ipAddress } });
+          if (conflicts) throw new ConflictException('Die zu übernehmende IP-Adresse ist zusätzlich belegt oder reserviert.');
+        }
+        if (
+          before.replacedById ||
+          target.replacedById ||
+          target.portId ||
+          target.outletId ||
+          ['REPLACED', 'RETIRED'].includes(target.status)
+        )
+          throw new ConflictException(
+            'Das Ersatzgerät muss verfügbar und ohne Anschluss sein. Bereits ersetzte Geräte können nicht erneut getauscht werden.',
+          );
+        if (before.portId) await assertPortAssignment(tx, before.portId, tenantId, 'DEVICE', id);
+        await tx.device.update({
+          where: { id },
+          data: {
+            portId: null,
+            outletId: null,
+            status: DeviceStatus.REPLACED,
+            decommissionedAt: new Date(),
+            replacedById: target.id,
+            ...(dto.transferIp ? { ipAddress: null } : {}),
+          },
+        });
+        const after = await tx.device.update({
+          where: { id: target.id },
+          data: {
+            portId: before.portId,
+            outletId: before.outletId,
+            roomId: before.roomId,
+            status: DeviceStatus.ACTIVE,
+            commissionedAt: target.commissionedAt ?? new Date(),
+            ...(dto.transferIp ? { ipAddress: before.ipAddress } : {}),
+          },
+        });
+        return { before, after };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+    await this.refreshPorts(result.before);
+    await this.refreshPorts(result.after);
+    return this.findOne(result.after.id);
   }
 
   async remove(id: number) {
@@ -469,6 +586,14 @@ class DevicesController {
     @Body() dto: UpdateDeviceDto,
   ) {
     return this.svc.update(id, dto);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Post(':id/replace')
+  @AuditObject('Devices', {
+    idFrom: (ctx) => [Number(ctx.req.params?.id), Number((ctx.req.body as ReplaceDeviceDto).replacementId)],
+  })
+  replace(@Param('id', ParseIntPipe) id: number, @Body() dto: ReplaceDeviceDto) {
+    return this.svc.replace(id, dto);
   }
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) {
     return this.svc.remove(id);

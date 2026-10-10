@@ -5,6 +5,7 @@ import { IconButton, MenuItem, Stack, TextField, Tooltip, Typography } from '@mu
 import BookmarkAddIcon from '@mui/icons-material/BookmarkAdd';
 import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
 import DeleteIcon from '@mui/icons-material/Delete';
+import { useTablePreferences } from '../lib/tablePreferences';
 import { api } from '../api/client';
 import { queryKeys } from '../api/queries';
 import { errorMessage } from '../lib/format';
@@ -110,7 +111,9 @@ function applyState(fields: ViewFields, state: Record<string, unknown>) {
 /** Namen wie im Backend vereinheitlichen, damit die Dublettenprüfung hier gleich urteilt. */
 const cleanName = (name: string) => name.replace(/\s+/g, ' ').trim();
 
-export function SavedViews({ scope, fields }: { scope: string; fields: ViewFields }) {
+export function SavedViews({ scope, fields: pageFields }: { scope: string; fields: ViewFields }) {
+  const [, , table, setTable] = useTablePreferences(scope);
+  const fields = { ...pageFields, table: viewText(table, setTable) };
   const qc = useQueryClient();
   // `fields` wird bei jedem Rendern neu gebildet und trägt die aktuellen Werte.
   // Die Handler unten schließen es bewusst direkt ein: Sie entstehen im selben

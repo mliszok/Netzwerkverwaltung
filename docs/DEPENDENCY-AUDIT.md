@@ -1,6 +1,7 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
-Stand: 2026-09-22 (v1.50, nach dem Frontend-Sprung)
+Aktueller Prüfstand: 2026-10-10 (v1.56.0). Die Nachträge am Ende enthalten die
+aktuellen Ergebnisse; ältere Abschnitte dokumentieren frühere Paketstände.
 
 Grundlage: `npm audit --omit=dev` (nur produktive Abhaengigkeiten – Dev-Tools
 wie Jest/ts-node sind nicht Teil des ausgelieferten Containers).
@@ -210,6 +211,36 @@ statischen Pruefung auf, nur beim tatsaechlichen Laden der Seite.
 
 ## Restbehebung (Backlog)
 
-Auf neue Upstream-Releases warten: ein **multer**-Patch (in `platform-express`
-nachziehen, sobald verfuegbar) bzw. eine **exceljs**-Version mit `uuid@>=11`.
-Beides per `npm audit --omit=dev` periodisch (oder in CI) nachhalten.
+Multer und ExcelJS sind bereits durch die oben beschriebenen Umstellungen
+erledigt. Die verbleibenden Prisma- und Entwicklungsabhängigkeiten werden
+mit `npm audit` und `npm audit --omit=dev` nachgehalten.
+
+## Nachtrag 2026-10-10 (v1.56.0): erneute Prüfung
+
+Kompatible Korrekturen wurden mit `npm audit fix` übernommen. Darunter fallen
+die Befunde in `shell-quote` und `source-map-js`. Der geprüfte Lockfile-Stand
+meldet keine kritischen Befunde.
+
+| Prüfung | Moderate | High | Critical | Gesamt |
+|---|---:|---:|---:|---:|
+| `npm audit --omit=dev` | 0 | 4 | 0 | 4 |
+| `npm audit` einschließlich Entwicklungswerkzeugen | 20 | 4 | 0 | 24 |
+
+Die vier produktiven Meldungen gehören zur Prisma-CLI-Kette
+(`deepmerge-ts`, `mysql2`, `@prisma/config`, `prisma`). Die CLI wird im
+API-Image für Migrationen benötigt und ist daher eine produktive Abhängigkeit.
+Die Anwendung verwendet den PostgreSQL-Adapter, keine MySQL-Verbindung.
+Prisma-Konfiguration wird aus der eigenen Projektdatei geladen. Diese
+Einordnung begrenzt die betroffenen Einsatzwege, beseitigt die Befunde aber
+nicht. Die frühere pauschale Aussage „kein Befund betrifft das ausgelieferte
+Image“ ist deshalb zu eng und wird durch diese Bewertung ersetzt.
+
+Die 20 moderaten Meldungen im gesamten Baum gehen auf `sprintf-js` und davon
+abhängige Entwicklungs-/Testwerkzeuge zurück. Der Audit-Bericht bietet
+inkompatible Paketänderungen an, darunter Prisma 6 statt 7 und eine ältere
+ts-jest-Version. Sie wurden nicht mit `--force` übernommen. Bei einem
+geeigneten kompatiblen Upstream-Fix ist der Lockfile-Stand erneut zu prüfen.
+
+Build, Lint sowie Unit- und API-Integrationstests wurden nach den kompatiblen
+Abhängigkeitskorrekturen ausgeführt. Der produktive Audit bleibt in der CI
+sichtbar und nicht blockierend; die genannten Meldungen bleiben offen.

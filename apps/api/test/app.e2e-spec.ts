@@ -59,6 +59,7 @@ describe('Netzwerkverwaltung API (e2e)', () => {
   };
 
   beforeAll(async () => {
+    if (!/^\/netzwerkverwaltung_test(?:_|$)/.test(new URL(process.env.DATABASE_URL ?? '').pathname)) throw new Error('Abbruch: Keine Testdatenbank konfiguriert.');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     app.getHttpAdapter().getInstance().set('trust proxy', 1);

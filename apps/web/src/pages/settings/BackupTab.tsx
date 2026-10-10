@@ -58,6 +58,7 @@ const COUNT_LABELS: Record<string, string> = {
   devices: 'Geräte',
   patchPlans: 'Patchpläne',
   patchPlanItems: 'Patchplan-Positionen',
+  documentationRecords: 'Prüfstände', documentationEvents: 'Prüfereignisse', walkthroughDrafts: 'Begehungszwischenstände', savedViews: 'gespeicherte Ansichten', objectResources: 'Anhänge / Kabeldaten / Abgleichquellen', issueWorkflows: 'Hinweiszuständigkeiten',
 };
 const countText = (counts?: Record<string, number>) =>
   Object.entries(counts ?? {})
@@ -120,6 +121,7 @@ export default function BackupTab() {
       ? String(tenants[0].id)
       : '';
   const [error, setError] = useState<string>();
+  const [exportBusy, setExportBusy] = useState(false);
   const [errorIssues, setErrorIssues] = useState<string[]>([]);
   const [info, setInfo] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -129,6 +131,7 @@ export default function BackupTab() {
   const [preview, setPreview] = useState<{ file: File; data: BackupPreview } | null>(null);
 
   const onPickFile = async (file: File) => {
+    if (file.size > 64 * 1024 * 1024) { setError("Die Sicherung ist größer als 64 MB. Bitte ein Datenbankbackup verwenden."); return; }
     setError(undefined);
     setErrorIssues([]);
     setInfo(undefined);
@@ -147,6 +150,7 @@ export default function BackupTab() {
   };
 
   const doExport = async () => {
+    if (exportBusy) return;
     setError(undefined);
     setErrorIssues([]);
     setInfo(undefined);
@@ -156,12 +160,15 @@ export default function BackupTab() {
       return;
     }
     const tenantName = tenants?.find((t) => String(t.id) === id)?.name ?? `tenant-${id}`;
+    setExportBusy(true);
     try {
       // Antwort ist ein ZIP-Archiv (backup.json + Rack-Fotos), daher als Datei.
       await downloadExport(`/backup/tenant/${id}/export`, `backup-${safeName(tenantName)}-${today()}.zip`);
       setInfo(`Sicherung von „${tenantName}" heruntergeladen (der Export wird im Änderungsprotokoll vermerkt).`);
     } catch (e) {
       setError(errorMessage(e));
+    } finally {
+      setExportBusy(false);
     }
   };
 
@@ -173,6 +180,7 @@ export default function BackupTab() {
         await api.post<{
           name: string;
           counts: Record<string, number>;
+          skipped?: Record<string, number>;
           photos?: { imported: number; skipped: number };
         }>('/backup/import', form)
       ).data;
@@ -186,7 +194,8 @@ export default function BackupTab() {
         : res.photos?.skipped
           ? ', keine Rack-Fotos'
           : '';
-      setInfo(`Mandant „${res.name}" importiert (${countText(res.counts) || 'keine Datensätze'}${fotos}).`);
+      const skipped = countText(res.skipped);
+      setInfo(`Mandant „${res.name}" importiert (${countText(res.counts) || 'keine Datensätze'}${fotos}).${skipped ? ` Nicht zuordenbar oder nicht wiederherstellbar: ${skipped}.` : ''}`);
       await qc.invalidateQueries({ queryKey: queryKeys.tenants.all });
       await reloadTenants();
     },
@@ -211,11 +220,21 @@ export default function BackupTab() {
           }}
         >
           Exportiert bzw. importiert einen kompletten Mandanten als ZIP-Archiv: <code>backup.json</code> (Standorte,
-          Hardware, VLANs, Subnetze, IP-Reservierungen, Verkabelung, Patchpläne) und die Rack-Fotos unter{' '}
+          Hardware, VLANs, Subnetze, IP-Reservierungen, Verkabelung, Patchpläne, Prüfverlauf, Begehungszwischenstände,
+          Ansichten, Anhänge, Kabeldaten und Abgleichquellen) und die Rack-Fotos unter{' '}
           <code>photos/</code>. Benutzer und Änderungsprotokoll sind nicht enthalten. Ältere Sicherungen im reinen
           JSON-Format können weiterhin eingelesen werden. Ein Import legt stets einen <strong>neuen</strong> Mandanten
           an.
         </Typography>
+
+        <Alert severity="info" sx={{ mb: 2 }}>
+          <AlertTitle>Große Sicherungen und Systembackup</AlertTitle>
+          Der Browserimport verarbeitet Dateien bis 64 MB. Größere Bestände sichert der Betrieb direkt aus PostgreSQL
+          mit <code>pg_dump</code> und stellt sie mit <code>pg_restore</code> wieder her. Zusätzlich gehören Rack-Fotos,
+          Konfiguration und der Verschlüsselungsschlüssel in die Systemsicherung. Die genaue Anleitung steht in
+          <code> BACKUP.md</code> im Projekt. Ein Datenbankbackup enthält auch Benutzer und Auditdaten und ersetzt
+          die gesamte Datenbank; der Mandantenimport hier legt einen neuen Mandanten an.
+        </Alert>
 
         {error && (
           <Alert
@@ -244,7 +263,7 @@ export default function BackupTab() {
         <Typography variant="subtitle2" sx={{ mb: 1 }}>
           Exportieren
         </Typography>
-        <Stack direction="row" spacing={2} sx={{ mb: 3, alignItems: 'flex-start' }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 3, alignItems: 'flex-start' }}>
           <TextField
             select
             size="small"
@@ -260,8 +279,8 @@ export default function BackupTab() {
               </MenuItem>
             ))}
           </TextField>
-          <Button startIcon={<DownloadIcon />} variant="contained" onClick={doExport} disabled={!tenants?.length}>
-            Exportieren
+          <Button startIcon={<DownloadIcon />} variant="contained" onClick={doExport} disabled={exportBusy || !tenants?.length}>
+            {exportBusy ? 'Export läuft …' : 'Exportieren'}
           </Button>
         </Stack>
 

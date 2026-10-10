@@ -107,6 +107,8 @@ export interface ImportMessage {
   message: string;
 }
 export interface ImportResult {
+  updated?: number;
+  skipped?: number;
   total: number;
   created: number;
   dryRun?: boolean;
@@ -227,6 +229,7 @@ export interface SwitchModel {
 }
 
 export interface Port {
+  updatedAt?: string;
   id: number;
   name: string;
   description?: string | null;
@@ -309,7 +312,7 @@ export interface TopologyScan {
   links?: NeighborLink[];
 }
 export interface TopologyGraph {
-  nodes: { id: number; hostname: string; model: string | null; managementIp: string | null }[];
+  nodes: { id: number; hostname: string; model: string | null; managementIp: string | null; rack?: { id: number; name: string; room?: { floor: { building: { name: string; site: { name: string } } } } | null } | null }[];
   edges: { aSwitchId: number; aPort: string; bSwitchId: number; bPort: string; source: string | null }[];
 }
 // Soll/Ist-Abweichungsreport (letzter Scan vs. dokumentierte Uplinks)
@@ -416,6 +419,7 @@ export interface DeviceRef {
   status: DeviceStatus;
 }
 export interface Device {
+  updatedAt?: string;
   id: number;
   name: string;
   type: DeviceType;
@@ -511,7 +515,7 @@ export interface AuditEntry {
 
 export interface ConsistencyReport {
   count: number;
-  issues: { type: string; message: string; objectType: string; objectId: number; link?: string }[];
+  issues: { type: string; message: string; objectType: string; objectId: number; link?: string; siteId?: number | null; siteName?: string | null }[];
 }
 
 export type PatchPlanStatus = 'DRAFT' | 'APPROVED' | 'IMPLEMENTED';
@@ -522,6 +526,7 @@ export type PatchPlanAction = 'CONNECT' | 'DISCONNECT';
 // - patchPanelPort.outlet (inkl. room) = Dose/Raum hinter dem Ziel-Port,
 //   patchPanelPort.switchPort (inkl. switch) = derzeit dort angeschlossener Switch-Port
 export interface PatchPlanItem {
+  updatedAt?: string;
   id: number;
   action: PatchPlanAction;
   switchPortId: number;
@@ -552,6 +557,7 @@ export interface PatchPlan {
   createdBy?: { id: number; name: string } | null;
   approvedAt?: string | null;
   implementedAt?: string | null;
+  completionNote?: string | null;
   items?: PatchPlanItem[];
   createdAt: string;
   updatedAt: string;

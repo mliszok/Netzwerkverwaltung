@@ -1,6 +1,6 @@
 {
   "name": "netzwerkverwaltung",
-  "version": "1.53.0",
+  "version": "1.56.0",
   "private": true,
   "description": "Netzwerkdokumentations- und Patchmanagement-System",
   "workspaces": [
@@ -24,7 +24,8 @@
     "test": "npm run test:unit --workspace apps/api",
     "test:unit": "npm run test:unit --workspace apps/api",
     "test:e2e": "npm run test:e2e --workspace apps/api",
-    "release:validate": "node scripts/validate-release-notes.mjs"
+    "release:validate": "node scripts/validate-release-notes.mjs",
+    "test:browser": "node scripts/run-browser-tests.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

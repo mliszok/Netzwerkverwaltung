@@ -92,6 +92,7 @@ export const buildTheme = (mode: PaletteMode) =>
       h6: { fontWeight: 600 },
     },
     components: {
+      MuiAlert: { styleOverrides: { message: { minWidth: 0, overflowWrap: 'anywhere' } } },
       MuiCard: { defaultProps: { variant: 'outlined' } },
       MuiButton: { defaultProps: { disableElevation: true } },
       // Auf Touch-Geräten größere Trefferflächen für Icon-Buttons (≥ 40 px).

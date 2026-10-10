@@ -7,6 +7,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MetricsService } from '../common/metrics/metrics.service';
 import { LoginDto, RegisterDto } from './dto/auth.dto';
+import { MfaService } from './mfa.service';
 
 // Dummy-Hash fuer einen zeitkonstanten Login: Wird verglichen, wenn zur E-Mail
 // kein Konto existiert, damit die Antwortzeit (bcrypt ~100 ms vs. sofort) nicht
@@ -20,6 +21,7 @@ export class AuthService {
     private jwt: JwtService,
     private config: ConfigService,
     private metrics: MetricsService,
+    private mfa: MfaService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -54,6 +56,7 @@ export class AuthService {
       this.metrics.inc('login_failure');
       throw new UnauthorizedException('Ungültige Anmeldedaten');
     }
+    await this.mfa.verify(user.id, dto.otpCode);
     this.metrics.inc('login_success');
     return this.issueTokens(user, true);
   }
@@ -102,7 +105,7 @@ export class AuthService {
     return candidate.length === stored.length && timingSafeEqual(candidate, stored);
   }
 
-  private async issueTokens(user: User, markLogin = false, expectedRefreshHash?: string) {
+  async issueTokens(user: User, markLogin = false, expectedRefreshHash?: string) {
     const payload = { sub: user.id, email: user.email, role: user.role };
     // jsonwebtoken (ueber @nestjs/jwt v11) typt expiresIn streng als
     // number | ms.StringValue; unsere Werte kommen als string aus der Config –
@@ -139,7 +142,7 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+      user: { id: user.id, email: user.email, name: user.name, role: user.role, defaultTenantId: user.defaultTenantId },
     };
   }
 }

@@ -385,6 +385,7 @@ export function Devices() {
           }
           activeFilters={activeFilters}
           actionItems={actionItems}
+          exportContext={{ kind: 'devices', visibleIds: filtered.map(d => d.id), selectedIds: [...bulkIds] }}
         />
       </Box>
       {/* Import-Auswahl: am Seitenkopf verankert, weil die auslösende HeaderAction auf
@@ -446,7 +447,7 @@ export function Devices() {
               ) : groups.length === 0 ? (
                 <EmptyState variant="filtered" onResetFilter={resetFilters} />
               ) : (
-                <ScrollTable size="small" aria-label="Geräte">
+                <ScrollTable scope="devices" size="small" aria-label="Geräte">
                   <TableHead>
                     <TableRow>
                       {canWrite && (

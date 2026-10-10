@@ -1,7 +1,8 @@
-import axios from 'axios';
+import axios, { CanceledError } from 'axios';
+import { queryScope } from './queryScope';
 import { toast } from '../lib/toast';
 
-const baseURL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000') + '/api';
+const baseURL = (import.meta.env.VITE_API_URL ?? '') + '/api';
 
 export const api = axios.create({ baseURL, withCredentials: true });
 
@@ -10,8 +11,10 @@ let accessToken: string | null = null;
 // Alte Versionen persistierten beide Tokens im Web Storage. Beim Upgrade
 // entfernen wir diese Werte einmalig; das Refresh-Token ist ab v1.41 nur noch
 // als HttpOnly-Cookie vorhanden und fuer JavaScript nicht lesbar.
-localStorage.removeItem('nv_access');
-localStorage.removeItem('nv_refresh');
+try {
+  localStorage.removeItem('nv_access');
+  localStorage.removeItem('nv_refresh');
+} catch { /* Auch bei gesperrtem Storage sind Tokens nur im Speicher. */ }
 
 export const tokenStore = {
   get access() {
@@ -27,14 +30,17 @@ export const tokenStore = {
 
 // Access-Token und aktiven Mandanten an jede Anfrage anhängen.
 api.interceptors.request.use((config) => {
+  (config as typeof config & { scopeEpoch: number }).scopeEpoch = queryScope.epoch;
   const token = tokenStore.access;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
-  // Direkt aus localStorage gelesen, um einen Store-Import (Zyklus) zu vermeiden.
-  const tenant = localStorage.getItem('nv_tenant');
-  if (tenant) {
-    config.headers['X-Tenant-Id'] = tenant;
+  // Derselbe tabbezogene Kontext wie Anzeige und Cache; niemals fremde Tabs lesen.
+  const tenant = queryScope.tenantId;
+  if (tenant != null) {
+    config.headers['X-Tenant-Id'] = String(tenant);
+  } else {
+    delete config.headers['X-Tenant-Id'];
   }
   return config;
 });
@@ -63,14 +69,19 @@ export function refreshAccessToken(): Promise<string | null> {
 
 function redirectToLogin() {
   if (!window.location.pathname.endsWith('/login')) {
-    window.location.assign('/login');
+    window.location.assign('/login?returnTo=' + encodeURIComponent(window.location.pathname + window.location.search));
   }
 }
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    if ((res.config as typeof res.config & { scopeEpoch?: number }).scopeEpoch !== queryScope.epoch) throw new CanceledError("Kontext gewechselt");
+    if (['post', 'put', 'patch', 'delete'].includes(res.config.method ?? 'get') && !res.data?.dryRun) queryScope.changed(res.config.url ?? '');
+    return res;
+  },
   async (error) => {
     const original = error.config ?? {};
+    if (axios.isCancel(error) || (original.scopeEpoch !== undefined && original.scopeEpoch !== queryScope.epoch)) return Promise.reject(new CanceledError("Kontext gewechselt"));
     const status: number | undefined = error.response?.status;
     const url: string = original.url ?? '';
     // Auth-Aufrufe (Login/Refresh) behandeln ihre Fehler selbst (inline) – hier

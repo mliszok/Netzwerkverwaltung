@@ -6,6 +6,8 @@ import ReplayIcon from '@mui/icons-material/Replay';
 import SearchIcon from '@mui/icons-material/Search';
 import jsQR from 'jsqr';
 import { PageHeader } from '../components/PageHeader';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../api/client';
 
 /**
  * QR-Scan für Tablet/Handy: liest die in der App gedruckten QR-Etiketten
@@ -25,6 +27,7 @@ export function QrScan() {
   const [scanning, setScanning] = useState(false);
 
   const cameraSupported = !!navigator.mediaDevices?.getUserMedia;
+  const base = useQuery({ queryKey: ['label-base'], queryFn: async () => (await api.get<{ url: string }>('/search/label-base')).data });
 
   const stopStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -37,12 +40,12 @@ export function QrScan() {
     (text: string) => {
       stopStream();
       const origin = window.location.origin;
-      const isOwnAbsoluteUrl = text.startsWith(`${origin}/`);
+      const isOwnAbsoluteUrl = text.startsWith(`${origin}/`) || (!!base.data?.url && text.startsWith(base.data.url + '/'));
       const isSafeRelativePath = /^\/(?!\/)/.test(text) && !text.includes('\\');
       if (isOwnAbsoluteUrl || isSafeRelativePath) {
         try {
           const target = new URL(text, origin);
-          if (target.origin === origin) {
+          if (target.origin === origin || target.origin === base.data?.url) {
             navigate(`${target.pathname}${target.search}${target.hash}`);
             return;
           }
@@ -52,7 +55,7 @@ export function QrScan() {
       }
       setResult(text);
     },
-    [navigate, stopStream],
+    [navigate, stopStream, base.data],
   );
 
   const startScan = useCallback(async () => {

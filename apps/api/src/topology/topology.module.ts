@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Body,
   Controller,
   Delete,
@@ -18,6 +19,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma, Role } from '@prisma/client';
 import { IsInt, IsOptional } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertPortAssignment } from '../common/port-status/port-assignment';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
@@ -59,6 +61,8 @@ export type TopologyScanSummary = {
   errors: { switchId: number; hostname: string; error: string }[];
   /** true = zeitgesteuerter Lauf (kein Benutzer hat ihn ausgeloest). */
   automatic?: boolean;
+  successfulSwitchIds?: number[];
+  switchesAttempted?: number;
   /** Kennzahlen des Soll/Ist-Abgleichs unmittelbar nach diesem Lauf. */
   drift?: { undocumented: number; missing: number; unknownNeighbors: number };
 };
@@ -71,6 +75,7 @@ export class TopologyService implements OnModuleInit {
   // Verhindert, dass sich zwei Planer-Laeufe ueberlappen (ein Durchgang ueber
   // viele Mandanten kann laenger dauern als der Cron-Abstand).
   private schedulerBusy = false;
+  private readonly activeScans = new Set<number>();
 
   constructor(
     private prisma: PrismaService,
@@ -166,7 +171,10 @@ export class TopologyService implements OnModuleInit {
             where: { id: t.id },
             data: { topologyScanLastRun: new Date() },
           });
-          const scan = await this.runScanFor(t.id, true);
+          if (this.activeScans.has(t.id)) continue;
+          this.activeScans.add(t.id);
+          let scan;
+          try { scan = await this.runScanFor(t.id, true); } finally { this.activeScans.delete(t.id); }
           this.logger.log(`Zeitgesteuerter Topologie-Scan fuer Mandant „${t.name}" beendet (Scan #${scan.id}).`);
         } catch (e) {
           this.logger.error(
@@ -206,7 +214,17 @@ export class TopologyService implements OnModuleInit {
 
   /** Fuehrt einen Topologie-Scan fuer den Mandanten der laufenden Anfrage aus. */
   async scan() {
-    return this.runScanFor(this.tenant.requireTenantId(), false);
+    const tenantId = this.tenant.requireTenantId();
+    if (this.activeScans.has(tenantId)) throw new ConflictException('Für diesen Mandanten läuft bereits ein Scan.');
+    this.activeScans.add(tenantId);
+    try {
+      const scan = await this.prisma.topologyScan.create({ data: { tenantId, status: 'RUNNING', source: 'LLDP_SNMP' } });
+      void this.runScanFor(tenantId, false, scan.id).catch(async (e) => {
+        this.logger.error(e);
+        await this.prisma.topologyScan.update({ where: { id: scan.id }, data: { status: 'FAILED', finishedAt: new Date(), summary: { error: e instanceof Error ? e.message : String(e) } } });
+      }).finally(() => this.activeScans.delete(tenantId));
+      return { ...scan, links: [] };
+    } catch (e) { this.activeScans.delete(tenantId); throw e; }
   }
 
   /**
@@ -220,7 +238,7 @@ export class TopologyService implements OnModuleInit {
    * Die tenantId als Parameter ist offensichtlicher, macht die Logik unabhaengig
    * von einer HTTP-Anfrage und aendert nichts am gemeinsamen Code.
    */
-  private async runScanFor(tenantId: number, automatic: boolean) {
+  private async runScanFor(tenantId: number, automatic: boolean, existingScanId?: number) {
     this.metrics.inc('snmp_scan');
 
     const switches = await this.prisma.switch.findMany({
@@ -269,9 +287,10 @@ export class TopologyService implements OnModuleInit {
       }
     }
 
-    const scan = await this.prisma.topologyScan.create({
+    const scan = existingScanId ? { id: existingScanId } : await this.prisma.topologyScan.create({
       data: { tenantId, status: 'RUNNING', source: 'LLDP_SNMP' },
     });
+    const successfulSwitchIds: number[] = [];
 
     const errors: { switchId: number; hostname: string; error: string }[] = [];
     const rows: Prisma.NeighborLinkCreateManyInput[] = [];
@@ -283,6 +302,7 @@ export class TopologyService implements OnModuleInit {
       for (const p of sw.ports) portByName.set(normPortName(p.name), p.id);
       try {
         const neighbors = await fetchLldpNeighbors(target);
+        successfulSwitchIds.push(sw.id);
         for (const n of neighbors) {
           const { matchedSwitchId, matchState } = this.matchRemote(n, lookup);
           // Lokalen Port ueber den gemeldeten Namen zuordnen.
@@ -324,9 +344,12 @@ export class TopologyService implements OnModuleInit {
     // erneuten Abgleich melden, was dieser Lauf gefunden hat. `driftFor` wertet
     // den juengsten Scan aus – das ist hier genau dieser, die Nachbarschaften
     // stehen bereits in der Datenbank.
-    const drift = await this.driftFor(tenantId);
+    await this.prisma.topologyScan.update({ where: { id: scan.id }, data: { summary: { successfulSwitchIds, switchesAttempted: targets.length, errors } } });
+    const drift = await this.driftFor(tenantId, scan.id);
     const summary: TopologyScanSummary = {
-      switchesScanned: targets.length,
+      switchesScanned: successfulSwitchIds.length,
+      switchesAttempted: targets.length,
+      successfulSwitchIds,
       linksFound,
       errors,
       automatic,
@@ -340,7 +363,7 @@ export class TopologyService implements OnModuleInit {
     const finished = await this.prisma.topologyScan.update({
       where: { id: scan.id },
       data: {
-        status: errors.length && linksFound === 0 ? 'FAILED' : 'DONE',
+        status: successfulSwitchIds.length === 0 ? 'FAILED' : 'DONE',
         finishedAt: new Date(),
         summary,
       },
@@ -419,7 +442,7 @@ export class TopologyService implements OnModuleInit {
     const tenantId = this.tenant.requireTenantId();
     const switches = await this.prisma.switch.findMany({
       where: { tenantId },
-      select: { id: true, hostname: true, model: true, managementIp: true },
+      select: { id: true, hostname: true, model: true, managementIp: true, rack: { select: { id: true, name: true, room: { select: { floor: { select: { building: { select: { name: true, site: { select: { name: true } } } } } } } } } } },
     });
     const ports = await this.prisma.port.findMany({
       where: { switch: { tenantId }, NOT: { linkedPortId: null } },
@@ -475,10 +498,10 @@ export class TopologyService implements OnModuleInit {
   }
 
   /** Wie `drift()`, aber mit ausdruecklichem Mandanten (auch ohne Anfrage nutzbar). */
-  private async driftFor(tenantId: number) {
+  private async driftFor(tenantId: number, scanId?: number) {
     // Jüngster Scan (unabhaengig vom Status) samt aufgeloester Nachbarschaften.
     const scan = await this.prisma.topologyScan.findFirst({
-      where: { tenantId },
+      where: { tenantId, ...(scanId ? { id: scanId } : { status: { not: 'RUNNING' } }) },
       orderBy: { startedAt: 'desc' },
       include: {
         links: {
@@ -539,7 +562,7 @@ export class TopologyService implements OnModuleInit {
 
     const links = scan?.links ?? [];
     // Switche, die im letzten Scan tatsaechlich Daten geliefert haben.
-    const scannedSwitchIds = new Set(links.map((l) => l.localSwitchId));
+    const scannedSwitchIds = new Set((scan?.summary as TopologyScanSummary | null)?.successfulSwitchIds ?? links.map((l) => l.localSwitchId));
     // Ports, deren dokumentierter Uplink durch den Scan bestaetigt wurde.
     const seenPorts = new Set<number>();
 
@@ -737,6 +760,8 @@ export class TopologyService implements OnModuleInit {
     // 1:1-Beziehung beidseitig setzen; bestehende Gegenstellen vorher loesen.
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
+      await assertPortAssignment(tx, localPortId, tenantId, 'UPLINK', remotePortId);
+      await assertPortAssignment(tx, remotePortId, tenantId, 'UPLINK', localPortId);
       // Vorhandene Uplinks der beiden Ports loesen (Eindeutigkeit von linkedPortId).
       await tx.port.updateMany({
         where: { linkedPortId: { in: [localPortId, remotePortId!] } },
@@ -775,7 +800,7 @@ export class TopologyService implements OnModuleInit {
         where: { id: link.id },
         data: { reviewState: 'CONFIRMED', localPortId },
       });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return { ok: true, localPortId, remotePortId };
   }
 

@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation, Link as RouterLink } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import {
   AppBar,
   Autocomplete,
@@ -51,6 +50,10 @@ import { useUi } from '../store/ui';
 import { useAuth } from '../store/auth';
 import { useTenant, useCurrentTenant } from '../store/tenant';
 import { api } from '../api/client';
+import { requestLeave } from '../lib/unsavedChanges';
+import { NavigationContext } from './NavigationContext';
+import { ContextResources } from './ContextResources';
+import { Notifications } from './Notifications';
 import { APP_VERSION_LABEL } from '../version';
 import { useSystemUpdateStatus } from '../lib/systemUpdate';
 import { labelRole } from '../lib/labels';
@@ -99,6 +102,7 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
     label: 'Betrieb',
     items: [
       { label: 'Konsistenzprüfung', path: '/consistency', icon: <FactCheckIcon /> },
+      { label: 'Dokumentation prüfen', path: '/documentation', icon: <FactCheckIcon /> },
       { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
       { label: 'QR-Scan', path: '/scan', icon: <QrCodeScannerIcon /> },
     ],
@@ -179,7 +183,6 @@ const NavList = memo(function NavList({
 export function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const qc = useQueryClient();
   // Store-Selektoren statt Vollabonnement: das Layout rendert nur bei relevanten Änderungen.
   const mode = useUi((s) => s.mode);
   const toggleMode = useUi((s) => s.toggleMode);
@@ -213,6 +216,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const switchTenant = (id: number) => {
     if (id === currentId) return;
+    requestLeave(() => {
     setCurrent(id);
     // Auf einer Detailseite (/racks/12 …) gehört das Objekt zum alten Mandanten –
     // dort bliebe nur ein 404. Daher zum Dashboard wechseln.
@@ -220,7 +224,10 @@ export function Layout({ children }: { children: ReactNode }) {
     // Alle mandantenabhängigen Daten neu laden – aktive Queries (z.B. das
     // gerade sichtbare Dashboard) werden sofort neu abgerufen, inaktive beim
     // nächsten Aufruf. refetchType 'all' erfasst auch nicht sichtbare.
-    qc.invalidateQueries({ refetchType: 'all' });
+    // Der neue Kontext verwendet einen eigenen Cache und wird frisch geladen.
+    setOptions([]);
+    searchRequest.current?.abort();
+    });
   };
 
   useEffect(
@@ -362,6 +369,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </Box>
         </Box>
         {tenants.length > 0 && tenantSelect('mobile-tenant-switch', true)}
+        <Notifications />
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
           {modeButton}
           <Tooltip title="Einstellungen">
@@ -370,7 +378,7 @@ export function Layout({ children }: { children: ReactNode }) {
             </IconButton>
           </Tooltip>
           <Tooltip title="Abmelden">
-            <IconButton aria-label="Abmelden" onClick={logout}>
+            <IconButton aria-label="Abmelden" onClick={() => requestLeave(() => void logout())}>
               <LogoutIcon />
             </IconButton>
           </Tooltip>
@@ -418,6 +426,7 @@ export function Layout({ children }: { children: ReactNode }) {
             // Statusfarben (Port-Kacheln, Rack-Einbauten, Chips) mitdrucken.
             body: { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' },
           },
+          '.nv-search-target': { outline: '3px solid #1976d2', outlineOffset: '2px' },
         }}
       />
       <AppBar
@@ -516,6 +525,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </Tooltip>
             )}
             {tenants.length > 0 && tenantSelect('tenant-switch')}
+            <Notifications />
             {modeButton}
             <Tooltip title="Einstellungen">
               <IconButton aria-label="Einstellungen" onClick={() => navigate('/settings')}>
@@ -540,7 +550,7 @@ export function Layout({ children }: { children: ReactNode }) {
               <Avatar sx={{ width: 32, height: 32 }}>{user?.name?.[0]?.toUpperCase()}</Avatar>
             </Tooltip>
             <Tooltip title="Abmelden">
-              <IconButton aria-label="Abmelden" onClick={logout}>
+              <IconButton aria-label="Abmelden" onClick={() => requestLeave(() => void logout())}>
                 <LogoutIcon />
               </IconButton>
             </Tooltip>
@@ -593,7 +603,7 @@ export function Layout({ children }: { children: ReactNode }) {
         }}
       >
         <Toolbar />
-        {children}
+        <NavigationContext />{children}<ContextResources />
       </Box>
     </Box>
   );

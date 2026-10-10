@@ -5,7 +5,6 @@ import {
   Alert,
   AlertTitle,
   Box,
-  Button,
   Card,
   CardContent,
   Checkbox,
@@ -18,6 +17,7 @@ import {
   TableRow,
   Tooltip,
   Typography,
+  TextField,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import CheckIcon from '@mui/icons-material/Check';
@@ -43,6 +43,7 @@ import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
 import { AddPlanItemForm } from '../components/patchplan/AddPlanItemForm';
+import { FormDialog } from '../components/FormDialog';
 import type { PatchPlan, PatchPlanCheckResult, PatchPlanItem } from '../types';
 
 /** Aktuelle Gegenstelle des Switch-Ports einer Position (Ist-Zustand). */
@@ -70,10 +71,12 @@ export function PatchPlanDetail() {
   const qc = useQueryClient();
   const { isAdmin, canWrite } = useRole();
   const [error, setError] = useState<string>();
+  const [completion, setCompletion] = useState<{ version?: string; open: number } | null>(null);
+  const [completionNote, setCompletionNote] = useState('');
   const [check, setCheck] = useState<PatchPlanCheckResult | null>(null);
   const me = useAuth((s) => s.user);
 
-  const q = useDetail<PatchPlan>(queryKeys.patchplans.detail(id), `/patchplans/${id}`);
+  const q = useDetail<PatchPlan>(queryKeys.patchplans.detail(id), `/patchplans/${id}`, { refetchInterval: 10000 });
   const plan = q.data;
   useRecentlyOpened(
     plan && {
@@ -91,11 +94,12 @@ export function PatchPlanDetail() {
     ]);
 
   const action = useMutation({
-    mutationFn: async (path: 'approve' | 'reopen' | 'implement') => (await api.post(`/patchplans/${id}/${path}`)).data,
+    mutationFn: async (path: 'approve' | 'reopen' | 'implement') => (await api.post(`/patchplans/${id}/${path}`, path === 'implement' ? { expectedUpdatedAt: completion?.version, openItemsReason: completionNote } : {})).data,
     onSuccess: async (_res, path) => {
       setError(undefined);
       setCheck(null);
       if (path === 'implement') {
+        setCompletion(null);
         toast.success('Patchplan umgesetzt – die Verbindungen sind jetzt dokumentiert.');
         // Betroffene Ansichten (Ports, Patchfelder, Dosen) neu laden.
         await Promise.all([
@@ -144,7 +148,7 @@ export function PatchPlanDetail() {
   const planKey = queryKeys.patchplans.detail(id);
   const setDone = useMutation({
     mutationFn: async ({ itemId, done }: { itemId: number; done: boolean }) =>
-      (await api.patch<PatchPlan>(`/patchplans/${id}/items/${itemId}/done`, { done })).data,
+      (await api.patch<PatchPlan>(`/patchplans/${id}/items/${itemId}/done`, { done, expectedUpdatedAt: plan?.items?.find(item => item.id === itemId)?.updatedAt })).data,
     onMutate: async ({ itemId, done }) => {
       await qc.cancelQueries({ queryKey: planKey });
       const previous = qc.getQueryData<PatchPlan>(planKey);
@@ -207,6 +211,7 @@ export function PatchPlanDetail() {
               : 'Abhaken dürfen nur Administratoren und Techniker.';
         return (
           <Box>
+            <FormDialog open={!!completion} title="Patchplan abschließen" onCancel={() => setCompletion(null)} onSubmit={() => action.mutateAsync('implement').then(() => undefined)} loading={action.isPending} error={error} submitLabel="Dokumentation umsetzen"><Stack spacing={2} sx={{ mt: 1 }}><Typography>{doneCount} von {items.length} Positionen physisch erledigt. Mit der Umsetzung werden die geplanten Verbindungen atomar in die Dokumentation übernommen.</Typography>{!!completion?.open && <><Alert severity="warning">{completion.open} Positionen sind noch offen. Die Umsetzung erfordert eine Begründung.</Alert><TextField label="Begründung für offene Positionen" multiline required value={completionNote} onChange={event => setCompletionNote(event.target.value)} /></>}</Stack></FormDialog>
             <PageHeader
               title={p.title}
               icon={<AssignmentIcon />}
@@ -230,55 +235,17 @@ export function PatchPlanDetail() {
                     {formatDateTime(p.createdAt)}
                     {p.approvedAt ? ` · genehmigt ${formatDateTime(p.approvedAt)}` : ''}
                     {p.implementedAt ? ` · umgesetzt ${formatDateTime(p.implementedAt)}` : ''}
+                    {p.completionNote && <Box component="span" sx={{ display: 'block' }}>Abschlussbegründung: {p.completionNote}</Box>}
                   </Box>
                 </>
               }
-              actions={
-                <>
-                  <Button startIcon={<PrintIcon />} disabled={items.length === 0} onClick={() => window.print()}>
-                    Arbeitsliste drucken
-                  </Button>
-                  {!isImplemented && (
-                    <Button
-                      startIcon={<FactCheckIcon />}
-                      disabled={runCheck.isPending || items.length === 0}
-                      onClick={() => runCheck.mutate()}
-                    >
-                      {runCheck.isPending ? 'Prüfe …' : 'Plan prüfen'}
-                    </Button>
-                  )}
-                  {isApproved && isAdmin && (
-                    <Button
-                      startIcon={<UndoIcon />}
-                      disabled={action.isPending}
-                      onClick={() => action.mutate('reopen')}
-                    >
-                      Zurück zu Entwurf
-                    </Button>
-                  )}
-                  {isDraft && isAdmin && (
-                    <Button
-                      variant="contained"
-                      startIcon={<CheckIcon />}
-                      disabled={action.isPending || items.length === 0}
-                      onClick={() => action.mutate('approve')}
-                    >
-                      Genehmigen
-                    </Button>
-                  )}
-                  {isApproved && canWrite && (
-                    <Button
-                      variant="contained"
-                      color="success"
-                      startIcon={<PublishIcon />}
-                      disabled={action.isPending}
-                      onClick={() => action.mutate('implement')}
-                    >
-                      {action.isPending ? 'Setze um …' : 'Umsetzen'}
-                    </Button>
-                  )}
-                </>
-              }
+              actionItems={[
+                { key: 'print', label: 'Arbeitsliste drucken', icon: <PrintIcon />, disabled: items.length === 0, onClick: () => window.print() },
+                ...(!isImplemented ? [{ key: 'check', label: runCheck.isPending ? 'Pr\u00fcfe \u2026' : 'Plan pr\u00fcfen', icon: <FactCheckIcon />, disabled: runCheck.isPending || items.length === 0, onClick: () => runCheck.mutate() }] : []),
+                ...(isApproved && isAdmin ? [{ key: 'reopen', label: 'Zur\u00fcck zu Entwurf', icon: <UndoIcon />, disabled: action.isPending, onClick: () => action.mutate('reopen') }] : []),
+                ...(isDraft && isAdmin ? [{ key: 'approve', label: 'Genehmigen', icon: <CheckIcon />, primary: true, disabled: action.isPending || items.length === 0, onClick: () => action.mutate('approve') }] : []),
+                ...(isApproved && canWrite ? [{ key: 'implement', label: 'Dokumentation umsetzen', icon: <PublishIcon />, primary: true, disabled: action.isPending, onClick: () => { setCompletionNote(''); setCompletion({ version: p.updatedAt, open: items.length - doneCount }); } }] : []),
+              ]}
             />
 
             {/* Nur im Druck: Kopfzeile der Arbeitsliste. */}

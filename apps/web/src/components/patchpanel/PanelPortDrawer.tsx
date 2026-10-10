@@ -28,6 +28,8 @@ import { EntitySelect } from '../EntitySelect';
 import { EntityLink } from '../EntityLink';
 import { FOREIGN_DEFAULT_COLOR } from './PanelPortCell';
 import type { PatchPanel, PatchPanelPort, Port } from '../../types';
+import { ObjectResources } from '../ObjectResources';
+import { requestLeave, useUnsavedChanges } from '../../lib/unsavedChanges';
 
 /** Standort eines Objekts mit Rack (Switch/Patchfeld) – undefined, wenn unbekannt. */
 const siteOfRack = (o: { rack?: { room?: { floor?: { building?: { site?: { id: number } } } } } | null }) =>
@@ -56,7 +58,7 @@ export function PanelPortDrawer({
   onChanged: () => void;
 }) {
   return (
-    <Drawer anchor="right" open={!!port} onClose={onClose}>
+    <Drawer anchor="right" open={!!port} onClose={() => requestLeave(onClose)}>
       <Box
         sx={{
           width: { xs: '100vw', sm: 420 },
@@ -75,7 +77,7 @@ export function PanelPortDrawer({
             port={port}
             siteId={siteId}
             canEdit={canEdit}
-            onClose={onClose}
+            onClose={() => requestLeave(onClose)}
             onChanged={onChanged}
           />
         )}
@@ -119,6 +121,7 @@ function PortPanelContent({
 
   return (
     <>
+      <ObjectResources kind="panelport" objectId={port.id} />
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
         <Box>
           <Typography
@@ -604,6 +607,7 @@ function MarkSection({
     onError: (e) => onError(errorMessage(e)),
   });
   const dirty = note !== (port.note ?? '') || color !== (port.color ?? '') || foreignUse !== !!port.foreignUse;
+  useUnsavedChanges(dirty, `Patchfeld-Port ${port.number}: Markierung / Notiz`, () => save.mutateAsync({ note: note.trim() || null, color: color || null, foreignUse }).then(() => undefined));
   return (
     <Stack spacing={1.5}>
       <Typography variant="subtitle2" component="h3">

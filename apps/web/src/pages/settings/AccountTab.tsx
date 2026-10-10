@@ -7,7 +7,9 @@ import { useAuth } from '../../store/auth';
 import { useTenant } from '../../store/tenant';
 import { errorMessage } from '../../lib/format';
 import { toast } from '../../lib/toast';
+import { useUnsavedChanges } from '../../lib/unsavedChanges';
 import { PASSWORD_RULE_TEXT, downloadJson, passwordRuleError, today } from './password';
+import { MfaSettings } from '../../components/MfaSettings';
 
 /** Tab „Mein Konto" – eigene Zugangsdaten, Standard-Mandant, DSGVO-Selbstauskunft. */
 export default function AccountTab() {
@@ -80,6 +82,12 @@ export default function AccountTab() {
     }
     save.mutate();
   };
+  useUnsavedChanges(name !== (user?.name ?? '') || email !== (user?.email ?? '') || !!password || !!confirm,
+    'Mein Konto', async () => {
+      if (!name.trim() || !email.trim()) throw new Error('Name und E-Mail sind erforderlich.');
+      if (password && (passwordRuleError(password) || password !== confirm)) throw new Error(passwordRuleError(password) ?? 'Die Passwörter stimmen nicht überein.');
+      await save.mutateAsync();
+    });
 
   return (
     <Card sx={{ maxWidth: 520 }}>
@@ -204,6 +212,7 @@ export default function AccountTab() {
             </Button>
           </Box>
         </Stack>
+        <MfaSettings />
       </CardContent>
     </Card>
   );

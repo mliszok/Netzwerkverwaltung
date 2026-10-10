@@ -1,5 +1,5 @@
 import { Link as RouterLink, useParams } from 'react-router-dom';
-import { Box, Button, ListItemButton, ListItemText } from '@mui/material';
+import { Box, ListItemButton, ListItemText } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 import AddIcon from '@mui/icons-material/Add';
 import DnsIcon from '@mui/icons-material/Dns';
@@ -11,6 +11,8 @@ import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
 import { queryKeys, useDetail } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { PageHeader } from '../components/PageHeader';
+import { DocumentationCard } from '../components/DocumentationCard';
+import { RoomWalkthrough } from '../components/RoomWalkthrough';
 import { QueryState } from '../components/QueryState';
 import { SectionCard } from '../components/SectionCard';
 import { labelDeviceType } from '../lib/labels';
@@ -43,46 +45,18 @@ export function RoomDetail() {
               icon={<MeetingRoomIcon />}
               title={r.name}
               subtitle={[chain, r.description].filter(Boolean).join(' · ') || undefined}
-              actions={
-                <>
-                  <Button size="small" startIcon={<PrintIcon />} onClick={() => window.print()}>
-                    Drucken
-                  </Button>
-                  {canWrite && (
-                    <>
-                      {/* Zielseiten lesen ?roomId= und öffnen den Anlege-Dialog mit vorbelegtem Raum. */}
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<AddIcon />}
-                        component={RouterLink}
-                        to={`/outlets?roomId=${r.id}`}
-                      >
-                        Datendose anlegen
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<AddIcon />}
-                        component={RouterLink}
-                        to={`/devices?roomId=${r.id}`}
-                      >
-                        Gerät anlegen
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="contained"
-                        startIcon={<AddIcon />}
-                        component={RouterLink}
-                        to={`/racks?roomId=${r.id}`}
-                      >
-                        Rack anlegen
-                      </Button>
-                    </>
-                  )}
-                </>
-              }
+              actionItems={[
+                { key: 'print', label: 'Drucken', icon: <PrintIcon />, onClick: () => window.print() },
+                ...(canWrite ? [
+                  { key: 'outlet', label: 'Datendose anlegen', icon: <AddIcon />, to: '/outlets?roomId=' + r.id },
+                  { key: 'device', label: 'Ger\u00e4t anlegen', icon: <AddIcon />, to: '/devices?roomId=' + r.id },
+                  { key: 'rack', label: 'Rack anlegen', icon: <AddIcon />, primary: true, to: '/racks?roomId=' + r.id },
+                ] : []),
+              ]}
             />
+
+            <DocumentationCard kind="room" id={r.id} />
+            <RoomWalkthrough room={r} />
 
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
               <SectionCard

@@ -13,6 +13,7 @@ import {
   TableCell,
   TableHead,
   TableRow,
+  TableSortLabel,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
@@ -59,6 +60,12 @@ import {
   type OutletForm,
 } from '../components/outlet/OutletFormFields';
 import { OutletImportDialog } from '../components/outlet/OutletImportDialog';
+import {
+  OUTLET_SORT_COLUMNS,
+  outletSortKey,
+  sortOutlets,
+  type OutletSortKey,
+} from '../components/outlet/outletSorting';
 import type { Outlet } from '../types';
 
 export function Outlets() {
@@ -78,6 +85,15 @@ export function Outlets() {
   const [search, setSearch] = usePersistentState<string>('nv_search_outlets', '');
   const deferredSearch = useDeferredValue(search);
   const { siteId, setSiteId } = useSiteFilter('nv_filter_outlets');
+  // Leere Werte bedeuten die Standardsortierung; ältere gespeicherte Ansichten bleiben kompatibel.
+  const [sortBy, setSortBy] = usePersistentState<string>('nv_sort_outlets', '');
+  const [sortOrder, setSortOrder] = usePersistentState<string>('nv_sort_order_outlets', '');
+  const sortKey = outletSortKey(sortBy);
+  const sortDirection = sortOrder === 'desc' ? 'desc' : 'asc';
+  const handleSort = (key: OutletSortKey) => {
+    setSortBy(key === 'label' ? '' : key);
+    setSortOrder(sortKey === key && sortDirection === 'asc' ? 'desc' : '');
+  };
   const [importOpen, setImportOpen] = useState(false);
   // Anlege-Modus: einzeln oder mehrere (Muster-Generator).
   const [createMode, setCreateMode] = useState<'single' | 'multi'>('single');
@@ -194,7 +210,10 @@ export function Outlets() {
         ),
     [q.data, defectiveOnly, connectedOnly, siteId, deferredSearch],
   );
-  const groups = useMemo(() => groupBySiteThenFloor(filtered, (o) => o.room), [filtered]);
+  const groups = useMemo(
+    () => groupBySiteThenFloor(sortOutlets(filtered, sortKey, sortDirection), (o) => o.room),
+    [filtered, sortKey, sortDirection],
+  );
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
   // Kleine Bestände starten aufgeklappt (Gruppen und Zeilen sind hier schon berechnet).
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_outlets', {
@@ -287,12 +306,15 @@ export function Outlets() {
                 search: viewText(search, setSearch),
                 defectiveOnly: viewFlag(defectiveOnly, setDefectiveOnly),
                 connectedOnly: viewFlag(connectedOnly, setConnectedOnly),
+                sortBy: viewText(sortBy, setSortBy),
+                sortOrder: viewText(sortOrder, setSortOrder),
               }}
             />
           </>
         }
         activeFilters={activeFilters}
         actionItems={actionItems}
+        exportContext={{ kind: 'outlets', visibleIds: filtered.map(d => d.id) }}
       />
       <Card>
         <CardContent>
@@ -319,14 +341,26 @@ export function Outlets() {
               ) : groups.length === 0 ? (
                 <EmptyState variant="filtered" onResetFilter={resetFilters} />
               ) : (
-                <ScrollTable size="small" aria-label="Datendosen">
+                <ScrollTable scope="outlets" size="small" aria-label="Datendosen">
+                  <caption style={{ captionSide: 'bottom', textAlign: 'left' }}>
+                    Über die Spaltenüberschriften innerhalb der Standort- und Etagengruppen sortieren.
+                  </caption>
                   <TableHead>
                     <TableRow>
-                      <TableCell>Bezeichnung</TableCell>
-                      <TableCell>Raum</TableCell>
-                      <TableCell>Patchfeld-Port</TableCell>
-                      <TableCell>Status</TableCell>
-                      <TableCell align="right">Geräte</TableCell>
+                      {OUTLET_SORT_COLUMNS.map((column) => (
+                        <TableCell key={column.key} sortDirection={sortKey === column.key ? sortDirection : false}>
+                          <TableSortLabel
+                            active={sortKey === column.key}
+                            direction={sortKey === column.key ? sortDirection : 'asc'}
+                            onClick={() => handleSort(column.key)}
+                            aria-label={`${column.label} ${
+                              sortKey === column.key && sortDirection === 'asc' ? 'absteigend' : 'aufsteigend'
+                            } sortieren`}
+                          >
+                            {column.label}
+                          </TableSortLabel>
+                        </TableCell>
+                      ))}
                       <TableCell align="right">Aktionen</TableCell>
                     </TableRow>
                   </TableHead>

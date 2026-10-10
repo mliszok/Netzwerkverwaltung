@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useSearchParams, Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -276,7 +276,7 @@ function FloorRow({ floor }: { floor: Floor }) {
           />
         }
       >
-        <ListItemButton sx={{ pl: 6, pr: actionPadding(4, canWrite) }} onClick={() => toggle(key)} aria-expanded={open}>
+        <ListItemButton sx={{ pl: 6, pr: actionPadding(4, canWrite) }} id={key.replace(':', '-')} onClick={() => toggle(key)} aria-expanded={open}>
           {open ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
           <ListItemIcon sx={{ minWidth: 32, ml: 0.5 }}>
             <LayersIcon fontSize="small" color="action" />
@@ -342,7 +342,7 @@ function BuildingRow({ building }: { building: Building }) {
           />
         }
       >
-        <ListItemButton sx={{ pl: 4, pr: actionPadding(4, canWrite) }} onClick={() => toggle(key)} aria-expanded={open}>
+        <ListItemButton id={key.replace(':', '-')} sx={{ pl: 4, pr: actionPadding(4, canWrite) }} onClick={() => toggle(key)} aria-expanded={open}>
           {open ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
           <ListItemIcon sx={{ minWidth: 32, ml: 0.5 }}>
             <ApartmentIcon fontSize="small" color="action" />
@@ -447,7 +447,7 @@ function SiteRow({
           />
         }
       >
-        <ListItemButton onClick={() => toggle(key)} aria-expanded={open} sx={{ pr: actionPadding(5, canWrite) }}>
+        <ListItemButton id={key.replace(':', '-')} onClick={() => toggle(key)} aria-expanded={open} sx={{ pr: actionPadding(5, canWrite) }}>
           {open ? <ExpandMore /> : <ChevronRight />}
           <ListItemIcon sx={{ minWidth: 36, ml: 0.5 }}>
             <PlaceIcon color="primary" />
@@ -504,6 +504,7 @@ function parseNames(text: string): string[] {
 }
 
 export function Sites() {
+  const [params] = useSearchParams();
   const { canWrite, canDelete } = useRole();
   const qc = useQueryClient();
   const q = useSites();
@@ -511,6 +512,13 @@ export function Sites() {
 
   // Klappzustand des Baums (Schlüssel `kind:id`) – nach dem Anlegen wird der Elternknoten geöffnet.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    const keys = ['site', 'building', 'floor'].flatMap(kind => { const id = Number(params.get(kind)); return Number.isSafeInteger(id) && id > 0 ? [nodeKey(kind as Kind, id)] : []; });
+    if (keys.length) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Suchtreffer ?ffnet die Standortkette
+      setExpanded(prev => new Set([...prev, ...keys]));
+    }
+  }, [params]);
   const isOpen = useCallback((key: string) => expanded.has(key), [expanded]);
   const toggle = useCallback(
     (key: string) =>

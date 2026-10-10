@@ -227,15 +227,18 @@ export function Topology() {
   const scansQ = useQuery({
     queryKey: queryKeys.topology.scans,
     queryFn: async () => (await api.get<TopologyScan[]>('/topology/scans')).data,
+    refetchInterval: (q) => q.state.data?.some((s) => s.status === 'RUNNING') ? 2000 : 15000,
   });
   const scans = scansQ.data;
   const activeScanId = scanId ?? scans?.[0]?.id ?? null;
 
-  const { data: scan } = useQuery({
+  const scanQ = useQuery({
     queryKey: queryKeys.topology.scan(activeScanId),
     queryFn: async () => (await api.get<TopologyScan>(`/topology/scan/${activeScanId}`)).data,
     enabled: activeScanId != null,
+    refetchInterval: (q) => q.state.data?.status === 'RUNNING' ? 2000 : false,
   });
+  const scan = scanQ.data;
 
   const graphQ = useQuery({
     queryKey: queryKeys.topology.links,
@@ -321,7 +324,7 @@ export function Topology() {
             <Button
               variant="contained"
               startIcon={<RadarIcon />}
-              disabled={scanMutation.isPending}
+              disabled={scanMutation.isPending || scans?.some((s) => s.status === 'RUNNING')}
               onClick={() => scanMutation.mutate()}
             >
               {scanMutation.isPending ? 'Scan läuft…' : 'Topologie scannen'}
@@ -341,6 +344,7 @@ export function Topology() {
           {actionError}
         </Alert>
       )}
+      {scanQ.error && <Alert severity="error" sx={{ mb: 2 }}>{errorMessage(scanQ.error)} <Button onClick={() => void scanQ.refetch()}>Scan erneut laden</Button></Alert>}
       {scanMutation.isPending && <LinearProgress sx={{ mb: 2 }} aria-label="Scan läuft" />}
 
       <Tabs value={view} onChange={(_, v) => setView(v)} sx={{ mb: 2 }} aria-label="Ansicht">

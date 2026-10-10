@@ -88,7 +88,7 @@ export function groupBySiteThenFloor<T>(items: T[], getRoom: (t: T) => Room | nu
         key: floorKey,
         floorName: floor?.name ?? '',
         floorLevel: floor?.level ?? null,
-        label: floor?.name ?? UNASSIGNED,
+        label: floor ? [floor.building?.name, floor.name].filter(Boolean).join(' · ') : UNASSIGNED,
         items: [],
       };
       s.floors.set(floorKey, f);

@@ -12,7 +12,7 @@ inklusive grafischer Port- und Rack-Ansicht, IPAM, globaler Suche, Dashboard
 mit Konsistenzprüfung, Patchplanung, automatischer Topologieerkennung (LLDP via
 SNMP), Erreichbarkeitsprüfung, Backup und rollenbasierter Authentifizierung
 (JWT + RBAC). Begriffe der Oberfläche (Netzwerkknoten, Datendose, Rack-Gerät …)
-erklärt das Glossar in der [Benutzeranleitung](BENUTZERANLEITUNG.md#16-begriffe-glossar).
+erklärt das Glossar in der [Benutzeranleitung](BENUTZERANLEITUNG.md#17-begriffe-glossar).
 
 > 📘 **Entwicklung:** [INSTALL.md](INSTALL.md) ·
 > 🚀 **Produktivinstallation:** [docs/INSTALLATION.md](docs/INSTALLATION.md) ·
@@ -21,14 +21,33 @@ erklärt das Glossar in der [Benutzeranleitung](BENUTZERANLEITUNG.md#16-begriffe
 > 💾 **Backup/Restore:** [BACKUP.md](BACKUP.md) ·
 > 🔌 **Topologie-Konzept:** [KONZEPT-TOPOLOGIE.md](KONZEPT-TOPOLOGIE.md)
 
+Version 1.56 ergänzt geführten Gerätetausch und Umzug, wiederaufnehmbare
+Raumbegehungen, Prüfverlauf und Dokumentationsarbeitsliste, Anhänge und
+Kabeldaten, Offline-Notizen, MFA sowie optionales OpenID Connect. Der aktive
+Mandant ist pro Browser-Tab getrennt; wichtige Schreibvorgänge prüfen
+Belegung und Version innerhalb der Transaktion. Neue Prüf- und Arbeitsdaten
+sind im Mandanten-Backup enthalten. Einrichtung externer Quellen und SSO:
+[Integrationen](docs/INTEGRATIONEN.md). Befundzuordnung und Prüfergebnisse:
+[Umsetzungsbericht](docs/UMSETZUNG-2026-10-09.md).
+
+Die dauerhafte Browserprüfung läuft mit `npm run test:browser`. Sie baut die
+Anwendung und nutzt ausschließlich eine Datenbank namens
+`netzwerkverwaltung_test` oder `netzwerkverwaltung_test_<Zusatz>` aus
+`.env.test`; eine explizite andere Test-URL wird über `TEST_DATABASE_URL`
+gesetzt. Chromium zuvor mit `npx playwright install chromium` installieren.
+Die Suite legt eigene Mandanten und Rollen an, prüft zusammenhängende
+Arbeitsabläufe und speichert bei Fehlern Trace und Bildschirmbild unter
+`apps/web/test-results`; der HTML-Bericht steht unter
+`apps/web/playwright-report`. Dieselben Prüfungen sind in der CI eingebunden.
+
 ---
 
 ## Technologie
 
 | Bereich      | Stack                                                        |
 | ------------ | ----------------------------------------------------------- |
-| Frontend     | React 18, TypeScript, Vite, Material UI, Zustand, React Query |
-| Backend      | NestJS 11, TypeScript, Prisma ORM                            |
+| Frontend     | React 19, TypeScript, Vite, Material UI, Zustand, React Query |
+| Backend      | NestJS 12, TypeScript, Prisma ORM                            |
 | Datenbank    | PostgreSQL 16                                                |
 | Auth         | JWT (Access + Refresh), rollenbasiert (ADMIN/TECHNICIAN/READER) |
 | Netzwerk     | SNMP/LLDP (net-snmp) für Topologie, TCP-Erreichbarkeitsprüfung |
@@ -79,7 +98,7 @@ und Portainer steht unter
 
 | Software       | Version       | Zweck                                  |
 | -------------- | ------------- | -------------------------------------- |
-| Node.js        | ≥ 20 LTS      | Laufzeit für API & Frontend (inkl. npm)|
+| Node.js        | ≥ 24 LTS      | Laufzeit für API & Frontend (inkl. npm)|
 | Git            | aktuell       | Repository klonen                      |
 | PostgreSQL     | 16            | Datenbank – per Docker oder nativ      |
 | Docker         | aktuell (opt.)| einfachster Weg für PostgreSQL         |

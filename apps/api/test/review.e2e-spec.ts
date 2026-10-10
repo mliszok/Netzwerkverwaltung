@@ -1,0 +1,160 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import * as bcrypt from 'bcryptjs';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { TenantContext } from '../src/common/tenant/tenant-context.service';
+import { TenantContextMiddleware } from '../src/common/tenant/tenant-context.middleware';
+import { totp } from '../src/auth/totp';
+describe('Project review regressions', () => {
+  let app: INestApplication, db: PrismaService, tenant: number, other: number, room: number, rack: number, outlet: number, panelPort: number, switchId: number;
+  let ports: number[], admin: string, technician: string, reader: string;
+  const suffix = Date.now().toString();
+  const api = (method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string, body?: unknown, token = admin, tenantId = tenant) => {
+    const req = request(app.getHttpServer())[method]('/api' + path).set('Authorization', 'Bearer ' + token).set('X-Tenant-Id', String(tenantId));
+    return body === undefined ? req : req.send(body as object);
+  };
+  beforeAll(async () => {
+    if (!/^\/netzwerkverwaltung_test(?:_|$)/.test(new URL(process.env.DATABASE_URL ?? '').pathname)) throw new Error('Review tests require a dedicated test database.');
+    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = module.createNestApplication(); app.setGlobalPrefix('api'); app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    const middleware = new TenantContextMiddleware(module.get(TenantContext)); app.use(middleware.use.bind(middleware)); await app.init(); db = module.get(PrismaService);
+    tenant = (await db.tenant.create({ data: { name: 'Review ' + suffix, patchPlanningEnabled: true } })).id;
+    other = (await db.tenant.create({ data: { name: 'Review other ' + suffix } })).id;
+    for (const [role, prefix] of [['ADMIN', 'admin'], ['TECHNICIAN', 'tech'], ['READER', 'reader']] as const) {
+      const email = prefix + suffix + '@review.test';
+      await db.user.create({ data: { email, name: prefix, role, passwordHash: await bcrypt.hash('Review123!', 10), tenants: { create: { tenantId: tenant } } } });
+      const res = await request(app.getHttpServer()).post('/api/auth/login').send({ email, password: 'Review123!' }).expect(200);
+      if (role === 'ADMIN') admin = res.body.accessToken; else if (role === 'TECHNICIAN') technician = res.body.accessToken; else reader = res.body.accessToken;
+    }
+    const site = await db.site.create({ data: { tenantId: tenant, name: 'Site' } });
+    const building = await db.building.create({ data: { tenantId: tenant, siteId: site.id, name: 'Building' } });
+    const floor = await db.floor.create({ data: { tenantId: tenant, buildingId: building.id, name: 'EG' } });
+    room = (await db.room.create({ data: { tenantId: tenant, floorId: floor.id, name: 'Room' } })).id;
+    rack = (await db.rack.create({ data: { tenantId: tenant, roomId: room, name: 'Rack' } })).id;
+    outlet = (await db.outlet.create({ data: { tenantId: tenant, roomId: room, label: 'D01' } })).id;
+    const sw = await api('post', '/switches', { hostname: 'SameName', rackId: rack, rackPosition: 40, portCount: 4 }).expect(201);
+    switchId = sw.body.id; ports = (await api('get', '/ports?switchId=' + switchId).expect(200)).body.map((p: { id: number }) => p.id);
+    const pp = await api('post', '/patchpanels', { name: 'SameName', rackId: rack, rackPosition: 20, portCount: 4 }).expect(201);
+    const detail = await api('get', '/patchpanels/' + pp.body.id).expect(200); panelPort = detail.body.ports[0].id;
+    await api('patch', '/patchpanels/ports/' + panelPort + '/link', { outletId: outlet }).expect(200);
+  }, 60000);
+  afterAll(async () => { if (app) await app.close(); });
+  it('atomically consumes reservations for technicians and rejects mismatched addresses', async () => {
+    const reservation = await db.ipReservation.create({ data: { tenantId: tenant, ipAddress: '10.95.0.10' } });
+    await api('post', '/devices', { name: 'Wrong IP', reservationId: reservation.id, ipAddress: '10.95.0.11' }, technician).expect(409);
+    expect(await db.ipReservation.count({ where: { id: reservation.id } })).toBe(1);
+    const created = await api('post', '/devices', { name: 'Reserved', reservationId: reservation.id, ipAddress: reservation.ipAddress }, technician).expect(201);
+    expect(created.body.ipAddress).toBe(reservation.ipAddress); expect(await db.ipReservation.count({ where: { id: reservation.id } })).toBe(0);
+    await api('post', '/devices', { name: 'Duplicate', reservationId: reservation.id, ipAddress: reservation.ipAddress }, technician).expect(404);
+  });
+  it('protects allocation against competing patch/device writes', async () => {
+    const results = await Promise.all([api('post', '/devices', { name: 'Race device', portId: ports[0] }), api('patch', '/ports/' + ports[0], { patchPanelPortId: panelPort })]);
+    expect(results.filter(res => res.status < 300)).toHaveLength(1); expect(results.find(res => res.status >= 300)?.status).toBe(409);
+    const final = await db.port.findUniqueOrThrow({ where: { id: ports[0] }, include: { device: true } });
+    expect(!!final.patchPanelPortId && !!final.device).toBe(false);
+  });
+  it('matches duplicate-row import previews with real updates', async () => {
+    const body = { csv: 'name;type;serialNumber\nPreview A;PC;REVIEW-DUP\nPreview B;PC;REVIEW-DUP', updateExisting: true, allowMissingRoom: true };
+    const preview = await api('post', '/import/devices', { ...body, dryRun: true }).expect(201);
+    const real = await api('post', '/import/devices', body).expect(201);
+    for (const key of ['created', 'updated', 'skipped', 'errors']) expect(preview.body[key]).toEqual(real.body[key]);
+    expect(await db.device.count({ where: { tenantId: tenant, serialNumber: 'REVIEW-DUP' } })).toBe(1);
+  });
+  it('rejects stale edits and inconsistent outlet rooms; replaces without partial side effects', async () => {
+    const original = await api('post', '/devices', { name: 'Original', outletId: outlet, ipAddress: '10.95.0.20' }).expect(201);
+    const first = await api('patch', '/devices/' + original.body.id, { name: 'First', expectedUpdatedAt: original.body.updatedAt }).expect(200);
+    await api('patch', '/devices/' + original.body.id, { name: 'Stale', expectedUpdatedAt: original.body.updatedAt }).expect(409);
+    await api('patch', '/devices/' + original.body.id, { roomId: null }).expect(409);
+    const replacement = await api('post', '/devices', { name: 'Replacement', ipAddress: '10.95.0.21' }).expect(201);
+    await api('post', '/devices/' + original.body.id + '/replace', { replacementId: replacement.body.id, transferIp: true }).expect(409);
+    expect((await db.device.findUniqueOrThrow({ where: { id: original.body.id } })).status).toBe('ACTIVE');
+    await api('patch', '/devices/' + replacement.body.id, { ipAddress: null }).expect(200);
+    await api('post', '/devices/' + original.body.id + '/replace', { replacementId: replacement.body.id, transferIp: true, expectedUpdatedAt: first.body.updatedAt }).expect(201);
+    const current = await db.device.findUniqueOrThrow({ where: { id: replacement.body.id } }); expect(current.outletId).toBe(outlet); expect(current.roomId).toBe(room); expect(current.ipAddress).toBe('10.95.0.20');
+    await api('post', '/devices/' + original.body.id + '/replace', { replacementId: replacement.body.id, transferIp: true }).expect(409);
+  });
+  it('freezes check scope, includes full chains and keeps append-only history', async () => {
+    const initial = await api('get', '/documentation/room/' + room).expect(200);
+    await api('post', '/documentation/room/' + room + '/check', { fingerprint: initial.body.fingerprint, note: 'First check' }).expect(201);
+    await api('patch', '/ports/' + ports[1], { patchPanelPortId: panelPort }).then(async result => { if (result.status === 409) { await api('patch', '/ports/' + ports[0], { patchPanelPortId: null }).expect(200); await api('patch', '/ports/' + ports[1], { patchPanelPortId: panelPort }).expect(200); } else expect(result.status).toBe(200); });
+    const changed = await api('get', '/documentation/room/' + room).expect(200); expect(changed.body.changedSinceCheck).toBe(true);
+    await api('post', '/documentation/room/' + room + '/check', { fingerprint: initial.body.fingerprint }).expect(409);
+    await api('post', '/documentation/room/' + room + '/check', { fingerprint: changed.body.fingerprint, note: 'Second check' }).expect(201);
+    expect((await api('get', '/documentation/room/' + room + '/history').expect(200)).body).toHaveLength(2);
+    const pdf = await api('get', '/export/racks/cabinet.pdf?rackIds=' + rack).expect(200); expect(pdf.headers['content-type']).toContain('application/pdf');
+  });
+  it('versions walkthrough drafts and preserves attachments, views, checks and settings in backup', async () => {
+    const status = await api('get', '/documentation/room/' + room).expect(200);
+    const draft = await api('put', '/documentation/room/' + room + '/draft', { fingerprint: status.body.fingerprint, state: { active: true, checked: { ['outlet:' + outlet]: status.body.items.find((item: { key: string }) => item.key === 'outlet:' + outlet).fingerprint }, notes: { ['outlet:' + outlet]: 'Label inspected' } } }).expect(200);
+    await api('put', '/documentation/room/' + room + '/draft', { fingerprint: status.body.fingerprint, state: {} }).expect(409);
+    const file = { category: 'ATTACHMENT', name: 'manual.pdf', contentType: 'application/pdf', content: Buffer.from('%PDF-1.7\nreview').toString('base64'), data: {} };
+    await api('post', '/resources/outlet/' + outlet, file).expect(201); await api('post', '/resources/outlet/' + outlet, file, reader).expect(403);
+    const resource = (await api('get', '/resources/outlet/' + outlet).expect(200)).body[0]; expect(resource.content).toBeUndefined();
+    await api('get', '/resources/outlet/' + outlet, undefined, admin, other).expect(404);
+    await api('post', '/resources/outlet/' + outlet, { category: 'CABLE', name: 'Cable', data: { cableId: 'CAB-01', length: 15 } }).expect(201);
+    const originalRoom = await db.room.findUniqueOrThrow({ where: { id: room }, include: { floor: { include: { building: true } } } });
+    await api('post', '/saved-views', { scope: 'devices', name: 'Review view', state: { search: 'Review', site: originalRoom.floor.building.siteId } }).expect(201);
+    await db.issueWorkflow.create({ data: { tenantId: tenant, key: 'SCAN:Scan:987654', reason: 'Scan history is not part of a tenant backup' } });
+    const exported = await request(app.getHttpServer()).get(`/api/backup/tenant/${tenant}/export`).set('Authorization', 'Bearer ' + admin).set('X-Tenant-Id', String(tenant)).buffer(true).parse((res, cb) => { const chunks: Buffer[] = []; res.on('data', (chunk: Buffer) => chunks.push(chunk)); res.on('end', () => cb(null, Buffer.concat(chunks))); }).expect(200);
+    const preview = await request(app.getHttpServer()).post('/api/backup/preview').set('Authorization', 'Bearer ' + admin).set('X-Tenant-Id', String(tenant)).attach('file', exported.body, 'backup.zip').expect(200); expect(preview.body.valid).toBe(true); expect(preview.body.counts.objectResources).toBe(2);
+    const imported = await request(app.getHttpServer()).post('/api/backup/import').set('Authorization', 'Bearer ' + admin).set('X-Tenant-Id', String(tenant)).attach('file', exported.body, 'backup.zip').expect(201);
+    const tid = imported.body.tenantId; expect(await db.objectResource.count({ where: { tenantId: tid } })).toBe(2); expect(await db.walkthroughDraft.count({ where: { tenantId: tid } })).toBe(1); expect(await db.documentationEvent.count({ where: { tenantId: tid } })).toBe(2); expect(await db.savedView.count({ where: { tenantId: tid } })).toBe(1);
+    const newRoom = await db.room.findFirstOrThrow({ where: { tenantId: tid, name: 'Room' } });
+    expect(imported.body.counts.savedViews).toBe(1); expect(imported.body.counts.issueWorkflows).toBe(0); expect(imported.body.skipped.issueWorkflows).toBe(1);
+    const restored = await api('get', '/documentation/room/' + newRoom.id, undefined, admin, tid).expect(200);
+    expect(restored.body.fingerprint).toBe(status.body.fingerprint);
+    expect(restored.body.changedSinceCheck).toBe(false);
+    const restoredView = await db.savedView.findFirstOrThrow({ where: { tenantId: tid } });
+    const restoredSite = await db.site.findFirstOrThrow({ where: { tenantId: tid } });
+    expect((restoredView.state as { site: number }).site).toBe(restoredSite.id);
+    expect(draft.body.updatedAt).toBeTruthy();
+  });
+  it('requires a completion reason for open plan items and preserves it', async () => {
+    const plan = await api('post', '/patchplans', { title: 'Review plan' }).expect(201);
+    await api('post', `/patchplans/${plan.body.id}/items`, { action: 'DISCONNECT', switchPortId: ports[1] }).expect(201);
+    await api('post', `/patchplans/${plan.body.id}/approve`, {}).expect(201);
+    await api('post', `/patchplans/${plan.body.id}/implement`, {}).expect(400);
+    await api('post', `/patchplans/${plan.body.id}/implement`, { openItemsReason: 'Physical work verified separately' }).expect(201);
+    expect((await db.patchPlan.findUniqueOrThrow({ where: { id: plan.body.id } })).completionNote).toBe('Physical work verified separately');
+  });
+  it('finds historic changes beyond the first page and resolves cross-tenant labels safely', async () => {
+    await db.auditLog.create({ data: { tenantId: tenant, objectType: 'Device', objectId: 'historic', action: 'UPDATE', newValue: { name: 'UniqueHistoricReview' } } });
+    await db.auditLog.createMany({ data: Array.from({ length: 510 }, (_, id) => ({ tenantId: tenant, objectType: 'Device', objectId: String(id), action: 'UPDATE', newValue: { name: 'Recent' } })) });
+    const found = await api('get', '/audit?take=100&q=UniqueHistoricReview').expect(200); expect(found.body).toHaveLength(1);
+    await api('get', '/search/resolve?path=' + encodeURIComponent('/switches/' + switchId + '?port=' + ports[2])).expect(200);
+    await api('get', '/search/resolve?path=' + encodeURIComponent('/switches/' + switchId), undefined, technician, other).expect(403);
+    await api('get', '/export/inventory?kind=devices&format=csv').expect(200);
+  });
+  it('restricts integration field ownership and applies the approved device version atomically', async () => {
+    const device = await db.device.create({ data: { tenantId: tenant, name: 'DNS old' } });
+    const source = await api('post', '/resources/tenant/' + tenant, { category: 'INTEGRATION', name: 'DNS', data: { source: 'DNS', ownedFields: ['name'] } }).expect(201);
+    await api('delete', `/resources/tenant/${tenant}/${source.body.id}`, undefined, technician).expect(403);
+    await api('put', `/resources/tenant/${tenant}/${source.body.id}`, { category: 'ATTACHMENT', name: 'tampered.txt', data: {}, content: Buffer.from('test').toString('base64'), contentType: 'text/plain', expectedUpdatedAt: source.body.updatedAt }, technician).expect(403);
+    const rows = [{ deviceId: device.id, expectedUpdatedAt: device.updatedAt.toISOString(), name: 'DNS new' }];
+    await api('post', `/resources/integrations/${source.body.id}/preview`, { rows }).expect(201); expect((await db.device.findUniqueOrThrow({ where: { id: device.id } })).name).toBe('DNS old');
+    await api('post', `/resources/integrations/${source.body.id}/apply`, { rows }).expect(201);
+    await api('post', `/resources/integrations/${source.body.id}/apply`, { rows }).expect(409);
+    await api('post', `/resources/integrations/${source.body.id}/preview`, { rows: [{ ...rows[0], ipAddress: '10.0.0.1' }] }).expect(400);
+  });
+  it('uses the same IP conflict rules in integration preview and execution', async () => {
+    const a = await db.device.create({ data: { tenantId: tenant, name: 'Feed A' } });
+    const b = await db.device.create({ data: { tenantId: tenant, name: 'Feed B' } });
+    const source = await api('post', '/resources/tenant/' + tenant, { category: 'INTEGRATION', name: 'DHCP', data: { source: 'DHCP', ownedFields: ['ipAddress'] } }).expect(201);
+    const rows = [a, b].map(device => ({ deviceId: device.id, expectedUpdatedAt: device.updatedAt.toISOString(), ipAddress: '10.95.0.91' }));
+    await api('post', `/resources/integrations/${source.body.id}/preview`, { rows }).expect(409);
+    await api('post', `/resources/integrations/${source.body.id}/apply`, { rows }).expect(409);
+    expect((await db.device.findUniqueOrThrow({ where: { id: a.id } })).ipAddress).toBeNull();
+  });
+  it('enrolls MFA, never exposes secrets, and consumes recovery codes once', async () => {
+    const setup = await api('post', '/auth/mfa/setup', { password: 'Review123!' }).expect(201);
+    const confirm = await api('post', '/auth/mfa/confirm', { otpCode: totp(setup.body.secret, Math.floor(Date.now() / 30000)) }).expect(201);
+    const email = 'admin' + suffix + '@review.test';
+    await request(app.getHttpServer()).post('/api/auth/login').send({ email, password: 'Review123!' }).expect(401);
+    const loggedIn = await request(app.getHttpServer()).post('/api/auth/login').send({ email, password: 'Review123!', otpCode: confirm.body.recoveryCodes[0] }).expect(200);
+    expect(loggedIn.body.user.mfaSecretEnc).toBeUndefined();
+    await request(app.getHttpServer()).post('/api/auth/login').send({ email, password: 'Review123!', otpCode: confirm.body.recoveryCodes[0] }).expect(401);
+    const current = await api('get', '/users/me', undefined, loggedIn.body.accessToken).expect(200); expect(current.body.mfaRecoveryHashes).toBeUndefined();
+  });
+});

@@ -18,6 +18,7 @@ import { useTenant } from '../../store/tenant';
 import { useRole } from '../../lib/useRole';
 import { errorMessage, formatDateTime } from '../../lib/format';
 import { toast } from '../../lib/toast';
+import { useUnsavedChanges } from '../../lib/unsavedChanges';
 import {
   SnmpCredentialFields,
   EMPTY_CRED,
@@ -48,14 +49,16 @@ function ScheduledScanCard() {
   const [interval, setIntervalHours] = useState('24');
   const [error, setError] = useState<string>();
 
+  const [baseline, setBaseline] = useState<{ enabled: boolean; interval: string } | null>(null);
   const tenant: Tenant | undefined = q.data?.find((t) => t.id === currentId);
   // Formular aus dem geladenen Mandanten vorbelegen – als Effekt, nicht während des Renderns.
   useEffect(() => {
-    if (!tenant) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Vorbelegung, sobald der Mandant geladen ist
+    if (!tenant || baseline) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Einmalige Vorbelegung des unveränderten Formulars.
+    setBaseline({ enabled: !!tenant.topologyScanEnabled, interval: String(tenant.topologyScanInterval ?? 24) });
     setEnabled(tenant.topologyScanEnabled ?? false);
     setIntervalHours(String(tenant.topologyScanInterval ?? 24));
-  }, [tenant]);
+  }, [tenant, baseline]);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -66,6 +69,7 @@ function ScheduledScanCard() {
         );
       }
       await api.patch(`/tenants/${currentId}`, { topologyScanEnabled: enabled, topologyScanInterval: hours });
+      setBaseline({ enabled, interval });
     },
     onSuccess: async () => {
       setError(undefined);
@@ -76,6 +80,7 @@ function ScheduledScanCard() {
     onError: (e) => setError(errorMessage(e)),
   });
 
+  useUnsavedChanges(!!baseline && (enabled !== baseline.enabled || interval !== baseline.interval), 'Scanzeitplan', () => save.mutateAsync());
   return (
     <Card sx={{ maxWidth: 640, mt: 3 }}>
       <CardContent>
@@ -122,6 +127,9 @@ function ScheduledScanCard() {
                 <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>
                   Letzter automatischer Lauf: {formatDateTime(tenant.topologyScanLastRun, 'noch keiner')}
                 </Typography>
+                {tenant.topologyScanEnabled && <Typography variant="body2" sx={{ mt: 1 }}>
+                  Nächster Lauf: {tenant.topologyScanLastRun ? formatDateTime(new Date(new Date(tenant.topologyScanLastRun).getTime() + (tenant.topologyScanInterval ?? 24) * 3600000).toISOString()) : 'beim nächsten Planerzyklus'}
+                </Typography>}
                 <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
                   <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>
                     Speichern
@@ -149,15 +157,20 @@ export default function SnmpDefaultTab() {
     queryFn: async () => (await api.get<SnmpStatus>('/topology/snmp-default')).data,
   });
   const cfg = q.data;
+  const [baseline, setBaseline] = useState<SnmpCredForm | null>(null);
   // Formular aus dem geladenen Status vorbelegen – als Effekt, nicht während des Renderns.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Formular aus dem geladenen Mandanten-Standard vorbelegen
-    if (cfg) setForm(credFromStatus(cfg));
-  }, [cfg]);
+    if (cfg && !baseline) { const next = credFromStatus(cfg); setBaseline(next); setForm(next); }
+  }, [cfg, baseline]);
 
   const save = useMutation({
     mutationFn: async () => {
       await api.put('/topology/snmp-default', snmpBody(form));
+      const status = (await api.get<SnmpStatus>('/topology/snmp-default')).data;
+      const next = credFromStatus(status);
+      setBaseline(next);
+      setForm(next);
     },
     onSuccess: async () => {
       setError(undefined);
@@ -176,6 +189,7 @@ export default function SnmpDefaultTab() {
     onSuccess: async () => {
       setError(undefined);
       setInfo('Mandanten-Standard entfernt.');
+      setBaseline(EMPTY_CRED);
       setForm(EMPTY_CRED);
       await qc.invalidateQueries({ queryKey: queryKeys.snmpDefault });
     },
@@ -184,6 +198,7 @@ export default function SnmpDefaultTab() {
       setError(errorMessage(e));
     },
   });
+  useUnsavedChanges(!!baseline && JSON.stringify(form) !== JSON.stringify(baseline), 'SNMP-Standard', () => save.mutateAsync());
 
   return (
     <>

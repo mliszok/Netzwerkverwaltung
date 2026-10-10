@@ -54,6 +54,9 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
 /** Pfadanfang „Standorte › Raum" für Objekte mit Raum (Raum optional). */
 export function roomCrumbs(room?: Room | null): Crumb[] {
   const crumbs: Crumb[] = [{ label: 'Standorte', to: '/sites' }];
+  if (room?.floor?.building?.site) crumbs.push({ label: room.floor.building.site.name, to: '/sites?site=' + room.floor.building.site.id });
+  if (room?.floor?.building) crumbs.push({ label: room.floor.building.name, to: '/sites?building=' + room.floor.building.id });
+  if (room?.floor) crumbs.push({ label: room.floor.name, to: '/sites?floor=' + room.floor.id });
   if (room) crumbs.push({ label: room.name, to: `/rooms/${room.id}` });
   return crumbs;
 }

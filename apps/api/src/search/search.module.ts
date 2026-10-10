@@ -1,4 +1,7 @@
-import { Controller, Get, Injectable, Module, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Injectable, Module, NotFoundException, Query } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Role } from '@prisma/client';
+import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { roomChainInclude } from '../locations/location-chain.include';
@@ -152,12 +155,12 @@ export class SearchService {
       }),
       this.prisma.building.findMany({
         where: { tenantId, name: like },
-        select: { id: true, name: true, site: { select: { name: true } } },
+        select: { id: true, name: true, siteId: true, site: { select: { name: true } } },
         take: TAKE,
       }),
       this.prisma.floor.findMany({
         where: { tenantId, name: like },
-        select: { id: true, name: true, building: { select: { name: true, site: { select: { name: true } } } } },
+        select: { id: true, name: true, buildingId: true, building: { select: { name: true, site: { select: { id: true, name: true } } } } },
         take: TAKE,
       }),
       // MAC-Suche: Port-MACs sind ein String[] in beliebiger Schreibweise; der
@@ -316,7 +319,7 @@ export class SearchService {
         id: s.id,
         title: s.name,
         subtitle: [s.cidr, s.vlan ? `VLAN ${s.vlan.vlanId} ${s.vlan.name}` : null].filter(Boolean).join(' · '),
-        path: '/ipam',
+        path: '/ipam?subnet=' + s.id,
       });
     }
     for (const r of reservations) {
@@ -325,7 +328,7 @@ export class SearchService {
         id: r.id,
         title: r.ipAddress,
         subtitle: [r.hostname, r.description].filter(Boolean).join(' · ') || 'IP-Reservierung',
-        path: '/ipam',
+        path: '/ipam?reservation=' + r.id,
       });
     }
     for (const rd of rackDevices) {
@@ -337,11 +340,11 @@ export class SearchService {
         subtitle: [rd.category.name, rd.managementIp, rd.serialNumber ? `SN ${rd.serialNumber}` : null, rd.rack?.name]
           .filter(Boolean)
           .join(' · '),
-        path: rd.rackId != null ? `/racks/${rd.rackId}` : '/racks',
+        path: rd.rackId != null ? `/racks/${rd.rackId}?rackdevice=${rd.id}` : '/racks',
       });
     }
     for (const b of buildings) {
-      add({ type: 'building', id: b.id, title: b.name, subtitle: b.site.name, path: '/sites' });
+      add({ type: 'building', id: b.id, title: b.name, subtitle: b.site.name, path: `/sites?site=${b.siteId}&building=${b.id}` });
     }
     for (const f of floors) {
       add({
@@ -349,7 +352,7 @@ export class SearchService {
         id: f.id,
         title: f.name,
         subtitle: `${f.building.site.name} / ${f.building.name}`,
-        path: '/sites',
+        path: `/sites?site=${f.building.site.id}&building=${f.buildingId}&floor=${f.id}`,
       });
     }
 
@@ -361,7 +364,25 @@ export class SearchService {
 @AuditObject('Search')
 @Controller('search')
 class SearchController {
-  constructor(private readonly svc: SearchService) {}
+  constructor(private readonly svc: SearchService, private prisma: PrismaService, private config: ConfigService) {}
+  @Get('label-base') labelBase() {
+    const raw = this.config.get<string>('PUBLIC_LABEL_URL', '').trim();
+    if (!raw) return { url: '' };
+    try { const url = new URL(raw); if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error(); return { url: url.origin }; }
+    catch { throw new BadRequestException('PUBLIC_LABEL_URL benötigt eine gültige HTTP(S)-Adresse ohne Zugangsdaten.'); }
+  }
+  @Get('resolve') async resolve(@Query('path') path: string, @CurrentUser() user: JwtUser) {
+    const match = /^\/(switches|devices|outlets|racks|patchpanels|rooms|vlans)\/(\d+)(?:\?port=(\d+))?$/.exec(path ?? '');
+    if (!match || !Number.isSafeInteger(Number(match[2]))) throw new BadRequestException('Ungültiger Objektlink.');
+    const where = { id: Number(match[2]) }, select = { tenantId: true };
+    const object = match[1] === 'switches' ? await this.prisma.switch.findUnique({ where, select }) : match[1] === 'devices' ? await this.prisma.device.findUnique({ where, select }) : match[1] === 'outlets' ? await this.prisma.outlet.findUnique({ where, select }) : match[1] === 'racks' ? await this.prisma.rack.findUnique({ where, select }) : match[1] === 'patchpanels' ? await this.prisma.patchPanel.findUnique({ where, select }) : match[1] === 'rooms' ? await this.prisma.room.findUnique({ where, select }) : await this.prisma.vlan.findUnique({ where, select });
+    if (!object || user.role !== Role.ADMIN && !await this.prisma.userTenant.findUnique({ where: { userId_tenantId: { userId: user.id, tenantId: object.tenantId } } })) throw new NotFoundException('Objekt nicht gefunden oder kein Zugriff.');
+    if (match[3]) {
+      const port = match[1] === 'switches' ? await this.prisma.port.findFirst({ where: { id: Number(match[3]), switchId: Number(match[2]) } }) : match[1] === 'patchpanels' ? await this.prisma.patchPanelPort.findFirst({ where: { number: Number(match[3]), patchPanelId: Number(match[2]) } }) : null;
+      if (!port) throw new NotFoundException('Port nicht gefunden.');
+    }
+    return { path, tenantId: object.tenantId };
+  }
 
   @Get()
   search(@Query('q') q?: string) {

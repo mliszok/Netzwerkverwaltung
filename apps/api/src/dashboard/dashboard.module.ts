@@ -6,6 +6,8 @@ import { AuditObject } from '../common/decorators/audit-object.decorator';
 // Nur der Typ der Scan-Zusammenfassung – reiner Typ-Import, damit das Dashboard
 // zur Laufzeit nicht vom Topologiemodul (und dessen SNMP-Abhaengigkeit) abhaengt.
 import type { TopologyScanSummary } from '../topology/topology.module';
+import { DocumentationModule, DocumentationService } from '../documentation/documentation.module';
+const roomLocation = { select: { floor: { select: { building: { select: { site: { select: { id: true, name: true } } } } } } } } as const;
 
 @Injectable()
 export class DashboardService {
@@ -109,7 +111,7 @@ export class DashboardService {
           linkedPortId: true,
           linkedFrom: { select: { id: true } },
           linkActive: true,
-          switch: { select: { hostname: true } },
+          switch: { select: { hostname: true, rack: { select: { room: roomLocation } } } },
           device: { select: { name: true } },
           patchPanelPort: {
             select: { outlet: { select: { devices: { select: { name: true }, take: 1 } } } },
@@ -120,17 +122,17 @@ export class DashboardService {
       // Nur auffällige Dosen: defekt oder ohne Patchfeld-Port.
       this.prisma.outlet.findMany({
         where: { tenantId, OR: [{ defective: true }, { patchPanelPort: null }] },
-        select: { id: true, label: true, defective: true, patchPanelPort: { select: { id: true } } },
+        select: { id: true, label: true, defective: true, patchPanelPort: { select: { id: true } }, room: roomLocation },
         orderBy: { id: 'asc' },
       }),
       this.prisma.device.findMany({
         where: { tenantId },
-        select: { id: true, name: true, outletId: true, portId: true, macAddress: true, ipAddress: true },
+        select: { id: true, name: true, outletId: true, portId: true, macAddress: true, ipAddress: true, room: roomLocation },
         orderBy: { id: 'asc' },
       }),
       this.prisma.switch.findMany({
         where: { tenantId, NOT: { managementIp: null } },
-        select: { id: true, hostname: true, managementIp: true },
+        select: { id: true, hostname: true, managementIp: true, rack: { select: { room: roomLocation } } },
         orderBy: { id: 'asc' },
       }),
       // Juengster Topologie-Scan samt Soll/Ist-Kennzahlen (s. TopologyScanSummary).
@@ -292,7 +294,12 @@ export class DashboardService {
       });
     }
 
-    return { count: issues.length, issues };
+    const siteMap = new Map<string, { id: number; name: string } | undefined>();
+    for (const p of ports) siteMap.set('Port:' + p.id, p.switch.rack?.room?.floor.building.site);
+    for (const o of outlets) siteMap.set('Outlet:' + o.id, o.room?.floor.building.site);
+    for (const d of devices) siteMap.set('Device:' + d.id, d.room?.floor.building.site);
+    for (const s of switches) siteMap.set('Switch:' + s.id, s.rack?.room?.floor.building.site);
+    return { count: issues.length, issues: issues.map(issue => ({ ...issue, siteId: siteMap.get(issue.objectType + ':' + issue.objectId)?.id ?? null, siteName: siteMap.get(issue.objectType + ':' + issue.objectId)?.name ?? null })) };
   }
 }
 
@@ -300,7 +307,7 @@ export class DashboardService {
 @AuditObject('Dashboard')
 @Controller('dashboard')
 class DashboardController {
-  constructor(private readonly svc: DashboardService) {}
+  constructor(private readonly svc: DashboardService, private documentation: DocumentationService, private prisma: PrismaService, private tenant: TenantContext) {}
 
   @Get() stats() {
     return this.svc.stats();
@@ -308,9 +315,15 @@ class DashboardController {
   @Get('consistency') consistency() {
     return this.svc.consistency();
   }
+  @Get('notifications') async notifications() {
+    const tenantId = this.tenant.requireTenantId();
+    const [docs, issues, backup] = await Promise.all([this.documentation.worklist(), this.svc.consistency(), this.prisma.maintenanceRecord.findUnique({ where: { key: 'backup:tenant:' + tenantId } })]);
+    return { checkedAt: new Date().toISOString(), changedChecks: docs.filter(d => d.changedSinceCheck).length, stalePdfs: docs.filter(d => d.changedSinceExport).length, conflicts: issues.issues.filter(i => ['IP_DOPPELT', 'MAC_DOPPELT', 'DOSE_DEFEKT', 'TOPOLOGIE_ABWEICHUNG'].includes(i.type)), backup: backup?.value ?? null };
+  }
 }
 
 @Module({
+  imports: [DocumentationModule],
   controllers: [DashboardController],
   providers: [DashboardService],
   exports: [DashboardService],

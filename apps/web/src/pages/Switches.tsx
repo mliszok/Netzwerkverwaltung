@@ -236,6 +236,7 @@ export function Switches() {
         }
         activeFilters={activeFilters}
         actionItems={actionItems}
+        exportContext={{ kind: 'switches', visibleIds: filtered.map(d => d.id) }}
       />
 
       <Card>
@@ -264,7 +265,7 @@ export function Switches() {
                   }}
                 />
               ) : (
-                <ScrollTable size="small" aria-label="Netzwerkknoten">
+                <ScrollTable scope="switches" size="small" aria-label="Netzwerkknoten">
                   <TableHead>
                     <TableRow>
                       <TableCell>Status</TableCell>

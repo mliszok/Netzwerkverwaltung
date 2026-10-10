@@ -212,6 +212,7 @@ export function Racks() {
         }
         activeFilters={activeFilters}
         actionItems={actionItems}
+        exportContext={{ kind: 'racks', visibleIds: filtered.map(d => d.id) }}
       />
       <Card>
         <CardContent>
@@ -239,7 +240,7 @@ export function Racks() {
                   }}
                 />
               ) : (
-                <ScrollTable size="small" aria-label="Racks">
+                <ScrollTable scope="racks" size="small" aria-label="Racks">
                   <TableHead>
                     <TableRow>
                       <TableCell>Name</TableCell>

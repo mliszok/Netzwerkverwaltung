@@ -21,6 +21,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { api } from '../../api/client';
+import { requestLeave } from '../../lib/unsavedChanges';
 import { chainFromPort } from '../../lib/chain';
 import { errorMessage, formatDateTime, vlanText } from '../../lib/format';
 import { portStatusColor, portStatusLabel, statusColors } from '../../theme';
@@ -29,6 +30,7 @@ import { StatusChip } from '../StatusChip';
 import type { Port, SwitchModel, Vlan } from '../../types';
 import { PortCabling } from './PortCabling';
 import { PortEditor } from './PortEditor';
+import { ObjectResources } from '../ObjectResources';
 import { isSfpPort, isWanPort, switchInvalidationKeys } from './portUtils';
 
 export interface PortDrawerProps {
@@ -78,11 +80,11 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
       if (isTypingTarget(e.target)) return;
       if (e.key === 'ArrowLeft' && onPrev) {
         e.preventDefault();
-        onPrev();
+        requestLeave(onPrev);
       } else if (e.key === 'ArrowRight' && onNext) {
         e.preventDefault();
-        onNext();
-      } else if (e.key === 'Escape') onClose();
+        requestLeave(onNext);
+      } else if (e.key === 'Escape') requestLeave(onClose);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -127,14 +129,14 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
           >
             <Tooltip title="Vorheriger Port (←)">
               <span>
-                <IconButton size="small" onClick={onPrev} disabled={!onPrev} aria-label="Vorheriger Port">
+                <IconButton size="small" onClick={() => onPrev && requestLeave(onPrev)} disabled={!onPrev} aria-label="Vorheriger Port">
                   <ChevronLeftIcon />
                 </IconButton>
               </span>
             </Tooltip>
             <Tooltip title="Nächster Port (→)">
               <span>
-                <IconButton size="small" onClick={onNext} disabled={!onNext} aria-label="Nächster Port">
+                <IconButton size="small" onClick={() => onNext && requestLeave(onNext)} disabled={!onNext} aria-label="Nächster Port">
                   <ChevronRightIcon />
                 </IconButton>
               </span>
@@ -142,7 +144,7 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
             <Typography variant="h6" component="h2" sx={{ flex: 1, minWidth: 0, ml: 0.5 }} noWrap aria-live="polite">
               Port {port.name}
             </Typography>
-            <IconButton onClick={onClose} aria-label="Port-Details schließen (Esc)">
+            <IconButton onClick={() => requestLeave(onClose)} aria-label="Port-Details schließen (Esc)">
               <CloseIcon />
             </IconButton>
           </Box>
@@ -210,6 +212,7 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
             <Stack spacing={2} sx={{ mb: 3 }}>
               <PortEditor key={port.id} port={port} />
               <Divider />
+              <Typography variant="caption" color="text.secondary">Schalter und VLAN-Auswahl werden sofort gespeichert.</Typography>
               {updatePort.isError && (
                 <Alert severity="error" onClose={() => updatePort.reset()}>
                   {errorMessage(updatePort.error)}
@@ -318,7 +321,7 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
               <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
                 Verkabelung
               </Typography>
-              <PortCabling port={port} sw={sw} />
+              <PortCabling key={port.id} port={port} sw={sw} />
               <Divider sx={{ my: 2 }} />
             </>
           )}
@@ -332,16 +335,17 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
             <Alert severity="warning">Dieser Port hat keine dokumentierte Verbindung.</Alert>
           )}
 
+          <ObjectResources key={port.id} kind="port" objectId={port.id} />
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 3 }}>
-            <Button size="small" startIcon={<ChevronLeftIcon />} onClick={onPrev} disabled={!onPrev}>
+            <Button size="small" startIcon={<ChevronLeftIcon />} onClick={() => onPrev && requestLeave(onPrev)} disabled={!onPrev}>
               Vorheriger Port
             </Button>
-            <Button size="small" endIcon={<ChevronRightIcon />} onClick={onNext} disabled={!onNext}>
+            <Button size="small" endIcon={<ChevronRightIcon />} onClick={() => onNext && requestLeave(onNext)} disabled={!onNext}>
               Nächster Port
             </Button>
           </Box>
         </Box>
       )}
-    </Drawer>
+      </Drawer>
   );
 }

@@ -1,6 +1,6 @@
 {
   "name": "@netzwerkverwaltung/web",
-  "version": "1.53.0",
+  "version": "1.56.0",
   "private": true,
   "type": "module",
   "description": "React-Frontend fuer das Netzwerkverwaltungssystem",
@@ -28,6 +28,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",

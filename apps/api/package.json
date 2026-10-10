@@ -1,6 +1,6 @@
 {
   "name": "@netzwerkverwaltung/api",
-  "version": "1.53.0",
+  "version": "1.56.0",
   "private": true,
   "description": "NestJS REST-API fuer das Netzwerkverwaltungssystem",
   "scripts": {
@@ -34,6 +34,7 @@
     "fflate": "^0.8.3",
     "helmet": "^8.3.0",
     "net-snmp": "^3.29.1",
+    "openid-client": "^6.8.8",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pdfkit": "^0.20.2",

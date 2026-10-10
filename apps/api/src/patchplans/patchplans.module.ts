@@ -16,8 +16,9 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { PatchPlanAction, PatchPlanStatus, Role } from '@prisma/client';
-import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { PatchPlanAction, PatchPlanStatus, Prisma, Role } from '@prisma/client';
+import { assertPortAssignment } from '../common/port-status/port-assignment';
+import { IsBoolean, IsDateString, IsEnum, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -33,6 +34,7 @@ export class CreatePlanDto {
   @IsOptional() @IsString() @MaxLength(1000) description?: string;
 }
 export class UpdatePlanDto {
+  @IsOptional() @IsDateString() expectedUpdatedAt?: string;
   @IsOptional() @IsString() @MinLength(1) @MaxLength(100) title?: string;
   @IsOptional() @IsString() @MaxLength(1000) description?: string;
 }
@@ -43,7 +45,12 @@ export class AddItemDto {
   @IsOptional() @IsString() @MaxLength(1000) note?: string;
 }
 export class SetItemDoneDto {
+  @IsOptional() @IsDateString() expectedUpdatedAt?: string;
   @IsBoolean() done!: boolean;
+}
+class ImplementPlanDto {
+  @IsOptional() @IsDateString() expectedUpdatedAt?: string;
+  @IsOptional() @IsString() @MaxLength(1000) openItemsReason?: string;
 }
 
 /** Ergebnis der Konfliktpruefung eines Plans (auch Antwort von POST :id/check). */
@@ -61,6 +68,7 @@ const itemInclude = {
     include: {
       switch: { select: { id: true, hostname: true } },
       device: { select: { id: true, name: true } },
+      linkedFrom: { select: { id: true } },
       patchPanelPort: { select: { id: true, number: true, patchPanel: { select: { id: true, name: true } } } },
     },
   },
@@ -136,13 +144,14 @@ export class PatchPlansService {
     if (plan.status !== PatchPlanStatus.DRAFT) {
       throw new BadRequestException('Nur Entwürfe können bearbeitet werden.');
     }
-    await this.prisma.patchPlan.update({
-      where: { id },
+    const updated = await this.prisma.patchPlan.updateMany({
+      where: { id, tenantId: plan.tenantId, status: PatchPlanStatus.DRAFT, updatedAt: new Date(dto.expectedUpdatedAt ?? plan.updatedAt) },
       data: {
         title: dto.title?.trim() ?? undefined,
         description: dto.description !== undefined ? dto.description.trim() || null : undefined,
       },
     });
+    if (!updated.count) throw new ConflictException('Der Patchplan wurde inzwischen geändert. Bitte neu laden und die Änderungen vergleichen.');
     return this.findOne(id);
   }
 
@@ -207,7 +216,7 @@ export class PatchPlansService {
    * teamweit sichtbar). Nur bei genehmigten Plänen: im Entwurf sind die Positionen
    * noch änderbar, nach dem Umsetzen ist der Stand eingefroren.
    */
-  async setItemDone(planId: number, itemId: number, done: boolean, userId?: number) {
+  async setItemDone(planId: number, itemId: number, done: boolean, userId?: number, expectedUpdatedAt?: string) {
     const tenantId = await this.ensureEnabled();
     const item = await this.prisma.patchPlanItem.findFirst({
       where: { id: itemId, planId, plan: { tenantId } },
@@ -222,10 +231,10 @@ export class PatchPlansService {
     // Status in der Bedingung wiederholen, damit ein zeitgleiches „Zurück zu Entwurf"
     // kein Häkchen in einem Entwurf hinterlässt.
     const res = await this.prisma.patchPlanItem.updateMany({
-      where: { id: itemId, planId, plan: { tenantId, status: PatchPlanStatus.APPROVED } },
+      where: { id: itemId, planId, updatedAt: new Date(expectedUpdatedAt ?? item.updatedAt), plan: { tenantId, status: PatchPlanStatus.APPROVED } },
       data: done ? { doneAt: new Date(), doneById: userId ?? null } : { doneAt: null, doneById: null },
     });
-    if (res.count === 0) throw new BadRequestException(notApproved);
+    if (res.count === 0) throw new ConflictException('Die Position oder der Plan wurde inzwischen geändert. Bitte aktualisieren.');
     return this.findOne(planId);
   }
 
@@ -324,7 +333,7 @@ export class PatchPlansService {
         });
         continue;
       }
-      if (sp.linkedPortId != null) {
+      if (sp.linkedPortId != null || sp.linkedFrom != null) {
         conflicts.push({
           itemId: item.id,
           message: `${portLabel(item)} ist direkt mit einem anderen Netzwerkknoten verbunden.`,
@@ -358,7 +367,7 @@ export class PatchPlansService {
   }
 
   /** Setzt einen genehmigten Plan in der echten Verkabelung um (atomar). */
-  async implement(id: number, userId?: number) {
+  async implement(id: number, userId?: number, dto: ImplementPlanDto = {}) {
     const plan = await this.findOne(id);
     if (plan.status !== PatchPlanStatus.APPROVED) {
       throw new BadRequestException('Nur genehmigte Pläne können umgesetzt werden.');
@@ -377,13 +386,20 @@ export class PatchPlansService {
     const affected = new Set<number>();
     const auditRows: { portId: number; from: number | null; to: number | null }[] = [];
     await this.prisma.$transaction(async (tx) => {
-      for (const item of plan.items) {
+      const current = await tx.patchPlan.findFirst({ where: { id, tenantId: this.tenant.requireTenantId() }, include: planInclude });
+      if (!current || current.status !== PatchPlanStatus.APPROVED) throw new ConflictException('Der Plan wurde inzwischen geändert. Bitte aktualisieren.');
+      if (dto.expectedUpdatedAt && current.updatedAt.toISOString() !== dto.expectedUpdatedAt) throw new ConflictException('Der Plan wurde inzwischen geändert. Bitte den Abschluss neu prüfen.');
+      if (current.items.some(item => !item.doneAt) && !dto.openItemsReason?.trim()) throw new BadRequestException('Der Plan enthält offene Positionen. Bitte vor Ort abschließen oder die bewusste Umsetzung begründen.');
+      const finalCheck = this.checkPlan(current);
+      if (!finalCheck.ok) throw new ConflictException({ message: 'Die aktuelle Belegung verhindert die Umsetzung.', conflicts: finalCheck.conflicts });
+      for (const item of current.items) {
         const before = await tx.port.findUnique({
           where: { id: item.switchPortId },
           select: { patchPanelPortId: true },
         });
         if (!before) throw new ConflictException(`Switch-Port der Position ${item.id} existiert nicht mehr.`);
         const to = item.action === PatchPlanAction.CONNECT ? item.patchPanelPortId : null;
+        if (to != null) await assertPortAssignment(tx, item.switchPortId, current.tenantId, 'PATCH', before.patchPanelPortId);
         if (before.patchPanelPortId !== to) {
           await tx.port.update({ where: { id: item.switchPortId }, data: { patchPanelPortId: to } });
           auditRows.push({ portId: item.switchPortId, from: before.patchPanelPortId, to });
@@ -392,9 +408,9 @@ export class PatchPlansService {
       }
       await tx.patchPlan.update({
         where: { id },
-        data: { status: PatchPlanStatus.IMPLEMENTED, implementedAt: new Date() },
+        data: { status: PatchPlanStatus.IMPLEMENTED, implementedAt: new Date(), completionNote: dto.openItemsReason?.trim() || null },
       });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     for (const portId of affected) await this.portStatus.recompute(portId);
     for (const row of auditRows) {
@@ -470,7 +486,7 @@ class PatchPlansController {
     @Body() dto: SetItemDoneDto,
     @CurrentUser() user: JwtUser,
   ) {
-    return this.svc.setItemDone(id, itemId, dto.done, user.id);
+    return this.svc.setItemDone(id, itemId, dto.done, user.id, dto.expectedUpdatedAt);
   }
 
   // Statuswechsel = UPDATE des Plans (nicht CREATE).
@@ -499,8 +515,8 @@ class PatchPlansController {
   @Roles(Role.ADMIN, Role.TECHNICIAN)
   @AuditAction('UPDATE')
   @Post(':id/implement')
-  implement(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: JwtUser) {
-    return this.svc.implement(id, user.id);
+  implement(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: JwtUser, @Body() dto: ImplementPlanDto) {
+    return this.svc.implement(id, user.id, dto);
   }
 }
 

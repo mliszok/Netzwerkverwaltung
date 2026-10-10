@@ -47,16 +47,7 @@ function wrap(doc: PDFKit.PDFDocument, value: string, width: number): string[] {
   return lines;
 }
 
-/** A4 landscape, twelve ports per page at most; tall rows continue without data loss. */
-export function toCabinetPdf(report: CabinetReport): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: MARGIN, bufferPages: true });
-    const chunks: Buffer[] = [];
-    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-    doc.info.Title = 'Schrankdokumentation - ' + report.hostname;
-    doc.info.Author = 'Netzwerkverwaltung';
+function drawCabinetReport(doc: PDFKit.PDFDocument, report: CabinetReport) {
     const width = doc.page.width - 2 * MARGIN;
     const bottom = doc.page.height - 100;
     const widths = [65, 112, 90, 118, 161, 130, width - 676];
@@ -157,8 +148,7 @@ export function toCabinetPdf(report: CabinetReport): Promise<Buffer> {
       doc.addPage();
       pageHeader();
     }
-    try {
-      pageHeader();
+    pageHeader();
       for (const row of report.rows) {
         let cells = KEYS.map((key, i) => {
           font(10, i === 0);
@@ -214,6 +204,38 @@ export function toCabinetPdf(report: CabinetReport): Promise<Buffer> {
         font(11);
         line(MARGIN + 7, y + 15, 'Für diesen Netzwerkknoten sind keine Ports dokumentiert.', MUTED);
       }
+
+}
+export interface CabinetCover { title: string; overview: string[]; verification?: string }
+/** Ein druckbares Paket: Übersicht und vollständige Anschlusspläne aller enthaltenen Switches. */
+export function toCabinetPdf(input: CabinetReport | CabinetReport[], cover?: CabinetCover): Promise<Buffer> {
+  const reports = Array.isArray(input) ? input : [input];
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: MARGIN, bufferPages: true });
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
+    doc.info.Title = cover?.title ?? 'Schrankdokumentation - ' + reports[0]?.hostname; doc.info.Author = 'Netzwerkverwaltung';
+    try {
+      if (cover) {
+        doc.font('Helvetica-Bold').fontSize(24).fillColor(INK).text(cover.title);
+        doc.moveDown(0.5).font('Helvetica').fontSize(11).fillColor(MUTED).text('Schrankübersicht und Anschlussdokumentation | ' + new Date().toLocaleDateString('de-DE'));
+        doc.moveDown().fontSize(10).text('Prüfstand: ' + (cover.verification ?? 'Noch nicht vor Ort bestätigt.'));
+        doc.moveDown().font('Helvetica-Bold').fontSize(13).text('SCHRANKÜBERSICHT'); doc.moveDown(0.5).font('Helvetica').fontSize(11);
+        for (const value of cover.overview) {
+          const height = doc.heightOfString(value, { width: doc.page.width - 2 * MARGIN });
+          if (doc.y + height > doc.page.height - 110) { doc.addPage(); doc.font('Helvetica-Bold').fontSize(14).text('Schrankübersicht - Fortsetzung').moveDown().font('Helvetica').fontSize(11); }
+          doc.text(value, { width: doc.page.width - 2 * MARGIN }).moveDown(0.35);
+        }
+        if (!reports.length) doc.moveDown().text('In den ausgewählten Schränken sind keine Netzwerkknoten dokumentiert.');
+      }
+      reports.forEach((report, index) => { if (index > 0 || cover) doc.addPage(); drawCabinetReport(doc, report); });
+      const width = doc.page.width - 2 * MARGIN;
+      const bottom = doc.page.height - 100;
+      const date = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Berlin' }).format(reports[0]?.createdAt ?? new Date());
+      const font = (size = 10, bold = false) => doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size);
+      const line = (x: number, y: number, value: string, color = INK) => doc.fillColor(color).text(value, x, y, { lineBreak: false });
+      const lines = (values: string[], x: number, y: number, leading: number, color: string) => values.forEach((value, i) => line(x, y + i * leading, value, color));
+      const rule = (y: number) => doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).lineWidth(0.5).strokeColor(LINE).stroke();
       const range = doc.bufferedPageRange();
       for (let page = 0; page < range.count; page++) {
         doc.switchToPage(range.start + page);
@@ -225,7 +247,7 @@ export function toCabinetPdf(report: CabinetReport): Promise<Buffer> {
         line(
           MARGIN,
           doc.page.height - 64,
-          'Vor Ort geprüft am: __________________   Kürzel: __________   Änderungen: __________________________________',
+          cover?.verification ? 'Prüfstand: ' + cover.verification : 'Vor Ort geprüft am: __________________   Kürzel: __________   Änderungen: __________________________________',
           MUTED,
         );
         rule(doc.page.height - 40);
@@ -234,10 +256,8 @@ export function toCabinetPdf(report: CabinetReport): Promise<Buffer> {
         const pagination = date + '  |  Seite ' + (page + 1) + ' von ' + range.count;
         line(MARGIN + width - doc.widthOfString(pagination), doc.page.height - 29, pagination, MUTED);
       }
+
       doc.end();
-    } catch (error) {
-      doc.destroy();
-      reject(error);
-    }
+    } catch (error) { doc.destroy(); reject(error); }
   });
 }

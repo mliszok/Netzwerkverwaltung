@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Alert, CircularProgress, Box } from '@mui/material';
 
 interface ConfirmDialogProps {
@@ -29,22 +30,23 @@ export function ConfirmDialog({
   confirmLabel = 'Bestätigen',
   cancelLabel = 'Abbrechen',
 }: ConfirmDialogProps) {
+  const id = useId();
   return (
     <Dialog
       open={open}
       onClose={loading ? undefined : onCancel}
       maxWidth="sm"
-      aria-labelledby="confirm-dialog-title"
-      aria-describedby="confirm-dialog-message"
+      aria-labelledby={id + '-title'}
+      aria-describedby={id + '-message'}
     >
-      <DialogTitle id="confirm-dialog-title">{title}</DialogTitle>
+      <DialogTitle id={id + '-title'}>{title}</DialogTitle>
       <DialogContent sx={{ pt: 1 }}>
         {error && (
           <Alert severity="error" sx={{ mb: 2 }} role="alert">
             {error}
           </Alert>
         )}
-        <Alert severity={destructive ? 'warning' : 'info'} id="confirm-dialog-message">
+        <Alert severity={destructive ? 'warning' : 'info'} id={id + '-message'}>
           {message}
         </Alert>
       </DialogContent>
@@ -61,7 +63,7 @@ export function ConfirmDialog({
           <Button
             variant="contained"
             color={destructive ? 'error' : 'primary'}
-            onClick={() => void onConfirm()}
+            onClick={() => { void Promise.resolve().then(onConfirm).catch(() => undefined); }}
             disabled={loading}
           >
             {confirmLabel}

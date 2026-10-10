@@ -1,7 +1,7 @@
 # Benutzeranleitung
 
 Diese Anleitung erklärt die tägliche Arbeit mit der **Netzwerkverwaltung** aus
-Anwendersicht (Stand v1.45). Sie setzt voraus, dass die Anwendung bereits läuft
+Anwendersicht (Stand v1.56.0). Sie setzt voraus, dass die Anwendung bereits läuft
 (siehe [INSTALL.md](INSTALL.md); für eine Produktivinstallation siehe
 [Docker & Portainer](docs/INSTALLATION-DOCKER-PORTAINER.md)).
 
@@ -24,6 +24,7 @@ Anwendersicht (Stand v1.45). Sie setzt voraus, dass die Anwendung bereits läuft
 - [15. Tipps & häufige Fragen](#15-tipps--häufige-fragen)
 - [16. Tastaturbedienung](#16-tastaturbedienung)
 - [17. Begriffe (Glossar)](#17-begriffe-glossar)
+- [18. Neue Arbeitsabläufe und Sicherheit](#18-neue-arbeitsabläufe-und-sicherheit)
 
 ---
 
@@ -86,6 +87,14 @@ Detailseite, springt die Anwendung beim Wechsel auf das Dashboard.
 
 Ein **Standard-Mandant** kann pro Benutzer in den Einstellungen hinterlegt
 werden; er ist nach dem Login automatisch aktiv.
+
+Der aktive Mandant gilt **pro Browser-Tab**. Zwei Tabs können unabhängig in
+verschiedenen Mandanten arbeiten; Anzeige, Anfragen und zwischengespeicherte
+Daten benutzen jeweils denselben Kontext. Ein Reload erhält die Auswahl des
+Tabs. Vor einem Wechsel oder einer Abmeldung fragt die Anwendung bei offenen
+Entwürfen nach Speichern, Verwerfen oder Weiterbearbeiten. Ein fehlgeschlagenes
+Speichern lässt den Entwurf geöffnet. Ohne zugewiesenen Mandanten erscheint
+ein eigener Zugangshinweis mit Link zum Konto.
 
 ---
 
@@ -230,6 +239,12 @@ alle Datenports mit Vorschau), **Drucken**, **Portliste exportieren** sowie die
 
 ### 5.4 Datendosen
 
+- Liste: Klick auf **Bezeichnung**, **Raum**, **Patchfeld-Port** oder **Status**
+  sortiert die Datendosen innerhalb ihrer Standort- und Etagengruppen. Ein
+  weiterer Klick kehrt die Richtung um; der Pfeil zeigt die aktive Sortierung.
+  Zahlen werden natürlich sortiert (Port 2 vor Port 10), fehlende Zuordnungen
+  stehen am Ende. Die Sortierung bleibt erhalten und wird in **Ansichten**
+  mitgespeichert.
 - Anlegen einzeln oder **„Mehrere"** (Präfix/Start/Anzahl/Stellen erzeugen die
   Bezeichnungen, die Liste bleibt frei editierbar).
 - **CSV-Import** (Spalten `label;raum;beschreibung`) mit Vorlage, Probelauf und
@@ -266,8 +281,9 @@ Schritt ändern. Nicht angehakte Felder bleiben unverändert.
 - **Subnetze** mit CIDR, VLAN und Beschreibung; das Aufklappen zeigt die
   **Belegung** (Geräte, Netzwerkknoten, Reservierungen) mit Links.
 - **IP-Reservierungen** für feste Adressen. Aus einer Reservierung lässt sich
-  mit einem Klick ein **Gerät anlegen** (IP und Name vorbelegt); danach fragt
-  die Anwendung, ob die Reservierung entfernt werden soll.
+  mit einem Klick ein **Gerät anlegen** (IP und Name vorbelegt). Das Speichern
+  legt das Gerät an und übernimmt die Reservierung in einem gemeinsamen Vorgang.
+  Ist die IP inzwischen belegt, bleiben Formular und Reservierung erhalten.
 - Der **Lookup** aus dem Geräteformular (siehe 5.5) nutzt dieselben Daten.
 
 ---
@@ -332,8 +348,13 @@ die Schnellansicht), um die **grafische Portansicht** zu öffnen:
     speichert; doppelte Namen werden am Feld gemeldet),
   - **VLAN** – Trunk/Uplink, SFP-Kennzeichnung, Access-VLAN, getaggte VLANs,
   - **Verkabelung** – Patchfeld-Port **verbinden/trennen**, Endgerät
-    **anschließen/trennen**, Uplink zu einem anderen Netzwerkknoten
-    verbinden/trennen, **„In Patchplan aufnehmen"**,
+    **verbinden/trennen**, Uplink zu einem anderen Netzwerkknoten
+    verbinden/trennen, **„In Patchplan aufnehmen"**. **„Endgerät direkt am Port“**
+    einschalten, um die Endgeräteauswahl einzublenden. **„Neues Endgerät“**
+    zeigt die Pflichtfelder Name und Gerätetyp und legt das Gerät direkt am
+    Port an. Bei verbundenem Patchfeld oder Uplink ist der Schalter gesperrt.
+    Einklappen trennt keine Verbindung; beim Portwechsel wird die Auswahl
+    zurückgesetzt,
   - die Verbindungskette und den Verlauf des Ports.
 
   Der gewählte Port steht in der Adresse (`?port=`), Links darauf sind teilbar.
@@ -609,3 +630,146 @@ Auf dem Dashboard unter „Zuletzt geöffnet" (pro Mandant, die letzten fünf).
 | **Patchplan**             | Geplante Verbinden-/Trennen-Positionen mit den Status Entwurf → Genehmigt → Umgesetzt.      |
 | **Konsistenzprüfung**     | Automatische Hinweise auf Dokumentationslücken (Betrieb).                                   |
 | **Rollen**                | Leser (lesen), Techniker (anlegen/bearbeiten), Administrator (alles inkl. Löschen/Verwaltung). |
+
+---
+
+## 18. Neue Arbeitsabläufe und Sicherheit
+
+### Geräte umziehen und ersetzen
+
+Im Gerätedetail öffnet **Gerät umziehen** einen geführten Ablauf. Quelle,
+Zielraum, Anschluss und IP werden vor dem Speichern zusammengefasst. Ein an
+eine Datendose angeschlossenes Gerät gehört zum Raum dieser Dose. Für einen
+anderen Zielraum eine passende Dose wählen oder die bisherige Verbindung
+ausdrücklich trennen. Die Bestätigung übernimmt den gesamten Vorgang zusammen.
+
+**Gerät ersetzen** wählt ein freies vorhandenes Ersatzgerät oder legt ein neues
+an. Der Dialog zeigt die Auswirkungen auf beide Geräte und bietet die
+bewusste Übernahme der IP-Adresse an. Anschluss, Raum, Lebenszyklus und
+Nachfolgebeziehung werden gemeinsam geändert. Bei einem Konflikt bleibt der
+Ausgangszustand erhalten.
+
+Hat eine andere Person ein Gerät oder einen Port zwischenzeitlich geändert,
+erscheint ein Konflikthinweis. Im Geräte- und Portformular den aktuellen Stand
+mit dem eigenen Entwurf vergleichen. Erst danach eigene geänderte Felder
+übernehmen und erneut speichern; fremde Änderungen bleiben dabei erhalten.
+
+### IP-Reservierungen und Tabellenansichten
+
+Unter **IP-Adressen** kann ein Techniker oder Administrator aus einer
+Reservierung direkt ein Gerät anlegen. Gerät und Übernahme der Reservierung
+werden in einem Schritt gespeichert. Scheitert die Anlage oder ist die Adresse
+inzwischen belegt, bleibt die Reservierung bestehen.
+
+Subnetze, Adressbelegung und Reservierungen besitzen getrennte Ansichten.
+**Spalten und Ansicht** verändert den betreffenden Tabellenbereich. Die
+Identitätsspalte bleibt sichtbar; Spalten sind auch nach einem Rollenwechsel
+stabil zugeordnet. Gespeicherte Ansichten enthalten Filter und Spaltenzustand
+je Benutzer und Mandant. Bei gesperrtem Browser-Speicher funktionieren Filter
+und Konfiguration weiterhin für die laufende Sitzung.
+
+### Rack, Suchziele und Rückkehr
+
+**Einbau hinzufügen** im Rack bietet Netzwerkknoten/SD-RED, Patchfeld und
+Rack-Gerät. Rack und Standort sind vorbelegt; für Netzwerkknoten und Patchfeld
+wird eine freie Höheneinheit vorgeschlagen. Bei größerer Bauhöhe die freie
+Position im Formular prüfen. Sonstige Rack-Geräte erscheinen zuerst in der
+Ablage und werden im Rack positioniert.
+
+Suchtreffer für Gebäude, Etagen, Subnetze, Reservierungen und Rack-Einbauten
+öffnen und markieren die konkrete Position. Standortpfade unterscheiden auch
+gleichnamige Räume in verschiedenen Gebäuden. **Zurück zum Arbeitsablauf**
+führt zur vorherigen Liste oder Begehung; Filter und gespeicherte
+Scrollposition werden wiederhergestellt.
+
+### Raumbegehung und Dokumentationsprüfung
+
+Im Raum **Begehung starten** wählen, Positionen prüfen und Notizen eintragen.
+**Zwischenstand sichern** speichert den Fortschritt lokal und auf dem Server.
+Beim Bearbeiten einer Position wird der Zwischenstand vor dem Wechsel
+gesichert. Über den Rücksprung die Begehung wieder aufnehmen. Wurde derselbe
+Zwischenstand inzwischen von einer anderen Person gespeichert, neu laden und
+den Konflikt prüfen.
+
+Eine Prüfbestätigung gilt für den beim Beginn eingefrorenen Sachstand,
+einschließlich Standort und dokumentierter Anschlussketten. Ändern sich diese
+Daten während der Prüfung, muss der aktuelle Stand erneut geprüft werden.
+**Prüfverlauf anzeigen** zeigt frühere Bestätigungen mit Zeitpunkt, Prüfer und
+Bemerkung. **Dokumentation prüfen** bündelt ungeprüfte Objekte, Änderungen seit
+der Prüfung und veraltete PDF-Exporte.
+
+Bei vielen Prüfungen zeigt die Detailseite die 100 neuesten Ereignisse mit
+einem Begrenzungshinweis. Die vollständige Historie bleibt in der Datenbank
+bis zur Löschung des Mandanten erhalten und ist im Mandanten-Backup enthalten.
+
+### Offline arbeiten
+
+Vor Ort ohne Empfang kann eine Raumseite über **Für Offline-Begehung
+vorbereiten** als lokale Kopie gespeichert werden. Das benötigt HTTPS oder
+localhost und den produktiven Web-Build. Die Kopie gilt höchstens 24 Stunden
+und enthält Raumdaten; auf gemeinsam benutzten Geräten entsprechend bewusst
+verwenden. Die Offline-Ansicht bleibt ohne Anmeldung lesbar und ermöglicht
+lokale Positionsnotizen. Sie bestätigt keine serverseitige Prüfung.
+
+Nach der Rückkehr ins Netz die Notizen ausdrücklich übernehmen. Die Anwendung
+prüft den eingefrorenen Sachstand und den serverseitigen Zwischenstand und
+meldet Konflikte. Eine endgültige Prüfbestätigung erfolgt erst online. Beim
+Abmelden werden vorbereitete Kopien auf diesem Gerät entfernt.
+
+### Patchplanung, Hinweise und Verlauf
+
+Patchplanpositionen markieren die physische Arbeit. **Umsetzen** übernimmt die
+dokumentierten Verbindungen nach erneuter Belegungs- und Versionsprüfung.
+Bei offenen Positionen ist eine ausdrückliche Abschlussbegründung erforderlich.
+Der gespeicherte Abschluss ist später sichtbar; regelmäßige Aktualisierung
+zeigt Änderungen anderer Bearbeiter.
+
+Die Konsistenzliste lässt sich nach Hinweisart, Schweregrad, Standort,
+Zuständigkeit und Fälligkeit filtern. Hinweise einer berechtigten Person
+zuweisen oder mit Begründung bis zu einem Termin zurückstellen. **Erneut
+prüfen** aktualisiert die Liste. Ein leeres Ergebnis bedeutet, dass die
+ausgeführten Regeln keine Hinweise ergeben haben.
+
+Das Glockensymbol bündelt Hinweise zu Abweichungen, veralteten Prüfständen,
+Scans und fehlgeschlagenen Sicherungen. Die angezeigten Kategorien sind pro
+Benutzer einstellbar. **Änderungen** durchsucht die Historie serverseitig und
+lädt ältere Einträge nach; Feldänderungen sind lesbar gegenübergestellt und
+Rohdaten zusätzlich verfügbar.
+
+### Anhänge, Kabeldaten, Export und Sicherung
+
+An Detailobjekten können berechtigte Bearbeiter Anhänge bis 2 MB hinterlegen:
+PDF, PNG, JPEG, WebP oder Text. Kabel-/Streckenmetadaten enthalten Kabel-ID,
+Typ, Länge, Farbe und Messdatum. Wird die zugehörige Verbindung geändert,
+fordert die Anwendung zur Überprüfung der Metadaten auf.
+
+**Exportauswahl** bietet je Seite das Objekt, eine vorhandene Auswahl, die
+Filteransicht, einen Standort oder den Mandanten und die Formate PDF, CSV oder
+Excel. Die Schrank-PDF mit vollständigen Anschlussketten bleibt separat
+verfügbar. QR-Etiketten verwenden die administrativ konfigurierte
+`PUBLIC_LABEL_URL`; der Objektlink prüft Zugriff und erforderlichen
+Mandantenwechsel nach der Anmeldung.
+
+Das Mandanten-Backup enthält zusätzlich Prüfstände und Prüfverlauf,
+Begehungszwischenstände, gespeicherte Ansichten, Anhänge, Kabeldaten,
+Abgleichquellen und Hinweiszuständigkeiten. Der Import erzeugt neue IDs und
+ordnet Beziehungen sowie Filter neu zu. Vorschau und Ergebnis unterscheiden
+enthaltene, importierte und übersprungene Einträge. Benutzerkonten,
+Anmeldegeheimnisse und globale Betriebsdaten gehören in die separate
+Systemsicherung. Details und der Weg für Sicherungen über 64 MB stehen in
+[BACKUP.md](BACKUP.md).
+
+### MFA, Unternehmenslogin und externe Quellen
+
+Unter **Einstellungen → Mein Konto** kann MFA mit Authenticator aktiviert
+werden. Das aktuelle Passwort eingeben, QR-Code einlesen, Einmalcode bestätigen
+und die Wiederherstellungscodes sicher aufbewahren. Die Codes werden nur einmal
+ausgegeben und können jeweils nur einmal zur Anmeldung verwendet werden.
+
+Ein Unternehmenslogin erscheint bei konfiguriertem OpenID-Connect-Anbieter.
+Administratoren ordnen vorhandene Konten ausdrücklich einer Anbieter-Identität
+zu; Rollen und Mandanten bleiben hier verwaltet. **Einstellungen →
+Integrationen** definiert außerdem Monitoring-, DHCP- oder DNS-Abgleichquellen
+und deren Feldhoheit. JSON-Abgleiche zunächst prüfen, dann bewusst übernehmen.
+Die Einrichtung eines konkreten Anbieters ist in
+[INTEGRATIONEN.md](docs/INTEGRATIONEN.md) beschrieben.

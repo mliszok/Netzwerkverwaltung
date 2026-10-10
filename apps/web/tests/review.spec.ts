@@ -1,0 +1,193 @@
+import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+type Seed = { email: string; noTenantEmail: string; technicianEmail: string; readerEmail: string; tenantId: number; tenantName: string; otherTenantId: number; otherTenantName: string; rooms: number[]; rackId: number; switchId: number; panelId: number; outletId: number; deviceId: number };
+let seed: Seed;
+// Reuse rotating refresh-cookie sessions between flows. Browser contexts stay
+// isolated and the production login throttle remains enabled.
+const sessions = new Map<string, Awaited<ReturnType<BrowserContext['cookies']>>>();
+const accounts = new WeakMap<BrowserContext, string>();
+test.beforeAll(() => { seed = JSON.parse(readFileSync('test-results/seed.json', 'utf8')); });
+test.afterEach(async ({ page }) => {
+  const account = accounts.get(page.context());
+  if (account) sessions.set(account, await page.context().cookies());
+});
+async function login(page: Page, email?: string, target = '/') {
+  const account = email ?? seed.email;
+  accounts.set(page.context(), account);
+  const cookies = sessions.get(account);
+  if (cookies) {
+    await page.context().addCookies(cookies); await page.goto(target);
+  } else {
+    await page.goto('/login?returnTo=' + encodeURIComponent(target));
+    await page.getByRole('textbox', { name: 'E-Mail', exact: true }).fill(account);
+    await page.locator('#login-password').fill('Review123!');
+    await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  }
+  await expect(page).not.toHaveURL(/\/login/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  sessions.set(account, await page.context().cookies());
+}
+test('login restores a protected link and survives reload', async ({ page }) => {
+  await login(page, undefined, '/devices/' + seed.deviceId); await expect(page.getByRole('heading', { name: 'QA PC', level: 1, exact: true })).toBeVisible();
+  await page.reload(); await expect(page.getByRole('heading', { name: 'QA PC', level: 1, exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('nv_access'))).toBeNull();
+});
+test('two tabs keep separate tenant headers and lists', async ({ page, context }) => {
+  await login(page, undefined, '/devices');
+  const second = await context.newPage(); await second.goto('/devices'); await expect(second.getByRole('heading', { name: 'Geräte', exact: true })).toBeVisible();
+  await second.getByRole('combobox', { name: 'Mandant', exact: true }).click(); await second.getByRole('option', { name: seed.otherTenantName, exact: true }).click();
+  await expect(second.getByText('Other tenant device', { exact: true })).toBeVisible();
+  await second.reload(); await expect(second.getByText('Other tenant device', { exact: true })).toBeVisible();
+  const headers: string[] = []; page.on('request', req => { if (req.url().includes('/api/devices')) headers.push(req.headers()['x-tenant-id']); });
+  await page.reload(); await expect(page.getByText('QA PC', { exact: true }).first()).toBeVisible();
+  expect(headers).toContain(String(seed.tenantId)); expect(headers).not.toContain(String(seed.otherTenantId));
+});
+test('nested dialog cancellation protects only its owner and keeps the outer draft', async ({ page }) => {
+  await login(page, undefined, '/devices/' + seed.deviceId); await page.getByRole('button', { name: 'Bearbeiten', exact: true }).first().click();
+  const outer = page.getByRole('dialog', { name: 'Gerät bearbeiten', exact: true }); await outer.getByRole('textbox', { name: 'Name', exact: true }).fill('Outer draft');
+  await outer.getByRole('button', { name: 'Raum anlegen', exact: true }).click();
+  const inner = page.getByRole('dialog', { name: 'Raum anlegen', exact: true }); await inner.getByRole('textbox', { name: 'Raumname', exact: true }).fill('Inner draft'); await inner.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  const warning = page.getByRole('dialog', { name: 'Ungespeicherte Änderungen' }); await expect(warning).toContainText('Raum anlegen'); await expect(warning).not.toContainText('Gerät bearbeiten'); await warning.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+  await expect(outer.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Outer draft'); await outer.getByRole('button', { name: 'Abbrechen', exact: true }).click(); await warning.getByRole('button', { name: 'Weiterbearbeiten', exact: true }).click(); await expect(outer).toBeVisible();
+  await outer.getByRole('button', { name: 'Abbrechen', exact: true }).click(); await warning.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+});
+test('storage failures preserve filter input and table configuration', async ({ page }) => {
+  await page.addInitScript(() => { Storage.prototype.getItem = () => { throw new Error('storage blocked'); }; Storage.prototype.setItem = () => { throw new Error('storage blocked'); }; });
+  await login(page, undefined, '/devices');
+  const search = page.getByRole('searchbox', { name: /Suchen|Suche|Suchtext/i }).first(); await search.fill('no-such-device'); await expect(search).toHaveValue('no-such-device'); await search.fill('');
+  await page.getByRole('button', { name: 'Spalten und Ansicht', exact: true }).click(); const dialog = page.getByRole('dialog', { name: 'Spalten und Ansicht' }); await expect(dialog.getByRole('checkbox', { name: /Name anzeigen/ })).toBeDisabled(); await dialog.getByRole('checkbox', { name: 'Typ anzeigen', exact: true }).uncheck(); await dialog.getByRole('button', { name: 'Schließen', exact: true }).click(); await expect(page.getByRole('columnheader', { name: 'Typ', exact: true })).toHaveCount(0);
+});
+test('walkthrough saves progress when editing a position and resumes it', async ({ page }) => {
+  await login(page, undefined, '/rooms/' + seed.rooms[0]); await page.getByRole('button', { name: 'Begehung starten', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Datendose QA Dose', exact: true }).check(); await page.getByLabel('Notiz zu Datendose QA Dose', { exact: true }).fill('Checked label');
+  await page.getByRole('button', { name: 'Zwischenstand sichern', exact: true }).click();
+  await page.getByRole('link', { name: 'Anschluss / Gerät bearbeiten', exact: true }).first().click(); await expect(page).toHaveURL(/\/outlets\//);
+  await page.getByRole('link', { name: /Zurück zum Arbeitsablauf/ }).click();
+  await expect(page.getByRole('checkbox', { name: 'Datendose QA Dose', exact: true })).toBeChecked(); await expect(page.getByLabel('Notiz zu Datendose QA Dose', { exact: true })).toHaveValue('Checked label');
+});
+test('prepared offline view loads without a network and keeps local notes', async ({ page, context }) => {
+  await login(page, undefined, '/rooms/' + seed.rooms[0]); await page.getByRole('button', { name: 'Für Offline-Begehung vorbereiten', exact: true }).click(); await expect(page.getByText('Offline-Kopie auf diesem Gerät vorbereitet.', { exact: false })).toBeVisible();
+  await page.getByRole('link', { name: 'Offline-Ansicht öffnen', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Offline-Raumbegehung', exact: true })).toBeVisible();
+  await context.setOffline(true); await page.reload(); await expect(page.getByRole('heading', { name: 'Offline-Raumbegehung', exact: true })).toBeVisible(); await page.getByLabel('Notiz zu Datendose QA Dose', { exact: true }).fill('Offline note'); await page.reload(); await expect(page.getByLabel('Notiz zu Datendose QA Dose', { exact: true })).toHaveValue('Offline note'); await context.setOffline(false);
+});
+test('all major menus render at the requested screen widths; export remains accessible', async ({ page }, testInfo) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await login(page, undefined, '/racks/' + seed.rackId);
+  for (const width of [320, 375, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 }); await expect(page.getByRole('heading', { name: 'QA Rack', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    if (width < 900) { await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click(); await expect(page.getByRole('menuitem', { name: 'Exportauswahl', exact: true })).toBeVisible(); await page.keyboard.press('Escape'); }
+    if (width === 375 || width === 1440) await page.screenshot({ path: testInfo.outputPath('rack-' + width + '.png'), fullPage: true });
+  }
+  await page.getByRole('button', { name: 'Exportauswahl', exact: true }).click(); const exportDialog = page.getByRole('dialog', { name: 'Exportauswahl', exact: true }); await exportDialog.getByRole('combobox', { name: 'Dateiformat', exact: true }).click(); await page.getByRole('option', { name: 'CSV', exact: true }).click(); const downloaded = page.waitForEvent('download'); await exportDialog.getByRole('button', { name: 'Export herunterladen', exact: true }).click(); expect((await downloaded).suggestedFilename()).toContain('.csv');
+  const routes = ['/sites', '/racks', '/switches', '/switches/' + seed.switchId, '/patchpanels', '/patchpanels/' + seed.panelId, '/patchplans', '/outlets', '/outlets/' + seed.outletId, '/devices', '/vlans', '/ipam', '/topology?view=graph', '/documentation', '/consistency', '/changes', '/search', '/scan', '/release-notes', '/settings', ...['users', 'tenants', 'snmp', 'integrations', 'backup', 'audit', 'operations', 'updates'].map(tab => '/settings?tab=' + tab)];
+  for (const path of routes) {
+    await page.goto(path); await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('main .MuiSkeleton-root')).toHaveCount(0);
+    await expect(page.getByText('Ein unerwarteter Fehler ist aufgetreten', { exact: false })).toHaveCount(0);
+    if (path === '/switches/' + seed.switchId) {
+      const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+      expect(title?.width).toBeGreaterThan(100); expect(title?.height).toBeLessThan(60);
+      await page.screenshot({ path: testInfo.outputPath('switch-1440.png'), fullPage: true });
+    }
+  }
+  expect(errors).toEqual([]);
+});
+test('reader without any tenant gets a clear account state', async ({ page }) => {
+  await login(page, seed.noTenantEmail); await expect(page.getByText('Noch kein Mandant zugewiesen.', { exact: false })).toBeVisible(); await page.getByRole('link', { name: 'Mein Konto öffnen', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Einstellungen', exact: true })).toBeVisible(); await expect(page.getByRole('tab', { name: 'Benutzer', exact: true })).toHaveCount(0);
+});
+
+test('technician consumes an IP reservation through the device form', async ({ page }) => {
+  await login(page, seed.technicianEmail, '/ipam');
+  await page.getByRole('button', { name: 'Neue Reservierung', exact: true }).first().click();
+  const reservation = page.getByRole('dialog', { name: 'Neue Reservierung', exact: true });
+  await reservation.getByRole('textbox', { name: 'IP-Adresse', exact: true }).fill('10.97.0.80');
+  await reservation.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(reservation).toBeHidden();
+  await page.getByRole('button', { name: 'Gerät aus Reservierung 10.97.0.80 anlegen', exact: true }).click();
+  const device = page.getByRole('dialog', { name: 'Neues Gerät', exact: true });
+  await device.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Reserved PC');
+  await device.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(device).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Gerät aus Reservierung 10.97.0.80 anlegen', exact: true })).toHaveCount(0);
+  await page.goto('/devices'); await page.getByRole('searchbox', { name: 'Geräte durchsuchen', exact: true }).fill('QA Reserved PC');
+  await expect(page.getByText('QA Reserved PC', { exact: true }).first()).toBeVisible();
+});
+
+test('reader sees detail information and has no editing or import actions', async ({ page }) => {
+  await login(page, seed.readerEmail, '/devices/' + seed.deviceId);
+  await expect(page.getByRole('button', { name: 'Bearbeiten', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Anhang hinzufügen', exact: true })).toHaveCount(0);
+  await page.goto('/devices'); await expect(page.getByRole('button', { name: 'Neues Gerät', exact: true })).toHaveCount(0);
+  await page.goto('/settings'); await expect(page.getByRole('tab', { name: 'Sicherung', exact: true })).toHaveCount(0);
+});
+
+test('concurrent device edits offer comparison and preserve both users changes', async ({ page, browser }) => {
+  await login(page, undefined, '/devices/' + seed.deviceId);
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).first().click();
+  const draft = page.getByRole('dialog', { name: 'Gerät bearbeiten', exact: true });
+  await draft.getByRole('textbox', { name: 'Name', exact: true }).fill('QA PC updated');
+  const secondContext = await browser.newContext();
+  try {
+    const second = await secondContext.newPage(); await login(second, seed.technicianEmail, '/devices/' + seed.deviceId);
+    await second.getByRole('button', { name: 'Bearbeiten', exact: true }).first().click();
+    const other = second.getByRole('dialog', { name: 'Gerät bearbeiten', exact: true });
+    await other.getByRole('textbox', { name: 'Seriennummer', exact: true }).fill('Saved by colleague');
+    await other.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(other).toBeHidden();
+    await draft.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(draft).toContainText('Saved by colleague');
+    await draft.getByRole('button', { name: 'Meine geänderten Felder nach Vergleich übernehmen', exact: true }).click();
+    await expect(draft.getByRole('textbox', { name: 'Seriennummer', exact: true })).toHaveValue('Saved by colleague');
+    await draft.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(draft).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'QA PC updated', level: 1, exact: true })).toBeVisible();
+  } finally { await secondContext.close(); }
+});
+
+test('rack context preselects a free height unit and browser back restores the working position', async ({ page }) => {
+  await login(page, undefined, '/racks/' + seed.rackId);
+  await page.getByRole('button', { name: 'Einbau hinzufügen', exact: true }).click();
+  await page.getByRole('button', { name: 'Netzwerkknoten / SD-RED', exact: true }).click();
+  const form = page.getByRole('dialog');
+  await expect(form.getByRole('combobox', { name: 'Rack', exact: true })).toContainText('QA Rack');
+  await expect(form.getByRole('combobox', { name: 'Position (HE)', exact: true })).toHaveValue('42');
+  await page.keyboard.press('Escape'); await expect(form).toBeHidden();
+  await page.evaluate(() => window.scrollTo(0, 700)); await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(650);
+  await page.locator('nav').getByRole('link', { name: 'Geräte', exact: true }).last().click();
+  await expect(page.getByRole('heading', { name: 'Geräte', exact: true })).toBeVisible(); await page.goBack();
+  await expect(page.getByRole('heading', { name: 'QA Rack', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(650);
+});
+
+test('a saved view restores the filter and stable table columns after reload', async ({ page }) => {
+  await login(page, undefined, '/devices');
+  const search = page.getByRole('searchbox', { name: 'Geräte durchsuchen', exact: true });
+  await search.fill('QA');
+  await page.getByRole('button', { name: 'Spalten und Ansicht', exact: true }).click();
+  const columns = page.getByRole('dialog', { name: 'Spalten und Ansicht' });
+  await columns.getByRole('checkbox', { name: 'Typ anzeigen', exact: true }).uncheck();
+  await columns.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await page.getByRole('button', { name: 'Aktuelle Filter als Ansicht speichern', exact: true }).click();
+  const dialog = page.getByRole('dialog'); await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('QA working view');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Spalten und Ansicht', exact: true }).click();
+  await columns.getByRole('checkbox', { name: 'Typ anzeigen', exact: true }).check();
+  await columns.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(page.getByRole('columnheader', { name: 'Typ', exact: true })).toBeVisible();
+  await search.fill('missing device');
+  await page.reload(); await page.getByRole('combobox', { name: 'Ansicht', exact: true }).click();
+  await page.getByRole('option', { name: 'QA working view', exact: true }).click();
+  await expect(search).toHaveValue('QA'); await expect(page.getByRole('columnheader', { name: 'Typ', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: 'Name', exact: true })).toBeVisible();
+});
+
+test('dark mode and the narrow screen keep all major workflows reachable', async ({ page }, testInfo) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await login(page); await page.getByRole('button', { name: 'Zu Dark Mode wechseln', exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 740 });
+  for (const path of ['/sites', '/devices', '/outlets', '/ipam', '/documentation', '/consistency', '/changes', '/rooms/' + seed.rooms[0], '/settings?tab=backup']) {
+    await page.goto(path); await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByText('Ein unerwarteter Fehler ist aufgetreten', { exact: false })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), path).toBe(true);
+  }
+  await page.screenshot({ path: testInfo.outputPath('backup-dark-320.png'), fullPage: true });
+  expect(errors).toEqual([]);
+});

@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { queryKeys } from '../api/queries';
 import { useAuth } from '../store/auth';
 import { APP_VERSION_LABEL } from '../version';
+import { errorMessage } from '../lib/format';
 
 export function Login() {
   const login = useAuth((s) => s.login);
@@ -15,9 +16,11 @@ export function Login() {
     staleTime: Infinity,
   });
   const isFirstLogin = data?.firstLogin ?? false;
+  const sso = useQuery({ queryKey: ['auth', 'sso'], queryFn: async () => (await api.get<{ enabled: boolean }>('/auth/sso/status')).data });
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -35,9 +38,9 @@ export function Login() {
     setError('');
     setBusy(true);
     try {
-      await login(email, password);
-    } catch {
-      setError('Anmeldung fehlgeschlagen. Bitte Zugangsdaten prüfen.');
+      await login(email, password, otpCode);
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -98,9 +101,11 @@ export function Login() {
               required
               fullWidth
             />
+            <TextField label="MFA-Code (falls aktiviert)" value={otpCode} onChange={e => setOtpCode(e.target.value)} autoComplete="one-time-code" helperText="Authenticator-Code oder einmaliger Wiederherstellungscode" fullWidth />
             <Button type="submit" variant="contained" size="large" disabled={busy}>
               {busy ? 'Anmelden ...' : 'Anmelden'}
             </Button>
+            {sso.data?.enabled && <Button href="/api/auth/sso/start" variant="outlined">Mit Unternehmenskonto anmelden</Button>}
             {isFirstLogin && (
               <Typography
                 variant="caption"

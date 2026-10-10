@@ -38,7 +38,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:3000' },
   },
+  preview: { proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:3000' } },
   build: {
     rollupOptions: {
       output: {

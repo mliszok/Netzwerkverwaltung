@@ -4,6 +4,7 @@ import { Alert, Box, Button, Chip, Stack, TableBody, TableCell, TableHead, Table
 import SaveIcon from '@mui/icons-material/Save';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import UndoIcon from '@mui/icons-material/Undo';
+import { useUnsavedChanges } from '../../lib/unsavedChanges';
 import { api } from '../../api/client';
 import { errorMessage } from '../../lib/format';
 import { toast } from '../../lib/toast';
@@ -76,6 +77,8 @@ export function PortTable({ sw, ports, vlans, canEdit, draft }: PortTableProps) 
     },
     onError: (e) => setError(errorMessage(e)),
   });
+
+  useUnsavedChanges(dirty, 'Portliste', () => send.mutateAsync(false));
 
   // Enter = gleiche Spalte, nächste Zeile (delegiert – kein Handler je Zelle).
   const onKeyDown = (e: KeyboardEvent<HTMLTableSectionElement>) => {

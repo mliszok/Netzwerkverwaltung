@@ -23,6 +23,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsDateString,
   IsEnum,
   IsIn,
   IsInt,
@@ -120,6 +121,7 @@ export class RenamePortsDto {
 
 /** Eine Zeile der Portliste: nur uebergebene Felder werden geaendert (MaxLength wie UpdatePortDto). */
 export class PortRowDto {
+  @IsOptional() @IsDateString() expectedUpdatedAt?: string;
   @IsInt() id!: number;
   @IsOptional() @IsString() @MaxLength(PORT_NAME_MAX_LENGTH) name?: string;
   @IsOptional() @IsString() @MaxLength(1000) description?: string | null;
@@ -487,6 +489,7 @@ export class SwitchesService {
       orderBy: { id: 'asc' },
       select: {
         id: true,
+        updatedAt: true,
         name: true,
         description: true,
         speed: true,
@@ -513,6 +516,8 @@ export class SwitchesService {
     if (dto.dryRun || hasConflict || !changes.length) return { applied: 0, items: rows };
 
     await this.prisma.$transaction(async (tx) => {
+      const current = await tx.port.findMany({ where: { switchId: id } });
+      if (current.length !== ports.length || current.some(p => !ports.some(before => before.id === p.id && before.updatedAt.getTime() === p.updatedAt.getTime()))) throw new ConflictException('Die Portliste wurde inzwischen geändert. Bitte erneut prüfen.');
       // Zwei Phasen wie in renamePorts: der Unique-Index (switchId, name) greift je
       // Statement, beim Tauschen ueberlappen sich die Namen.
       const renamed = changes.filter((c) => c.data.name !== undefined);
@@ -520,7 +525,7 @@ export class SwitchesService {
         await tx.port.update({ where: { id: c.id }, data: { name: `${PORT_TEMP_NAME_PREFIX}${c.id}` } });
       }
       for (const c of changes) await tx.port.update({ where: { id: c.id }, data: c.data });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     // Status neu ableiten (z.B. Moduswechsel ACCESS <-> TRUNK).
     for (const c of changes) await this.portStatus.recompute(c.id);
     return { applied: changes.length, items: rows };

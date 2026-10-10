@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ReactFlow, Background, Controls, MiniMap, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Box, Typography, useTheme } from '@mui/material';
+import { Box, Button, MenuItem, Stack, TextField, Typography, useTheme } from '@mui/material';
 import { contrastText } from '../theme';
 import type { TopologyGraph } from '../types';
+import { usePersistentState } from '../lib/usePersistentState';
+const EMPTY_POSITIONS: Record<string, { x: number; y: number }> = {};
 
 /**
  * Grafische Switch<->Switch-Topologie. Knoten = Switche, Kanten = bestätigte
@@ -15,37 +17,44 @@ import type { TopologyGraph } from '../types';
  */
 export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [focus, setFocus] = useState(params.get('focus') ?? '');
+  const [positions, setPositions] = usePersistentState('nv_topology_positions', EMPTY_POSITIONS);
   const theme = useTheme();
   const dark = theme.palette.mode === 'dark';
   const colors = theme.palette.status.graph;
 
   const { nodes, edges } = useMemo(() => {
-    const n = graph.nodes.length;
+    const neighbors = new Set(focus ? [focus, ...graph.edges.flatMap(e => String(e.aSwitchId) === focus ? [String(e.bSwitchId)] : String(e.bSwitchId) === focus ? [String(e.aSwitchId)] : [])] : graph.nodes.map(s => String(s.id)));
+    const shown = graph.nodes.filter(s => neighbors.has(String(s.id)));
+    const groups = [...new Set(shown.map(s => String(s.rack?.id ?? 'none')))];
+    const n = shown.length;
     // Knoten gleichmäßig auf einem Kreis verteilen (Radius wächst mit Anzahl).
     const radius = Math.max(180, n * 45);
     const cx = radius + 80;
     const cy = radius + 40;
-    const nodes: Node[] = graph.nodes.map((s, i) => {
+    const nodes: Node[] = shown.map((s, i) => {
       const angle = n > 1 ? (2 * Math.PI * i) / n - Math.PI / 2 : 0;
       return {
         id: String(s.id),
-        position: n > 1 ? { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) } : { x: cx, y: cy },
-        data: { label: s.hostname, model: s.model, switchId: s.id },
+        position: positions[String(s.id)] ?? (s.rack ? { x: groups.indexOf(String(s.rack.id)) * 260, y: shown.slice(0, i).filter(other => other.rack?.id === s.rack?.id).length * 110 } : n > 1 ? { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) } : { x: cx, y: cy }),
+        data: { label: s.hostname + (s.rack ? '\n' + [s.rack.room?.floor.building.site.name, s.rack.room?.floor.building.name, s.rack.name].filter(Boolean).join(' / ') : ''), model: s.model, switchId: s.id },
         type: 'default',
         style: {
           padding: 8,
           borderRadius: 8,
-          border: `1px solid ${colors.node}`,
+          border: String(s.id) === focus ? `3px solid ${theme.palette.warning.main}` : `1px solid ${colors.node}`,
           background: colors.node,
           color: contrastText(colors.node),
           fontSize: 12,
           fontWeight: 600,
-          width: 150,
+          width: 200,
+          whiteSpace: 'pre-wrap',
         },
       };
     });
 
-    const edges: Edge[] = graph.edges.map((e, i) => ({
+    const edges: Edge[] = graph.edges.filter(e => neighbors.has(String(e.aSwitchId)) && neighbors.has(String(e.bSwitchId))).map((e, i) => ({
       id: `e${i}`,
       source: String(e.aSwitchId),
       target: String(e.bSwitchId),
@@ -56,7 +65,7 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
       animated: e.source === 'LLDP',
     }));
     return { nodes, edges };
-  }, [graph, colors, theme.palette.text.secondary, theme.palette.background.paper]);
+  }, [graph, colors, theme.palette.text.secondary, theme.palette.background.paper, theme.palette.warning.main, focus, positions]);
 
   if (graph.nodes.length === 0) {
     return (
@@ -71,7 +80,7 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
   }
 
   return (
-    <Box
+    <><Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', mb: 1 }}><TextField select size="small" label="Knoten und direkte Nachbarn fokussieren" value={focus} onChange={e => setFocus(e.target.value)} sx={{ minWidth: 230, maxWidth: '100%' }}><MenuItem value="">Gesamte Topologie</MenuItem>{graph.nodes.map(s => <MenuItem key={s.id} value={String(s.id)}>{s.hostname}</MenuItem>)}</TextField><Button disabled={!focus} onClick={() => navigate('/switches/' + focus + '?returnTo=' + encodeURIComponent('/topology?view=graph&focus=' + focus))}>Knoten öffnen</Button><Button onClick={() => setPositions({})}>Anordnung zurücksetzen</Button></Stack><Typography variant="caption">Knoten ziehen, Ansicht zoomen. Doppelklick öffnet den Netzwerkknoten. Positionen bleiben in dieser Sitzung erhalten.</Typography><Box
       role="figure"
       aria-label="Topologie-Graph der Netzwerkknoten"
       sx={{
@@ -94,13 +103,21 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
       }}
     >
       <ReactFlow
+        key={focus}
         nodes={nodes}
         edges={edges}
         fitView
         nodesDraggable
         nodesConnectable={false}
         elementsSelectable
-        onNodeClick={(_, node) => {
+        onNodesChange={changes => {
+          const moved = changes.filter(change => change.type === 'position' && change.position && (positions[change.id]?.x !== change.position.x || positions[change.id]?.y !== change.position.y));
+          if (!moved.length) return;
+          const next = { ...positions };
+          for (const change of moved) if (change.type === 'position' && change.position) next[change.id] = change.position;
+          setPositions(next);
+        }}
+        onNodeDoubleClick={(_, node) => {
           const id = (node.data as { switchId?: number }).switchId;
           if (id != null) navigate(`/switches/${id}`);
         }}
@@ -115,6 +132,6 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
           maskColor={dark ? 'rgba(0,0,0,0.55)' : 'rgba(240,240,240,0.6)'}
         />
       </ReactFlow>
-    </Box>
+    </Box></>
   );
 }

@@ -83,6 +83,9 @@ export class PrismaExceptionFilter implements ExceptionFilter {
 
     let mapped: HttpException | null = null;
     switch (exception.code) {
+      case 'P2034':
+        mapped = new ConflictException('Der Datenstand wurde gleichzeitig geändert. Bitte aktualisieren, die Änderung prüfen und erneut speichern.');
+        break;
       case 'P2002': {
         // Unique-Constraint verletzt
         const fields = uniqueFields(exception.meta as Record<string, unknown> | undefined);

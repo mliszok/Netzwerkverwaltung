@@ -1,5 +1,6 @@
 import {
   Controller,
+  BadRequestException,
   Get,
   Injectable,
   Module,
@@ -11,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { PortStatus, PortMode } from '@prisma/client';
 import { Response } from 'express';
+import { DocumentationModule, DocumentationService } from '../documentation/documentation.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { rackLocationInclude } from '../locations/location-chain.include';
@@ -18,6 +20,7 @@ import { contentType, ExportFormat, ExportReport, render } from './export.format
 import { buildCabinetReport, cabinetSwitchSelect } from './cabinet-report';
 import { toCabinetPdf } from './cabinet-pdf';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
+import { inventoryReport } from './inventory-report';
 
 const statusLabel: Record<PortStatus, string> = {
   ACTIVE: 'Aktiv',
@@ -47,13 +50,13 @@ const portInclude = {
 function switchLocation(p: {
   switch: {
     rack: {
-      room: { name: string; floor: { name: string; building: { site: { name: string } } } | null } | null;
+      room: { name: string; floor: { name: string; building: { name: string; site: { name: string } } } | null } | null;
     } | null;
   };
 }) {
   const room = p.switch.rack?.room ?? null;
   const floor = room?.floor ?? null;
-  return { site: floor?.building?.site?.name ?? '', floor: floor?.name ?? '' };
+  return { site: floor?.building?.site?.name ?? '', building: floor?.building?.name ?? '', floor: floor?.name ?? '' };
 }
 
 @Injectable()
@@ -61,6 +64,7 @@ export class ExportService {
   constructor(
     private prisma: PrismaService,
     private tenant: TenantContext,
+    private documentation: DocumentationService,
   ) {}
 
   async cabinetReport(switchId: number) {
@@ -71,6 +75,25 @@ export class ExportService {
     });
     if (!sw) throw new NotFoundException('Netzwerkknoten nicht gefunden');
     return buildCabinetReport(sw);
+  }
+  inventory(kind: string, ids?: string, siteId?: string) { return inventoryReport(this.prisma, this.tenant.requireTenantId(), kind, ids, siteId); }
+
+  async switchCabinet(switchId: number) {
+    const snapshot = await this.documentation.snapshot('switch', switchId);
+    const status = await this.documentation.status('switch', switchId);
+    const buffer = await toCabinetPdf(snapshot.reports, { title: 'Schrankdokumentation - ' + snapshot.name, overview: ['Enthalten: ' + snapshot.name], verification: status.checkedAt ? new Date(status.checkedAt).toLocaleDateString('de-DE') + ' · ' + (status.checkedBy?.name ?? '') + (status.changedSinceCheck ? ' · seitdem geändert' : '') : 'Noch nicht vor Ort bestätigt.' });
+    await this.documentation.exported('switch', switchId, snapshot.fingerprint);
+    return buffer;
+  }
+
+  async rackPackage(ids: number[]) {
+    if (!ids.length || ids.length > 20 || ids.some((id) => !Number.isInteger(id) || id <= 0)) throw new BadRequestException('Bitte 1 bis 20 Schränke auswählen.');
+    const snapshots = await Promise.all([...new Set(ids)].map((id) => this.documentation.snapshot('rack', id)));
+    const statuses = await Promise.all([...new Set(ids)].map((id) => this.documentation.status('rack', id)));
+    const verification = statuses.map((s, i) => snapshots[i].name + ': ' + (s.checkedAt ? new Date(s.checkedAt).toLocaleDateString('de-DE') + ' (' + (s.checkedBy?.name ?? 'Benutzer nicht mehr vorhanden') + ')' + (s.changedSinceCheck ? ', seitdem geändert' : '') : 'noch ungeprüft')).join(' | ');
+    const buffer = await toCabinetPdf(snapshots.flatMap((s) => s.reports), { title: snapshots.length === 1 ? 'Schrankdokumentation - ' + snapshots[0].name : 'Schrankdokumentation - Sammelpaket', overview: snapshots.flatMap((s) => [s.name, ...s.overview]), verification });
+    await Promise.all([...new Set(ids)].map((id, i) => this.documentation.exported('rack', id, snapshots[i].fingerprint)));
+    return buffer;
   }
 
   private vlanText(p: {
@@ -158,6 +181,7 @@ export class ExportService {
       const lb = switchLocation(b);
       return (
         la.site.localeCompare(lb.site) ||
+        la.building.localeCompare(lb.building) ||
         la.floor.localeCompare(lb.floor) ||
         a.switch.hostname.localeCompare(b.switch.hostname) ||
         a.name.localeCompare(b.name)
@@ -168,7 +192,7 @@ export class ExportService {
     let title = 'Patchplan / Verbindungen';
     if (connected[0]) {
       const loc = switchLocation(connected[0]);
-      if (filter?.floorId) title = `Patchplan – ${[loc.site, loc.floor].filter(Boolean).join(' / ')}`;
+      if (filter?.floorId) title = `Patchplan – ${[loc.site, loc.building, loc.floor].filter(Boolean).join(' / ')}`;
       else if (filter?.siteId && loc.site) title = `Patchplan – ${loc.site}`;
     }
 
@@ -176,6 +200,7 @@ export class ExportService {
       title,
       columns: [
         { header: 'Standort', key: 'site', width: 18 },
+        { header: 'Gebäude', key: 'building', width: 20 },
         { header: 'Etage', key: 'floor', width: 14 },
         { header: 'Switch', key: 'switch', width: 18 },
         { header: 'Port', key: 'port', width: 12 },
@@ -193,6 +218,7 @@ export class ExportService {
         const loc = switchLocation(p);
         return {
           site: loc.site,
+          building: loc.building,
           floor: loc.floor,
           switch: p.switch.hostname,
           port: p.name,
@@ -222,6 +248,16 @@ class ExportController {
   private parseFormat(f?: string): ExportFormat {
     return f === 'xlsx' || f === 'pdf' ? f : 'csv';
   }
+  @Get('inventory') async inventory(@Res() res: Response, @Query('kind') kind: string, @Query('ids') ids?: string, @Query('siteId') siteId?: string, @Query('format') format?: string) {
+    const report = await this.svc.inventory(kind, ids, siteId);
+    await this.send(res, report, this.parseFormat(format), 'inventar');
+  }
+
+  @Get('racks/cabinet.pdf')
+  async rackCabinet(@Res() res: Response, @Query('rackIds') raw?: string) {
+    const buffer = await this.svc.rackPackage((raw ?? '').split(',').map(Number));
+    res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', 'attachment; filename="schrankdokumentation.pdf"'); res.send(buffer);
+  }
 
   private async send(res: Response, report: ExportReport, format: ExportFormat, baseName: string) {
     const buffer = await render(report, format);
@@ -250,8 +286,7 @@ class ExportController {
 
   @Get('switches/:id/cabinet.pdf')
   async cabinet(@Res() res: Response, @Param('id', ParseIntPipe) id: number) {
-    const report = await this.svc.cabinetReport(id);
-    const buffer = await toCabinetPdf(report);
+    const buffer = await this.svc.switchCabinet(id);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'attachment; filename="schrankdokumentation-switch-' + id + '.pdf"');
     res.send(buffer);
@@ -272,6 +307,7 @@ class ExportController {
 }
 
 @Module({
+  imports: [DocumentationModule],
   controllers: [ExportController],
   providers: [ExportService],
   exports: [ExportService],

@@ -19,9 +19,11 @@ export interface PortRowValues {
 }
 export interface PortRowCurrent extends PortRowValues {
   id: number;
+  updatedAt?: Date | string;
 }
 export interface PortRowInput extends Partial<PortRowValues> {
   id: number;
+  expectedUpdatedAt?: string;
 }
 export interface PortRowResult {
   id: number;
@@ -92,6 +94,10 @@ export function planPortRows(
     const current = byId.get(item.id);
     if (!current) {
       rows.push({ id: item.id, status: 'conflict', reason: 'Port gehört nicht zu diesem Netzwerkknoten.' });
+      continue;
+    }
+    if (item.expectedUpdatedAt && current.updatedAt && new Date(current.updatedAt).toISOString() !== item.expectedUpdatedAt) {
+      rows.push({ id: item.id, status: 'conflict', reason: 'Der Port wurde inzwischen geändert. Bitte aktuelle Werte laden und vergleichen.' });
       continue;
     }
     if (seenIds.has(item.id)) {

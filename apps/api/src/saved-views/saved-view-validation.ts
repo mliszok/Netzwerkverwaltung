@@ -11,7 +11,7 @@
  * Schlüssel anlegen kann (die Tabelle waechst sonst unkontrolliert und eine
  * verschriebene Seite faende ihre Ansichten nie wieder).
  */
-export const SAVED_VIEW_SCOPES = ['devices', 'outlets', 'switches', 'patchpanels', 'vlans', 'racks', 'ipam'] as const;
+export const SAVED_VIEW_SCOPES = ['devices', 'outlets', 'switches', 'patchpanels', 'vlans', 'racks', 'ipam', 'ipam-occupancy', 'ipam-reservations'] as const;
 
 export type SavedViewScope = (typeof SAVED_VIEW_SCOPES)[number];
 

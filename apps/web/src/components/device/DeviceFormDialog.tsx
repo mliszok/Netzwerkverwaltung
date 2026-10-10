@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
+  Button,
   Checkbox,
   Divider,
   FormControlLabel,
@@ -109,6 +110,8 @@ export interface DeviceFormDialogProps {
   device?: Device | null;
   /** Vorbelegung beim Anlegen (z. B. Raum aus `?roomId=`, IP/Hostname aus einer Reservierung). */
   initial?: Partial<DeviceFormValues>;
+  reservationId?: number;
+  purpose?: 'move';
   /** Nach erfolgreichem Speichern mit der Serverantwort. */
   onSaved?: (device: Device, info: { mode: 'create' | 'edit' }) => void;
 }
@@ -140,14 +143,18 @@ function portOccupancy(p: Port, selfDeviceId?: number): { text?: string; blocked
  * - „Datendose mehrfach belegen": belegte Dosen bleiben wählbar (Hinweis „bereits: …").
  * - IP-Feld mit Subnetz-Erkennung, Konfliktwarnung und „nächste freie".
  */
-export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: DeviceFormDialogProps) {
+export function DeviceFormDialog({ open, onClose, device, initial, reservationId, purpose, onSaved }: DeviceFormDialogProps) {
   const qc = useQueryClient();
   const isEdit = !!device;
   const [form, setForm] = useState<DeviceFormValues>(EMPTY_DEVICE_FORM);
   const [error, setError] = useState<string>();
   const [portError, setPortError] = useState<string>();
   const [outletCreateOpen, setOutletCreateOpen] = useState(false);
-  const patch = (fields: Partial<DeviceFormValues>) => setForm((f) => ({ ...f, ...fields }));
+  const [version, setVersion] = useState<string>();
+  const [baseline, setBaseline] = useState<DeviceFormValues>(EMPTY_DEVICE_FORM);
+  const [conflict, setConflict] = useState<Device>();
+  const [moveConfirmed, setMoveConfirmed] = useState(false);
+  const patch = (fields: Partial<DeviceFormValues>) => { setForm((f) => ({ ...f, ...fields })); setMoveConfirmed(false); };
 
   // Bei jedem Öffnen aus Gerät bzw. Vorbelegung neu befüllen.
   useEffect(() => {
@@ -156,6 +163,9 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
     setError(undefined);
     setPortError(undefined);
     setForm(device ? deviceToForm(device) : { ...EMPTY_DEVICE_FORM, ...(initial ?? {}) });
+    setBaseline(device ? deviceToForm(device) : { ...EMPTY_DEVICE_FORM, ...(initial ?? {}) });
+    setVersion(device?.updatedAt);
+    setConflict(undefined); setMoveConfirmed(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, device?.id]);
 
@@ -249,6 +259,7 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
       const outletId = form.connection === 'outlet' ? numberOrNull(form.outletId) : null;
       const portId = form.connection === 'port' ? numberOrNull(form.portId) : null;
       if (isEdit) {
+        base.expectedUpdatedAt = version;
         base.outletId = outletId;
         base.portId = portId;
         return (await api.patch<Device>(`/devices/${device!.id}`, normalizePayload(base))).data;
@@ -256,6 +267,7 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
       // Beim Anlegen null-Werte weglassen (CreateDeviceDto kennt für outletId kein null).
       if (outletId != null) base.outletId = outletId;
       if (portId != null) base.portId = portId;
+      if (reservationId != null) base.reservationId = reservationId;
       return (await api.post<Device>('/devices', normalizePayload(base))).data;
     },
     onSuccess: async (result) => {
@@ -274,15 +286,18 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
         qc.invalidateQueries({ queryKey: queryKeys.dashboard.stats }),
         ...[...touchedSwitches].map((id) => qc.invalidateQueries({ queryKey: queryKeys.ports.bySwitch(id) })),
       ]);
-      toast.success(`Gerät ${isEdit ? 'gespeichert' : 'angelegt'}.`);
+      toast.success(reservationId ? 'Gerät angelegt und Reservierung übernommen.' : `Gerät ${isEdit ? 'gespeichert' : 'angelegt'}.`);
       onSaved?.(result, { mode: isEdit ? 'edit' : 'create' });
       onClose();
     },
-    onError: (e) => {
+    onError: async (e) => {
       const msg = errorMessage(e);
       setError(msg);
       // Belegter Port (409) zusätzlich direkt am Port-Feld anzeigen.
       if (form.connection === 'port' && errorStatus(e) === 409) setPortError(msg);
+      if (device && errorStatus(e) === 409) {
+        try { const latest = (await api.get<Device>(`/devices/${device.id}`)).data; if (latest.updatedAt !== version) setConflict(latest); } catch { /* ursprünglichen Konflikt anzeigen */ }
+      }
     },
   });
 
@@ -293,6 +308,7 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
       setError('Name ist erforderlich.');
       return;
     }
+    if (purpose === 'move' && !moveConfirmed) { setError('Die Umzugsvorschau bitte prüfen und bewusst bestätigen.'); return; }
     if (form.connection === 'outlet' && form.outletId === '') {
       setError('Bitte eine Datendose wählen oder den Anschluss auf „keiner" stellen.');
       return;
@@ -312,13 +328,17 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
     <>
       <FormDialog
         open={open}
-        title={isEdit ? 'Gerät bearbeiten' : 'Neues Gerät'}
+        dirty={JSON.stringify(form) !== JSON.stringify(baseline)}
+        title={purpose === 'move' ? 'Gerät umziehen' : isEdit ? 'Gerät bearbeiten' : 'Neues Gerät'}
+        submitLabel={purpose === 'move' ? 'Umzug bestätigen' : 'Speichern'}
         onSubmit={submit}
         onCancel={onClose}
         loading={save.isPending}
         error={error}
       >
-        <Stack spacing={2} sx={{ mt: 1 }}>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            {purpose === 'move' && <Alert severity="info"><Typography>1. Zielraum und Anschluss wählen. Der Raum einer Datendose wird übernommen; „keiner“ trennt den bisherigen Anschluss.</Typography><Typography>2. Vorschau: {device?.room?.name ?? 'ohne Raum'} → {rooms?.find(r => String(r.id) === form.roomId)?.name ?? 'ohne Raum'} · {device?.outlet?.label ?? device?.port?.name ?? 'kein Anschluss'} → {form.connection === 'outlet' ? currentOutlet?.label ?? 'Dose wählen' : form.connection === 'port' ? ports?.find(p => String(p.id) === form.portId)?.name ?? 'Port wählen' : 'kein Anschluss'} · IP {device?.ipAddress ?? 'keine'} → {form.ipAddress || 'keine'}</Typography><FormControlLabel label="3. Zielanschluss und IP geprüft" control={<Checkbox checked={moveConfirmed} onChange={e => setMoveConfirmed(e.target.checked)} />} /></Alert>}
+            {conflict && <Alert severity="warning"><Typography>Aktueller Serverstand: {conflict.name} · {conflict.room?.name ?? 'ohne Raum'} · {conflict.ipAddress ?? 'keine IP'}</Typography>{(Object.keys(form) as (keyof DeviceFormValues)[]).filter(key => deviceToForm(conflict)[key] !== baseline[key]).map(key => <Typography key={key} variant="body2">{key}: Server {String(deviceToForm(conflict)[key]) || 'leer'} · Entwurf {String(form[key]) || 'leer'}</Typography>)}<Button onClick={() => { const latest = deviceToForm(conflict); const next = { ...latest }; for (const key of Object.keys(form) as (keyof DeviceFormValues)[]) if (form[key] !== baseline[key]) Object.assign(next, { [key]: form[key] }); setForm(next); setBaseline(latest); setVersion(conflict.updatedAt); setConflict(undefined); setError(undefined); setPortError(undefined); setMoveConfirmed(false); }}>Meine geänderten Felder nach Vergleich übernehmen</Button><Button onClick={() => { const latest = deviceToForm(conflict); setForm(latest); setBaseline(latest); setVersion(conflict.updatedAt); setConflict(undefined); setError(undefined); setPortError(undefined); }}>Serverstand laden und Entwurf verwerfen</Button></Alert>}
           <TextField
             label="Name"
             value={form.name}
@@ -435,7 +455,7 @@ export function DeviceFormDialog({ open, onClose, device, initial, onSaved }: De
                   // Raum der Datendose übernehmen (das Backend gleicht ihn ohnehin an).
                   patch({
                     outletId: id === '' ? '' : String(id),
-                    ...(o?.roomId != null ? { roomId: String(o.roomId) } : {}),
+                    roomId: o?.roomId != null ? String(o.roomId) : '',
                   });
                 }}
                 placeholder={form.roomId === '' ? 'alle Räume durchsuchen…' : 'Datendose im Raum suchen…'}

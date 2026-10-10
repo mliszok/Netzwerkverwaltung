@@ -1,3 +1,5 @@
+import { DocumentationModule } from './documentation/documentation.module';
+import { ResourcesModule } from './resources/resources.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
@@ -74,6 +76,8 @@ import { PrismaExceptionFilter } from './common/prisma/prisma-exception.filter';
     SearchModule,
     DashboardModule,
     ExportModule,
+    DocumentationModule,
+    ResourcesModule,
     IpamModule,
     ReachabilityModule,
     ImportModule,

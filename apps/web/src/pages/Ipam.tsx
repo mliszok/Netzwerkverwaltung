@@ -1,4 +1,5 @@
-import { Fragment, useDeferredValue, useMemo, useState } from 'react';
+import { Fragment, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -40,7 +41,7 @@ import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
 import { DeviceFormDialog, type DeviceFormValues } from '../components/device/DeviceFormDialog';
-import type { Device, IpReservation, Subnet, SubnetAddress, SubnetDetail } from '../types';
+import type { IpReservation, Subnet, SubnetAddress, SubnetDetail } from '../types';
 
 // Beschriftung des Adress-„Besitzers" in der Belegungs-/Konfliktliste.
 const kindLabel: Record<SubnetAddress['kind'], string> = {
@@ -98,6 +99,7 @@ function SubnetDetailRow({
       <QueryState query={q} inline>
         {(data) => (
           <>
+            <SavedViews scope="ipam-occupancy" fields={{}} />
             {data.conflicts.length > 0 && (
               <Alert severity="warning" sx={{ mb: 1 }}>
                 {data.conflicts.length} doppelt vergebene IP-Adresse(n):{' '}
@@ -114,7 +116,7 @@ function SubnetDetailRow({
                 Keine belegten Adressen in diesem Netz.
               </Typography>
             ) : (
-              <ScrollTable size="small" aria-label="Belegte Adressen">
+              <ScrollTable scope="ipam-occupancy" size="small" aria-label="Belegte Adressen">
                 <TableHead>
                   <TableRow>
                     <TableCell>IP-Adresse</TableCell>
@@ -204,6 +206,7 @@ function ReservationsCard({
           </Button>
         )}
       </Stack>
+      <SavedViews scope="ipam-reservations" fields={{}} />
       <Card>
         <CardContent>
           <QueryState query={q} inline>
@@ -223,7 +226,7 @@ function ReservationsCard({
                   }
                 />
               ) : (
-                <ScrollTable size="small" aria-label="IP-Reservierungen">
+                <ScrollTable scope="ipam-reservations" size="small" aria-label="IP-Reservierungen">
                   <TableHead>
                     <TableRow>
                       <TableCell>IP-Adresse</TableCell>
@@ -235,7 +238,7 @@ function ReservationsCard({
                   </TableHead>
                   <TableBody>
                     {reservations.map((r) => (
-                      <TableRow key={r.id} hover>
+                      <TableRow key={r.id} id={'reservation-' + r.id} hover>
                         <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>{r.ipAddress}</TableCell>
                         <TableCell>{r.hostname ?? '-'}</TableCell>
                         <TableCell>{r.description ?? '-'}</TableCell>
@@ -336,6 +339,7 @@ function ReservationsCard({
 }
 
 export function Ipam() {
+  const [params] = useSearchParams();
   const { canWrite, canDelete } = useRole();
   const q = useSubnets();
   const reservations = useIpReservations();
@@ -345,6 +349,13 @@ export function Ipam() {
   // Freitextsuche über die Subnetzliste (wie auf den übrigen Listenseiten) –
   // zugleich der Filterzustand, den eine gespeicherte Ansicht festhält.
   const [search, setSearch] = usePersistentState<string>('nv_search_ipam', '');
+  useEffect(() => {
+    const target = Number(params.get('subnet'));
+    if (Number.isSafeInteger(target) && target > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Suchtreffer öffnet das Subnetz
+      setOpen(target); setSearch('');
+    }
+  }, [params, setSearch]);
   const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(
     () =>
@@ -396,7 +407,6 @@ export function Ipam() {
     reservation: IpReservation;
     initial: Partial<DeviceFormValues>;
   } | null>(null);
-  const [releaseAsk, setReleaseAsk] = useState<{ reservation: IpReservation; device: Device } | null>(null);
 
   const actionItems: HeaderAction[] = canWrite
     ? [{ key: 'create', label: 'Neues Subnetz', icon: <AddIcon />, primary: true, onClick: () => crud.open() }]
@@ -445,7 +455,7 @@ export function Ipam() {
               ) : filtered.length === 0 ? (
                 <EmptyState variant="filtered" onResetFilter={() => setSearch('')} />
               ) : (
-                <ScrollTable size="small" aria-label="Subnetze">
+                <ScrollTable scope="ipam" size="small" aria-label="Subnetze">
                   <TableHead>
                     <TableRow>
                       <TableCell padding="checkbox" />
@@ -464,6 +474,7 @@ export function Ipam() {
                       return (
                         <Fragment key={s.id}>
                           <TableRow
+                            id={'subnet-' + s.id}
                             hover
                             sx={{ cursor: 'pointer' }}
                             onClick={() => setOpen((o) => (o === s.id ? null : s.id))}
@@ -621,29 +632,9 @@ export function Ipam() {
         open={deviceFrom != null}
         onClose={() => setDeviceFrom(null)}
         initial={deviceFrom?.initial}
-        onSaved={(device) => {
-          if (deviceFrom) setReleaseAsk({ reservation: deviceFrom.reservation, device });
-        }}
+        reservationId={deviceFrom?.reservation.id}
       />
-      <ConfirmDialog
-        open={releaseAsk != null}
-        title="Reservierung entfernen?"
-        message={
-          releaseAsk
-            ? `Das Gerät „${releaseAsk.device.name}" belegt jetzt ${releaseAsk.reservation.ipAddress}. Soll die Reservierung entfernt werden? Andernfalls bleibt sie als Konflikt („belegt") stehen.`
-            : ''
-        }
-        confirmLabel="Reservierung entfernen"
-        cancelLabel="Behalten"
-        loading={resCrud.isDeleting}
-        error={resCrud.deleteError}
-        onConfirm={async () => {
-          if (!releaseAsk) return;
-          await resCrud.remove(releaseAsk.reservation);
-          setReleaseAsk(null);
-        }}
-        onCancel={() => setReleaseAsk(null)}
-      />
+
     </Box>
   );
 }

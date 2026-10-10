@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
   Box,
@@ -31,6 +32,7 @@ import GridViewIcon from '@mui/icons-material/GridView';
 import TableRowsIcon from '@mui/icons-material/TableRows';
 import LanIcon from '@mui/icons-material/Lan';
 import { queryKeys, useDetail, useVlans } from '../api/queries';
+import { requestLeave } from '../lib/unsavedChanges';
 import { useRole } from '../lib/useRole';
 import { useRecentlyOpened } from '../lib/useRecentlyOpened';
 import { errorMessage, roomLabel } from '../lib/format';
@@ -41,6 +43,7 @@ import { SnmpConfigCard } from '../components/SnmpConfigCard';
 import { SwitchFormDialog } from '../components/SwitchFormDialog';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { PageHeader, type HeaderAction } from '../components/PageHeader';
+import { DocumentationCard } from '../components/DocumentationCard';
 import { QueryState } from '../components/QueryState';
 import { EntityLink } from '../components/EntityLink';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -139,6 +142,7 @@ function PortListExportDialog({ open, onClose, sw }: { open: boolean; onClose: (
 }
 
 function SwitchDetailView({ sw }: { sw: SwitchModel }) {
+  const qc = useQueryClient();
   const { canWrite: canEdit } = useRole();
   const theme = useTheme();
   // Schmal (Smartphone/kleines Tablet): Ports zuerst, Kopf auf eine Metazeile,
@@ -210,15 +214,17 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
 
   const setPort = useCallback(
     (pid: number | null) => {
-      setInternalPort(pid);
-      setSearchParams(
-        (p) => {
-          if (pid == null) p.delete(PORT_PARAM);
-          else p.set(PORT_PARAM, String(pid));
-          return p;
-        },
-        { replace: true },
-      );
+      requestLeave(() => {
+        setInternalPort(pid);
+        setSearchParams(
+          (p) => {
+            if (pid == null) p.delete(PORT_PARAM);
+            else p.set(PORT_PARAM, String(pid));
+            return p;
+          },
+          { replace: true },
+        );
+      });
     },
     [setSearchParams],
   );
@@ -325,6 +331,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
         '/export/switches/' + sw.id + '/cabinet.pdf',
         'schrankdokumentation-' + sw.hostname.replace(/[^\p{L}\p{N}._-]+/gu, '_') + '.pdf',
       );
+      await qc.invalidateQueries({ queryKey: ['documentation', 'switch', sw.id] });
     } catch (e) {
       toast.error('Schrankdokumentation fehlgeschlagen: ' + errorMessage(e));
     } finally {
@@ -505,6 +512,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
       <PortListExportDialog open={exportOpen} onClose={() => setExportOpen(false)} sw={sw} />
 
       {sections}
+      <DocumentationCard kind="switch" id={sw.id} />
 
       {canEdit && (
         <BulkPortDialog

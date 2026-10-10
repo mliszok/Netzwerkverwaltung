@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
+import { useUnsavedChanges } from '../../lib/unsavedChanges';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, MenuItem, Stack, TextField } from '@mui/material';
+import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
 import { api } from '../../api/client';
 import { errorMessage, errorStatus } from '../../lib/format';
@@ -41,12 +42,15 @@ export function PortEditor({ port, onSaved }: PortEditorProps) {
   const [error, setError] = useState<string>();
   const speedListId = `port-speed-options-${port.id}`;
 
-  const initial = toForm(port);
+  const [initial, setInitial] = useState(() => toForm(port));
+  const [version, setVersion] = useState(port.updatedAt);
+  const [conflict, setConflict] = useState<Port>();
   const dirty = (Object.keys(form) as (keyof PortEditForm)[]).some((k) => form[k] !== initial[k]);
 
   const save = useMutation({
     mutationFn: async () => {
       const body = {
+        expectedUpdatedAt: version,
         name: form.name.trim(),
         description: form.description.trim() === '' ? null : form.description.trim(),
         speed: form.speed.trim() === '' ? null : form.speed.trim(),
@@ -55,17 +59,28 @@ export function PortEditor({ port, onSaved }: PortEditorProps) {
       return (await api.patch<Port>(`/ports/${port.id}`, body)).data;
     },
     onSuccess: async (saved) => {
+      setInitial(toForm(saved));
+      setVersion(saved.updatedAt);
+      setForm(toForm(saved));
       await Promise.all(switchInvalidationKeys(port.switchId).map((k) => qc.invalidateQueries({ queryKey: k })));
       toast.success(`Port ${saved.name} gespeichert.`);
       setNameError(undefined);
       setError(undefined);
+      setConflict(undefined);
       onSaved?.(saved);
     },
-    onError: (e) => {
-      if (errorStatus(e) === 409) setNameError(errorMessage(e));
-      else setError(errorMessage(e));
+    onError: async (e) => {
+      if (errorStatus(e) === 409) {
+        try {
+          const current = (await api.get<Port>(`/ports/${port.id}`)).data;
+          if (current.updatedAt !== version) { setConflict(current); setError(errorMessage(e)); return; }
+        } catch { /* Ursprünglichen Konflikt anzeigen. */ }
+        setNameError(errorMessage(e));
+      } else setError(errorMessage(e));
     },
   });
+
+  useUnsavedChanges(dirty, 'Port ' + port.name, async () => { if (!form.name.trim()) throw new Error('Portname fehlt.'); await save.mutateAsync(); });
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -83,6 +98,19 @@ export function PortEditor({ port, onSaved }: PortEditorProps) {
   return (
     <Box component="form" onSubmit={submit} noValidate aria-label={`Port ${port.name} bearbeiten`}>
       <Stack spacing={1.5}>
+        {conflict && <Alert severity="warning">
+          <Typography variant="body2">Der Port wurde inzwischen geändert. Vergleiche den aktuellen Stand mit deinem Entwurf.</Typography>
+          {(Object.keys(form) as (keyof PortEditForm)[]).filter(key => toForm(conflict)[key] !== form[key]).map(key => <Typography key={key} variant="body2">{({ name: 'Name', description: 'Beschreibung', speed: 'Geschwindigkeit', duplex: 'Duplex' })[key]}: Server „{toForm(conflict)[key] || 'leer'}“ · Entwurf „{form[key] || 'leer'}“</Typography>)}
+          <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', mt: 1 }} spacing={1}>
+            <Button onClick={() => {
+              const current = toForm(conflict);
+              const merged = { ...current };
+              for (const key of Object.keys(form) as (keyof PortEditForm)[]) if (form[key] !== initial[key]) merged[key] = form[key];
+              setInitial(current); setForm(merged); setVersion(conflict.updatedAt); setConflict(undefined); setError(undefined);
+            }}>Eigene Änderungen auf aktuellen Stand übertragen</Button>
+            <Button onClick={() => { setInitial(toForm(conflict)); setForm(toForm(conflict)); setVersion(conflict.updatedAt); setConflict(undefined); setError(undefined); }}>Serverstand laden</Button>
+          </Stack>
+        </Alert>}
         {error && (
           <Alert severity="error" onClose={() => setError(undefined)}>
             {error}
@@ -153,7 +181,7 @@ export function PortEditor({ port, onSaved }: PortEditorProps) {
               size="small"
               type="button"
               onClick={() => {
-                setForm(toForm(port));
+                setForm(initial);
                 setNameError(undefined);
                 setError(undefined);
               }}
@@ -166,7 +194,7 @@ export function PortEditor({ port, onSaved }: PortEditorProps) {
             type="submit"
             variant="contained"
             startIcon={<SaveIcon />}
-            disabled={!dirty || save.isPending}
+            disabled={!dirty || save.isPending || !!conflict}
           >
             {save.isPending ? 'Speichere …' : 'Speichern'}
           </Button>

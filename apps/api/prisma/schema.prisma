@@ -27,9 +27,16 @@ model User {
   passwordHash       String
   role               Role            @default(READER)
   refreshToken       String? // gehashter aktueller Refresh-Token
+  mfaSecretEnc       String?
+  mfaPendingEnc      String?
+  mfaRecoveryHashes String[] @default([])
+  mfaLastCounter     Int?
+  oidcIssuer         String?
+  oidcSubject        String?
   lastLoginAt        DateTime? // Zeitpunkt des letzten erfolgreichen Logins (null = noch nie)
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
+  documentationChecks DocumentationRecord[]
   auditLogs          AuditLog[]
   tenants            UserTenant[]
   patchPlans         PatchPlan[]
@@ -40,6 +47,7 @@ model User {
   defaultTenantId    Int?
 
   @@index([defaultTenantId])
+  @@unique([oidcIssuer, oidcSubject])
 }
 
 // ---------------------------------------------------------------------------
@@ -81,7 +89,12 @@ model Tenant {
   snmpDefault          SnmpDefault?
   auditLogs            AuditLog[]
   ipReservations       IpReservation[]
+  documentationRecords DocumentationRecord[]
+  documentationEvents DocumentationEvent[]
+  walkthroughDrafts WalkthroughDraft[]
   savedViews           SavedView[]
+  objectResources      ObjectResource[]
+  issueWorkflows       IssueWorkflow[]
 }
 
 // n:m – welche Benutzer auf welche Mandanten zugreifen duerfen.
@@ -152,6 +165,7 @@ model Room {
   tenant      Tenant   @relation(fields: [tenantId], references: [id])
   tenantId    Int
   racks       Rack[]
+  walkthroughDrafts WalkthroughDraft[]
   outlets     Outlet[]
   devices     Device[]
   createdAt   DateTime @default(now())
@@ -643,6 +657,7 @@ model PatchPlan {
   createdById   Int?
   approvedAt    DateTime?
   implementedAt DateTime?
+  completionNote String?
   items         PatchPlanItem[]
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
@@ -779,4 +794,92 @@ model SavedView {
   // Ein Name je Benutzer, Mandant und Seite.
   @@unique([userId, tenantId, scope, name])
   @@index([tenantId])
+}
+
+// Prüfstand und PDF-Stand bleiben unabhängig von der Audit-Aufbewahrungsfrist erhalten.
+model DocumentationRecord {
+  id Int @id @default(autoincrement())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind String
+  objectId Int
+  checkedAt DateTime?
+  checkedById Int?
+  checkedBy User? @relation(fields: [checkedById], references: [id], onDelete: SetNull)
+  checkedFingerprint String?
+  exportedAt DateTime?
+  exportedFingerprint String?
+  note String?
+  @@unique([tenantId, kind, objectId])
+  @@index([checkedById])
+}
+model MaintenanceRecord {
+  key String @id
+  value Json
+  updatedAt DateTime @updatedAt
+}
+
+// Append-only Prüfhistorie. Namen bleiben nach Benutzer-/Objektlöschung lesbar.
+model DocumentationEvent {
+  id Int @id @default(autoincrement())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind String
+  objectId Int
+  objectName String
+  checkedAt DateTime @default(now())
+  checkedByName String?
+  fingerprint String
+  note String?
+  @@index([tenantId, kind, objectId, checkedAt])
+}
+
+// Ein gemeinsamer, versionsgeschützter Zwischenstand pro Raum.
+model WalkthroughDraft {
+  id Int @id @default(autoincrement())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  roomId Int
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  fingerprint String
+  state Json
+  updatedAt DateTime @updatedAt
+  @@unique([tenantId, roomId])
+}
+
+// Ergänzende Fachdaten: Anhänge, Kabeldaten und deklarierte Abgleichquellen.
+model ObjectResource {
+  id Int @id @default(autoincrement())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind String
+  objectId Int
+  category String
+  name String
+  contentType String?
+  content String?
+  data Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([tenantId, kind, objectId, category])
+}
+
+model IssueWorkflow {
+  id Int @id @default(autoincrement())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key String
+  assigneeEmail String?
+  reason String?
+  deferredUntil DateTime?
+  updatedAt DateTime @updatedAt
+  @@unique([tenantId, key])
+}
+
+model SsoLoginState {
+  stateHash String @id
+  verifierEnc String
+  nonce String
+  browserHash String
+  expiresAt DateTime
 }

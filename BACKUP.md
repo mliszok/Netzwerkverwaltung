@@ -74,7 +74,10 @@ backup.json                 alle Datensätze des Mandanten (Schema-Version 1)
 photos/rack-<rackId>.<ext>  je ein Rack-Foto, Endung aus dem gespeicherten Bildtyp
 ```
 
-`backup.json` ist inhaltlich unverändert gegenüber den früheren reinen JSON-Sicherungen.
+Das Format bleibt rückwärtskompatibel zu älteren JSON-Sicherungen. Version 1.56
+ergänzt Prüfstände und Prüfereignisse, Raumbegehungszwischenstände, gespeicherte
+Ansichten, Anhänge, Kabelmetadaten, Abgleichquellen, Hinweiszuständigkeiten und
+Mandanteneinstellungen einschließlich Scanzeitplan und Patchplanung.
 
 - **Exportieren:** Mandant wählen → *Exportieren* → lädt das Archiv herunter.
   Enthält Standorte, Racks (inkl. Rack-Geräte/Kategorien und **Rack-Fotos**), VLANs, Subnetze,
@@ -92,6 +95,25 @@ photos/rack-<rackId>.<ext>  je ein Rack-Foto, Endung aus dem gespeicherten Bildt
   Ein Archiv **ohne** `photos/` ist gültig; Fotos zu unbekannten Racks und übersprungene
   Archiv-Einträge werden in der Vorschau bzw. im Ergebnis gemeldet, brechen den Import aber
   nicht ab.
+
+Zusätzliche Regeln ab Version 1.56:
+
+- Export von Datensätzen und Rack-Fotos liest einen gemeinsamen Datenbankstand.
+- Prüfzeitpunkte, Bemerkungen und fachliche Fingerabdrücke bleiben erhalten.
+  Neue technische IDs erzeugen allein keinen Änderungsbedarf. Prüfereignisse
+  gelöschter Objekte bleiben als historische Einträge erhalten.
+- Begehungspositionen und Ansichtsfilter erhalten die neuen Objekt-IDs.
+  Gespeicherte Ansichten gehören anschließend dem importierenden Benutzer.
+- Zuständigkeiten bleiben für vorhandene Administratoren erhalten. Andere
+  Benutzer benötigen zunächst Zugriff auf den neuen Mandanten; ihre Zuordnung
+  wird nicht automatisch übertragen. Hinweise auf nicht gesicherte Scans entfallen.
+- SNMP-Zugangsdaten, Benutzer, MFA-/SSO-Geheimnisse und allgemeine Auditdaten
+  gehören zur vollständigen Systemsicherung. Der Mandantenimport richtet sie
+  nicht ein; benötigte Zugangsdaten danach neu konfigurieren.
+- Anhänge sind pro Datei auf 2 MB beschränkt. Der Browserimport verarbeitet
+  Archive bis 64 MB. Für größere Bestände die oben beschriebenen Backupskripte
+  und PostgreSQL-Wiederherstellung verwenden. Verschlüsselungsschlüssel und
+  Konfiguration sowie Rack-Fotos zusätzlich sichern.
 
 **Grenzen und Prüfungen beim Import** (Schutz vor präparierten Archiven):
 

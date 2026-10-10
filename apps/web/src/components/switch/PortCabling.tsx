@@ -1,16 +1,31 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, Checkbox, Divider, FormControlLabel, Stack, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  Divider,
+  FormControlLabel,
+  MenuItem,
+  Stack,
+  Switch,
+  TextField,
+  Typography,
+} from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import { api } from '../../api/client';
+import { useUnsavedChanges } from '../../lib/unsavedChanges';
 import { queryKeys, useDetail, useDevices, useOutlets, usePatchPanels, useSwitches } from '../../api/queries';
 import { chainIcons, panelPortPath } from '../../lib/chain';
 import { errorMessage } from '../../lib/format';
+import { DEVICE_TYPES } from '../../lib/labels';
 import { useCurrentTenant } from '../../store/tenant';
 import { EntitySelect } from '../EntitySelect';
 import { EntityLink } from '../EntityLink';
-import type { PatchPanel, Port, SwitchModel } from '../../types';
+import type { DeviceType, PatchPanel, Port, SwitchModel } from '../../types';
 import { PatchPlanAddDialog } from './PatchPlanAddDialog';
 import { switchInvalidationKeys } from './portUtils';
 
@@ -122,6 +137,12 @@ export function PortCabling({ port, sw }: PortCablingProps) {
   const [targetSwitchId, setTargetSwitchId] = useState<number | ''>('');
   const [targetPortId, setTargetPortId] = useState<number | ''>('');
   const [deviceId, setDeviceId] = useState<number | ''>('');
+  const [directDeviceOpen, setDirectDeviceOpen] = useState(!!port.device);
+  const [createDeviceOpen, setCreateDeviceOpen] = useState(false);
+  const [deviceName, setDeviceName] = useState('');
+  const [deviceType, setDeviceType] = useState<DeviceType | ''>('');
+  const directDeviceHintId = useId();
+  const directDeviceFieldsId = useId();
   const [planOpen, setPlanOpen] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -135,7 +156,7 @@ export function PortCabling({ port, sw }: PortCablingProps) {
   const needs: Record<LazyList, boolean> = {
     panels: !pp && !panelBlockedBy,
     outlets: !!pp && !pp.linkedPanelPort && !pp.outlet,
-    devices: !port.device && !deviceBlockedBy,
+    devices: directDeviceOpen && !createDeviceOpen && !port.device && !deviceBlockedBy,
     switches: !port.linkedPort && !directBlocked,
   };
   // … und erst laden, wenn der Benutzer das Feld ansteuert.
@@ -172,11 +193,22 @@ export function PortCabling({ port, sw }: PortCablingProps) {
     await Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: k })));
   };
 
+  const resetDeviceFields = () => {
+    setDeviceId('');
+    setCreateDeviceOpen(false);
+    setDeviceName('');
+    setDeviceType('');
+  };
+
   const linkDirect = useMutation({
     mutationFn: async (target: number | null) =>
       (await api.patch(`/ports/${port.id}/direct-link`, { targetPortId: target })).data,
-    onSuccess: async () => {
+    onSuccess: async (_, target) => {
       await invalidate();
+      if (target != null) {
+        setDirectDeviceOpen(false);
+        resetDeviceFields();
+      }
       setTargetSwitchId('');
       setTargetPortId('');
       setError(undefined);
@@ -186,8 +218,12 @@ export function PortCabling({ port, sw }: PortCablingProps) {
   const linkPanel = useMutation({
     mutationFn: async (patchPanelPortId: number | null) =>
       (await api.patch(`/ports/${port.id}`, { patchPanelPortId })).data,
-    onSuccess: async () => {
+    onSuccess: async (_, patchPanelPortId) => {
       await invalidate();
+      if (patchPanelPortId != null) {
+        setDirectDeviceOpen(false);
+        resetDeviceFields();
+      }
       setPanelId('');
       setPpPortId('');
       setError(undefined);
@@ -210,13 +246,42 @@ export function PortCabling({ port, sw }: PortCablingProps) {
       (await api.patch(`/devices/${devId}`, { portId })).data,
     onSuccess: async () => {
       await invalidate();
-      setDeviceId('');
+      resetDeviceFields();
+      setDirectDeviceOpen(true);
       setError(undefined);
     },
     onError: (e) => setError(errorMessage(e)),
   });
 
-  const busy = linkDirect.isPending || linkPanel.isPending || linkOutlet.isPending || linkDevice.isPending;
+  const createDevice = useMutation({
+    mutationFn: async () => {
+      if (!directDeviceOpen || deviceBlockedBy || port.device)
+        throw new Error('Dieser Port ist nicht für einen Direktanschluss frei.');
+      const name = deviceName.trim();
+      if (!name || !deviceType) throw new Error('Name und Gerätetyp sind erforderlich.');
+      return (await api.post('/devices', { name, type: deviceType, status: 'ACTIVE', portId: port.id })).data;
+    },
+    onSuccess: async () => {
+      await invalidate();
+      resetDeviceFields();
+      setDirectDeviceOpen(true);
+      setError(undefined);
+    },
+    onError: (e) => setError(errorMessage(e)),
+  });
+
+  const busy =
+    linkDirect.isPending ||
+    linkPanel.isPending ||
+    linkOutlet.isPending ||
+    linkDevice.isPending ||
+    createDevice.isPending;
+  useUnsavedChanges(createDeviceOpen && (!!deviceName || !!deviceType), 'Direkt angeschlossenes Gerät', () => createDevice.mutateAsync());
+
+  const deviceOptions = (devices ?? [])
+    .filter((d) => d.outletId == null && (d.portId == null || d.portId === port.id))
+    .map((d) => ({ id: d.id, label: d.name, sub: d.ipAddress ?? undefined, group: d.room?.name ?? 'Ohne Raum' }));
+  const selectedDeviceId = deviceOptions.some((d) => d.id === deviceId) ? deviceId : '';
 
   // Freie Patchfeld-Ports des gewählten Patchfelds (ohne Switch-Port und ohne Strecke).
   const freePanelPorts = (panel?.ports ?? []).filter((p) => !p.switchPort && !p.linkedPanelPortId);
@@ -445,7 +510,37 @@ export function PortCabling({ port, sw }: PortCablingProps) {
       <Divider />
 
       {/* --- Endgerät (direkt) ------------------------------------------ */}
-      <SectionTitle icon={chainIcons.device}>Endgerät (direkt am Port)</SectionTitle>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+        <SectionTitle icon={chainIcons.device}>Endgerät direkt am Port</SectionTitle>
+        <Switch
+          size="small"
+          checked={directDeviceOpen && !deviceBlockedBy}
+          disabled={busy || !!deviceBlockedBy}
+          onChange={(_, checked) => {
+            setDirectDeviceOpen(checked);
+            resetDeviceFields();
+            setError(undefined);
+          }}
+          slotProps={{
+            input: {
+              'aria-label': 'Felder für ein direkt angeschlossenes Endgerät anzeigen',
+              'aria-controls': directDeviceFieldsId,
+              'aria-describedby': directDeviceHintId,
+            },
+          }}
+        />
+      </Box>
+      <Typography id={directDeviceHintId} variant="caption" sx={{ color: 'text.secondary' }}>
+        {deviceBlockedBy === 'Patchfeld'
+          ? 'Direktanschluss nach Trennen des Patchfelds verfügbar.'
+          : deviceBlockedBy === 'Uplink'
+            ? 'Für einen Direktanschluss zuerst den Uplink trennen.'
+            : port.device
+              ? 'Endgerät verbunden. Trennen erfolgt über „Trennen“.'
+              : directDeviceOpen
+                ? 'Vorhandenes Endgerät auswählen oder neu anlegen.'
+                : 'Zum direkten Anschluss einschalten.'}
+      </Typography>
       {port.device ? (
         <Connected
           icon={chainIcons.device}
@@ -456,43 +551,101 @@ export function PortCabling({ port, sw }: PortCablingProps) {
           <EntityLink to={`/devices/${port.device.id}`}>{port.device.name}</EntityLink>
           {port.device.ipAddress ? ` · ${port.device.ipAddress}` : ''}
         </Connected>
-      ) : deviceBlockedBy ? (
-        <Alert severity="info" icon={false} sx={{ py: 0.5 }}>
-          {deviceBlockedBy === 'Patchfeld'
-            ? 'Dieser Port ist über ein Patchfeld verkabelt – Endgeräte werden dort an der Datendose angeschlossen. Ein direkter Anschluss ist erst nach dem Trennen des Patchfelds möglich.'
-            : 'Dieser Port ist direkt mit einem anderen Netzwerkknoten verbunden. Für ein Endgerät zuerst den Uplink trennen.'}
-        </Alert>
-      ) : (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Box sx={{ flex: 1 }}>
+      ) : null}
+      <Box id={directDeviceFieldsId} hidden={!directDeviceOpen || !!deviceBlockedBy || !!port.device}>
+        {createDeviceOpen ? (
+          <Stack
+            spacing={1.5}
+            component="form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy) createDevice.mutate();
+            }}
+          >
+            <TextField
+              size="small"
+              label="Name"
+              required
+              value={deviceName}
+              disabled={busy}
+              onChange={(event) => setDeviceName(event.target.value)}
+              slotProps={{ htmlInput: { maxLength: 100 } }}
+            />
+            <TextField
+              size="small"
+              select
+              label="Gerätetyp"
+              required
+              value={deviceType}
+              disabled={busy}
+              onChange={(event) => setDeviceType(event.target.value as DeviceType)}
+            >
+              {DEVICE_TYPES.map((type) => (
+                <MenuItem key={type.value} value={type.value}>
+                  {type.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, justifyContent: 'space-between' }}>
+              <Button
+                size="small"
+                disabled={busy}
+                onClick={() => {
+                  setCreateDeviceOpen(false);
+                  setError(undefined);
+                }}
+              >
+                Zurück zur Auswahl
+              </Button>
+              <Button
+                size="small"
+                variant="contained"
+                type="submit"
+                disabled={busy || !deviceName.trim() || deviceType === ''}
+              >
+                Anlegen und verbinden
+              </Button>
+            </Stack>
+          </Stack>
+        ) : (
+          <Stack spacing={1.5}>
             {/* Geräte an einer Datendose sind bereits strukturiert verbunden und stehen für den Direktanschluss nicht zur Verfügung. */}
             <LazyField list="devices" onActivate={activate}>
               <EntitySelect
-                label="Gerät"
-                value={deviceId}
+                label="Endgerät auswählen"
+                required
+                disabled={busy}
+                value={selectedDeviceId}
                 onChange={setDeviceId}
                 placeholder="suchen …"
-                options={(devices ?? [])
-                  .filter((d) => d.outletId == null && (d.portId == null || d.portId === port.id))
-                  .map((d) => ({
-                    id: d.id,
-                    label: d.name,
-                    sub: d.ipAddress ?? undefined,
-                    group: d.room?.name ?? 'Ohne Raum',
-                  }))}
+                options={deviceOptions}
               />
             </LazyField>
-          </Box>
-          <Button
-            size="small"
-            variant="contained"
-            disabled={busy || deviceId === ''}
-            onClick={() => linkDevice.mutate({ devId: Number(deviceId), portId: port.id })}
-          >
-            Anschließen
-          </Button>
-        </Box>
-      )}
+            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, justifyContent: 'space-between' }}>
+              <Button
+                size="small"
+                startIcon={<AddIcon />}
+                disabled={busy}
+                onClick={() => {
+                  setCreateDeviceOpen(true);
+                  setDeviceId('');
+                  setError(undefined);
+                }}
+              >
+                Neues Endgerät
+              </Button>
+              <Button
+                size="small"
+                variant="contained"
+                disabled={busy || selectedDeviceId === '' || !!deviceBlockedBy || !directDeviceOpen}
+                onClick={() => linkDevice.mutate({ devId: Number(selectedDeviceId), portId: port.id })}
+              >
+                Verbinden
+              </Button>
+            </Stack>
+          </Stack>
+        )}
+      </Box>
 
       <Divider />
 

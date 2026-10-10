@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Global,
@@ -87,7 +88,13 @@ export class AuditService {
     });
   }
 
-  findAll(filter: { objectType?: string; objectId?: string; take?: number }) {
+  findAll(filter: { objectType?: string; objectId?: string; take?: number; beforeId?: number; from?: string; to?: string; userId?: number; action?: string; q?: string }) {
+    const parseDate = (value?: string) => {
+      if (!value) return undefined;
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) throw new BadRequestException('Ungültiger Zeitraum.');
+      return date;
+    };
     // Mandantentrennung: ist ein Mandant aktiv, nur dessen Historie zeigen.
     // Ohne aktive Auswahl (Admin) bleibt die mandantenübergreifende Sicht.
     const tenantId = this.tenant.tenantId;
@@ -95,9 +102,14 @@ export class AuditService {
       where: {
         objectType: filter.objectType,
         objectId: filter.objectId,
+        id: filter.beforeId ? { lt: filter.beforeId } : undefined,
+        userId: filter.userId,
+        action: filter.action || undefined,
+        createdAt: { gte: parseDate(filter.from), lte: parseDate(filter.to) },
+        ...(filter.q ? { OR: [{ objectType: { contains: filter.q.slice(0, 200), mode: 'insensitive' as const } }, { objectId: { contains: filter.q.slice(0, 200) } }, { user: { name: { contains: filter.q.slice(0, 200), mode: 'insensitive' as const } } }, { newValue: { path: ['name'], string_contains: filter.q.slice(0, 200) } }, { oldValue: { path: ['name'], string_contains: filter.q.slice(0, 200) } }, { newValue: { path: ['hostname'], string_contains: filter.q.slice(0, 200) } }, { oldValue: { path: ['hostname'], string_contains: filter.q.slice(0, 200) } }] } : {}),
         ...(tenantId != null ? { tenantId } : {}),
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { id: 'desc' },
       take: Math.min(Math.max(filter.take ?? DEFAULT_TAKE, 1), MAX_TAKE),
       include: { user: { select: { id: true, name: true, email: true } } },
     });
@@ -180,8 +192,14 @@ class AuditController {
     @Query('objectId') objectId?: string,
     // ParseIntPipe: nicht-numerische Werte -> 400 statt NaN; Begrenzung im Service.
     @Query('take', new ParseIntPipe({ optional: true })) take?: number,
+    @Query('beforeId', new ParseIntPipe({ optional: true })) beforeId?: number,
+    @Query('userId', new ParseIntPipe({ optional: true })) userId?: number,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('action') action?: string,
+    @Query('q') q?: string,
   ) {
-    return this.svc.findAll({ objectType, objectId, take });
+    return this.svc.findAll({ objectType, objectId, take, beforeId, userId, from, to, action, q });
   }
 
   // Status der Aufbewahrung (Retention, Anzahl, ältester Eintrag, letzter Purge)

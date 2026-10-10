@@ -1,0 +1,11 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Alert, Button, Checkbox, Dialog, DialogTitle, DialogContent, DialogActions, FormControlLabel, Stack, Typography } from '@mui/material';
+import { useRacks } from '../api/queries';
+import { downloadExport } from '../lib/download';
+import { errorMessage, roomLabel } from '../lib/format';
+export function CabinetBundleDialog({ initialIds, label = 'Schrank-PDF erstellen' }: { initialIds?: number[]; label?: string }) {
+  const [open, setOpen] = useState(false); const [ids, setIds] = useState<number[]>([]); const [busy, setBusy] = useState(false); const [error, setError] = useState<string>(); const racks = useRacks({ enabled: open }); const qc = useQueryClient();
+  const download = async () => { setBusy(true); setError(undefined); try { await downloadExport('/export/racks/cabinet.pdf?rackIds=' + ids.join(','), 'schrankdokumentation.pdf'); await qc.invalidateQueries({ queryKey: ['documentation'] }); setOpen(false); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); } };
+  return <><Button onClick={() => { setIds(initialIds ?? []); setOpen(true); }}> {label} </Button><Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm"><DialogTitle>Schrankdokumentation als PDF</DialogTitle><DialogContent><Typography variant="body2" sx={{ mb: 2 }}>Übersicht, Prüfstand und vollständige Portlisten aller Switches. Bis zu 20 Schränke in einem PDF.</Typography>{error && <Alert severity="error">{error}</Alert>}{racks.isError && <Alert severity="error">{errorMessage(racks.error)}</Alert>}<Stack>{racks.data?.map((rack) => <FormControlLabel key={rack.id} control={<Checkbox checked={ids.includes(rack.id)} disabled={busy || (!ids.includes(rack.id) && ids.length >= 20)} onChange={(e) => setIds(e.target.checked ? [...ids, rack.id] : ids.filter((id) => id !== rack.id))} />} label={rack.name + ' · ' + (rack.room ? roomLabel(rack.room) : 'ohne Raum')} />)}</Stack></DialogContent><DialogActions><Button disabled={busy} onClick={() => setOpen(false)}>Abbrechen</Button><Button variant="contained" disabled={busy || !ids.length} onClick={() => void download()}>{busy ? 'Erstelle …' : 'PDF herunterladen'}</Button></DialogActions></Dialog></>;
+}

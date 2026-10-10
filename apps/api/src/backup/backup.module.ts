@@ -26,6 +26,8 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { NoAudit } from '../common/decorators/no-audit.decorator';
+import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
+import { checkViewState, isSavedViewScope, normalizeViewName } from '../saved-views/saved-view-validation';
 import { MetricsService } from '../common/metrics/metrics.service';
 import { SUPPORTED_BACKUP_VERSION, validateBackupDocument, type BackupIssue } from './backup-validation';
 import {
@@ -67,16 +69,29 @@ type Row = Record<string, any>;
 // Zähler für Vorschau und Import-Ergebnis (das Frontend zeigt diese Schlüssel).
 const COUNT_KEYS = [
   'sites',
+  'buildings',
+  'floors',
+  'rooms',
   'racks',
   'vlans',
   'subnets',
   'switches',
   'ports',
   'patchPanels',
+  'patchPanelPorts',
   'outlets',
   'devices',
   'rackDevices',
+  'rackDeviceCategories',
+  'patchPlans',
+  'patchPlanItems',
   'ipReservations',
+  'documentationRecords',
+  'documentationEvents',
+  'walkthroughDrafts',
+  'savedViews',
+  'objectResources',
+  'issueWorkflows',
 ] as const;
 
 function countLists(doc: Row): Record<(typeof COUNT_KEYS)[number], number> {
@@ -104,9 +119,15 @@ export class BackupService {
   private readonly logger = new Logger(BackupService.name);
 
   constructor(private prisma: PrismaService) {}
+  async exportOutcome(tenantId: number, status: 'DONE' | 'FAILED') {
+    try {
+      const value = { status, at: new Date().toISOString() };
+      await this.prisma.maintenanceRecord.upsert({ where: { key: 'backup:tenant:' + tenantId }, create: { key: 'backup:tenant:' + tenantId, value }, update: { value } });
+    } catch { this.logger.warn('Sicherungsstatus konnte nicht gespeichert werden.'); }
+  }
 
-  async export(tenantId: number) {
-    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
+  async export(tenantId: number, db: Prisma.TransactionClient | PrismaService = this.prisma) {
+    const tenant = await db.tenant.findUnique({ where: { id: tenantId } });
     if (!tenant) throw new NotFoundException('Mandant nicht gefunden');
 
     const [
@@ -129,34 +150,47 @@ export class BackupService {
       rackDeviceCategories,
       rackDevices,
       ipReservations,
+      documentationRecords,
+      documentationEvents,
+      walkthroughDrafts,
+      savedViews,
+      objectResources,
+      issueWorkflows,
     ] = await Promise.all([
-      this.prisma.site.findMany({ where: { tenantId } }),
-      this.prisma.building.findMany({ where: { tenantId } }),
-      this.prisma.floor.findMany({ where: { tenantId } }),
-      this.prisma.room.findMany({ where: { tenantId } }),
-      this.prisma.rack.findMany({ where: { tenantId } }),
-      this.prisma.vlan.findMany({ where: { tenantId } }),
-      this.prisma.subnet.findMany({ where: { tenantId } }),
+      db.site.findMany({ where: { tenantId } }),
+      db.building.findMany({ where: { tenantId } }),
+      db.floor.findMany({ where: { tenantId } }),
+      db.room.findMany({ where: { tenantId } }),
+      db.rack.findMany({ where: { tenantId } }),
+      db.vlan.findMany({ where: { tenantId } }),
+      db.subnet.findMany({ where: { tenantId } }),
       // SNMP-Secrets (*Enc) werden bereits global per Prisma-`omit` entfernt.
-      this.prisma.switch.findMany({ where: { tenantId } }),
-      this.prisma.port.findMany({ where: { switch: { tenantId } } }),
-      this.prisma.portTaggedVlan.findMany({ where: { port: { switch: { tenantId } } } }),
-      this.prisma.patchPanel.findMany({ where: { tenantId } }),
-      this.prisma.patchPanelPort.findMany({ where: { patchPanel: { tenantId } } }),
-      this.prisma.outlet.findMany({ where: { tenantId } }),
-      this.prisma.device.findMany({ where: { tenantId } }),
-      this.prisma.patchPlan.findMany({ where: { tenantId } }),
+      db.switch.findMany({ where: { tenantId } }),
+      db.port.findMany({ where: { switch: { tenantId } } }),
+      db.portTaggedVlan.findMany({ where: { port: { switch: { tenantId } } } }),
+      db.patchPanel.findMany({ where: { tenantId } }),
+      db.patchPanelPort.findMany({ where: { patchPanel: { tenantId } } }),
+      db.outlet.findMany({ where: { tenantId } }),
+      db.device.findMany({ where: { tenantId } }),
+      db.patchPlan.findMany({ where: { tenantId } }),
       // doneById bleibt draußen: Benutzer sind nicht Teil des Mandanten-Backups (doneAt reicht als Häkchen).
-      this.prisma.patchPlanItem.findMany({ where: { plan: { tenantId } }, omit: { doneById: true } }),
-      this.prisma.rackDeviceCategory.findMany({ where: { tenantId } }),
-      this.prisma.rackDevice.findMany({ where: { tenantId } }),
-      this.prisma.ipReservation.findMany({ where: { tenantId } }),
+      db.patchPlanItem.findMany({ where: { plan: { tenantId } }, omit: { doneById: true } }),
+      db.rackDeviceCategory.findMany({ where: { tenantId } }),
+      db.rackDevice.findMany({ where: { tenantId } }),
+      db.ipReservation.findMany({ where: { tenantId } }),
+      db.documentationRecord.findMany({ where: { tenantId } }),
+      db.documentationEvent.findMany({ where: { tenantId } }),
+      db.walkthroughDraft.findMany({ where: { tenantId } }),
+      db.savedView.findMany({ where: { tenantId }, select: { scope: true, name: true, state: true, user: { select: { name: true } } } }),
+      db.objectResource.findMany({ where: { tenantId } }),
+      db.issueWorkflow.findMany({ where: { tenantId } }),
     ]);
 
+    const current: Record<string, Set<number>> = { room: new Set(rooms.map(x => x.id)), rack: new Set(racks.map(x => x.id)), switch: new Set(switches.map(x => x.id)), device: new Set(devices.map(x => x.id)), outlet: new Set(outlets.map(x => x.id)), patchpanel: new Set(patchPanels.map(x => x.id)), port: new Set(ports.map(x => x.id)), panelport: new Set(patchPanelPorts.map(x => x.id)), tenant: new Set([tenantId]) };
     return {
       version: SUPPORTED_BACKUP_VERSION,
       exportedAt: new Date().toISOString(),
-      tenant: { name: tenant.name, patchPlanningEnabled: tenant.patchPlanningEnabled },
+      tenant: { name: tenant.name, patchPlanningEnabled: tenant.patchPlanningEnabled, topologyScanEnabled: tenant.topologyScanEnabled, topologyScanInterval: tenant.topologyScanInterval },
       sites,
       buildings,
       floors,
@@ -176,6 +210,12 @@ export class BackupService {
       rackDeviceCategories,
       rackDevices,
       ipReservations,
+      documentationRecords: documentationRecords.filter(r => current[r.kind]?.has(r.objectId)),
+      documentationEvents,
+      walkthroughDrafts,
+      savedViews,
+      objectResources: objectResources.filter(r => current[r.kind]?.has(r.objectId)),
+      issueWorkflows,
     };
   }
 
@@ -184,11 +224,10 @@ export class BackupService {
    * Fotos ohne erkennbaren Bildtyp werden übersprungen (Altbestand).
    */
   async exportArchive(tenantId: number) {
-    const doc = await this.export(tenantId);
-    const stored = await this.prisma.rackPhoto.findMany({
-      where: { rack: { tenantId } },
-      select: { rackId: true, mimeType: true, data: true },
-    });
+    const { doc, stored } = await this.prisma.$transaction(async tx => ({
+      doc: await this.export(tenantId, tx),
+      stored: await tx.rackPhoto.findMany({ where: { rack: { tenantId } }, select: { rackId: true, mimeType: true, data: true } }),
+    }), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 });
     const photos: BackupPhoto[] = [];
     for (const p of stored) {
       const mimeType = toImageType(p.mimeType);
@@ -219,6 +258,10 @@ export class BackupService {
     const racks = rackIdsOf(d);
     const assignable = photos.filter((p) => racks.has(p.rackId)).length;
     const hints = [...notes];
+    if (d.documentationRecords?.length) hints.push('Prüfzeitpunkte und Bemerkungen werden erhalten; globale Benutzer-IDs werden nicht übernommen.');
+    if (d.savedViews?.length) hints.push('Gespeicherte Ansichten werden dem importierenden Benutzer zugeordnet.');
+    if (d.issueWorkflows?.length) hints.push('Zuständigkeiten bleiben nur für vorhandene Administratoren erhalten. Hinweise auf nicht mitgesicherte Scans werden ausgelassen.');
+    hints.push('SNMP-Geheimnisse, Benutzer, MFA-/SSO-Geheimnisse und allgemeine Auditdaten werden nicht übernommen. Nach dem Import Zugangsdaten neu einrichten.');
     if (photos.length > assignable) {
       hints.push(`${photos.length - assignable} Foto(s) gehören zu keinem Rack der Sicherung und werden übergangen.`);
     }
@@ -240,7 +283,7 @@ export class BackupService {
    * Pfadangabe); Datenbankfehler innerhalb der Transaktion werden nicht 1:1
    * an den Client gegeben.
    */
-  async import({ doc, photos }: ReadBackupResult) {
+  async import({ doc, photos }: ReadBackupResult, ownerId?: number) {
     const issues = validateBackupDocument(doc);
     if (issues.length > 0) {
       const shown = issues.slice(0, 5).map(formatIssue).join('; ');
@@ -260,7 +303,7 @@ export class BackupService {
     }
 
     try {
-      return await this.prisma.$transaction(async (tx) => this.importInto(tx, d, name, photos), {
+      return await this.prisma.$transaction(async (tx) => this.importInto(tx, d, name, photos, ownerId), {
         timeout: 120000,
         maxWait: 120000,
       });
@@ -283,9 +326,9 @@ export class BackupService {
   }
 
   /** Eigentlicher Import innerhalb der Transaktion. Reihenfolge = FK-Abhängigkeiten. */
-  private async importInto(tx: Prisma.TransactionClient, doc: Row, name: string, photos: BackupPhoto[]) {
+  private async importInto(tx: Prisma.TransactionClient, doc: Row, name: string, photos: BackupPhoto[], ownerId?: number) {
     const tenant = await tx.tenant.create({
-      data: { name, patchPlanningEnabled: !!doc.tenant?.patchPlanningEnabled },
+      data: { name, patchPlanningEnabled: !!doc.tenant?.patchPlanningEnabled, topologyScanEnabled: !!doc.tenant?.topologyScanEnabled, topologyScanInterval: doc.tenant?.topologyScanInterval ?? 24 },
     });
     const tid = tenant.id;
 
@@ -302,8 +345,10 @@ export class BackupService {
       port: IdMap = {},
       plan: IdMap = {};
     const category: IdMap = {},
-      device: IdMap = {};
+      device: IdMap = {}, subnet: IdMap = {};
     const list = (k: string): Row[] => (Array.isArray(doc[k]) ? doc[k] : []);
+    const importedCounts: Record<string, number> = countLists(doc);
+    for (const key of ['objectResources', 'issueWorkflows', 'documentationRecords', 'savedViews']) importedCounts[key] = 0;
 
     for (const s of list('sites')) {
       const c = await tx.site.create({
@@ -390,7 +435,7 @@ export class BackupService {
       vlan[v.id] = c.id;
     }
     for (const s of list('subnets')) {
-      await tx.subnet.create({
+      const created = await tx.subnet.create({
         data: {
           name: s.name,
           cidr: s.cidr,
@@ -400,6 +445,7 @@ export class BackupService {
           tenantId: tid,
         },
       });
+      subnet[s.id] = created.id;
     }
     for (const s of list('switches')) {
       // SNMP-Zugangsdaten werden bewusst nicht importiert (nach Import neu konfigurieren).
@@ -539,6 +585,7 @@ export class BackupService {
           createdById: null,
           approvedAt: pl.approvedAt ?? null,
           implementedAt: pl.implementedAt ?? null,
+          completionNote: pl.completionNote ?? null,
         },
       });
       plan[pl.id] = c.id;
@@ -570,10 +617,69 @@ export class BackupService {
       });
     }
 
+    const targets: Record<string, IdMap> = { room, rack, switch: sw, device, outlet, patchpanel: panel, port, panelport: panelPort };
+    for (const resource of list('objectResources')) {
+      const objectId = resource.kind === 'tenant' ? tid : targets[resource.kind]?.[resource.objectId];
+      if (!objectId) continue;
+      const data = { ...resource.data };
+      if (resource.category === 'CABLE' && data.connectionKey) {
+        try {
+          const [kind, oldId, ...endpoints] = JSON.parse(data.connectionKey);
+          const maps = kind === 'port' ? [panelPort, device, port] : kind === 'panelport' ? [outlet, port, panelPort] : [panelPort];
+          data.connectionKey = JSON.stringify([kind, targets[kind]?.[oldId] ?? -Math.abs(oldId), ...endpoints.map((endpoint: number | null, index: number) => endpoint === null ? null : maps[index]?.[endpoint] ?? -Math.abs(endpoint))]);
+        } catch { data.connectionKey = 'Zuordnung nach Wiederherstellung prüfen'; }
+      }
+      await tx.objectResource.create({ data: { tenantId: tid, kind: resource.kind, objectId, category: resource.category, name: resource.name, content: resource.content ?? null, contentType: resource.contentType ?? null, data: data as Prisma.InputJsonObject } });
+      importedCounts.objectResources++;
+    }
+    for (const workflow of list('issueWorkflows')) {
+      const [type, kind, id] = workflow.key.split(':');
+      const mapped = targets[kind.toLowerCase()]?.[Number(id)];
+      if (!mapped) continue;
+      const assignee = workflow.assigneeEmail ? await tx.user.findFirst({ where: { email: workflow.assigneeEmail, role: Role.ADMIN }, select: { email: true } }) : null;
+      await tx.issueWorkflow.create({ data: { tenantId: tid, key: [type, kind, mapped].join(':'), assigneeEmail: assignee?.email ?? null, reason: workflow.reason ?? null, deferredUntil: workflow.deferredUntil ?? null } });
+      importedCounts.issueWorkflows++;
+    }
+    for (const record of list('documentationRecords')) {
+      const objectId = targets[record.kind]?.[record.objectId];
+      if (!objectId) continue;
+      await tx.documentationRecord.create({ data: { tenantId: tid, kind: record.kind, objectId, checkedAt: record.checkedAt ?? null, checkedById: null, checkedFingerprint: record.checkedFingerprint ?? null, exportedAt: record.exportedAt ?? null, exportedFingerprint: record.exportedFingerprint ?? null, note: record.note ?? null } });
+      importedCounts.documentationRecords++;
+    }
+    for (const event of list('documentationEvents')) {
+      await tx.documentationEvent.create({ data: { tenantId: tid, kind: event.kind, objectId: targets[event.kind]?.[event.objectId] ?? -Math.abs(event.objectId), objectName: event.objectName, checkedAt: event.checkedAt ?? new Date(), checkedByName: event.checkedByName ?? null, fingerprint: event.fingerprint, note: event.note ?? null } });
+    }
+    const remapPositions = (raw: unknown): Record<string, unknown> => Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).flatMap(([key, value]) => {
+      const [kind, oldId] = key.split(':'); const mapped = (kind === 'outlet' ? outlet : kind === 'device' ? device : {})[Number(oldId)];
+      return mapped ? [[kind + ':' + mapped, value]] : [];
+    }));
+    for (const draft of list('walkthroughDrafts')) {
+      const state = { ...draft.state, checked: remapPositions(draft.state?.checked), notes: remapPositions(draft.state?.notes) };
+      delete state.version;
+      await tx.walkthroughDraft.create({ data: { tenantId: tid, roomId: room[draft.roomId], fingerprint: draft.fingerprint, state: state as Prisma.InputJsonObject } });
+    }
+    if (ownerId) {
+      const taken = new Set<string>();
+      const filterMaps: Record<string, IdMap> = { site, siteId: site, building, buildingId: building, floor, floorId: floor, room, roomId: room, rack, rackId: rack, switch: sw, switchId: sw, vlan, vlanId: vlan, subnet, subnetId: subnet };
+      for (const view of list('savedViews')) {
+        const normalized = normalizeViewName(view.name);
+        if (!normalized || !isSavedViewScope(view.scope) || !checkViewState(view.state).ok) continue;
+        let viewName = normalized; let suffix = 1;
+        while (taken.has(view.scope + ':' + viewName)) viewName = normalized.slice(0, 50) + ' (' + ++suffix + ')';
+        taken.add(view.scope + ':' + viewName);
+        const state = { ...view.state };
+        for (const [key, map] of Object.entries(filterMaps)) {
+          if (state[key] != null && state[key] !== '') state[key] = map[Number(state[key])] ?? null;
+        }
+        await tx.savedView.create({ data: { tenantId: tid, userId: ownerId, scope: view.scope, name: viewName, state } });
+        importedCounts.savedViews++;
+      }
+    }
     return {
       tenantId: tid,
       name,
-      counts: countLists(doc),
+      counts: importedCounts,
+      skipped: Object.fromEntries(Object.entries(countLists(doc)).map(([key, count]) => [key, count - importedCounts[key]]).filter(([, count]) => Number(count) > 0)),
       photos: { imported: photosImported, skipped: photos.length - photosImported },
     };
   }
@@ -606,11 +712,14 @@ class BackupController {
   @AuditObject('Backup')
   @Get('tenant/:id/export')
   async export(@Param('id', ParseIntPipe) id: number, @Res({ passthrough: true }) res: Response) {
-    const { fileName, data } = await this.svc.exportArchive(id);
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-    this.metrics.inc('backup_export');
-    return new StreamableFile(data);
+    try {
+      const { fileName, data } = await this.svc.exportArchive(id);
+      await this.svc.exportOutcome(id, 'DONE');
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      this.metrics.inc('backup_export');
+      return new StreamableFile(data);
+    } catch (error) { await this.svc.exportOutcome(id, 'FAILED'); throw error; }
   }
 
   // Reine Prüfung ohne Schreibzugriff – kein Audit (und keine Maskierung des
@@ -634,8 +743,8 @@ class BackupController {
   })
   @Post('import')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ARCHIVE_BYTES, files: 1 } }))
-  async import(@Body() dto: ImportBackupDto, @UploadedFile() file?: UploadedBackupFile) {
-    const res = await this.svc.import(this.read(file, dto));
+  async import(@Body() dto: ImportBackupDto, @CurrentUser() user: JwtUser, @UploadedFile() file?: UploadedBackupFile) {
+    const res = await this.svc.import(this.read(file, dto), user.id);
     this.metrics.inc('backup_import');
     return res;
   }

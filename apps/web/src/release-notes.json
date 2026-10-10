@@ -2,6 +2,57 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.56.0",
+      "date": "2026-10-09",
+      "title": "Durchgängige Arbeitsabläufe und verlässliche Dokumentation",
+      "added": [
+        "Geführter Gerätetausch und Umzug, rackbezogene Anlage sowie eine zentrale Exportauswahl für Objekt, Auswahl, Filter, Standort und Mandant.",
+        "Dokumentationsarbeitsliste, Prüfverlauf und wiederaufnehmbare Raumbegehung mit Positionsnotizen; vorbereitete Offline-Begehungen erlauben Notizen ohne Empfang und einen bewussten Online-Abgleich.",
+        "Anhänge und Kabelmetadaten am Objekt, Zuständigkeiten und begründete Zurückstellung von Konsistenzhinweisen sowie ein persönlich filterbarer Hinweisbereich.",
+        "Optionale Authenticator-MFA mit Wiederherstellungscodes, konfigurierbares Unternehmenslogin über OpenID Connect und Vorschau/Übernahme externer Monitoring-, DHCP- und DNS-Gerätedaten."
+      ],
+      "changed": [
+        "Mandantenauswahl gilt pro Browser-Tab. Suchziele werden gezielt geöffnet und hervorgehoben; Rücksprünge erhalten den Arbeitskontext. Gebäude erscheinen in Standortpfaden, Gruppen und Exporten.",
+        "Mobile Detailaktionen, stabile Tabellenspalten, getrennte IPAM-Ansichten und geführte Import-/Sicherungsergebnisse vereinheitlichen die Bedienung. Topologieknoten lassen sich nach Nachbarschaft fokussieren und ihre Anordnung speichern.",
+        "Mandanten-Backups enthalten jetzt auch Prüfstände, Prüfereignisse, Begehungszwischenstände, Ansichten, Anhänge, Kabeldaten, Abgleichquellen und Einstellungen. Neue IDs und Ansichtsfilter werden beim Rückimport zugeordnet."
+      ],
+      "fixed": [
+        "Portbelegungen werden für Geräte, Patchfelder und Uplinks atomar geprüft. Reservierungsübernahme legt das Gerät an und entfernt die Reservierung in einem gemeinsamen Vorgang.",
+        "CSV-Vorschau und Ausführung berücksichtigen Dateidubletten gleich. Gleichnamige Schrankeinbauten bleiben vollständig erhalten; Anschlussketten bestimmen den Prüfstand.",
+        "Ungespeicherte Eingaben bleiben bei Kontextwechseln und verschachtelten Dialogen geschützt. Versionskonflikte zeigen Serverstand und Entwurf; offene Patchplanpositionen benötigen eine Abschlussbegründung.",
+        "Login übergibt den bevorzugten Mandanten, Reload erhält die Auswahl, und Filter bleiben bei gesperrtem Browser-Speicher bedienbar. Historienfilter durchsuchen den gesamten verfügbaren Verlauf."
+      ],
+      "security": [
+        "MFA-Geheimnisse werden verschlüsselt und Wiederherstellungscodes nur gehasht gespeichert. SSO verlangt eine bestätigte, ausdrücklich zugeordnete Identität; lokale MFA darf dabei nicht umgangen werden.",
+        "Zusatzdateien sind nach Dateityp und Größe begrenzt. Abgleichquellen benötigen Administratorrechte und können nur ausdrücklich freigegebene Felder im richtigen Mandanten ändern."
+      ]
+    },
+    {
+      "version": "1.55.0",
+      "date": "2026-10-09",
+      "title": "Direkt angeschlossene Endgeräte per Schalter einblenden",
+      "added": [
+        "Im Port-Drawer zeigt der Schalter „Endgerät direkt am Port“ die Endgeräteauswahl erst nach dem Einschalten. Über „Neues Endgerät“ lassen sich Name und Gerätetyp erfassen und das Gerät unmittelbar am Port anlegen und verbinden."
+      ],
+      "changed": [
+        "Bei verbundenem Patchfeld oder Uplink ist der Schalter gesperrt und ein kurzer Hinweis erklärt die Voraussetzung für den Direktanschluss. Einklappen trennt keine bestehende Geräteverbindung. Beim Wechsel zu einem anderen Port werden Schalter und Auswahl neu initialisiert; die Geräteliste wird erst bei Bedarf geladen."
+      ],
+      "fixed": [],
+      "security": []
+    },
+    {
+      "version": "1.54.0",
+      "date": "2026-10-08",
+      "title": "Datendosen nach Spalten sortieren",
+      "added": [
+        "Die Datendosenliste lässt sich über die Spaltenüberschriften Bezeichnung, Raum, Patchfeld-Port und Status auf- und absteigend sortieren. Ein Pfeil zeigt die aktive Sortierrichtung. Die Sortierung erfolgt innerhalb der Standort- und Etagengruppen; Zahlen werden natürlich geordnet, fehlende Raum- und Patchfeld-Zuordnungen stehen am Ende.",
+        "Die gewählte Sortierung bleibt beim erneuten Öffnen der Liste erhalten und wird in gespeicherten Ansichten übernommen. Bestehende Ansichten verwenden weiterhin die Standardsortierung nach Bezeichnung."
+      ],
+      "changed": [],
+      "fixed": [],
+      "security": []
+    },
+    {
       "version": "1.53.0",
       "date": "2026-10-08",
       "title": "Schrankdokumentation als PDF und Standortfilter für Datendosen",

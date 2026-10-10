@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Module, Post } from '@nestjs/common';
 import { DeviceType, Prisma, Role } from '@prisma/client';
-import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditIdContext, AuditObject } from '../common/decorators/audit-object.decorator';
@@ -22,6 +22,9 @@ export class ImportCsvDto {
   csv!: string;
   // Probelauf (geführter Workflow): nur prüfen/zählen, nichts anlegen.
   @IsOptional() @IsBoolean() dryRun?: boolean;
+  @IsOptional() @IsBoolean() updateExisting?: boolean;
+  @IsOptional() @IsBoolean() allowMissingRoom?: boolean;
+  @IsOptional() @IsObject() columnMap?: Record<string, string>;
 }
 
 export interface ImportMessage {
@@ -34,6 +37,8 @@ export interface ImportResult {
   total: number;
   /** Angelegte Datensätze bzw. (bei Verbindungen) umgesetzte Zeilen; im Probelauf: „würde". */
   created: number;
+  updated?: number;
+  skipped?: number;
   dryRun: boolean;
   errors: ImportMessage[];
   warnings: ImportMessage[];
@@ -50,7 +55,7 @@ const DEVICE_TYPES = new Set<string>(Object.values(DeviceType));
 
 // Spaltenüberschriften der Importvorlagen (Reihenfolge egal, Header zählt).
 const DEVICE_TEMPLATE =
-  'name,type,ipAddress,macAddress,room\n' + 'Beispiel-PC,PC,192.168.10.20,00:11:22:33:44:55,Raum 101\n';
+  'name,type,ipAddress,macAddress,serialNumber,site,building,floor,room\n' + 'Beispiel-PC,PC,192.168.10.20,00:11:22:33:44:55,SN-101,Standort A,Hauptgebäude,EG,Raum 101\n';
 const OUTLET_TEMPLATE = 'label;raum;beschreibung\n' + 'D-101-01;Raum 101;Dose links neben der Tür\n';
 const CONNECTION_TEMPLATE =
   'switch;port;patchfeld;panelport;dose;raum\n' + 'SW-OG2-01;Gi1/0/24;PP-OG2-A;24;D-214-02;Raum 214\n';
@@ -98,7 +103,12 @@ export class ImportService {
   ) {}
 
   private parse(dto: ImportCsvDto): Record<string, string>[] {
-    const records = csvToRecords(dto.csv ?? '');
+    let records = csvToRecords(dto.csv ?? '');
+    if (dto.columnMap) {
+      const allowed = new Set('id name type ipaddress macaddress serialnumber room roomid site building floor label raum beschreibung switch port patchfeld panelport dose'.split(' '));
+      if (Object.entries(dto.columnMap).some(([key, value]) => !allowed.has(key) || typeof value !== 'string' || value.length > 100)) throw new BadRequestException('Ungültige Spaltenzuordnung.');
+      records = records.map((rec) => Object.fromEntries([...Object.entries(rec), ...Object.entries(dto.columnMap!).map(([key, source]) => [key, rec[lower(source)] ?? ''])]));
+    }
     if (records.length > MAX_CSV_ROWS) {
       throw new BadRequestException(`Zu viele Zeilen (${records.length}). Maximal ${MAX_CSV_ROWS} pro Import.`);
     }
@@ -117,18 +127,15 @@ export class ImportService {
   }
 
   private async roomLookup(tenantId: number): Promise<RoomLookup> {
-    const rooms = await this.prisma.room.findMany({
-      where: { tenantId },
-      select: { id: true, name: true, floor: { select: { name: true, building: { select: { name: true } } } } },
-    });
-    const byName = groupBy(rooms, (r) => lower(r.name));
+    const rooms = await this.prisma.room.findMany({ where: { tenantId }, include: { floor: { include: { building: { include: { site: true } } } } } });
     return (name: string) => {
-      const matches = byName.get(lower(name)) ?? [];
-      if (matches.length === 0) return { error: `Raum „${name}" nicht gefunden.` };
-      if (matches.length > 1) {
-        const where = matches.map((m) => `${m.floor.building.name} / ${m.floor.name}`).join('; ');
-        return { error: `Raum „${name}" ist mehrdeutig (${where}) – bitte den Raum eindeutig benennen.` };
-      }
+      const parts = name.split('/').map(lower).filter(Boolean);
+      const matches = rooms.filter((r) => {
+        if (name.startsWith('#')) return r.id === Number(name.slice(1));
+        const path = [r.floor.building.site.name, r.floor.building.name, r.floor.name, r.name].map(lower);
+        return parts.length <= path.length && parts.every((part, i) => part === path[path.length - parts.length + i]);
+      });
+      if (matches.length !== 1) return { error: matches.length ? 'Raum ist mehrdeutig. Standort / Gebäude / Etage / Raum oder roomId angeben.' : 'Raum nicht gefunden: ' + name };
       return { id: matches[0].id };
     };
   }
@@ -142,6 +149,7 @@ export class ImportService {
     const dryRun = dto.dryRun ?? false;
     const result = this.newResult(records.length, dryRun);
     const findRoom = await this.roomLookup(tenantId);
+    const simulated = dryRun ? await this.prisma.device.findMany({ where: { tenantId } }) : [];
 
     for (let i = 0; i < records.length; i++) {
       const rec = records[i];
@@ -181,30 +189,44 @@ export class ImportService {
         continue;
       }
 
-      // Raum optional zuordnen; nicht gefunden/mehrdeutig => Warnung, Gerät ohne Raum.
       let roomId: number | undefined;
-      const roomName = col(rec, 'room', 'raum');
+      const roomName = col(rec, 'roomid') ? '#' + col(rec, 'roomid') : [col(rec, 'site'), col(rec, 'building'), col(rec, 'floor'), col(rec, 'room', 'raum')].filter(Boolean).join('/');
       if (roomName) {
         const r = findRoom(roomName);
-        if ('error' in r) result.warnings.push({ line, message: `${r.error} Gerät wird ohne Raum angelegt.` });
-        else roomId = r.id;
+        if ('error' in r) {
+          if (!dto.allowMissingRoom) { fail(r.error); continue; }
+          result.warnings.push({ line, message: r.error + ' Ohne Raum übernommen (ausdrücklich erlaubt).' });
+        } else roomId = r.id;
       }
-
-      // Probelauf: nichts schreiben, aber als „würde angelegt" zählen.
-      if (dryRun) {
-        result.created++;
-        continue;
-      }
+      const serialNumber = col(rec, 'serialnumber');
+      if (serialNumber.length > 200) { fail('Seriennummer zu lang.'); continue; }
+      const normalize = (mac: string | null) => (mac ?? '').replace(/[^a-f0-9]/gi, '').toLowerCase();
       try {
-        const created = await this.prisma.device.create({
-          data: { name, type, ipAddress: ipAddress || null, macAddress: macAddress || null, roomId, tenantId },
-          select: { id: true },
+        await this.prisma.$transaction(async (tx) => {
+          // Wiederholte/parallele Importe desselben Mandanten seriell abgleichen.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(7421, ${tenantId})`;
+          const existing = dryRun ? simulated : await tx.device.findMany({ where: { tenantId } });
+          const rawId = col(rec, 'id');
+          const matches = existing.filter((d) => rawId ? d.id === Number(rawId) : serialNumber || macAddress
+            ? (serialNumber && lower(d.serialNumber ?? '') === lower(serialNumber)) || (macAddress && normalize(d.macAddress) === normalize(macAddress))
+            : lower(d.name) === lower(name) && (d.roomId ?? null) === (roomId ?? null));
+          if (matches.length > 1) { fail('Mehrdeutiger Geräteabgleich. Eindeutige Geräte-ID verwenden.'); return; }
+          if (rawId && !matches.length) { fail('Geräte-ID gehört nicht zum aktuellen Mandanten.'); return; }
+          const previous = matches[0];
+          if (previous && !dto.updateExisting) { result.skipped = (result.skipped ?? 0) + 1; return; }
+          const data = { name, ...(rawType || !previous ? { type } : {}), ...(col(rec, 'ipaddress', 'ip') || !previous ? { ipAddress: ipAddress || null } : {}), ...(macAddress || !previous ? { macAddress: macAddress || null } : {}), ...(serialNumber ? { serialNumber } : {}), ...(roomId != null ? { roomId } : {}) };
+          if (previous && previous.outletId && roomId != null && roomId !== previous.roomId) { fail('Raum eines angeschlossenen Gerätes wird aus der Dose abgeleitet. Bitte die Verkabelung bearbeiten.'); return; }
+          if (!dryRun) {
+            const saved = previous ? await tx.device.update({ where: { id: previous.id }, data }) : await tx.device.create({ data: { ...data, tenantId } });
+            result.auditIds.push('device:' + saved.id);
+          }
+          if (dryRun) {
+            if (previous) Object.assign(previous, data);
+            else simulated.push({ id: -(i + 1), tenantId, type, status: 'ACTIVE', ipAddress: null, macAddress: null, roomId: null, outletId: null, portId: null, serialNumber: null, commissionedAt: null, decommissionedAt: null, warrantyUntil: null, replacedById: null, createdAt: new Date(), updatedAt: new Date(), ...data });
+          }
+          if (previous) result.updated = (result.updated ?? 0) + 1; else result.created++;
         });
-        result.created++;
-        result.auditIds.push(`device:${created.id}`);
-      } catch (e) {
-        fail(dbErrorMessage(e));
-      }
+      } catch (e) { fail(dbErrorMessage(e)); }
     }
 
     this.countMetrics(result);

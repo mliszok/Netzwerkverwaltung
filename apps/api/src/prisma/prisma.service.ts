@@ -15,6 +15,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       // explizitem `select` geladen, wo sie entschluesselt werden (SNMP-Abfragen).
       omit: {
         switch: { snmpCommunityEnc: true, snmpV3AuthKeyEnc: true, snmpV3PrivKeyEnc: true },
+        user: { mfaSecretEnc: true, mfaPendingEnc: true, mfaRecoveryHashes: true, mfaLastCounter: true, oidcIssuer: true, oidcSubject: true },
       },
       adapter: new PrismaPg(
         {

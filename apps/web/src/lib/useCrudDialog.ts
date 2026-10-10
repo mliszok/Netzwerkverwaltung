@@ -74,7 +74,7 @@ export interface CrudDialog<TEntity extends { id: number }, TForm extends object
   /** Validieren + speichern; Fehler landen in `error`, der Dialog bleibt offen. */
   submit: () => Promise<void>;
   /** Props für <FormDialog {...dialogProps} title=…>. */
-  dialogProps: { open: boolean; onSubmit: () => Promise<void>; onCancel: () => void; loading: boolean; error?: string };
+  dialogProps: { open: boolean; onSubmit: () => Promise<void>; onCancel: () => void; loading: boolean; error?: string; dirty: boolean };
 
   /** Lösch-Bestätigung. */
   toDelete: TEntity | null;
@@ -136,6 +136,7 @@ export function useCrudDialog<TEntity extends { id: number }, TForm extends obje
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<TEntity | null>(null);
   const [form, setForm] = useState<TForm>(options.empty);
+  const [initialForm, setInitialForm] = useState<TForm>(options.empty);
   const [error, setError] = useState<string>();
   const [toDelete, setToDelete] = useState<TEntity | null>(null);
   const [deleteError, setDeleteError] = useState<string>();
@@ -160,7 +161,9 @@ export function useCrudDialog<TEntity extends { id: number }, TForm extends obje
       const base = endpointFor({ entity: editing, form });
       if (editing) {
         const method = options.updateMethod ?? 'patch';
-        return (await api[method]<TResult>(`${base}/${editing.id}`, payload)).data;
+        const version = (editing as TEntity & { updatedAt?: string }).updatedAt;
+        const guarded = version && ['/devices', '/ports', '/patchplans'].includes(base) ? { ...payload, expectedUpdatedAt: version } : payload;
+        return (await api[method]<TResult>(`${base}/${editing.id}`, guarded)).data;
       }
       return (await api.post<TResult>(base, payload)).data;
     },
@@ -195,6 +198,7 @@ export function useCrudDialog<TEntity extends { id: number }, TForm extends obje
   const open = useCallback(
     (initial?: Partial<TForm>) => {
       setForm({ ...options.empty, ...(initial ?? {}) });
+      setInitialForm({ ...options.empty, ...(initial ?? {}) });
       setError(undefined);
       setEditing(null);
       setDialogOpen(true);
@@ -206,6 +210,7 @@ export function useCrudDialog<TEntity extends { id: number }, TForm extends obje
   const openEdit = useCallback(
     (entity: TEntity) => {
       setForm(toForm(entity));
+      setInitialForm(toForm(entity));
       setError(undefined);
       setEditing(entity);
       setDialogOpen(true);
@@ -264,7 +269,7 @@ export function useCrudDialog<TEntity extends { id: number }, TForm extends obje
     openEdit,
     close,
     submit,
-    dialogProps: { open: dialogOpen, onSubmit: submit, onCancel: close, loading: saveMutation.isPending, error },
+    dialogProps: { open: dialogOpen, onSubmit: submit, onCancel: close, loading: saveMutation.isPending, error, dirty: JSON.stringify(form) !== JSON.stringify(initialForm) },
     toDelete,
     askRemove: (entity) => {
       setDeleteError(undefined);

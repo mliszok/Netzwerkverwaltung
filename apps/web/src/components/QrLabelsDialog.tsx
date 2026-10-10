@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Box,
+  Alert,
   Button,
   Checkbox,
   Dialog,
@@ -14,6 +15,8 @@ import {
   useTheme,
 } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../api/client';
 
 export interface QrLabel {
   id: string | number;
@@ -55,6 +58,12 @@ export function QrLabelsDialog({
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const base = useQuery({ queryKey: ['label-base'], queryFn: async () => (await api.get<{ url: string }>('/search/label-base')).data, enabled: open });
+  const labelUrl = (path: string) => {
+    const url = new URL('/go', base.data?.url || origin);
+    url.searchParams.set('path', path);
+    return url.toString();
+  };
   // Auswahl, welche Etiketten gedruckt werden (standardmäßig alle).
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -87,6 +96,7 @@ export function QrLabelsDialog({
         {title}
       </DialogTitle>
       <DialogContent dividers>
+        {base.isError && <Alert severity="error">Etikettenadresse konnte nicht geladen werden.<Button onClick={() => void base.refetch()}>Erneut versuchen</Button></Alert>}
         <Box className="qr-no-print" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
           <Button size="small" onClick={() => setAll(!allSelected)}>
             {allSelected ? 'Keine auswählen' : 'Alle auswählen'}
@@ -140,7 +150,7 @@ export function QrLabelsDialog({
                     input: { 'aria-label': `Etikett ${l.title} drucken` },
                   }}
                 />
-                <QRCodeSVG value={`${origin}${l.path}`} size={104} level="M" aria-label={`QR-Code für ${l.title}`} />
+                <QRCodeSVG value={labelUrl(l.path)} size={104} level="M" aria-label={`QR-Code für ${l.title}`} />
                 <Typography
                   variant="caption"
                   sx={{ fontWeight: 700, mt: 0.5, lineHeight: 1.15, wordBreak: 'break-word' }}
@@ -163,7 +173,7 @@ export function QrLabelsDialog({
           variant="contained"
           startIcon={<PrintIcon />}
           onClick={() => window.print()}
-          disabled={selected.size === 0}
+          disabled={selected.size === 0 || !base.isSuccess}
         >
           Drucken ({selected.size})
         </Button>

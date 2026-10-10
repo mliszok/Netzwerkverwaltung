@@ -19,6 +19,7 @@ import { EntityLink } from '../components/EntityLink';
 import { StatusChip } from '../components/StatusChip';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { DeviceFormDialog } from '../components/device/DeviceFormDialog';
+import { DeviceReplaceDialog } from '../components/device/DeviceReplaceDialog';
 import type { Device } from '../types';
 
 export function DeviceDetail() {
@@ -27,6 +28,8 @@ export function DeviceDetail() {
   const q = useDetail<Device>(queryKeys.devices.detail(id), `/devices/${id}`);
   const device = q.data;
   const [editOpen, setEditOpen] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
 
   useRecentlyOpened(
     device && {
@@ -47,6 +50,7 @@ export function DeviceDetail() {
             breadcrumbs={[...roomCrumbs(d.room), { label: d.name }]}
             meta={<StatusChip label={deviceStatusLabel[d.status]} color={deviceStatusColor[d.status]} />}
             subtitle={[labelDeviceType(d.type), d.ipAddress, d.macAddress].filter(Boolean).join(' · ')}
+            actionItems={canWrite ? [{ key: 'move', label: 'Gerät umziehen', onClick: () => setMoveOpen(true) }, { key: 'replace', label: 'Gerät ersetzen', onClick: () => setReplaceOpen(true), disabled: !!d.replacedById }] : []}
             actions={
               canWrite && (
                 <Button variant="contained" startIcon={<EditIcon />} onClick={() => setEditOpen(true)}>
@@ -55,6 +59,8 @@ export function DeviceDetail() {
               )
             }
           />
+          {replaceOpen && <DeviceReplaceDialog device={d} onClose={() => setReplaceOpen(false)} />}
+          <DeviceFormDialog open={moveOpen} device={d} purpose="move" onClose={() => setMoveOpen(false)} />
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, md: 5 }}>
               <Stack spacing={2}>

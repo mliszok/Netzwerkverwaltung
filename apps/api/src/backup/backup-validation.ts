@@ -9,6 +9,7 @@ import {
   PortMode,
   PortStatus,
 } from '@prisma/client';
+import { RESOURCE_KINDS, validateAttachment, validateCable } from '../resources/resource-validation';
 
 // Strukturelle Pruefung eines JSON-Mandanten-Backups VOR der Import-Transaktion.
 // Frueher lief das Dokument als `any` direkt in Prisma – Tippfehler, fehlende
@@ -44,6 +45,12 @@ export const BACKUP_LISTS = [
   'patchPlans',
   'patchPlanItems',
   'ipReservations',
+  'documentationRecords',
+  'documentationEvents',
+  'walkthroughDrafts',
+  'savedViews',
+  'objectResources',
+  'issueWorkflows',
 ] as const;
 export type BackupListKey = (typeof BACKUP_LISTS)[number];
 
@@ -73,6 +80,12 @@ interface ListSpec {
 }
 
 const SPECS: ListSpec[] = [
+  { key: 'objectResources', label: 'Zusatzdaten', strings: ['kind', 'category', 'name'], ints: ['objectId'], optionalStrings: ['content', 'contentType'], enums: { kind: RESOURCE_KINDS, category: ['ATTACHMENT', 'CABLE', 'INTEGRATION'] } },
+  { key: 'issueWorkflows', label: 'Hinweiszuständigkeit', strings: ['key'], optionalStrings: ['assigneeEmail', 'reason'], dates: ['deferredUntil'], unique: [['key']] },
+  { key: 'documentationRecords', label: 'Prüfstand', ints: ['objectId'], strings: ['kind'], enums: { kind: ['room', 'rack', 'switch'] }, optionalStrings: ['note', 'checkedFingerprint', 'exportedFingerprint'], dates: ['checkedAt', 'exportedAt'], unique: [['kind', 'objectId']] },
+  { key: 'documentationEvents', label: 'Prüfereignis', ints: ['objectId'], strings: ['kind', 'objectName', 'fingerprint'], enums: { kind: ['room', 'rack', 'switch'] }, optionalStrings: ['note', 'checkedByName'], dates: ['checkedAt'] },
+  { key: 'walkthroughDrafts', label: 'Begehungsstand', strings: ['fingerprint'], refs: { roomId: { list: 'rooms', required: true } }, unique: [['roomId']] },
+  { key: 'savedViews', label: 'Gespeicherte Ansicht', strings: ['name', 'scope'] },
   {
     key: 'sites',
     label: 'Standort',
@@ -232,7 +245,7 @@ const SPECS: ListSpec[] = [
     label: 'Patchplan',
     referenced: true,
     strings: ['title'],
-    optionalStrings: ['description'],
+    optionalStrings: ['description', 'completionNote'],
     dates: ['approvedAt', 'implementedAt'],
     enums: { status: Object.values(PatchPlanStatus) },
   },
@@ -306,6 +319,11 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
     if (!isRec(doc.tenant)) c.add('tenant', 'Muss ein Objekt sein.');
     else if (doc.tenant.name !== undefined && typeof doc.tenant.name !== 'string')
       c.add('tenant.name', 'Muss ein Text sein.');
+    if (isRec(doc.tenant)) {
+      for (const key of ['patchPlanningEnabled', 'topologyScanEnabled']) if (doc.tenant[key] != null && typeof doc.tenant[key] !== 'boolean') c.add('tenant.' + key, 'Muss ein Wahrheitswert sein.');
+      const interval = doc.tenant.topologyScanInterval;
+      if (interval != null && (!isInt(interval) || interval < 1 || interval > 168)) c.add('tenant.topologyScanInterval', 'Intervall muss zwischen 1 und 168 Stunden liegen.');
+    }
   }
 
   // 1. Durchgang: Listen-Typen und ID-Mengen (fuer Verweise, auch vorwaerts).
@@ -353,6 +371,20 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
       for (const f of spec.strings ?? []) {
         if (!isNonEmptyString(row[f])) c.add(p(f), 'Pflichtfeld fehlt oder ist kein Text.');
       }
+      if (['savedViews', 'walkthroughDrafts'].includes(spec.key) && (!isRec(row.state) || Buffer.byteLength(JSON.stringify(row.state)) > (spec.key === 'savedViews' ? 8192 : 262144))) c.add(p('state'), 'Ungültiger oder zu großer Zustand.');
+      if (spec.key === 'documentationRecords' && typeof row.kind === 'string') {
+        const target = ({ rack: 'racks', switch: 'switches', room: 'rooms' } as const)[row.kind as 'rack'];
+        if (target && !ids.get(target)?.has(row.objectId as number)) c.add(p('objectId'), 'Prüfstand verweist auf ein fehlendes Objekt.');
+      }
+      if (spec.key === 'objectResources') {
+        if (!isRec(row.data) || Buffer.byteLength(JSON.stringify(row.data)) > 32768) c.add(p('data'), 'Ungültige oder zu große Zusatzdaten.');
+        else if (row.category === 'ATTACHMENT') { const error = validateAttachment(row.content, row.contentType); if (error) c.add(p('content'), error); }
+        else if (row.category === 'CABLE') { const error = validateCable(row.data); if (error) c.add(p('data'), error); }
+        else if (row.category === 'INTEGRATION' && (row.kind !== 'tenant' || !['MONITORING', 'DHCP', 'DNS'].includes(String(row.data.source)) || !Array.isArray(row.data.ownedFields) || row.data.ownedFields.some(field => !['name', 'ipAddress'].includes(String(field))))) c.add(p('data'), 'Ungültige Quelle / Datenhoheit.');
+        const target = ({ device: 'devices', outlet: 'outlets', patchpanel: 'patchPanels', port: 'ports', panelport: 'patchPanelPorts', room: 'rooms', rack: 'racks', switch: 'switches' } as Record<string, BackupListKey>)[String(row.kind)];
+        if (target && !ids.get(target)?.has(row.objectId as number)) c.add(p('objectId'), 'Zusatzdaten verweisen auf ein fehlendes Objekt.');
+      }
+      if (spec.key === 'issueWorkflows' && typeof row.key === 'string' && !/^[A-Z_]+:[A-Za-z]+:\d+$/.test(row.key)) c.add(p('key'), 'Hinweisschlüssel ungültig.');
       for (const f of spec.ints ?? []) {
         if (!isInt(row[f])) c.add(p(f), 'Pflichtfeld fehlt oder ist keine ganze Zahl.');
       }

@@ -218,6 +218,7 @@ export function PatchPanels() {
         }
         activeFilters={activeFilters}
         actionItems={actionItems}
+        exportContext={{ kind: 'patchpanels', visibleIds: filtered.map(d => d.id) }}
       />
       <Card>
         <CardContent>
@@ -245,7 +246,7 @@ export function PatchPanels() {
                   }}
                 />
               ) : (
-                <ScrollTable size="small" aria-label="Patchfelder">
+                <ScrollTable scope="patchpanels" size="small" aria-label="Patchfelder">
                   <TableHead>
                     <TableRow>
                       <TableCell>Name</TableCell>

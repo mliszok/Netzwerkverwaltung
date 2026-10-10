@@ -115,14 +115,17 @@ export function SwitchFormDialog({
   open,
   value,
   onClose,
+  initial,
 }: {
   open: boolean;
   value: SwitchModel | null;
   onClose: () => void;
+  initial?: Partial<SwitchForm>;
 }) {
   const qc = useQueryClient();
   const isEdit = value != null;
   const [form, setForm] = useState<SwitchForm>(EMPTY);
+  const [baseline, setBaseline] = useState<SwitchForm>(EMPTY);
   const [formError, setFormError] = useState<string>();
   const [fieldErrors, setFieldErrors] = useState<{ hostname?: string; rackPosition?: string }>({});
   const [copyFromId, setCopyFromId] = useState('');
@@ -142,13 +145,17 @@ export function SwitchFormDialog({
   // Formular bei jedem Öffnen (oder Wechsel des bearbeiteten Switches) befüllen.
   useEffect(() => {
     if (open) {
+      const next = value ? toForm(value) : { ...EMPTY, ...initial };
       // eslint-disable-next-line react-hooks/set-state-in-effect -- Formular beim Öffnen zurücksetzen; der Dialog bleibt gemountet
-      setForm(value ? toForm(value) : EMPTY);
+      setForm(next);
+      setBaseline(next);
       setCopyFromId('');
       setFormError(undefined);
       setFieldErrors({});
     }
-  }, [open, value]);
+    // Hintergrundabfragen dürfen den beim Öffnen eingefrorenen Entwurf nicht zurücksetzen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, value?.id]);
 
   // Daten eines bestehenden Switches übernehmen – außer Seriennummer, Management-IP,
   // den Rack-/Standort-Feldern und der Beschreibung.
@@ -350,6 +357,7 @@ export function SwitchFormDialog({
   return (
     <FormDialog
       open={open}
+      dirty={JSON.stringify(form) !== JSON.stringify(baseline)}
       title={isEdit ? `Netzwerkknoten bearbeiten – ${value.hostname}` : 'Neuer Netzwerkknoten'}
       onSubmit={handleSubmit}
       onCancel={onClose}

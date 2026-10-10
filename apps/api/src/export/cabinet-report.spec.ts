@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { buildCabinetReport, CabinetSwitch, cabinetSwitchSelect } from './cabinet-report';
 import { ExportService } from './export.module';
+import { DocumentationService } from '../documentation/documentation.module';
 
 type Port = CabinetSwitch['ports'][number];
 const room = {
@@ -184,7 +185,11 @@ describe('Schrankdokumentation: Anschlusswege', () => {
 describe('Schrankdokumentation: Mandantentrennung', () => {
   it('fragt ausschließlich im aktiven Mandanten ab und liefert bei fremder/unbekannter ID 404', async () => {
     const findFirst = jest.fn().mockResolvedValue(null);
-    const svc = new ExportService({ switch: { findFirst } } as never, { requireTenantId: () => 7 } as never);
+    const svc = new ExportService(
+      { switch: { findFirst } } as never,
+      { requireTenantId: () => 7 } as never,
+      {} as never,
+    );
     await expect(svc.cabinetReport(42)).rejects.toBeInstanceOf(NotFoundException);
     expect(findFirst).toHaveBeenCalledWith({ where: { id: 42, tenantId: 7 }, select: cabinetSwitchSelect });
   });
@@ -192,7 +197,43 @@ describe('Schrankdokumentation: Mandantentrennung', () => {
     const svc = new ExportService(
       { switch: { findFirst: jest.fn().mockResolvedValue(sw([])) } } as never,
       { requireTenantId: () => 7 } as never,
+      {} as never,
     );
     expect((await svc.cabinetReport(1)).hostname).toBe('SW-OG2-01');
+  });
+});
+
+describe('Schrankdokumentation: Schrank mit mehreren Switches', () => {
+  it('erstellt Berichte mit Zeitstempel und einem zeitunabhängigen Fingerabdruck', async () => {
+    const findFirst = jest.fn().mockResolvedValue({
+      name: 'NV-OG2-01',
+      heightUnits: 42,
+      room,
+      switches: [sw([]), { ...sw([]), hostname: 'SW-OG2-02' }],
+      patchPanels: [],
+      rackDevices: [],
+    });
+    const service = new DocumentationService(
+      {
+        rack: { findFirst },
+        switch: { findMany: jest.fn().mockResolvedValue([]) },
+      } as never,
+      { requireTenantId: () => 7 } as never,
+    );
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date('2026-10-09T08:00:00Z'));
+      const first = await service.snapshot('rack', 42);
+      expect(first.reports).toHaveLength(2);
+      expect(first.reports.map((report) => report.createdAt)).toEqual([
+        new Date('2026-10-09T08:00:00Z'),
+        new Date('2026-10-09T08:00:00Z'),
+      ]);
+      expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 42, tenantId: 7 } }));
+      jest.setSystemTime(new Date('2026-10-09T09:00:00Z'));
+      expect((await service.snapshot('rack', 42)).fingerprint).toBe(first.fingerprint);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

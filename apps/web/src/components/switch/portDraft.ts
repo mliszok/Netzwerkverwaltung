@@ -20,13 +20,14 @@ export interface PortRowForm {
   medium: PortMedium;
 }
 export type PortField = keyof PortRowForm;
-export type PortPatch = Partial<PortRowForm>;
+export type PortPatch = Partial<PortRowForm> & { expectedUpdatedAt?: string };
 export type PortDraft = ReadonlyMap<number, PortPatch>;
 export type SetPortCell = <K extends PortField>(id: number, field: K, value: PortRowForm[K]) => void;
 
 /** Eine Zeile des Requests von PATCH /switches/:id/ports (nur geänderte Felder). */
 export interface PortRowItem {
   id: number;
+  expectedUpdatedAt?: string;
   name?: string;
   description?: string | null;
   speed?: string | null;
@@ -76,7 +77,7 @@ export function toRowItem(port: Port, patch: PortPatch | undefined): PortRowItem
   if (changed('vlanId')) item.vlanId = patch.vlanId ?? null;
   if (changed('mode')) item.mode = patch.mode;
   if (changed('medium')) item.medium = patch.medium;
-  return Object.keys(item).length > 1 ? item : null;
+  return Object.keys(item).length > 1 ? { ...item, expectedUpdatedAt: patch.expectedUpdatedAt } : null;
 }
 
 export interface PortDraftApi {
@@ -104,7 +105,7 @@ export function usePortDraft(ports: Port[]): PortDraftApi {
   const setCell = useCallback<SetPortCell>((id, field, value) => {
     setDraft((prev) => {
       const next = new Map(prev);
-      next.set(id, { ...prev.get(id), [field]: value });
+      next.set(id, { expectedUpdatedAt: prev.get(id)?.expectedUpdatedAt ?? ports.find(p => p.id === id)?.updatedAt, ...prev.get(id), [field]: value });
       return next;
     });
     // Eine bearbeitete Zeile gilt bis zur nächsten Prüfung nicht mehr als Konflikt.
@@ -114,7 +115,7 @@ export function usePortDraft(ports: Port[]): PortDraftApi {
       next.delete(id);
       return next;
     });
-  }, []);
+  }, [ports]);
 
   const setConflicts = useCallback((results: PortRowResult[]) => {
     setConflictMap(new Map(results.filter((r) => r.status === 'conflict').map((r) => [r.id, r.reason ?? 'Konflikt'])));

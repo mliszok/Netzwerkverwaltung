@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -18,12 +19,14 @@ import {
 import { ScrollTable } from '../components/ScrollTable';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
-import { useAuditLog } from '../api/queries';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { api } from '../api/client';
+import { EntityLink } from '../components/EntityLink';
 import { PageHeader } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { formatDateTime } from '../lib/format';
-import { AUDIT_ACTIONS, auditActionColor, auditActionLabel, labelAuditObjectType } from '../lib/labels';
+import { AUDIT_ACTIONS, auditObjectTypeLabel, auditActionColor, auditActionLabel, labelAuditObjectType } from '../lib/labels';
 import type { AuditEntry } from '../types';
 
 function ValueBlock({ title, value }: { title: string; value: unknown }) {
@@ -59,6 +62,11 @@ function ValueBlock({ title, value }: { title: string; value: unknown }) {
 }
 
 function ChangeRow({ c }: { c: AuditEntry }) {
+  const before = c.oldValue && typeof c.oldValue === 'object' ? c.oldValue as Record<string, unknown> : {};
+  const after = c.newValue && typeof c.newValue === 'object' ? c.newValue as Record<string, unknown> : {};
+  const name = String(after.name ?? after.hostname ?? after.title ?? after.label ?? before.name ?? before.hostname ?? before.title ?? before.label ?? '#' + c.objectId);
+  const route = ({ Devices: 'devices', Racks: 'racks', Switches: 'switches', Outlets: 'outlets', PatchPanels: 'patchpanels', PatchPlans: 'patchplans', Rooms: 'rooms', Vlans: 'vlans' } as Record<string, string>)[c.objectType];
+  const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
   const [open, setOpen] = useState(false);
   const hasDetails = c.oldValue != null || c.newValue != null;
   return (
@@ -78,7 +86,7 @@ function ChangeRow({ c }: { c: AuditEntry }) {
         </TableCell>
         <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(c.createdAt)}</TableCell>
         <TableCell>
-          {labelAuditObjectType(c.objectType)} #{c.objectId}
+          {labelAuditObjectType(c.objectType)}: {route && /^\d+$/.test(c.objectId) ? <EntityLink to={'/' + route + '/' + c.objectId}>{name}</EntityLink> : name}
         </TableCell>
         <TableCell>
           <Chip
@@ -93,6 +101,7 @@ function ChangeRow({ c }: { c: AuditEntry }) {
         <TableRow>
           <TableCell sx={{ py: 0 }} colSpan={5}>
             <Collapse in={open} timeout="auto" unmountOnExit>
+              <Box sx={{ py: 1 }}>{fields.map(field => <Typography key={field} variant="body2"><strong>{field}</strong>: {JSON.stringify(before[field] ?? null)} → {JSON.stringify(after[field] ?? null)}</Typography>)}</Box>
               <Stack direction="row" spacing={2} sx={{ py: 1.5, flexWrap: 'wrap' }}>
                 <ValueBlock title="Vorher" value={c.oldValue} />
                 <ValueBlock title="Nachher" value={c.newValue} />
@@ -106,15 +115,23 @@ function ChangeRow({ c }: { c: AuditEntry }) {
 }
 
 export function Changes() {
-  const q = useAuditLog(500);
-  const data = q.data;
-
   const [type, setType] = useState('');
   const [action, setAction] = useState('');
+  const [search, setSearch] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const pages = useInfiniteQuery({
+    queryKey: ['audit', { type, action, search, from, to }],
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => (await api.get<AuditEntry[]>('/audit', { params: { take: 100, beforeId: pageParam, objectType: type || undefined, action: action || undefined, q: search || undefined, from: from ? from + 'T00:00:00.000Z' : undefined, to: to ? to + 'T23:59:59.999Z' : undefined } })).data,
+    getNextPageParam: last => last.length === 100 ? last[last.length - 1]?.id : undefined,
+  });
+  const data = pages.data?.pages.flat();
+  const q = { ...pages, data };
 
   const objectTypes = useMemo(
     () =>
-      Array.from(new Set((data ?? []).map((c) => c.objectType))).sort((a, b) =>
+      Array.from(new Set([...Object.keys(auditObjectTypeLabel), ...(data ?? []).map((c) => c.objectType)])).sort((a, b) =>
         labelAuditObjectType(a).localeCompare(labelAuditObjectType(b)),
       ),
     [data],
@@ -133,6 +150,9 @@ export function Changes() {
         subtitle="Änderungsprotokoll (Audit-Log) des aktuellen Mandanten"
         filters={
           <>
+            <TextField size="small" label="Objekt / Name / Benutzer" value={search} onChange={e => setSearch(e.target.value)} />
+            <TextField type="date" size="small" label="Von" value={from} onChange={e => setFrom(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+            <TextField type="date" size="small" label="Bis" value={to} onChange={e => setTo(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
             <TextField
               select
               size="small"
@@ -178,6 +198,7 @@ export function Changes() {
       />
       <Card>
         <CardContent>
+          <Typography variant="body2" sx={{ mb: 1 }}>{data?.length ?? 0} geladene Treffer. Filter werden serverseitig auf den gesamten verfuegbaren Verlauf angewendet.</Typography>
           <QueryState query={q}>
             {(entries) =>
               !filtered.length ? (
@@ -227,6 +248,7 @@ export function Changes() {
               Filter aktiv – {filtered.length} Einträge angezeigt.
             </Typography>
           )}
+          <Button disabled={!pages.hasNextPage || pages.isFetchingNextPage} onClick={() => void pages.fetchNextPage()}>{pages.isFetchingNextPage ? "Lade ..." : pages.hasNextPage ? "Weitere 100 laden" : "Alle Treffer geladen"}</Button>
         </CardContent>
       </Card>
     </Box>
