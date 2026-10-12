@@ -51,9 +51,26 @@ describe('Project review regressions', () => {
   });
   it('protects allocation against competing patch/device writes', async () => {
     const results = await Promise.all([api('post', '/devices', { name: 'Race device', portId: ports[0] }), api('patch', '/ports/' + ports[0], { patchPanelPortId: panelPort })]);
-    expect(results.filter(res => res.status < 300)).toHaveLength(1); expect(results.find(res => res.status >= 300)?.status).toBe(409);
+    expect(results.filter(res => res.status < 300)).toHaveLength(1);
+    const rejected = results.find(res => res.status >= 300)!;
+    // If the device commits before the patch request reads the port, the
+    // existing precheck rejects the occupied port with 400. Overlapping
+    // transactions instead return 409. Neither ordering may double-allocate.
+    if (rejected.status === 400) {
+      expect(results[0].status).toBe(201);
+      expect(results[1].status).toBe(400);
+      expect(rejected.body.message).toContain('direkt angeschlossen');
+    } else {
+      expect(rejected.status).toBe(409);
+    }
     const final = await db.port.findUniqueOrThrow({ where: { id: ports[0] }, include: { device: true } });
-    expect(!!final.patchPanelPortId && !!final.device).toBe(false);
+    if (results[0].status === 201) {
+      expect(final.device?.id).toBe(results[0].body.id);
+      expect(final.patchPanelPortId).toBeNull();
+    } else {
+      expect(final.patchPanelPortId).toBe(panelPort);
+      expect(final.device).toBeNull();
+    }
   });
   it('matches duplicate-row import previews with real updates', async () => {
     const body = { csv: 'name;type;serialNumber\nPreview A;PC;REVIEW-DUP\nPreview B;PC;REVIEW-DUP', updateExisting: true, allowMissingRoom: true };
