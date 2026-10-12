@@ -1,7 +1,7 @@
 # Benutzeranleitung
 
 Diese Anleitung erklärt die tägliche Arbeit mit der **Netzwerkverwaltung** aus
-Anwendersicht (Stand v1.56.0). Sie setzt voraus, dass die Anwendung bereits läuft
+Anwendersicht (Stand v1.57.0). Sie setzt voraus, dass die Anwendung bereits läuft
 (siehe [INSTALL.md](INSTALL.md); für eine Produktivinstallation siehe
 [Docker & Portainer](docs/INSTALLATION-DOCKER-PORTAINER.md)).
 
@@ -208,6 +208,14 @@ Switch, mit LAN-/WAN-Ports, ohne SNMP). Beim Anlegen:
 - **Rack und Position (HE)**: das Positionsfeld bietet die **freien
   Startpositionen** des Racks passend zur Höhe (HE) an; eine freie Eingabe wird
   vom Server auf Überschneidungen geprüft.
+- **Rackauswahl**: der Standortfilter grenzt die Auswahl ein. Bei „Alle
+  Standorte“ erscheinen die Racks nach Standort gruppiert, mit Gebäude, Etage
+  und Raum unter dem Racknamen. Im Rackfeld nach Rackname, Standort, Gebäude,
+  Etage oder Raum suchen. Racks ohne Standort stehen unter „Nicht zugeordnet“;
+  „Ohne Rackzuordnung“ entfernt die Auswahl. Beim Bearbeiten und beim Anlegen
+  aus einem Rack sind die vorhandene Zuordnung beziehungsweise das Ausgangsrack
+  vorbelegt. Ein Filterwechsel erhält Rack und HE-Position, solange das Rack
+  zum gewählten Standort gehört; bei einem anderen Standort werden sie geleert.
 - **Daten übernehmen**: Hersteller/Modell/Portanzahl eines bestehenden
   Netzwerkknotens als Vorlage verwenden.
 

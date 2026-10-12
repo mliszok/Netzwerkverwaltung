@@ -2,6 +2,18 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.57.0",
+      "date": "2026-10-12",
+      "title": "Übersichtliche Rackauswahl für Netzwerkknoten",
+      "added": [
+        "Die Rackauswahl für Switche und SD-RED ist durchsuchbar nach Rackname, Standort, Gebäude, Etage und Raum. Standortüberschriften und zweizeilige Einträge machen die Zuordnung übersichtlich."
+      ],
+      "changed": [
+        "Ein direkt zugeordneter Standortfilter grenzt die Rackauswahl ein. Rack und HE-Position bleiben bei passenden Filterwechseln erhalten; ein anderer Standort setzt sie zurück.",
+        "Ohne Rackzuordnung ist eine ausdrückliche Auswahl. Racks ohne ableitbaren Standort stehen in einer eigenen Gruppe; bestehende Zuordnungen und die Anlage aus einem Rack bleiben vorbelegt."
+      ]
+    },
+    {
       "version": "1.56.1",
       "date": "2026-10-12",
       "title": "Standortbaum ohne überlagerte Aktionen",

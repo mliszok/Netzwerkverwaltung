@@ -147,7 +147,7 @@ test('rack context preselects a free height unit and browser back restores the w
   await page.getByRole('button', { name: 'Einbau hinzufügen', exact: true }).click();
   await page.getByRole('button', { name: 'Netzwerkknoten / SD-RED', exact: true }).click();
   const form = page.getByRole('dialog');
-  await expect(form.getByRole('combobox', { name: 'Rack', exact: true })).toContainText('QA Rack');
+  await expect(form.getByRole('combobox', { name: 'Rack', exact: true })).toHaveValue('QA Rack');
   await expect(form.getByRole('combobox', { name: 'Position (HE)', exact: true })).toHaveValue('42');
   await page.keyboard.press('Escape'); await expect(form).toBeHidden();
   await page.evaluate(() => window.scrollTo(0, 700)); await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(650);

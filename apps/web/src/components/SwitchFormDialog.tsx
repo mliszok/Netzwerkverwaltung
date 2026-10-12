@@ -5,7 +5,8 @@ import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutlined';
 import { api } from '../api/client';
 import { queryKeys, useRacks, useSites, useSwitches } from '../api/queries';
 import { FormDialog } from './FormDialog';
-import { errorMessage, errorStatus, roomLabel } from '../lib/format';
+import { RackSelect } from './RackSelect';
+import { errorMessage, errorStatus } from '../lib/format';
 import { toast } from '../lib/toast';
 import {
   DEFAULT_PORT_PATTERN,
@@ -131,7 +132,8 @@ export function SwitchFormDialog({
   const [copyFromId, setCopyFromId] = useState('');
 
   const { data: switchList } = useSwitches({ enabled: open });
-  const { data: racks } = useRacks({ enabled: open });
+  const racksQ = useRacks({ enabled: open });
+  const racks = racksQ.data;
   const { data: sites } = useSites({ enabled: open });
 
   // Freie HE-Blöcke des gewählten Racks, passend zur Höhe des Geräts.
@@ -357,7 +359,7 @@ export function SwitchFormDialog({
   return (
     <FormDialog
       open={open}
-      dirty={JSON.stringify(form) !== JSON.stringify(baseline)}
+      dirty={JSON.stringify({ ...form, siteId: '' }) !== JSON.stringify({ ...baseline, siteId: '' })}
       title={isEdit ? `Netzwerkknoten bearbeiten – ${value.hostname}` : 'Neuer Netzwerkknoten'}
       onSubmit={handleSubmit}
       onCancel={onClose}
@@ -597,14 +599,25 @@ export function SwitchFormDialog({
           </Box>
         )}
 
+        <Typography variant="subtitle2" component="h3">Rackzuordnung</Typography>
         <TextField
           select
-          label="Standort (Filter für Racks)"
+          label="Standort"
           value={form.siteId}
-          onChange={(e) => setForm((f) => ({ ...f, siteId: e.target.value, rackId: '', rackPosition: '' }))}
+          onChange={(e) => {
+            const siteId = e.target.value;
+            setForm(f => {
+              const rack = racks?.find(r => String(r.id) === f.rackId);
+              const keepRack = !siteId || String(rack?.room?.floor?.building?.site?.id) === siteId;
+              return { ...f, siteId, rackId: keepRack ? f.rackId : '', rackPosition: keepRack ? f.rackPosition : '' };
+            });
+            setFieldErrors(fe => ({ ...fe, rackPosition: undefined }));
+          }}
+          helperText="Grenzt die Rackauswahl ein. Bei „Alle Standorte“ sind die Racks nach Standort gruppiert."
+          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
           fullWidth
         >
-          <MenuItem value="">— alle —</MenuItem>
+          <MenuItem value="">Alle Standorte</MenuItem>
           {sites?.map((s) => (
             <MenuItem key={s.id} value={String(s.id)}>
               {s.name}
@@ -612,25 +625,16 @@ export function SwitchFormDialog({
           ))}
         </TextField>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-          <TextField
-            select
-            label="Rack"
+          <RackSelect
+            racks={formRacks}
             value={form.rackId}
-            fullWidth
-            helperText={formRacks.length === 0 ? 'Keine Racks vorhanden' : undefined}
-            onChange={(e) => {
-              setForm((f) => ({ ...f, rackId: e.target.value, rackPosition: '' }));
+            loading={racksQ.isLoading}
+            error={racksQ.isError ? errorMessage(racksQ.error) : undefined}
+            onChange={(rackId) => {
+              setForm((f) => ({ ...f, rackId, rackPosition: rackId === f.rackId ? f.rackPosition : '' }));
               setFieldErrors((fe) => ({ ...fe, rackPosition: undefined }));
             }}
-          >
-            <MenuItem value="">— keines —</MenuItem>
-            {formRacks.map((r) => (
-              <MenuItem key={r.id} value={String(r.id)}>
-                {r.name}
-                {r.room ? ` · ${form.siteId === '' ? roomLabel(r.room) : r.room.name}` : ''}
-              </MenuItem>
-            ))}
-          </TextField>
+          />
           <TextField
             label="Höhe (HE)"
             type="number"
