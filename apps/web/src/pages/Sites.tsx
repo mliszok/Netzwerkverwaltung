@@ -139,7 +139,7 @@ const useCtx = () => {
   return c;
 };
 
-/** Aktions-Block (Hinzufügen / Mehrfach anlegen / Bearbeiten / Löschen) als `secondaryAction` einer Zeile. */
+/** Aktions-Block (Hinzufügen / Mehrfach anlegen / Bearbeiten / Löschen). */
 function RowActions({
   childKind,
   bulk,
@@ -208,15 +208,29 @@ function RowActions({
   );
 }
 
-/** Rechter Innenabstand der Zeile, damit der Text nicht unter die Aktionen läuft. */
-const actionPadding = (buttons: number, canWrite: boolean) => (canWrite ? 2 + buttons * 4 : 2);
-
-function RoomRow({ room }: { room: Room }) {
+/** Inhalt und Aktionen belegen eigene Spalten statt sich absolut zu überlagern. */
+function TreeRow({ children, actions }: { children: React.ReactNode; actions: React.ReactNode }) {
   const { canWrite } = useCtx();
   return (
     <ListItem
       disablePadding
-      secondaryAction={
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: canWrite ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)' },
+        '& > .MuiListItemButton-root': { minWidth: 0, pr: 2 },
+        '& .MuiListItemText-root': { minWidth: 0, overflowWrap: 'anywhere' },
+      }}
+    >
+      {children}
+      {canWrite && <Box sx={{ justifySelf: 'end', mr: 2, pb: { xs: 0.5, sm: 0 } }}>{actions}</Box>}
+    </ListItem>
+  );
+}
+
+function RoomRow({ room }: { room: Room }) {
+  return (
+    <TreeRow
+      actions={
         <RowActions
           editEntity={{
             id: room.id,
@@ -228,20 +242,22 @@ function RoomRow({ room }: { room: Room }) {
         />
       }
     >
-      <ListItemButton component={RouterLink} to={`/rooms/${room.id}`} sx={{ pl: 10, pr: actionPadding(2, canWrite) }}>
+      <ListItemButton component={RouterLink} to={`/rooms/${room.id}`} sx={{ pl: { xs: 6, sm: 10 } }}>
         <ListItemIcon sx={{ minWidth: 32 }}>
           <MeetingRoomIcon fontSize="small" color="action" />
         </ListItemIcon>
-        <ListItemText primary={room.name} secondary={room.description ?? undefined} />
-        {room._count && (
-          <Box sx={{ display: { xs: 'none', md: 'flex' }, gap: 0.5, mr: 1 }}>
-            <Chip size="small" label={`${room._count.racks} Racks`} />
-            <Chip size="small" label={`${room._count.outlets} Dosen`} />
-            <Chip size="small" label={`${room._count.devices} Geräte`} />
-          </Box>
-        )}
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1 }}>
+          <ListItemText primary={room.name} secondary={room.description ?? undefined} sx={{ flex: '1 1 160px' }} />
+          {room._count && (
+            <Box sx={{ display: { xs: 'none', md: 'flex' }, flexWrap: 'wrap', gap: 0.5 }}>
+              <Chip size="small" label={`${room._count.racks} Racks`} />
+              <Chip size="small" label={`${room._count.outlets} Dosen`} />
+              <Chip size="small" label={`${room._count.devices} Geräte`} />
+            </Box>
+          )}
+        </Box>
       </ListItemButton>
-    </ListItem>
+    </TreeRow>
   );
 }
 
@@ -250,7 +266,7 @@ function TreeSkeleton({ pl }: { pl: number }) {
 }
 
 function FloorRow({ floor }: { floor: Floor }) {
-  const { canWrite, isOpen, toggle } = useCtx();
+  const { isOpen, toggle } = useCtx();
   const key = nodeKey('floor', floor.id);
   const open = isOpen(key);
   const { data, isLoading, isError, error } = useQuery({
@@ -260,9 +276,8 @@ function FloorRow({ floor }: { floor: Floor }) {
   });
   return (
     <>
-      <ListItem
-        disablePadding
-        secondaryAction={
+      <TreeRow
+        actions={
           <RowActions
             childKind="room"
             bulk={{ kind: 'room', parentId: floor.id, parentName: floor.name }}
@@ -276,7 +291,7 @@ function FloorRow({ floor }: { floor: Floor }) {
           />
         }
       >
-        <ListItemButton sx={{ pl: 6, pr: actionPadding(4, canWrite) }} id={key.replace(':', '-')} onClick={() => toggle(key)} aria-expanded={open}>
+        <ListItemButton sx={{ pl: { xs: 4, sm: 6 } }} id={key.replace(':', '-')} onClick={() => toggle(key)} aria-expanded={open}>
           {open ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
           <ListItemIcon sx={{ minWidth: 32, ml: 0.5 }}>
             <LayersIcon fontSize="small" color="action" />
@@ -291,7 +306,7 @@ function FloorRow({ floor }: { floor: Floor }) {
               .join(' · ')}
           />
         </ListItemButton>
-      </ListItem>
+      </TreeRow>
       <Collapse in={open} unmountOnExit>
         <List dense disablePadding>
           {isLoading && <TreeSkeleton pl={10} />}
@@ -322,7 +337,7 @@ function FloorRow({ floor }: { floor: Floor }) {
 }
 
 function BuildingRow({ building }: { building: Building }) {
-  const { canWrite, isOpen, toggle } = useCtx();
+  const { isOpen, toggle } = useCtx();
   const key = nodeKey('building', building.id);
   const open = isOpen(key);
   const { data, isLoading, isError, error } = useQuery({
@@ -332,9 +347,8 @@ function BuildingRow({ building }: { building: Building }) {
   });
   return (
     <>
-      <ListItem
-        disablePadding
-        secondaryAction={
+      <TreeRow
+        actions={
           <RowActions
             childKind="floor"
             bulk={{ kind: 'floor', parentId: building.id, parentName: building.name }}
@@ -342,7 +356,7 @@ function BuildingRow({ building }: { building: Building }) {
           />
         }
       >
-        <ListItemButton id={key.replace(':', '-')} sx={{ pl: 4, pr: actionPadding(4, canWrite) }} onClick={() => toggle(key)} aria-expanded={open}>
+        <ListItemButton id={key.replace(':', '-')} sx={{ pl: { xs: 3, sm: 4 } }} onClick={() => toggle(key)} aria-expanded={open}>
           {open ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
           <ListItemIcon sx={{ minWidth: 32, ml: 0.5 }}>
             <ApartmentIcon fontSize="small" color="action" />
@@ -352,7 +366,7 @@ function BuildingRow({ building }: { building: Building }) {
             secondary={countLabel(building._count?.floors ?? 0, 'Etage', 'Etagen')}
           />
         </ListItemButton>
-      </ListItem>
+      </TreeRow>
       <Collapse in={open} unmountOnExit>
         <List dense disablePadding>
           {isLoading && <TreeSkeleton pl={6} />}
@@ -431,9 +445,8 @@ function SiteRow({
   );
   return (
     <>
-      <ListItem
-        disablePadding
-        secondaryAction={
+      <TreeRow
+        actions={
           <RowActions
             childKind="building"
             editEntity={{
@@ -447,7 +460,7 @@ function SiteRow({
           />
         }
       >
-        <ListItemButton id={key.replace(':', '-')} onClick={() => toggle(key)} aria-expanded={open} sx={{ pr: actionPadding(5, canWrite) }}>
+        <ListItemButton id={key.replace(':', '-')} onClick={() => toggle(key)} aria-expanded={open}>
           {open ? <ExpandMore /> : <ChevronRight />}
           <ListItemIcon sx={{ minWidth: 36, ml: 0.5 }}>
             <PlaceIcon color="primary" />
@@ -460,7 +473,7 @@ function SiteRow({
             }}
           />
         </ListItemButton>
-      </ListItem>
+      </TreeRow>
       <Collapse in={open} unmountOnExit>
         <List dense disablePadding>
           {isLoading && <TreeSkeleton pl={4} />}

@@ -2,6 +2,15 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.56.1",
+      "date": "2026-10-12",
+      "title": "Standortbaum ohne überlagerte Aktionen",
+      "fixed": [
+        "Die Zähler für Racks, Datendosen und Geräte überlagern im Standortbaum nicht mehr die Schaltflächen zum Bearbeiten und Löschen.",
+        "Standorte, Gebäude, Etagen und Räume reservieren eine eigene Spalte für ihre Aktionen. Auf schmalen Bildschirmen stehen die Aktionen unter dem Inhalt; lange Namen und Zähler können umbrechen."
+      ]
+    },
+    {
       "version": "1.56.0",
       "date": "2026-10-09",
       "title": "Durchgängige Arbeitsabläufe und verlässliche Dokumentation",
