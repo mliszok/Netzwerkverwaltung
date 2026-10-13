@@ -2,6 +2,14 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.60.1",
+      "date": "2026-10-13",
+      "title": "Gewählte Gerätetyp-Vorlage sichtbar halten",
+      "fixed": [
+        "Beim Anlegen eines Gerätetyps bleibt die gewählte Vorlage im Auswahlfeld sichtbar. Ein Vorlagenwechsel übernimmt die passenden Felder und setzt die Feldsuche zurück."
+      ]
+    },
+    {
       "version": "1.60.0",
       "date": "2026-10-13",
       "title": "Konfigurierbare Gerätetypen und Infrastruktur",

@@ -343,9 +343,11 @@ export function TypeBuilder({ value, onClose }: { value: EquipmentType | null; o
           <TextField
             select
             label="Mit Vorlage beginnen"
-            value=""
+            value={draft.key}
+            disabled={catalog.isPending || catalog.isError || save.isPending}
             onChange={(e) => {
-              const preset = catalog.data!.presets.find((p) => p.key === e.target.value)!;
+              const preset = catalog.data?.presets.find((p) => p.key === e.target.value);
+              if (!preset) return;
               setDraft({
                 ...empty,
                 ...structuredClone(preset),
@@ -355,9 +357,13 @@ export function TypeBuilder({ value, onClose }: { value: EquipmentType | null; o
                 archived: false,
               });
               setPreview(defaultsFor(preset.fields));
+              setSearch('');
+              setExpanded(undefined);
             }}
           >
-            <MenuItem value="">Vorlage auswählen</MenuItem>
+            <MenuItem value="" disabled>
+              Vorlage auswählen
+            </MenuItem>
             {catalog.data?.presets.map((p) => (
               <MenuItem key={p.key} value={p.key}>
                 {p.name}
