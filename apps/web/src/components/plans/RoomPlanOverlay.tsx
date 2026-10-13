@@ -42,7 +42,8 @@ export function RoomPlanOverlay({
           height: '100%',
           pointerEvents: 'none',
           '& path[role=button]:hover': { fillOpacity: 0.35 },
-          '& path[role=button]:focus-visible': { stroke: theme.palette.primary.main, strokeWidth: 3 },
+          '& path[role=button]:focus-visible': { outline: 'none' },
+          '& path[role=button]:focus-visible + path': { strokeWidth: 4, strokeOpacity: 1, strokeDasharray: '6 3' },
         }}
       >
         {groups.map((g) => (

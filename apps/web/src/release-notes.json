@@ -2,6 +2,18 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.59.1",
+      "date": "2026-10-13",
+      "title": "Räume als gemeinsame Kontur erweitern",
+      "changed": [
+        "Raumfläche erweitern zeigt hinzugefügte Bereiche bereits beim Zeichnen als gemeinsame Raumkontur mit einer Beschriftung. Einzelne Rechtecke sind über Teilflächen bearbeiten erreichbar.",
+        "Nahe Kanten desselben Raums rasten beim Zeichnen ein. Das Einrasten ist abschaltbar; getrennte Bereiche erhalten einen Hinweis, ohne Lücken automatisch zu überbrücken."
+      ],
+      "fixed": [
+        "Die Hervorhebung bei Tastaturfokus zeichnet ausschließlich die Außenkontur. Interne Kanten der Flächenzerlegung bleiben unsichtbar."
+      ]
+    },
+    {
       "version": "1.59.0",
       "date": "2026-10-13",
       "title": "Mehrteilige Raumflächen und Pläne bei Datendosen",

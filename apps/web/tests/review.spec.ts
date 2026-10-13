@@ -2,6 +2,7 @@ import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 import { roomShape } from '../src/components/plans/roomShape';
+import { roomComponentCount, snapRoomRect } from '../src/components/plans/roomGeometry';
 type Seed = { email: string; noTenantEmail: string; technicianEmail: string; readerEmail: string; tenantId: number; tenantName: string; otherTenantId: number; otherTenantName: string; rooms: number[]; rackId: number; switchId: number; panelId: number; outletId: number; newOutletId: number; deviceId: number };
 let seed: Seed;
 // Reuse rotating refresh-cookie sessions between flows. Browser contexts stay
@@ -108,20 +109,41 @@ test('floor plans render PDF pages, save room areas, protect drafts and return f
   await page.keyboard.press('Escape');
   // Selecting an existing area with the mouse must still work in drawing mode.
   await page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Teilfläche bearbeiten', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Teilflächen bearbeiten', exact: true }).click();
+  await page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Teilfläche aktualisieren', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Teilfläche entfernen', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Raum dieser Etage', exact: true })).toContainText('noch nicht zugeordnet');
   await page.getByRole('button', { name: 'Letzte Änderung zurück', exact: true }).click();
+  await page.getByRole('button', { name: 'Raumfläche erweitern', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Links (%)', exact: true }).fill('10');
   await page.getByRole('spinbutton', { name: 'Oben (%)', exact: true }).fill('50');
   await page.getByRole('spinbutton', { name: 'Breite (%)', exact: true }).fill('60');
   await page.getByRole('spinbutton', { name: 'Höhe (%)', exact: true }).fill('20');
-  await page.getByRole('button', { name: 'Fläche hinzufügen', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true })).toHaveCount(1);
+  await expect(page.getByText('Raum 01', { exact: true })).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath('floor-plan-live-extension.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Erweiterung übernehmen', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Raum dieser Etage', exact: true })).toContainText('2 Teilflächen');
+  await image.scrollIntoViewIfNeeded();
+  const currentBounds = (await image.boundingBox())!;
+  await page.mouse.move(currentBounds.x + currentBounds.width * .45 + 4, currentBounds.y + currentBounds.height * .3); await page.mouse.down();
+  await page.mouse.move(currentBounds.x + currentBounds.width * .65, currentBounds.y + currentBounds.height * .45, { steps: 8 }); await page.mouse.up();
+  await expect(page.getByRole('spinbutton', { name: 'Links (%)', exact: true })).toHaveValue('45');
+  await expect(page.getByText('Getrennte Bereiche bei', { exact: false })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Flächenentwurf verwerfen', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Links (%)', exact: true }).fill('80');
+  await page.getByRole('spinbutton', { name: 'Oben (%)', exact: true }).fill('10');
+  await page.getByRole('spinbutton', { name: 'Breite (%)', exact: true }).fill('10');
+  await page.getByRole('spinbutton', { name: 'Höhe (%)', exact: true }).fill('10');
+  await expect(page.getByText('Getrennte Bereiche bei', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Flächenentwurf verwerfen', exact: true }).click();
   await page.getByRole('button', { name: 'Fertig', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Räume zuordnen', exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true }).focus(); await page.keyboard.press('Enter');
+  expect(await page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true }).evaluate(el => getComputedStyle(el).stroke)).toBe('none');
   await page.getByRole('link', { name: 'Raumübersicht öffnen', exact: true }).click();
   await expect(page).toHaveURL(/\/rooms\/\d+\?planId=\d+/);
   await page.getByRole('link', { name: 'Zurück zum Etagenplan', exact: true }).click();
@@ -186,6 +208,24 @@ test('merged room shapes preserve L corners and courtyard holes without inner wa
   }, { shape, ring });
   expect(result).toEqual({ leg: true, foot: true, absent: false, internal: false, external: true, hole: false, rim: true });
 });
+test('room extensions snap nearby edges without bridging gaps or collapsing thin areas', () => {
+  const base = { x: .1, y: .1, width: .3, height: .3 };
+  const near = { x: .405, y: .2, width: .2, height: .1 };
+  const snapped = snapRoomRect(near, [base], { x: .01, y: .01 });
+  expect(snapped.x).toBeCloseTo(.4);
+  expect(snapped.width).toBeCloseTo(.205);
+  expect(roomComponentCount([base, near])).toBe(2);
+  expect(roomComponentCount([base, snapped])).toBe(1);
+  const remote = { ...near, y: .8 };
+  expect(snapRoomRect(remote, [base], { x: .01, y: .01 })).toEqual(remote);
+  expect(roomComponentCount([base, { x: .4, y: .4, width: .1, height: .1 }])).toBe(2);
+  const thin = { x: .399, y: .2, width: .002, height: .1 };
+  const preserved = snapRoomRect(thin, [base], { x: .01, y: .01 });
+  expect(preserved.width).toBeCloseTo(.002);
+  expect(preserved.x).toBeCloseTo(.399);
+  expect(roomComponentCount([])).toBe(0);
+});
+
 test('two tabs keep separate tenant headers and lists', async ({ page, context }) => {
   await login(page, undefined, '/devices');
   const second = await context.newPage(); await second.goto('/devices'); await expect(second.getByRole('heading', { name: 'Geräte', exact: true })).toBeVisible();

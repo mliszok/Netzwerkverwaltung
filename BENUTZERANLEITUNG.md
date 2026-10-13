@@ -1,7 +1,7 @@
 # Benutzeranleitung
 
 Diese Anleitung erklärt die tägliche Arbeit mit der **Netzwerkverwaltung** aus
-Anwendersicht (Stand v1.59.0). Sie setzt voraus, dass die Anwendung bereits läuft
+Anwendersicht (Stand v1.59.1). Sie setzt voraus, dass die Anwendung bereits läuft
 (siehe [INSTALL.md](INSTALL.md); für eine Produktivinstallation siehe
 [Docker & Portainer](docs/INSTALLATION-DOCKER-PORTAINER.md)).
 
@@ -220,7 +220,15 @@ Unter **Standorte** öffnet **Gebäudepläne** am Gebäude die Planverwaltung;
    fügt eine Teilfläche zum Entwurf hinzu. Ein Raum kann mehrere Teilflächen haben:
    überlappende oder aneinanderliegende Rechtecke erscheinen als zusammenhängende
    Raumform ohne innere Trennlinien, etwa für L-förmige Räume und verzweigte Flure.
+   **Raumfläche erweitern** ergänzt weitere Bereiche; **Erweiterung übernehmen**
+   fügt sie zum Entwurf hinzu. Die gemeinsame Kontur mit einer Beschriftung wird
+   schon beim Zeichnen angezeigt. **Kanten einrasten** schließt beim Zeichnen
+   kleine Abstände zu nahen Kanten desselben Raums und ist abschaltbar.
+   Bei getrennten Bereichen erscheint ein Hinweis; echte Lücken werden nicht
+   automatisch überbrückt. **Flächenentwurf verwerfen** verwirft nur die gerade
+   gezeichnete oder geänderte Fläche.
    Bereits zugeordnete Räume sind in Auswahl und Raumliste gekennzeichnet.
+   **Teilflächen bearbeiten** zeigt die ursprünglichen Rechtecke. Die Auswahl
    **Teilfläche bearbeiten** wählt eine vorhandene Fläche zum Ändern oder Entfernen;
    **Zuordnung entfernen** entfernt alle Teilflächen des gewählten Raums.
    **Letzte Änderung zurück** macht einen Bearbeitungsschritt rückgängig.

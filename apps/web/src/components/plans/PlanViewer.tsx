@@ -1,7 +1,19 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  FormControlLabel,
+  MenuItem,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
 import { api } from '../../api/client';
 import { errorMessage } from '../../lib/format';
 import { requestLeave, useUnsavedChanges } from '../../lib/unsavedChanges';
@@ -11,6 +23,7 @@ import { usePersistentState } from '../../lib/usePersistentState';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { RoomPlanOverlay } from './RoomPlanOverlay';
 import { usePlanPreview } from './usePlanPreview';
+import { roomComponentCount, snapRoomRect } from './roomGeometry';
 import type { FloorPlan, PlanArea } from './types';
 import type { Room } from '../../types';
 
@@ -46,6 +59,8 @@ export function PlanViewer({
   const [selected, setSelected] = useState(selectedRoomId || plan.areas?.[0]?.roomId || rooms[0]?.id || 0);
   const [rect, setRect] = useState({ x: 0.1, y: 0.1, width: 0.2, height: 0.2 });
   const [activePart, setActivePart] = useState<number | null>(null);
+  const [partsEditing, setPartsEditing] = useState(false);
+  const [snapEdges, setSnapEdges] = useState(true);
   const [draftActive, setDraftActive] = useState(false);
   const [savedMessage, setSavedMessage] = useState('');
   const [history, setHistory] = useState<PlanArea[][]>([]);
@@ -67,6 +82,19 @@ export function PlanViewer({
     start = useRef<{ x: number; y: number } | null>(null);
   const suppressRoomClick = useRef(false);
   const visible = useMemo(() => (editing ? areas : clean(plan.areas ?? [])), [editing, areas, plan.areas]);
+  const rendered = useMemo(() => {
+    if (!editing || !draftActive || !selected || !validRect(rect)) return visible;
+    const next = [...visible];
+    const candidate = { roomId: selected, ...rect };
+    if (activePart === null) next.push(candidate);
+    else next[activePart] = candidate;
+    return next;
+  }, [editing, draftActive, selected, rect, visible, activePart]);
+  const separateRooms = useMemo(() => {
+    const grouped = new Map<number, PlanArea[]>();
+    for (const a of rendered) grouped.set(a.roomId, [...(grouped.get(a.roomId) ?? []), a]);
+    return [...grouped].filter(([, parts]) => roomComponentCount(parts) > 1).map(([id]) => id);
+  }, [rendered]);
   const names = useMemo(() => new Map(rooms.map((r) => [r.id, r.name])), [rooms]);
   const dirty = editing && (draftActive || JSON.stringify(areas) !== JSON.stringify(baseline.areas));
   const selectedRoom = rooms.find((r) => r.id === selected);
@@ -129,6 +157,21 @@ export function PlanViewer({
       y: Math.max(0, Math.min(1, (e.clientY - b.top) / b.height)),
     };
   };
+  const drawnRect = (s: { x: number; y: number }, p: { x: number; y: number }) => {
+    const draft = {
+      x: Math.min(s.x, p.x),
+      y: Math.min(s.y, p.y),
+      width: Math.abs(p.x - s.x),
+      height: Math.abs(p.y - s.y),
+    };
+    if (!snapEdges) return draft;
+    const b = surface.current!.getBoundingClientRect();
+    return snapRoomRect(
+      draft,
+      areas.filter((a) => a.roomId === selected),
+      { x: 6 / b.width, y: 6 / b.height },
+    );
+  };
   const roomLink = selectedRoom ? `/rooms/${selectedRoom.id}?planId=${plan.id}` : '';
   return (
     <Stack spacing={2}>
@@ -150,6 +193,7 @@ export function PlanViewer({
               setAreas(clean(plan.areas ?? []));
               setBaseline({ areas: clean(plan.areas ?? []), updatedAt: plan.updatedAt });
               setActivePart(null);
+              setPartsEditing(false);
               setDraftActive(false);
               setSavedMessage('');
               setEditing(true);
@@ -187,8 +231,9 @@ export function PlanViewer({
       )}
       {editing && (
         <Alert severity="info">
-          Raum wählen und Teilflächen aufziehen. Überlappende oder aneinanderliegende Teilflächen bilden gemeinsam einen
-          Raum oder Flur. Zwischenspeichern lässt die Zuordnung geöffnet; erst „Fertig“ schließt sie.
+          Raum wählen und seine Fläche aufziehen oder erweitern. Zusammengehörige Bereiche erscheinen sofort als eine
+          gemeinsame Raumkontur mit einer Beschriftung. Einzelne Rechtecke sind über „Teilflächen bearbeiten“
+          erreichbar. Zwischenspeichern lässt die Zuordnung geöffnet; erst „Fertig“ schließt sie.
           {dirty ? ' Änderungen noch nicht gespeichert.' : ''}
         </Alert>
       )}
@@ -265,13 +310,7 @@ export function PlanViewer({
                   e.currentTarget.setPointerCapture(e.pointerId);
                   setActivePart(null);
                   setDraftActive(true);
-                  setSavedMessage('');
-                  setRect({
-                    x: Math.min(s.x, p.x),
-                    y: Math.min(s.y, p.y),
-                    width: Math.abs(p.x - s.x),
-                    height: Math.abs(p.y - s.y),
-                  });
+                  setRect(drawnRect(s, p));
                 }}
                 onPointerUp={(e) => {
                   if (start.current) {
@@ -279,15 +318,9 @@ export function PlanViewer({
                       s = start.current,
                       b = surface.current!.getBoundingClientRect();
                     if (Math.hypot((p.x - s.x) * b.width, (p.y - s.y) * b.height) >= 3) {
-                      setRect({
-                        x: Math.min(s.x, p.x),
-                        y: Math.min(s.y, p.y),
-                        width: Math.abs(p.x - s.x),
-                        height: Math.abs(p.y - s.y),
-                      });
+                      setRect(drawnRect(s, p));
                       setActivePart(null);
                       setDraftActive(true);
-                      setSavedMessage('');
                       suppressRoomClick.current = true;
                     }
                   }
@@ -313,13 +346,13 @@ export function PlanViewer({
                   sx={{ display: 'block', width: '100%', bgcolor: '#fff', userSelect: 'none', pointerEvents: 'none' }}
                 />
                 <RoomPlanOverlay
-                  areas={visible}
+                  areas={rendered}
                   names={names}
                   selectedRoomId={selected}
                   onSelect={(roomId, e) => {
-                    if (suppressRoomClick.current) return;
+                    if (suppressRoomClick.current || save.isPending || draftActive) return;
                     setSelected(roomId);
-                    if (editing) {
+                    if (editing && partsEditing) {
                       const p = 'clientX' in e ? point(e) : undefined;
                       const index = visible.findIndex(
                         (a) =>
@@ -335,7 +368,26 @@ export function PlanViewer({
                     }
                   }}
                 />
-                {editing && (draftActive || activePart !== null) && validRect(rect) && (
+                {editing &&
+                  partsEditing &&
+                  areas.map((a, i) =>
+                    a.roomId === selected && i !== activePart ? (
+                      <Box
+                        key={i}
+                        sx={{
+                          position: 'absolute',
+                          left: `${a.x * 100}%`,
+                          top: `${a.y * 100}%`,
+                          width: `${a.width * 100}%`,
+                          height: `${a.height * 100}%`,
+                          border: '1px dashed',
+                          borderColor: 'warning.main',
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    ) : null,
+                  )}
+                {editing && partsEditing && (draftActive || activePart !== null) && validRect(rect) && (
                   <Box
                     sx={{
                       position: 'absolute',
@@ -359,6 +411,7 @@ export function PlanViewer({
                 key={r.id}
                 size="small"
                 variant={selected === r.id ? 'outlined' : 'text'}
+                disabled={editing && (draftActive || save.isPending)}
                 onClick={() => {
                   setSelected(r.id);
                   const a = visible.find((a) => a.roomId === r.id);
@@ -382,7 +435,7 @@ export function PlanViewer({
                 select
                 label="Raum dieser Etage"
                 value={selected || ''}
-                disabled={save.isPending}
+                disabled={save.isPending || draftActive}
                 onChange={(e) => {
                   setSelected(Number(e.target.value));
                   setActivePart(null);
@@ -397,31 +450,74 @@ export function PlanViewer({
                   </MenuItem>
                 ))}
               </TextField>
-              <TextField
-                select
-                label="Teilfläche bearbeiten"
-                value={activePart ?? ''}
-                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-                disabled={save.isPending}
-                onChange={(e) => {
-                  const index = e.target.value === '' ? null : Number(e.target.value);
-                  setActivePart(index);
-                  setDraftActive(false);
-                  if (index !== null) {
-                    const a = areas[index];
-                    setRect({ x: a.x, y: a.y, width: a.width, height: a.height });
-                  }
+              <Button
+                variant={partsEditing ? 'outlined' : 'contained'}
+                disabled={!selected || draftActive || save.isPending}
+                onClick={() => {
+                  setPartsEditing(false);
+                  setActivePart(null);
+                  setSavedMessage('');
                 }}
               >
-                <MenuItem value="">Neue Teilfläche hinzufügen</MenuItem>
-                {areas.map((a, i) =>
-                  a.roomId === selected ? (
-                    <MenuItem key={i} value={i}>
-                      Teilfläche {areas.slice(0, i + 1).filter((p) => p.roomId === selected).length}
-                    </MenuItem>
-                  ) : null,
-                )}
-              </TextField>
+                Raumfläche erweitern
+              </Button>
+              <Button
+                variant={partsEditing ? 'contained' : 'outlined'}
+                disabled={!areas.some((a) => a.roomId === selected) || draftActive || save.isPending}
+                onClick={() => {
+                  setPartsEditing(true);
+                  const index = areas.findIndex((a) => a.roomId === selected);
+                  setActivePart(index);
+                  const a = areas[index];
+                  setRect({ x: a.x, y: a.y, width: a.width, height: a.height });
+                }}
+              >
+                Teilflächen bearbeiten
+              </Button>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={snapEdges}
+                    disabled={save.isPending}
+                    onChange={(e) => setSnapEdges(e.target.checked)}
+                  />
+                }
+                label="Kanten einrasten"
+              />
+              {separateRooms.length > 0 && (
+                <Alert severity="warning">
+                  Getrennte Bereiche bei {separateRooms.map((id) => names.get(id) ?? `Raum ${id}`).join(', ')}. Für eine
+                  zusammenhängende Raumform müssen die Flächen sich überlappen oder an einer Kante berühren. Lücken
+                  werden nicht automatisch überbrückt.
+                </Alert>
+              )}
+              {partsEditing && (
+                <TextField
+                  select
+                  label="Teilfläche bearbeiten"
+                  value={activePart ?? ''}
+                  slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                  disabled={save.isPending || draftActive}
+                  onChange={(e) => {
+                    const index = e.target.value === '' ? null : Number(e.target.value);
+                    setActivePart(index);
+                    setDraftActive(false);
+                    if (index !== null) {
+                      const a = areas[index];
+                      setRect({ x: a.x, y: a.y, width: a.width, height: a.height });
+                    }
+                  }}
+                >
+                  <MenuItem value="">Neue Teilfläche hinzufügen</MenuItem>
+                  {areas.map((a, i) =>
+                    a.roomId === selected ? (
+                      <MenuItem key={i} value={i}>
+                        Teilfläche {areas.slice(0, i + 1).filter((p) => p.roomId === selected).length}
+                      </MenuItem>
+                    ) : null,
+                  )}
+                </TextField>
+              )}
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
                 {(['x', 'y', 'width', 'height'] as const).map((key, i) => (
                   <TextField
@@ -450,15 +546,33 @@ export function PlanViewer({
                   }
                 }}
               >
-                {activePart === null ? 'Fläche hinzufügen' : 'Teilfläche aktualisieren'}
+                {activePart !== null
+                  ? 'Teilfläche aktualisieren'
+                  : areas.some((a) => a.roomId === selected)
+                    ? 'Erweiterung übernehmen'
+                    : 'Fläche hinzufügen'}
               </Button>
-              <Button
-                color="error"
-                disabled={activePart === null || save.isPending}
-                onClick={() => change(areas.filter((_, i) => i !== activePart))}
-              >
-                Teilfläche entfernen
-              </Button>
+              {draftActive && (
+                <Button
+                  disabled={save.isPending}
+                  onClick={() => {
+                    setDraftActive(false);
+                    setActivePart(null);
+                    setRect({ x: 0.1, y: 0.1, width: 0.2, height: 0.2 });
+                  }}
+                >
+                  Flächenentwurf verwerfen
+                </Button>
+              )}
+              {partsEditing && (
+                <Button
+                  color="error"
+                  disabled={activePart === null || save.isPending}
+                  onClick={() => change(areas.filter((_, i) => i !== activePart))}
+                >
+                  Teilfläche entfernen
+                </Button>
+              )}
               <Button
                 color="error"
                 disabled={!areas.some((a) => a.roomId === selected) || save.isPending}
