@@ -164,19 +164,21 @@ export function Devices() {
 
   // Deep-Link aus der Raum-Detailseite: /devices?roomId=12 öffnet den Dialog mit vorbelegtem Raum.
   const presetRoomId = params.get('roomId');
+  const presetOutletId = params.get('outletId');
   useEffect(() => {
-    if (!presetRoomId || !canWrite) return;
+    if ((!presetRoomId && !presetOutletId) || !canWrite) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Deep-Link ?roomId= öffnet den Dialog einmalig und räumt den Parameter ab
-    openCreate({ roomId: presetRoomId });
+    openCreate({ roomId: presetRoomId ?? '', ...(presetOutletId ? { outletId: presetOutletId, connection: 'outlet' as const } : {}) });
     setParams(
       (p) => {
         p.delete('roomId');
+        p.delete('outletId');
         return p;
       },
       { replace: true },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetRoomId, canWrite]);
+  }, [presetRoomId, presetOutletId, canWrite]);
 
   // Sammelbearbeitung: Auswahl per Checkbox, gemeinsame Felder in einem Rutsch setzen.
   const [bulkIds, setBulkIds] = useState<Set<number>>(new Set());

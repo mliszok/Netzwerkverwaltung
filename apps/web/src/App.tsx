@@ -22,6 +22,7 @@ function lazyPage<M, K extends keyof M>(loader: () => Promise<M>, name: K) {
 
 const Dashboard = lazyPage(() => import('./pages/Dashboard'), 'Dashboard');
 const Sites = lazyPage(() => import('./pages/Sites'), 'Sites');
+const BuildingPlans = lazyPage(() => import('./pages/BuildingPlans'), 'BuildingPlans');
 const Switches = lazyPage(() => import('./pages/Switches'), 'Switches');
 const SwitchDetail = lazyPage(() => import('./pages/SwitchDetail'), 'SwitchDetail');
 const Topology = lazyPage(() => import('./pages/Topology'), 'Topology');
@@ -106,6 +107,7 @@ function ProtectedRoutes() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/sites" element={<Sites />} />
+            <Route path="/buildings/:id/plans" element={<BuildingPlans />} />
             <Route path="/switches" element={<Switches />} />
             <Route path="/switches/:id" element={<SwitchDetail />} />
             <Route path="/topology" element={<Topology />} />
@@ -152,6 +154,7 @@ export default function App() {
   const theme = useMemo(() => buildTheme(mode), [mode]);
   const loadMe = useAuth((s) => s.loadMe);
   const loading = useAuth((s) => s.loading);
+  const authError = useAuth((s) => s.error);
   const user = useAuth((s) => s.user);
   const loadTenants = useTenant((s) => s.load);
   const resetTenants = useTenant((s) => s.reset);
@@ -175,7 +178,7 @@ export default function App() {
         <UnsavedChangesGuard />
         {location.pathname === '/offline' ? <Suspense fallback={<FullscreenSpinner />}><OfflineWalkthrough /></Suspense> : loading ? (
           <FullscreenSpinner />
-        ) : (
+        ) : authError && location.pathname !== '/login' ? <Stack spacing={2} sx={{ p: 4 }}><Alert severity="error">{authError}</Alert><Button onClick={() => void loadMe()}>Erneut versuchen</Button></Stack> : (
           <Routes>
             <Route path="/login" element={user ? <LoginDestination /> : <Login />} />
             <Route path="/*" element={<ProtectedRoutes />} />

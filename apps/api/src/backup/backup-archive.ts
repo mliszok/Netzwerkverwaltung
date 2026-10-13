@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped, type UnzipFileInfo, type Zippable } from 'fflate';
 import { detectImageType, type DetectedImageType } from '../common/upload/image-signature';
+import { MAX_PLAN_BYTES, MAX_PREVIEW_BYTES } from '../floor-plans/floor-plan-validation';
 
 // Mandanten-Backup als ZIP-Archiv: `backup.json` (unveraenderter Inhalt wie
 // bisher) plus die Rack-Fotos unter `photos/rack-<rackId>.<ext>`. Reine
@@ -56,6 +57,7 @@ const EXTENSION: Record<DetectedImageType, string> = {
 // damit weder absolute Pfade (`/etc/…`, `C:\…`) noch Verzeichniswechsel (`..`)
 // oder Unterverzeichnisse durchkommen.
 const PHOTO_ENTRY = /^photos\/rack-(\d+)\.[a-z0-9]{1,5}$/;
+const PLAN_ENTRY = /^plans\/plan-\d+-(original|preview)\.bin$/;
 
 // ZIP-Signatur "PK\x03\x04" am Dateianfang; alles andere behandeln wir als JSON.
 const ZIP_SIGNATURE = [0x50, 0x4b, 0x03, 0x04];
@@ -81,11 +83,29 @@ export function isZipArchive(buf: Uint8Array): boolean {
  * zweiter Durchgang kostet nur Rechenzeit.
  */
 export function buildBackupArchive(doc: unknown, photos: BackupPhoto[]): Buffer {
-  const entries: Zippable = { [BACKUP_JSON_ENTRY]: strToU8(JSON.stringify(doc, null, 2)) };
+  const entries: Zippable = {};
+  let archiveDoc = doc;
+  if (doc && typeof doc === 'object' && 'floorPlans' in doc && Array.isArray(doc.floorPlans)) {
+    archiveDoc = { ...doc, floorPlans: doc.floorPlans.map((plan: Record<string, unknown>) => {
+      const { content, preview, ...meta } = plan;
+      const contentEntry = `plans/plan-${plan.id}-original.bin`, previewEntry = `plans/plan-${plan.id}-preview.bin`;
+      entries[contentEntry] = [new Uint8Array(Buffer.from(String(content), 'base64')), { level: 0 }];
+      entries[previewEntry] = [new Uint8Array(Buffer.from(String(preview), 'base64')), { level: 0 }];
+      return { ...meta, contentEntry, previewEntry };
+    }) };
+  }
+  const json = strToU8(JSON.stringify(archiveDoc, null, 2));
+  if (json.length > MAX_JSON_BYTES) throw new BadRequestException('Die Sicherungsmetadaten überschreiten 16 MB. Bitte eine Vollsicherung verwenden.');
+  entries[BACKUP_JSON_ENTRY] = json;
   for (const p of photos) {
     entries[photoEntryName(p.rackId, p.mimeType)] = [p.data, { level: 0 }];
   }
-  return Buffer.from(zipSync(entries, { level: 6 }));
+  const archive = Buffer.from(zipSync(entries, { level: 6 }));
+  if (archive.length > MAX_ARCHIVE_BYTES) throw new BadRequestException('Die Sicherung überschreitet 64 MB. Bitte eine Vollsicherung verwenden.');
+  // Nie ein Archiv ausgeben, dessen Dateien beim Import ausgelassen würden.
+  const checked = readBackupFile(archive);
+  if (checked.notes.length) throw new BadRequestException('Die Sicherung überschreitet die Archivgrenzen. Bitte eine Vollsicherung verwenden.');
+  return archive;
 }
 
 /**
@@ -134,7 +154,20 @@ export function readBackupFile(buf: Buffer): ReadBackupResult {
     photos.push({ rackId, mimeType, data });
   }
 
-  return { doc: parseJson(Buffer.from(json)), photos, notes };
+  const doc = parseJson(Buffer.from(json));
+  if (doc && typeof doc === 'object' && 'floorPlans' in doc && Array.isArray(doc.floorPlans)) {
+    for (const plan of doc.floorPlans) {
+      if (!plan || typeof plan !== 'object') continue;
+      for (const [field, suffix, max] of [['content', 'original', MAX_PLAN_BYTES], ['preview', 'preview', MAX_PREVIEW_BYTES]] as const) {
+        const entry = plan[field + 'Entry'];
+        if (entry === undefined) continue;
+        if (entry !== `plans/plan-${plan.id}-${suffix}.bin` || !files[entry] || files[entry].length > max) throw new BadRequestException('Eine Plandatei fehlt oder ist ungültig. Es wird nichts importiert.');
+        plan[field] = Buffer.from(files[entry]).toString('base64');
+        delete plan[field + 'Entry'];
+      }
+    }
+  }
+  return { doc, photos, notes };
 }
 
 /**
@@ -143,6 +176,7 @@ export function readBackupFile(buf: Buffer): ReadBackupResult {
  */
 function extract(buf: Buffer, notes: string[]): Unzipped {
   let photoCount = 0;
+  let planCount = 0;
   let budget = MAX_UNPACKED_BYTES;
   const skip = (name: string, grund: string) => {
     // Nur die ersten Meldungen sammeln – ein Archiv mit tausenden Fremddateien
@@ -164,6 +198,12 @@ function extract(buf: Buffer, notes: string[]): Unzipped {
       if (file.originalSize > MAX_JSON_BYTES) {
         throw new BadRequestException(`„${BACKUP_JSON_ENTRY}" ist zu groß (maximal ${mb(MAX_JSON_BYTES)} MB).`);
       }
+      budget -= file.originalSize;
+      return true;
+    }
+    const plan = PLAN_ENTRY.exec(name);
+    if (plan) {
+      if (++planCount > 1000 || file.originalSize > (plan[1] === 'original' ? MAX_PLAN_BYTES : MAX_PREVIEW_BYTES)) throw new BadRequestException('Zu viele oder zu große Plandateien im Archiv.');
       budget -= file.originalSize;
       return true;
     }

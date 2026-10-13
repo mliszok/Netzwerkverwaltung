@@ -120,7 +120,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Post('logout')
   async logout(@CurrentUser() user: JwtUser, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const result = await this.auth.logout(user.id);
+    const result = await this.auth.logout(user.id, user.sessionId);
     this.clearRefreshCookie(req, res);
     return result;
   }

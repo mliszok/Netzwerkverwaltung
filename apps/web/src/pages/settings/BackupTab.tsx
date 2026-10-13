@@ -58,7 +58,7 @@ const COUNT_LABELS: Record<string, string> = {
   devices: 'Geräte',
   patchPlans: 'Patchpläne',
   patchPlanItems: 'Patchplan-Positionen',
-  documentationRecords: 'Prüfstände', documentationEvents: 'Prüfereignisse', walkthroughDrafts: 'Begehungszwischenstände', savedViews: 'gespeicherte Ansichten', objectResources: 'Anhänge / Kabeldaten / Abgleichquellen', issueWorkflows: 'Hinweiszuständigkeiten',
+  documentationRecords: 'Prüfstände', documentationEvents: 'Prüfereignisse', walkthroughDrafts: 'Begehungszwischenstände', savedViews: 'gespeicherte Ansichten', objectResources: 'Anhänge / Kabeldaten / Abgleichquellen', issueWorkflows: 'Hinweiszuständigkeiten', floorPlans: 'Etagenpläne', floorPlanAreas: 'Raumflächen',
 };
 const countText = (counts?: Record<string, number>) =>
   Object.entries(counts ?? {})

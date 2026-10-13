@@ -1,7 +1,7 @@
 # Benutzeranleitung
 
 Diese Anleitung erklärt die tägliche Arbeit mit der **Netzwerkverwaltung** aus
-Anwendersicht (Stand v1.57.0). Sie setzt voraus, dass die Anwendung bereits läuft
+Anwendersicht (Stand v1.58.0). Sie setzt voraus, dass die Anwendung bereits läuft
 (siehe [INSTALL.md](INSTALL.md); für eine Produktivinstallation siehe
 [Docker & Portainer](docs/INSTALLATION-DOCKER-PORTAINER.md)).
 
@@ -29,6 +29,15 @@ Anwendersicht (Stand v1.57.0). Sie setzt voraus, dass die Anwendung bereits läu
 ---
 
 ## 1. Anmeldung & Oberfläche
+
+Sitzungen werden automatisch verlängert. Standardmäßig gelten 15 Minuten für
+den Zugriffstoken und 7 Tage für das Refresh-Cookie; die Installation kann diese
+Werte konfigurieren. Mehrere Browser oder Geräte besitzen eigene Sitzungen.
+Ein weiterer Login beendet die anderen Sitzungen nicht. Gleichzeitige Verlängerungen
+mehrerer Tabs werden zusammengeführt; **Abmelden** betrifft den aktuellen Browser.
+Passwort-, Rollen-, E-Mail- und MFA-Änderungen machen alle bisherigen Sitzungen ungültig.
+Bei einem vorübergehenden Verbindungsfehler kann **Erneut versuchen** die vorhandene
+Sitzung wieder laden.
 
 Die Anwendung wird im Browser unter `http://localhost:5173` (bzw. der von der
 IT bereitgestellten Adresse) geöffnet. Nach dem Login mit E-Mail und Passwort
@@ -196,6 +205,31 @@ Standorte lassen sich mit den Pfeilen sortieren.
 - **Namen sind eindeutig**: je Gebäude darf ein Etagenname, je Etage ein
   Raumname nur einmal vorkommen. Ein doppelter Name wird beim Speichern
   abgelehnt; die Mehrfachanlage meldet die betroffene Zeile.
+
+#### Gebäude- und Etagenpläne
+
+Unter **Standorte** öffnet **Gebäudepläne** am Gebäude die Planverwaltung;
+**Etagenplan** an einer Etage wählt diese direkt aus. In der Raumübersicht führt
+**Im Etagenplan anzeigen** zum passenden Plan und markiert den Raum.
+
+1. **Plan hochladen**: PDF, PNG oder JPG bis 20 MB auswählen. Bei PDFs die
+   gewünschte Seite wählen, Etage und Planbezeichnung festlegen. Die Vorschau
+   wird lokal im Browser erzeugt; PDF-Schriften werden mit der Anwendung ausgeliefert.
+2. **Räume zuordnen**: einen vorhandenen Raum der Etage wählen und seine Fläche
+   aufziehen. Alternativ Position und Größe in Prozent eingeben. **Fläche übernehmen**
+   fügt die Fläche zum Entwurf hinzu; **Zuordnungen speichern** speichert alle Änderungen.
+   Pro Raum und Planstand ist eine rechteckige Fläche möglich. **Zuordnung entfernen**
+   entfernt nur die Fläche; **Letzte Änderung zurück** macht einen Bearbeitungsschritt rückgängig.
+3. **Raum anklicken**: die Raumvorschau zeigt aktuelle Bestandszahlen. **Raumübersicht
+   öffnen** führt zu Racks, Netzwerkknoten, Patchfeldern, Dosen, Geräten und Begehung.
+   **Zurück zum Etagenplan** erhält Planstand und Raumauswahl.
+
+Jeder Upload ist ein eigener Planstand. Alte Stände bleiben über **Planstand**
+wählbar; neue Zeichnungen erhalten neue Raumzuordnungen. Umbenennen eines Raums
+ändert dessen Beschriftung im Plan. Verschieben auf eine andere Etage oder Löschen
+entfernt seine bisherige Planfläche. Ohne Plan bleibt die normale Raumliste erreichbar.
+Administratoren und Techniker dürfen hochladen und zuordnen, Leser ansehen und herunterladen.
+Nur Administratoren löschen Planstände; Räume und Inventar bleiben dabei erhalten.
 
 ### 5.2 Netzwerkknoten
 

@@ -1,13 +1,15 @@
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron } from '@nestjs/schedule';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
-import { Role, User } from '@prisma/client';
+import { Role, User, AuthSession } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MetricsService } from '../common/metrics/metrics.service';
 import { LoginDto, RegisterDto } from './dto/auth.dto';
 import { MfaService } from './mfa.service';
+import { decryptSecret, encryptSecret } from '../common/crypto/secret-crypto';
 
 // Dummy-Hash fuer einen zeitkonstanten Login: Wird verglichen, wenn zur E-Mail
 // kein Konto existiert, damit die Antwortzeit (bcrypt ~100 ms vs. sofort) nicht
@@ -23,6 +25,11 @@ export class AuthService {
     private metrics: MetricsService,
     private mfa: MfaService,
   ) {}
+
+  @Cron('0 4 * * *')
+  async purgeExpiredSessions() {
+    await this.prisma.authSession.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+  }
 
   async register(dto: RegisterDto) {
     // Öffentliche Selbstregistrierung ist standardmäßig deaktiviert (DSGVO B2).
@@ -68,7 +75,7 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string) {
-    let payload: { sub: number };
+    let payload: { sub: number; sid?: string };
     try {
       payload = await this.jwt.verifyAsync(refreshToken, {
         secret: this.config.getOrThrow<string>('JWT_REFRESH_SECRET'),
@@ -76,19 +83,69 @@ export class AuthService {
     } catch {
       throw new UnauthorizedException('Refresh-Token ungültig');
     }
-    const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user || !user.refreshToken) {
-      throw new UnauthorizedException('Refresh-Token ungültig');
+    if (!payload.sid) {
+      // Ein bestehendes Cookie beim Upgrade einmalig in eine eigene Sitzung
+      // übernehmen. Passwort-/Rollen-/MFA-Änderungen löschen auch diesen Hash.
+      const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
+      if (user?.refreshToken && this.matchesRefreshToken(refreshToken, user.refreshToken)) {
+        try {
+          return await this.issueTokens(user, false, user.refreshToken);
+        } catch (e) {
+          if (!(e instanceof UnauthorizedException)) throw e;
+        }
+      }
+      const migrated = await this.prisma.authSession.findFirst({
+        where: {
+          userId: payload.sub,
+          previousHash: this.refreshTokenHash(refreshToken),
+          previousValidUntil: { gt: new Date() },
+        },
+        include: { user: true },
+      });
+      this.assertSession(migrated, payload.sub);
+      return this.tokens(migrated.user, migrated.id, decryptSecret(migrated.refreshTokenEnc));
     }
-    const matches = this.matchesRefreshToken(refreshToken, user.refreshToken);
-    if (!matches) {
-      throw new UnauthorizedException('Refresh-Token ungültig');
+    const session = await this.prisma.authSession.findUnique({ where: { id: payload.sid }, include: { user: true } });
+    this.assertSession(session, payload.sub);
+    const now = Date.now();
+    if (
+      session.previousValidUntil &&
+      session.previousValidUntil.getTime() > now &&
+      (this.matchesRefreshToken(refreshToken, session.refreshHash) ||
+        (session.previousHash && this.matchesRefreshToken(refreshToken, session.previousHash)))
+    ) {
+      return this.tokens(session.user, session.id, decryptSecret(session.refreshTokenEnc));
     }
-    return this.issueTokens(user, false, user.refreshToken);
+    if (!this.matchesRefreshToken(refreshToken, session.refreshHash))
+      throw new UnauthorizedException('Refresh-Token ungültig');
+    const next = await this.tokens(session.user, session.id);
+    const rotated = await this.prisma.authSession.updateMany({
+      where: { id: session.id, refreshHash: session.refreshHash },
+      data: {
+        refreshHash: this.refreshTokenHash(next.refreshToken),
+        refreshTokenEnc: encryptSecret(next.refreshToken),
+        previousHash: session.refreshHash,
+        previousValidUntil: new Date(now + 30000),
+        expiresAt: this.tokenExpiry(next.refreshToken),
+      },
+    });
+    if (rotated.count) return next;
+    // Ein paralleler Tab hat bereits rotiert: denselben Nachfolger ausgeben.
+    const current = await this.prisma.authSession.findUnique({ where: { id: session.id }, include: { user: true } });
+    this.assertSession(current, payload.sub);
+    if (
+      current.previousHash &&
+      this.matchesRefreshToken(refreshToken, current.previousHash) &&
+      current.previousValidUntil &&
+      current.previousValidUntil.getTime() > Date.now()
+    )
+      return this.tokens(current.user, current.id, decryptSecret(current.refreshTokenEnc));
+    throw new UnauthorizedException('Refresh-Token ungültig');
   }
 
-  async logout(userId: number) {
-    await this.prisma.user.update({ where: { id: userId }, data: { refreshToken: null } });
+  async logout(userId: number, sessionId?: string) {
+    if (sessionId) await this.prisma.authSession.deleteMany({ where: { id: sessionId, userId } });
+    else await this.prisma.user.update({ where: { id: userId }, data: { refreshToken: null } });
     return { success: true };
   }
 
@@ -105,8 +162,56 @@ export class AuthService {
     return candidate.length === stored.length && timingSafeEqual(candidate, stored);
   }
 
-  async issueTokens(user: User, markLogin = false, expectedRefreshHash?: string) {
-    const payload = { sub: user.id, email: user.email, role: user.role };
+  private assertSession(
+    session: (AuthSession & { user: User }) | null,
+    userId: number,
+  ): asserts session is AuthSession & { user: User } {
+    if (
+      !session ||
+      session.userId !== userId ||
+      session.expiresAt.getTime() <= Date.now() ||
+      session.authVersion !== session.user.authVersion
+    )
+      throw new UnauthorizedException('Refresh-Token ungültig');
+  }
+
+  private tokenExpiry(token: string): Date {
+    const payload = this.jwt.decode<{ exp: number }>(token);
+    return new Date(payload.exp * 1000);
+  }
+
+  async issueTokens(user: User, markLogin = false, legacyHash?: string) {
+    const id = randomUUID(),
+      tokens = await this.tokens(user, id);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.authSession.deleteMany({
+        where: { userId: user.id, OR: [{ expiresAt: { lt: new Date() } }, { authVersion: { not: user.authVersion } }] },
+      });
+      const changed = await tx.user.updateMany({
+        where: { id: user.id, authVersion: user.authVersion, ...(legacyHash ? { refreshToken: legacyHash } : {}) },
+        data: {
+          ...(markLogin ? { lastLoginAt: new Date() } : { updatedAt: new Date() }),
+          ...(legacyHash ? { refreshToken: null } : {}),
+        },
+      });
+      if (!changed.count) throw new UnauthorizedException('Kontodaten wurden geändert. Bitte erneut anmelden.');
+      await tx.authSession.create({
+        data: {
+          id,
+          userId: user.id,
+          authVersion: user.authVersion,
+          refreshHash: this.refreshTokenHash(tokens.refreshToken),
+          refreshTokenEnc: encryptSecret(tokens.refreshToken),
+          expiresAt: this.tokenExpiry(tokens.refreshToken),
+          ...(legacyHash ? { previousHash: legacyHash, previousValidUntil: new Date(Date.now() + 30000) } : {}),
+        },
+      });
+    });
+    return tokens;
+  }
+
+  private async tokens(user: User, sessionId: string, existingRefresh?: string) {
+    const payload = { sub: user.id, email: user.email, role: user.role, sid: sessionId };
     // jsonwebtoken (ueber @nestjs/jwt v11) typt expiresIn streng als
     // number | ms.StringValue; unsere Werte kommen als string aus der Config –
     // zur Laufzeit akzeptiert jsonwebtoken Dauer-Strings ("15m"/"7d") weiterhin.
@@ -116,29 +221,13 @@ export class AuthService {
       secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
       expiresIn: accessTtl,
     });
-    const refreshToken = await this.jwt.signAsync(payload, {
-      secret: this.config.getOrThrow<string>('JWT_REFRESH_SECRET'),
-      expiresIn: refreshTtl,
-      jwtid: randomUUID(),
-    });
-    const data = {
-      refreshToken: this.refreshTokenHash(refreshToken),
-      // lastLoginAt nur bei echtem Login setzen (nicht bei Refresh/Registrierung).
-      ...(markLogin ? { lastLoginAt: new Date() } : {}),
-    };
-    if (expectedRefreshHash) {
-      // Compare-and-Set: Bei zwei parallelen Refresh-Versuchen darf nur der
-      // erste den zuvor geprüften Fingerabdruck ersetzen.
-      const rotated = await this.prisma.user.updateMany({
-        where: { id: user.id, refreshToken: expectedRefreshHash },
-        data,
-      });
-      if (rotated.count !== 1) {
-        throw new UnauthorizedException('Refresh-Token ungültig');
-      }
-    } else {
-      await this.prisma.user.update({ where: { id: user.id }, data });
-    }
+    const refreshToken =
+      existingRefresh ??
+      (await this.jwt.signAsync(payload, {
+        secret: this.config.getOrThrow<string>('JWT_REFRESH_SECRET'),
+        expiresIn: refreshTtl,
+        jwtid: randomUUID(),
+      }));
     return {
       accessToken,
       refreshToken,

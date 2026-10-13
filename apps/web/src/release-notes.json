@@ -2,6 +2,23 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.58.0",
+      "date": "2026-10-13",
+      "title": "Interaktive Gebäudepläne und verlässliche Sitzungen",
+      "added": [
+        "Gebäudepläne am Standortbaum: PDF-Seiten, PNG und JPG einer Etage zuordnen, rechteckige Raumflächen markieren und mit bestehenden Räumen verknüpfen. Raumvorschau, Zoom und Rücksprung aus der Raumübersicht halten den Plan erreichbar.",
+        "Getrennte Planstände, Originaldownload und vollständige Wiederherstellung von Plandateien und Raumflächen im Mandanten-Backup."
+      ],
+      "fixed": [
+        "Gerät anlegen aus einer Datendose übernimmt jetzt deren Anschluss und Raum automatisch.",
+        "Am Patchfeld zeigt die Switchport-Auswahl nur Netzwerkknoten aus demselben Rack; fehlende Rackzuordnungen werden erklärt.",
+        "Sitzungen je Browser verhindern gegenseitige Abmeldungen bei weiteren Logins. Gleichzeitige Refresh-Anfragen mehrerer Tabs erhalten denselben Nachfolger; Verbindungsfehler führen nicht mehr automatisch zur Abmeldung."
+      ],
+      "changed": [
+        "Abmelden beendet die aktuelle Browsersitzung. Passwort-, Rollen-, E-Mail- und MFA-Änderungen widerrufen weiterhin alle bisherigen Sitzungen. Die konfigurierbaren Standardlaufzeiten bleiben 15 Minuten und 7 Tage."
+      ]
+    },
+    {
       "version": "1.57.0",
       "date": "2026-10-12",
       "title": "Übersichtliche Rackauswahl für Netzwerkknoten",

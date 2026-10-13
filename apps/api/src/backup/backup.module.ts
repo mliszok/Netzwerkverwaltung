@@ -92,6 +92,8 @@ const COUNT_KEYS = [
   'savedViews',
   'objectResources',
   'issueWorkflows',
+  'floorPlans',
+  'floorPlanAreas',
 ] as const;
 
 function countLists(doc: Row): Record<(typeof COUNT_KEYS)[number], number> {
@@ -156,6 +158,8 @@ export class BackupService {
       savedViews,
       objectResources,
       issueWorkflows,
+      floorPlans,
+      floorPlanAreas,
     ] = await Promise.all([
       db.site.findMany({ where: { tenantId } }),
       db.building.findMany({ where: { tenantId } }),
@@ -184,11 +188,15 @@ export class BackupService {
       db.savedView.findMany({ where: { tenantId }, select: { scope: true, name: true, state: true, user: { select: { name: true } } } }),
       db.objectResource.findMany({ where: { tenantId } }),
       db.issueWorkflow.findMany({ where: { tenantId } }),
+      db.floorPlan.findMany({ where: { tenantId } }),
+      db.floorPlanArea.findMany({ where: { plan: { tenantId } } }),
     ]);
 
     const current: Record<string, Set<number>> = { room: new Set(rooms.map(x => x.id)), rack: new Set(racks.map(x => x.id)), switch: new Set(switches.map(x => x.id)), device: new Set(devices.map(x => x.id)), outlet: new Set(outlets.map(x => x.id)), patchpanel: new Set(patchPanels.map(x => x.id)), port: new Set(ports.map(x => x.id)), panelport: new Set(patchPanelPorts.map(x => x.id)), tenant: new Set([tenantId]) };
     return {
       version: SUPPORTED_BACKUP_VERSION,
+      floorPlans,
+      floorPlanAreas,
       exportedAt: new Date().toISOString(),
       tenant: { name: tenant.name, patchPlanningEnabled: tenant.patchPlanningEnabled, topologyScanEnabled: tenant.topologyScanEnabled, topologyScanInterval: tenant.topologyScanInterval },
       sites,
@@ -617,6 +625,14 @@ export class BackupService {
       });
     }
 
+    const floorPlan: IdMap = {};
+    for (const p of list('floorPlans')) {
+      const created = await tx.floorPlan.create({ data: { tenantId: tid, floorId: floor[p.floorId], name: p.name, fileName: p.fileName, contentType: p.contentType, content: p.content, preview: p.preview, page: p.page, width: p.width, height: p.height, ...(p.createdAt ? { createdAt: p.createdAt } : {}) } });
+      floorPlan[p.id] = created.id;
+    }
+    for (const a of list('floorPlanAreas')) {
+      await tx.floorPlanArea.create({ data: { planId: floorPlan[a.planId], roomId: room[a.roomId], x: a.x, y: a.y, width: a.width, height: a.height } });
+    }
     const targets: Record<string, IdMap> = { room, rack, switch: sw, device, outlet, patchpanel: panel, port, panelport: panelPort };
     for (const resource of list('objectResources')) {
       const objectId = resource.kind === 'tenant' ? tid : targets[resource.kind]?.[resource.objectId];

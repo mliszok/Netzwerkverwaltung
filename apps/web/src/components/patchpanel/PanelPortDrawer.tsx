@@ -169,7 +169,7 @@ function PortPanelContent({
 
       {canEdit && (
         <>
-          <SwitchPortSection port={port} siteId={siteId} onError={setError} onDone={refreshAll} />
+          <SwitchPortSection key={panel.rackId ?? 'unassigned'} port={port} rackId={panel.rackId} onError={setError} onDone={refreshAll} />
           <Divider sx={{ my: 2 }} />
           <OutletSection port={port} siteId={siteId} disabled={hasLink} onError={setError} onDone={refreshAll} />
           <Divider sx={{ my: 2 }} />
@@ -204,30 +204,29 @@ function portBusyReason(p: Port): string | undefined {
 /** Vordere Seite: Switch-Port verbinden/trennen (PATCH /ports/:id { patchPanelPortId }). */
 function SwitchPortSection({
   port,
-  siteId,
+  rackId,
   onError,
   onDone,
 }: {
   port: PatchPanelPort;
-  siteId?: number;
+  rackId?: number | null;
   onError: (m?: string) => void;
   onDone: (switchIds: (number | undefined | null)[]) => void;
 }) {
   const [switchId, setSwitchId] = useState<number | ''>('');
   const [portId, setPortId] = useState<number | ''>('');
-  const [allSites, setAllSites] = useState(false);
 
   const { data: switches } = useSwitches();
   const switchOptions = useMemo(
     () =>
       (switches ?? [])
-        .filter((s) => allSites || siteId == null || siteOfRack(s) === siteId)
+        .filter((s) => rackId != null && s.rackId === rackId)
         .map((s) => ({
           id: s.id,
           label: s.hostname,
           sub: [s.rack?.name, s.rack?.room?.name].filter(Boolean).join(' · ') || undefined,
         })),
-    [switches, allSites, siteId],
+    [switches, rackId],
   );
 
   const { data: ports, isLoading: portsLoading } = useQuery({
@@ -245,8 +244,10 @@ function SwitchPortSection({
   );
 
   const connect = useMutation({
-    mutationFn: async (targetPortId: number) =>
-      (await api.patch(`/ports/${targetPortId}`, { patchPanelPortId: port.id })).data,
+    mutationFn: async (targetPortId: number) => {
+      if (!switchOptions.some(s => s.id === switchId) || !portOptions.some(p => p.id === targetPortId && !p.disabled)) throw new Error('Bitte einen freien Port eines Netzwerkknotens aus demselben Rack wählen.');
+      return (await api.patch(`/ports/${targetPortId}`, { patchPanelPortId: port.id })).data;
+    },
     onSuccess: () => {
       onError(undefined);
       toast.success(`Switch-Port mit Port ${port.number} verbunden.`);
@@ -306,13 +307,9 @@ function SwitchPortSection({
             }}
             placeholder="Netzwerkknoten suchen …"
             options={switchOptions}
+            disabled={rackId == null}
           />
-          {siteId != null && (
-            <FormControlLabel
-              control={<Checkbox size="small" checked={allSites} onChange={(e) => setAllSites(e.target.checked)} />}
-              label={<Typography variant="body2">Netzwerkknoten aller Standorte anzeigen</Typography>}
-            />
-          )}
+          <Typography variant="body2" color="text.secondary">{rackId == null ? 'Zuerst das Patchfeld einem Rack zuordnen.' : switchOptions.length ? 'Angezeigt werden nur Netzwerkknoten aus demselben Rack.' : 'In diesem Rack sind keine Netzwerkknoten vorhanden.'}</Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box sx={{ flex: 1 }}>
               <EntitySelect

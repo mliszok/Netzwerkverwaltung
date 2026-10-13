@@ -72,12 +72,22 @@ einspielen. Die Prisma-Migrationen sind im Dump enthalten; ein erneutes
 ```
 backup.json                 alle Datensätze des Mandanten (Schema-Version 1)
 photos/rack-<rackId>.<ext>  je ein Rack-Foto, Endung aus dem gespeicherten Bildtyp
+plans/plan-<id>-original.bin  Originaldatei eines Etagenplans (PDF/PNG/JPG)
+plans/plan-<id>-preview.bin   PNG-Vorschau der gewählten Planseite
 ```
 
 Das Format bleibt rückwärtskompatibel zu älteren JSON-Sicherungen. Version 1.56
 ergänzt Prüfstände und Prüfereignisse, Raumbegehungszwischenstände, gespeicherte
 Ansichten, Anhänge, Kabelmetadaten, Abgleichquellen, Hinweiszuständigkeiten und
 Mandanteneinstellungen einschließlich Scanzeitplan und Patchplanung.
+
+Version 1.58 ergänzt Gebäude-/Etagenpläne und ihre Raumflächen. Die Plandateien
+stehen separat unter `plans/`; `backup.json` enthält ihre Metadaten und normalisierte
+Raumflächen. Beim Import erhalten Pläne, Etagen und Räume neue IDs; die Zuordnungen
+bleiben erhalten. Fehlt eine referenzierte Plandatei oder passt eine Raumfläche
+nicht zur Etage, wird der gesamte Import abgelehnt. Alte Sicherungen ohne Pläne
+bleiben lesbar. Browser-Sitzungen gehören zur Systemsicherung und werden im
+Mandanten-Backup nicht übertragen.
 
 - **Exportieren:** Mandant wählen → *Exportieren* → lädt das Archiv herunter.
   Enthält Standorte, Racks (inkl. Rack-Geräte/Kategorien und **Rack-Fotos**), VLANs, Subnetze,
@@ -123,9 +133,13 @@ Zusätzliche Regeln ab Version 1.56:
 | `backup.json` entpackt | 16 MB |
 | Foto je Rack | 5 MB (wie beim Rack-Foto-Upload) |
 | Anzahl Fotos je Archiv | 250 |
+| Originaldatei je Plan | 20 MB |
+| PNG-Vorschau je Plan | 8 MB |
+| Plandateien je Archiv | 1000 (Original und Vorschau zählen separat) |
 | Alle Einträge entpackt zusammen | 128 MB |
 
-Zusätzlich: nur Einträge `backup.json` und `photos/rack-<zahl>.<ext>` werden gelesen (keine
+Zusätzlich: nur Einträge `backup.json`, `photos/rack-<zahl>.<ext>` und
+`plans/plan-<zahl>-original.bin` / `plans/plan-<zahl>-preview.bin` werden gelesen (keine
 absoluten Pfade, kein `..`, keine Unterverzeichnisse), der Bildtyp wird an der Datei-Signatur
 geprüft (PNG, JPEG, GIF, WEBP, BMP – nicht an der Endung), und die Größenangaben im
 Archiv-Kopf werden nach dem Entpacken erneut kontrolliert (Dekompressionsbombe).

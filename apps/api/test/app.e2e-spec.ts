@@ -3,7 +3,10 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { unzipSync, strFromU8 } from 'fflate';
 import * as bcrypt from 'bcryptjs';
+import { JwtService } from '@nestjs/jwt';
+import { createHash } from 'crypto';
 import { AppModule } from '../src/app.module';
+import { AuthService } from '../src/auth/auth.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { TenantContext } from '../src/common/tenant/tenant-context.service';
 import { TenantContextMiddleware } from '../src/common/tenant/tenant-context.middleware';
@@ -594,7 +597,7 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       expect(setCookie).toContain('Path=/api/auth');
     });
 
-    it('Refresh rotiert das Cookie und macht das vorherige Token ungültig', async () => {
+    it('Refresh rotiert das Cookie; Wiederholung ist kurzzeitig idempotent und danach ungültig', async () => {
       const login = await rawLogin('admin@test.de', 'admin123').expect(200);
       const firstCookie = refreshCookie(login);
       const refreshed = await rawRefresh(firstCookie).expect(200);
@@ -602,15 +605,46 @@ describe('Netzwerkverwaltung API (e2e)', () => {
       expect(secondCookie).not.toBe(firstCookie);
       expect(refreshed.body.refreshToken).toBeUndefined();
 
+      const repeated = await rawRefresh(firstCookie).expect(200);
+      expect(refreshCookie(repeated)).toBe(secondCookie);
+      const payload = JSON.parse(Buffer.from(firstCookie.split('.')[1], 'base64url').toString()) as { sid: string };
+      await prisma.authSession.update({ where: { id: payload.sid }, data: { previousValidUntil: new Date(Date.now() - 1) } });
       await rawRefresh(firstCookie).expect(401);
       await rawRefresh(secondCookie).expect(200);
     });
 
-    it('bei paralleler Wiederverwendung kann nur ein Refresh erfolgreich sein', async () => {
+    it('parallele Tabs bekommen denselben gültigen Refresh-Nachfolger', async () => {
       const login = await rawLogin('admin@test.de', 'admin123').expect(200);
       const cookie = refreshCookie(login);
       const results = await Promise.all([rawRefresh(cookie), rawRefresh(cookie)]);
-      expect(results.map((res) => res.status).sort()).toEqual([200, 401]);
+      expect(results.map((res) => res.status)).toEqual([200, 200]);
+      expect(refreshCookie(results[0])).toBe(refreshCookie(results[1]));
+      await rawRefresh(refreshCookie(results[0])).expect(200);
+    });
+
+    it('unabhängige Browser bleiben angemeldet und Logout betrifft nur die eigene Sitzung', async () => {
+      const login = () => request(app.getHttpServer()).post('/api/auth/login').set('X-Forwarded-For', '192.0.2.44').send({ email: 'admin@test.de', password: 'admin123' });
+      const a = await login().expect(200), b = await login().expect(200);
+      const renewedA = await rawRefresh(refreshCookie(a)).expect(200);
+      const renewedB = await rawRefresh(refreshCookie(b)).expect(200);
+      await request(app.getHttpServer()).post('/api/auth/logout').set('Authorization', 'Bearer ' + renewedA.body.accessToken).expect(200);
+      await rawRefresh(refreshCookie(renewedA)).expect(401);
+      await rawRefresh(refreshCookie(renewedB)).expect(200);
+    });
+
+    it('übernimmt bestehende Cookies beim Update auch bei gleichzeitigen Tabs', async () => {
+      const user = await prisma.user.findUniqueOrThrow({ where: { email: 'admin@test.de' } });
+      const legacy = new JwtService().sign({ sub: user.id, email: user.email, role: user.role }, { secret: process.env.JWT_REFRESH_SECRET, expiresIn: '7d' });
+      await prisma.user.update({ where: { id: user.id }, data: { refreshToken: createHash('sha256').update(legacy).digest('hex') } });
+      const responses = await Promise.all([rawRefresh('nv_refresh=' + legacy), rawRefresh('nv_refresh=' + legacy)]);
+      expect(responses.map(r => r.status)).toEqual([200, 200]);
+      expect(refreshCookie(responses[0])).toBe(refreshCookie(responses[1]));
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).refreshToken).toBeNull();
+      const payload = JSON.parse(Buffer.from(refreshCookie(responses[0]).split('.')[1], 'base64url').toString()) as { sid: string };
+      await prisma.authSession.update({ where: { id: payload.sid }, data: { expiresAt: new Date(Date.now() - 1) } });
+      await app.get(AuthService).purgeExpiredSessions();
+      expect(await prisma.authSession.count({ where: { id: payload.sid } })).toBe(0);
+      await rawRefresh(refreshCookie(responses[0])).expect(401);
     });
 
     it('Passwortänderung durch Admin macht bestehende Refresh-Token ungültig (401)', async () => {

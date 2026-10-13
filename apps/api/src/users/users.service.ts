@@ -116,15 +116,15 @@ export class UsersService {
     if (dto.password) data.passwordHash = await bcrypt.hash(dto.password, 10);
     if (dto.defaultTenantId !== undefined) data.defaultTenantId = dto.defaultTenantId;
     // Sicherheitskritische Aenderungen (Passwort/Rolle/E-Mail) machen bestehende
-    // Sitzungen ungueltig: gespeicherten Refresh-Token loeschen -> erzwingt einen
-    // neuen Login. Der bereits ausgegebene Access-Token laeuft regulaer nach
+    // Sitzungen ungültig: Legacy-Hash löschen und Sitzungsrevision erhöhen ->
+    // erzwingt einen neuen Login. Der bereits ausgegebene Access-Token läuft regulär nach
     // JWT_ACCESS_TTL (Default 15min) ab. Greift fuer Admin- wie Selbst-Update
     // (beide laufen ueber diese Methode).
     const securityChange =
       !!dto.password ||
       (dto.email !== undefined && dto.email !== cur.email) ||
       (dto.role !== undefined && dto.role !== cur.role);
-    if (securityChange) data.refreshToken = null;
+    if (securityChange) { data.refreshToken = null; data.authVersion = { increment: 1 }; }
     // Mandanten-Zuordnung komplett ersetzen, wenn angegeben.
     if (dto.tenantIds !== undefined) {
       data.tenants = { deleteMany: {}, create: dto.tenantIds.map((tenantId) => ({ tenantId })) };
@@ -262,6 +262,7 @@ export class UsersService {
           email,
           passwordHash,
           refreshToken: null,
+          authVersion: { increment: 1 },
           lastLoginAt: null,
           defaultTenantId: null,
           role: Role.READER,

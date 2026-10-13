@@ -27,6 +27,8 @@ model User {
   passwordHash       String
   role               Role            @default(READER)
   refreshToken       String? // gehashter aktueller Refresh-Token
+  authVersion        Int             @default(0)
+  sessions           AuthSession[]
   mfaSecretEnc       String?
   mfaPendingEnc      String?
   mfaRecoveryHashes String[] @default([])
@@ -95,6 +97,7 @@ model Tenant {
   savedViews           SavedView[]
   objectResources      ObjectResource[]
   issueWorkflows       IssueWorkflow[]
+  floorPlans           FloorPlan[]
 }
 
 // n:m – welche Benutzer auf welche Mandanten zugreifen duerfen.
@@ -149,6 +152,7 @@ model Floor {
   tenant     Tenant   @relation(fields: [tenantId], references: [id])
   tenantId   Int
   rooms      Room[]
+  plans      FloorPlan[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -165,6 +169,7 @@ model Room {
   tenant      Tenant   @relation(fields: [tenantId], references: [id])
   tenantId    Int
   racks       Rack[]
+  planAreas   FloorPlanArea[]
   walkthroughDrafts WalkthroughDraft[]
   outlets     Outlet[]
   devices     Device[]
@@ -882,4 +887,58 @@ model SsoLoginState {
   nonce String
   browserHash String
   expiresAt DateTime
+}
+
+// Jeder Upload ist ein eigener Planstand. Original und PNG-Vorschau bleiben
+// gemeinsam mit den normalisierten Raumflächen im Mandanten-Backup erhalten.
+model FloorPlan {
+  id Int @id @default(autoincrement())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  floorId Int
+  floor Floor @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  name String
+  fileName String
+  contentType String
+  content String
+  preview String
+  page Int
+  width Int
+  height Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  areas FloorPlanArea[]
+  @@index([tenantId, floorId, createdAt])
+  @@index([floorId])
+}
+
+model FloorPlanArea {
+  id Int @id @default(autoincrement())
+  planId Int
+  plan FloorPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  roomId Int
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  x Float
+  y Float
+  width Float
+  height Float
+  @@unique([planId, roomId])
+  @@index([roomId])
+}
+
+// Ein Login pro Browser/Gerät. Kurzzeitiges Wiederholen eines Refreshs aus
+// mehreren Tabs liefert denselben Nachfolger statt die Sitzung zu beenden.
+model AuthSession {
+  id String @id
+  userId Int
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  authVersion Int
+  refreshHash String
+  refreshTokenEnc String
+  previousHash String?
+  previousValidUntil DateTime?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, expiresAt])
 }

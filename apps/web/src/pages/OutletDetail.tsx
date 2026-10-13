@@ -169,7 +169,7 @@ function OutletView({ outlet }: { outlet: Outlet }) {
                           size="small"
                           startIcon={<AddIcon />}
                           component={RouterLink}
-                          to={outlet.roomId != null ? `/devices?roomId=${outlet.roomId}` : '/devices'}
+                          to={`/devices?outletId=${outlet.id}${outlet.roomId != null ? '&roomId=' + outlet.roomId : ''}`}
                         >
                           Gerät anlegen
                         </Button>

@@ -1,6 +1,7 @@
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-type Seed = { email: string; noTenantEmail: string; technicianEmail: string; readerEmail: string; tenantId: number; tenantName: string; otherTenantId: number; otherTenantName: string; rooms: number[]; rackId: number; switchId: number; panelId: number; outletId: number; deviceId: number };
+import PDFDocument from 'pdfkit';
+type Seed = { email: string; noTenantEmail: string; technicianEmail: string; readerEmail: string; tenantId: number; tenantName: string; otherTenantId: number; otherTenantName: string; rooms: number[]; rackId: number; switchId: number; panelId: number; outletId: number; newOutletId: number; deviceId: number };
 let seed: Seed;
 // Reuse rotating refresh-cookie sessions between flows. Browser contexts stay
 // isolated and the production login throttle remains enabled.
@@ -31,6 +32,92 @@ test('login restores a protected link and survives reload', async ({ page }) => 
   await login(page, undefined, '/devices/' + seed.deviceId); await expect(page.getByRole('heading', { name: 'QA PC', level: 1, exact: true })).toBeVisible();
   await page.reload(); await expect(page.getByRole('heading', { name: 'QA PC', level: 1, exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('nv_access'))).toBeNull();
+});
+
+test('device creation from an outlet preserves its room and connection', async ({ page }) => {
+  await login(page, undefined, '/outlets/' + seed.newOutletId);
+  await page.getByRole('link', { name: 'Gerät anlegen', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Neues Gerät', exact: true });
+  await expect(form.getByRole('button', { name: 'Datendose', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(form.getByRole('combobox', { name: 'Datendose', exact: true })).toHaveValue('QA freie Dose');
+  await form.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Dose PC');
+  await form.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(form).toBeHidden();
+  await page.goto('/outlets/' + seed.newOutletId);
+  await expect(page.getByRole('link', { name: 'QA Dose PC', exact: true })).toBeVisible();
+});
+
+test('patch panel switch selection contains only nodes from its own rack', async ({ page }) => {
+  await login(page, undefined, '/patchpanels/' + seed.panelId);
+  await page.getByRole('button', { name: /^Port 2:/ }).click();
+  await page.getByRole('combobox', { name: 'Switch', exact: true }).click();
+  await expect(page.getByRole('option', { name: /^QA Switch anderes Rack/ })).toHaveCount(0);
+  await page.getByRole('option', { name: /^QA Switch(?! anderes)/ }).click();
+  await page.getByRole('combobox', { name: 'Freier Switch-Port', exact: true }).click();
+  await page.getByRole('option', { name: /^Gi2/ }).click();
+  await page.getByRole('button', { name: 'Verbinden', exact: true }).first().click();
+  await expect(page.getByRole('link', { name: 'QA Switch Gi2', exact: true })).toBeVisible();
+});
+
+test('a temporary refresh failure allows retry without losing the browser session', async ({ page }) => {
+  await page.context().addCookies(sessions.get(seed.email)!); accounts.set(page.context(), seed.email);
+  await page.route('**/api/auth/refresh', route => route.fulfill({ status: 503, json: { message: 'Temporary test failure' } }), { times: 1 });
+  await page.goto('/devices');
+  await expect(page.getByText('Die Sitzung konnte wegen eines Verbindungs- oder Serverfehlers nicht geladen werden.', { exact: false })).toBeVisible();
+  await expect(page).toHaveURL(/\/devices$/);
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Geräte', level: 1, exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/devices$/);
+});
+
+test('floor plans render PDF pages, save room areas, protect drafts and return from rooms', async ({ page }, testInfo) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await login(page, undefined, '/rooms/' + seed.rooms[0]);
+  await page.getByRole('link', { name: 'Im Etagenplan anzeigen', exact: true }).click();
+  await expect(page.getByText('Noch kein Etagenplan für EG', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Plan hochladen', exact: true }).first().click();
+  const pdf = await new Promise<Buffer>(resolve => {
+    const doc = new PDFDocument({ size: [600, 400] }), parts: Buffer[] = [];
+    doc.on('data', b => parts.push(b)); doc.on('end', () => resolve(Buffer.concat(parts)));
+    doc.fontSize(24).text('Ground floor', 40, 30); doc.rect(40, 80, 200, 200).stroke();
+    doc.addPage(); doc.text('Second plan page', 40, 30); doc.rect(40, 80, 240, 160).stroke(); doc.end();
+  });
+  const dialog = page.getByRole('dialog', { name: 'Gebäudeplan hochladen', exact: true });
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'Building.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await expect(dialog.getByRole('img', { name: 'Vorschau, Seite 1', exact: true })).toBeVisible();
+  await dialog.getByRole('spinbutton', { name: 'PDF-Seite', exact: true }).fill('2');
+  await expect(dialog.getByRole('img', { name: 'Vorschau, Seite 2', exact: true })).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Planbezeichnung', exact: true }).fill('QA Gebäudeplan');
+  await dialog.getByRole('button', { name: 'Plan speichern & Räume zuordnen', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Fläche übernehmen', exact: true })).toBeVisible();
+  const image = page.getByRole('img', { name: 'Etagenplan QA Gebäudeplan', exact: true });
+  await expect(image).toBeVisible();
+  const bounds = (await image.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width * .1, bounds.y + bounds.height * .2); await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * .45, bounds.y + bounds.height * .6, { steps: 8 }); await page.mouse.up();
+  await page.getByRole('button', { name: 'Fläche übernehmen', exact: true }).click();
+  await page.getByRole('button', { name: 'Bearbeitung beenden', exact: true }).click();
+  const warning = page.getByRole('dialog', { name: 'Ungespeicherte Änderungen' });
+  await expect(warning).toContainText('Raumflächen'); await warning.getByRole('button', { name: 'Weiterbearbeiten', exact: true }).click();
+  await page.getByRole('button', { name: 'Zuordnungen speichern', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Räume zuordnen', exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true }).click();
+  await page.getByRole('link', { name: 'Raumübersicht öffnen', exact: true }).click();
+  await expect(page).toHaveURL(/\/rooms\/\d+\?planId=\d+/);
+  await page.getByRole('link', { name: 'Zurück zum Etagenplan', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const download = page.waitForEvent('download'); await page.getByRole('button', { name: 'Original herunterladen', exact: true }).click();
+  const file = await download; expect(file.suggestedFilename()).toBe('Building.pdf'); expect(readFileSync((await file.path())!)).toEqual(pdf);
+  await page.getByRole('button', { name: 'Plan vergrößern', exact: true }).click();
+  await expect(page.getByText('125%', { exact: true })).toBeVisible(); await page.getByRole('button', { name: 'Einpassen', exact: true }).click();
+  for (const width of [320, 375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    if (width === 375 || width === 1440) await page.screenshot({ path: testInfo.outputPath('floor-plan-' + width + '.png'), fullPage: true });
+  }
+  expect(errors).toEqual([]);
 });
 test('two tabs keep separate tenant headers and lists', async ({ page, context }) => {
   await login(page, undefined, '/devices');

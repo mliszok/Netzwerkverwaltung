@@ -81,7 +81,7 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
   {
     label: 'Standorte & Verkabelung',
     items: [
-      { label: 'Standorte', path: '/sites', icon: <PlaceIcon />, alsoMatches: ['/rooms'] },
+      { label: 'Standorte', path: '/sites', icon: <PlaceIcon />, alsoMatches: ['/rooms', '/buildings'] },
       { label: 'Racks', path: '/racks', icon: <DnsIcon /> },
       { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },
       { label: 'Datendosen', path: '/outlets', icon: <SettingsInputHdmiIcon /> },

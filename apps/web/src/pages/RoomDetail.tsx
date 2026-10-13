@@ -1,4 +1,4 @@
-import { Link as RouterLink, useParams } from 'react-router-dom';
+import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom';
 import { Box, ListItemButton, ListItemText } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 import AddIcon from '@mui/icons-material/Add';
@@ -21,6 +21,7 @@ import type { Room } from '../types';
 
 export function RoomDetail() {
   const { id } = useParams();
+  const [params] = useSearchParams();
   const { canWrite } = useRole();
   const q = useDetail<Room>(queryKeys.rooms.detail(id), `/rooms/${id}`);
   const room = q.data;
@@ -46,6 +47,7 @@ export function RoomDetail() {
               title={r.name}
               subtitle={[chain, r.description].filter(Boolean).join(' · ') || undefined}
               actionItems={[
+                ...(r.floor?.buildingId ? [{ key: 'plan', label: params.has('planId') ? 'Zurück zum Etagenplan' : 'Im Etagenplan anzeigen', to: `/buildings/${r.floor.buildingId}/plans?floorId=${r.floorId}&roomId=${r.id}${Number(params.get('planId')) > 0 ? '&planId=' + Number(params.get('planId')) : ''}` }] : []),
                 { key: 'print', label: 'Drucken', icon: <PrintIcon />, onClick: () => window.print() },
                 ...(canWrite ? [
                   { key: 'outlet', label: 'Datendose anlegen', icon: <AddIcon />, to: '/outlets?roomId=' + r.id },

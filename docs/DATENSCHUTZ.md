@@ -6,7 +6,7 @@
 > **Datenschutzbeauftragten (DSB)** bzw. der Rechtsabteilung abzustimmen. Mit
 > `<…>` markierte Stellen vor dem Produktivbetrieb ausfuellen.
 
-Stand: 2026-06-30 · App-Version ab 1.25
+Stand: 2026-10-13 · App-Version ab 1.58
 
 ## 1. Verantwortlichkeit
 
@@ -23,6 +23,7 @@ Stand: 2026-06-30 · App-Version ab 1.25
 | Verarbeitung | Zweck | Datenarten | Betroffene | Rechtsgrundlage | Aufbewahrung |
 |--------------|-------|-----------|-----------|-----------------|--------------|
 | Benutzerkonten | Authentifizierung, Rollen/Zugriff | E-Mail, Name, `passwordHash` (bcrypt), Rolle, `refreshToken` (gehasht), `lastLoginAt` | Beschäftigte (Admins/Technik) | Art. 6 (1) b/f; § 26 BDSG | bis Kontolöschung |
+| Browsersitzungen | Sitzungsverlängerung, getrennte Logins und parallele Tabs | Benutzer-ID, Sitzungs-ID, Token-Hashes, AES-GCM-verschlüsselter Nachfolger, Ablaufzeit und Sitzungsrevision | Beschäftigte (Admins/Technik) | wie Benutzerkonten | bis Abmeldung oder Ablauf; abgelaufene Einträge werden täglich bereinigt |
 | Änderungsprotokoll (Audit) | Nachvollziehbarkeit von Änderungen, IT-Sicherheit | Akteur (User), Zeitstempel, Objekt, alte/neue Werte (Secrets maskiert) | Beschäftigte | Art. 6 (1) f (IT-Sicherheit) | `AUDIT_RETENTION_DAYS` (empf. 365 Tage) |
 | Netzdokumentation | Betrieb/Doku des Netzwerks | Gerätenamen, IP, MAC, Standort, Beschreibungen | ggf. mittelbar Personen (Gerätezuordnung) | Art. 6 (1) f | bis Ausserbetriebnahme |
 | SNMP-Topologie | Automatische Verkabelungserkennung | SNMP-Zugangsdaten (verschlüsselt), Nachbarschaftsdaten | – (technische Daten) | Art. 6 (1) f | bis Löschung des Geräts |

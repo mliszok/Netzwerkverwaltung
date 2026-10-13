@@ -10,6 +10,7 @@ interface JwtPayload {
   sub: number;
   email: string;
   role: string;
+  sid?: string;
 }
 
 interface CachedUser {
@@ -42,7 +43,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(payload: JwtPayload): Promise<JwtUser> {
     const now = Date.now();
     const hit = this.cache.get(payload.sub);
-    if (hit && hit.expiresAt > now) return hit.user;
+    if (hit && hit.expiresAt > now) return { ...hit.user, ...(payload.sid ? { sessionId: payload.sid } : {}) };
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
@@ -55,7 +56,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     const current: JwtUser = { id: user.id, email: user.email, role: user.role };
     if (this.cache.size >= CACHE_MAX_ENTRIES) this.evictExpired(now);
     this.cache.set(user.id, { user: current, expiresAt: now + CACHE_TTL_MS });
-    return current;
+    return { ...current, ...(payload.sid ? { sessionId: payload.sid } : {}) };
   }
 
   private evictExpired(now: number) {

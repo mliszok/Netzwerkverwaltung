@@ -7,6 +7,7 @@ const baseURL = (import.meta.env.VITE_API_URL ?? '') + '/api';
 export const api = axios.create({ baseURL, withCredentials: true });
 
 let accessToken: string | null = null;
+let tokenGeneration = 0;
 
 // Alte Versionen persistierten beide Tokens im Web Storage. Beim Upgrade
 // entfernen wir diese Werte einmalig; das Refresh-Token ist ab v1.41 nur noch
@@ -21,9 +22,11 @@ export const tokenStore = {
     return accessToken;
   },
   set(access: string) {
+    tokenGeneration++;
     accessToken = access;
   },
   clear() {
+    tokenGeneration++;
     accessToken = null;
   },
 };
@@ -49,17 +52,21 @@ api.interceptors.request.use((config) => {
 let refreshing: Promise<string | null> | null = null;
 
 export function refreshAccessToken(): Promise<string | null> {
+  const generation = tokenGeneration;
   refreshing =
     refreshing ??
     axios
       .post(`${baseURL}/auth/refresh`, {}, { withCredentials: true })
       .then((r) => {
+        if (generation !== tokenGeneration) throw new CanceledError('Anmeldung gewechselt');
         tokenStore.set(r.data.accessToken);
         return r.data.accessToken as string;
       })
-      .catch(() => {
-        tokenStore.clear();
-        return null;
+      .catch((error) => {
+        if (generation !== tokenGeneration || axios.isCancel(error)) throw new CanceledError('Anmeldung gewechselt');
+        // Ein Netz-/Serverfehler sagt nichts über die Gültigkeit des Cookies.
+        if ([401, 403].includes(error.response?.status)) { tokenStore.clear(); return null; }
+        throw error;
       })
       .finally(() => {
         refreshing = null;
@@ -97,8 +104,9 @@ api.interceptors.response.use(
           original.headers.Authorization = `Bearer ${newToken}`;
           return api(original);
         }
-      } catch {
-        tokenStore.clear();
+      } catch (refreshError) {
+        if (!axios.isCancel(refreshError)) toast.error('Sitzung konnte momentan nicht verlängert werden. Bitte erneut versuchen.');
+        return Promise.reject(refreshError);
       }
       // Refresh endgültig fehlgeschlagen -> Sitzung abgelaufen.
       if (!isAuthCall) {

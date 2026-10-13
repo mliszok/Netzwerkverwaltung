@@ -29,7 +29,7 @@ export class MfaService {
     const counter = verifyTotp(decryptSecret(user.mfaPendingEnc), code);
     if (counter === null) throw new UnauthorizedException('Bestätigungscode ungültig.');
     const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(12).toString('hex').toUpperCase());
-    const changed = await this.prisma.user.updateMany({ where: { id, mfaPendingEnc: user.mfaPendingEnc, mfaSecretEnc: null }, data: { mfaSecretEnc: user.mfaPendingEnc, mfaPendingEnc: null, mfaLastCounter: counter, mfaRecoveryHashes: recoveryCodes.map(digest), refreshToken: null } });
+    const changed = await this.prisma.user.updateMany({ where: { id, mfaPendingEnc: user.mfaPendingEnc, mfaSecretEnc: null }, data: { mfaSecretEnc: user.mfaPendingEnc, mfaPendingEnc: null, mfaLastCounter: counter, mfaRecoveryHashes: recoveryCodes.map(digest), refreshToken: null, authVersion: { increment: 1 } } });
     if (changed.count !== 1) throw new ConflictException('Die Einrichtung wurde parallel geändert.');
     return { recoveryCodes };
   }
@@ -51,7 +51,7 @@ export class MfaService {
     const user = await this.user(id);
     if (!await bcrypt.compare(password, user.passwordHash)) throw new UnauthorizedException('Passwort nicht korrekt.');
     await this.verify(id, code);
-    await this.prisma.user.update({ where: { id }, data: { mfaSecretEnc: null, mfaPendingEnc: null, mfaRecoveryHashes: [], mfaLastCounter: null, refreshToken: null } });
+    await this.prisma.user.update({ where: { id }, data: { mfaSecretEnc: null, mfaPendingEnc: null, mfaRecoveryHashes: [], mfaLastCounter: null, refreshToken: null, authVersion: { increment: 1 } } });
     return { enabled: false };
   }
 }

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { floorChainInclude, roomChainInclude, switchRowSelect } from './location-chain.include';
@@ -320,7 +321,10 @@ export class LocationsService {
     if (name !== undefined || (data.floorId !== undefined && data.floorId !== current.floorId)) {
       await this.assertRoomNameFree(data.floorId ?? current.floorId, name ?? current.name, id);
     }
-    return this.prisma.room.update({ where: { id }, data: { ...data, ...(name !== undefined ? { name } : {}) } });
+    return this.prisma.$transaction(async tx => {
+      if (data.floorId !== undefined) await tx.floorPlanArea.deleteMany({ where: { roomId: id, plan: { floorId: { not: data.floorId } } } });
+      return tx.room.update({ where: { id }, data: { ...data, ...(name !== undefined ? { name } : {}) } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async deleteRoom(id: number) {

@@ -4,6 +4,7 @@ export interface JwtUser {
   id: number;
   email: string;
   role: string;
+  sessionId?: string;
 }
 
 /** Liefert den aus dem JWT extrahierten Benutzer (request.user). */

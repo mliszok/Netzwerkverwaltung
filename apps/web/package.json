@@ -1,6 +1,6 @@
 {
   "name": "@netzwerkverwaltung/web",
-  "version": "1.57.0",
+  "version": "1.58.0",
   "private": true,
   "type": "module",
   "description": "React-Frontend fuer das Netzwerkverwaltungssystem",
@@ -21,6 +21,7 @@
     "@xyflow/react": "^12.11.6",
     "axios": "^1.20.0",
     "jsqr": "^1.4.0",
+    "pdfjs-dist": "^6.4.299",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

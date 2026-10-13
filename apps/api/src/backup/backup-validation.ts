@@ -10,6 +10,7 @@ import {
   PortStatus,
 } from '@prisma/client';
 import { RESOURCE_KINDS, validateAttachment, validateCable } from '../resources/resource-validation';
+import { validatePlanFiles, validPlanArea } from '../floor-plans/floor-plan-validation';
 
 // Strukturelle Pruefung eines JSON-Mandanten-Backups VOR der Import-Transaktion.
 // Frueher lief das Dokument als `any` direkt in Prisma – Tippfehler, fehlende
@@ -51,6 +52,8 @@ export const BACKUP_LISTS = [
   'savedViews',
   'objectResources',
   'issueWorkflows',
+  'floorPlans',
+  'floorPlanAreas',
 ] as const;
 export type BackupListKey = (typeof BACKUP_LISTS)[number];
 
@@ -80,6 +83,8 @@ interface ListSpec {
 }
 
 const SPECS: ListSpec[] = [
+  { key: 'floorPlans', label: 'Etagenplan', referenced: true, strings: ['name', 'fileName', 'contentType', 'content', 'preview'], ints: ['page', 'width', 'height'], dates: ['createdAt'], refs: { floorId: { list: 'floors', required: true } } },
+  { key: 'floorPlanAreas', label: 'Raumfläche', refs: { planId: { list: 'floorPlans', required: true }, roomId: { list: 'rooms', required: true } }, unique: [['planId', 'roomId']] },
   { key: 'objectResources', label: 'Zusatzdaten', strings: ['kind', 'category', 'name'], ints: ['objectId'], optionalStrings: ['content', 'contentType'], enums: { kind: RESOURCE_KINDS, category: ['ATTACHMENT', 'CABLE', 'INTEGRATION'] } },
   { key: 'issueWorkflows', label: 'Hinweiszuständigkeit', strings: ['key'], optionalStrings: ['assigneeEmail', 'reason'], dates: ['deferredUntil'], unique: [['key']] },
   { key: 'documentationRecords', label: 'Prüfstand', ints: ['objectId'], strings: ['kind'], enums: { kind: ['room', 'rack', 'switch'] }, optionalStrings: ['note', 'checkedFingerprint', 'exportedFingerprint'], dates: ['checkedAt', 'exportedAt'], unique: [['kind', 'objectId']] },
@@ -375,6 +380,18 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
       if (spec.key === 'documentationRecords' && typeof row.kind === 'string') {
         const target = ({ rack: 'racks', switch: 'switches', room: 'rooms' } as const)[row.kind as 'rack'];
         if (target && !ids.get(target)?.has(row.objectId as number)) c.add(p('objectId'), 'Prüfstand verweist auf ein fehlendes Objekt.');
+      }
+      if (spec.key === 'floorPlans') {
+        const issue = validatePlanFiles(row.content, row.contentType, row.preview, row.width, row.height);
+        if (issue) c.add(p('content'), issue);
+        if (!Number.isInteger(row.page) || Number(row.page) < 1 || Number(row.page) > 10000 || (row.contentType !== 'application/pdf' && row.page !== 1)) c.add(p('page'), 'Ungültige Planseite.');
+        if (String(row.name).length > 255 || String(row.fileName).length > 255) c.add(p('name'), 'Planname oder Dateiname zu lang.');
+      }
+      if (spec.key === 'floorPlanAreas') {
+        if (!validPlanArea(row)) c.add(p('x'), 'Ungültige Raumfläche.');
+        const plan = lists.get('floorPlans')?.find(plan => plan.id === row.planId);
+        const room = lists.get('rooms')?.find(room => room.id === row.roomId);
+        if (plan && room && plan.floorId !== room.floorId) c.add(p('roomId'), 'Raum gehört nicht zur Etage des Plans.');
       }
       if (spec.key === 'objectResources') {
         if (!isRec(row.data) || Buffer.byteLength(JSON.stringify(row.data)) > 32768) c.add(p('data'), 'Ungültige oder zu große Zusatzdaten.');

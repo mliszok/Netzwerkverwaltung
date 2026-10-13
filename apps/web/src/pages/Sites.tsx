@@ -209,20 +209,20 @@ function RowActions({
 }
 
 /** Inhalt und Aktionen belegen eigene Spalten statt sich absolut zu überlagern. */
-function TreeRow({ children, actions }: { children: React.ReactNode; actions: React.ReactNode }) {
+function TreeRow({ children, actions, viewAction }: { children: React.ReactNode; actions: React.ReactNode; viewAction?: React.ReactNode }) {
   const { canWrite } = useCtx();
   return (
     <ListItem
       disablePadding
       sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: canWrite ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)' },
+        gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: canWrite || viewAction ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)' },
         '& > .MuiListItemButton-root': { minWidth: 0, pr: 2 },
         '& .MuiListItemText-root': { minWidth: 0, overflowWrap: 'anywhere' },
       }}
     >
       {children}
-      {canWrite && <Box sx={{ justifySelf: 'end', mr: 2, pb: { xs: 0.5, sm: 0 } }}>{actions}</Box>}
+      {(canWrite || viewAction) && <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 1, justifySelf: 'end', mr: 2, pb: { xs: 0.5, sm: 0 } }}>{viewAction}{canWrite && actions}</Box>}
     </ListItem>
   );
 }
@@ -277,6 +277,7 @@ function FloorRow({ floor }: { floor: Floor }) {
   return (
     <>
       <TreeRow
+        viewAction={<Button size="small" component={RouterLink} to={`/buildings/${floor.buildingId}/plans?floorId=${floor.id}`}>Etagenplan</Button>}
         actions={
           <RowActions
             childKind="room"
@@ -348,6 +349,7 @@ function BuildingRow({ building }: { building: Building }) {
   return (
     <>
       <TreeRow
+        viewAction={<Button size="small" component={RouterLink} to={`/buildings/${building.id}/plans`}>Gebäudepläne</Button>}
         actions={
           <RowActions
             childKind="floor"
