@@ -122,6 +122,19 @@ describe('Floor plans', () => {
     expect((await call('get', `/floor-plans/${planId}`).expect(200)).body.areas[0].room.name).toBe('Renamed');
   });
   it('restores original files and room references in a new tenant', async () => {
+    const parts = [
+      { roomId, x: 0.1, y: 0.1, width: 0.2, height: 0.5 },
+      { roomId, x: 0.1, y: 0.4, width: 0.5, height: 0.2 },
+    ];
+    const saved = await call('put', `/floor-plans/${planId}/areas`, tech)
+      .send({ areas: parts, expectedUpdatedAt: version })
+      .expect(200);
+    version = saved.body.updatedAt;
+    const context = await call('get', `/floor-plans/room/${roomId}`, reader).expect(200);
+    expect(context.body.plans[0].areas).toHaveLength(2);
+    expect(context.body.plans[0].content).toBeUndefined();
+    expect(context.body.buildingId).toBe(buildingId);
+    await call('get', `/floor-plans/room/${roomId}`, admin, other).expect(404);
     const archive = await backup.exportArchive(tid),
       parsed = readBackupFile(archive.data);
     expect(backup.preview(parsed).valid).toBe(true);
@@ -134,16 +147,22 @@ describe('Floor plans', () => {
     expect(restored.preview).toBe(png.toString('base64'));
     expect(restored.areas[0].roomId).not.toBe(roomId);
     expect(restored.areas[0].room.floorId).toBe(restored.floorId);
+    expect(restored.areas).toHaveLength(2);
+    expect(new Set(restored.areas.map((a) => a.roomId)).size).toBe(1);
   });
   it('keeps old plans on upload and removes mappings when a room changes floors', async () => {
     const newer = await upload().expect(201);
     expect(newer.body.id).not.toBe(planId);
     expect((await call('get', `/floor-plans/${newer.body.id}`).expect(200)).body.areas).toEqual([]);
+    const context = await call('get', `/floor-plans/room/${roomId}`, reader).expect(200);
+    expect(context.body.latestPlanId).toBe(newer.body.id);
+    expect(context.body.plans[0].id).toBe(planId);
     const target = await db.room.findUniqueOrThrow({ where: { id: wrongRoom } });
     await call('patch', '/rooms/' + roomId)
       .send({ floorId: target.floorId })
       .expect(200);
     expect(await db.floorPlanArea.count({ where: { planId } })).toBe(0);
+    expect((await call('get', `/floor-plans/room/${roomId}`, reader).expect(200)).body.plans).toEqual([]);
     await call('delete', `/floor-plans/${planId}`, tech).send({ expectedUpdatedAt: version }).expect(403);
     await call('delete', `/floor-plans/${planId}`)
       .send({ expectedUpdatedAt: new Date(0).toISOString() })

@@ -118,6 +118,32 @@ export class FloorPlansService {
     if (!p) throw new NotFoundException('Plan nicht gefunden.');
     return { ...p, areas: p.areas.filter((a) => a.room.floorId === p.floorId) };
   }
+  async forRoom(roomId: number) {
+    const room = await this.db.room.findFirst({
+      where: { id: roomId, tenantId: this.tid },
+      select: { id: true, name: true, floorId: true, floor: { select: { name: true, buildingId: true } } },
+    });
+    if (!room) throw new NotFoundException('Raum nicht gefunden.');
+    const where = { tenantId: this.tid, floorId: room.floorId };
+    const latest = await this.db.floorPlan.findFirst({
+      where,
+      select: { id: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    const plans = await this.db.floorPlan.findMany({
+      where: { ...where, areas: { some: { roomId } } },
+      select: { ...metadata, areas: { where: { roomId }, orderBy: { id: 'asc' } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return {
+      roomId,
+      roomName: room.name,
+      buildingId: room.floor.buildingId,
+      floorName: room.floor.name,
+      latestPlanId: latest?.id ?? null,
+      plans,
+    };
+  }
   async upload(dto: UploadDto, files: { file?: UploadFile[]; preview?: UploadFile[] }) {
     const file = files?.file?.[0],
       preview = files?.preview?.[0];
@@ -158,16 +184,20 @@ export class FloorPlansService {
     });
   }
   async saveAreas(id: number, dto: AreasDto) {
-    if (dto.areas.some((a) => !validPlanArea(a)) || new Set(dto.areas.map((a) => a.roomId)).size !== dto.areas.length)
-      throw new BadRequestException('Raumflächen müssen innerhalb des Plans liegen; pro Raum ist eine Fläche erlaubt.');
+    const keys = dto.areas.map((a) => JSON.stringify([a.roomId, a.x, a.y, a.width, a.height]));
+    if (dto.areas.some((a) => !validPlanArea(a)) || new Set(keys).size !== dto.areas.length)
+      throw new BadRequestException(
+        'Teilflächen müssen innerhalb des Plans liegen und dürfen nicht identisch doppelt zugeordnet werden.',
+      );
+    const roomIds = [...new Set(dto.areas.map((a) => a.roomId))];
     return this.db.$transaction(
       async (tx) => {
         const plan = await tx.floorPlan.findFirst({ where: { id, tenantId: this.tid }, select: metadata });
         if (!plan) throw new NotFoundException('Plan nicht gefunden.');
         const rooms = await tx.room.count({
-          where: { id: { in: dto.areas.map((a) => a.roomId) }, floorId: plan.floorId, tenantId: this.tid },
+          where: { id: { in: roomIds }, floorId: plan.floorId, tenantId: this.tid },
         });
-        if (rooms !== dto.areas.length)
+        if (rooms !== roomIds.length)
           throw new BadRequestException('Alle Räume müssen zur Etage dieses Plans gehören.');
         const changed = await tx.floorPlan.updateMany({
           where: { id, tenantId: this.tid, updatedAt: new Date(dto.expectedUpdatedAt) },
@@ -217,6 +247,9 @@ export class FloorPlansService {
 @AuditObject('FloorPlan')
 class FloorPlansController {
   constructor(private service: FloorPlansService) {}
+  @Get('room/:roomId') forRoom(@Param('roomId', ParseIntPipe) id: number) {
+    return this.service.forRoom(id);
+  }
   @Get() list(@Query('buildingId', ParseIntPipe) id: number) {
     return this.service.list(id);
   }

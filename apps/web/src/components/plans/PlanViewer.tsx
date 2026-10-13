@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
@@ -9,6 +9,8 @@ import { downloadExport } from '../../lib/download';
 import { useRole } from '../../lib/useRole';
 import { usePersistentState } from '../../lib/usePersistentState';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { RoomPlanOverlay } from './RoomPlanOverlay';
+import { usePlanPreview } from './usePlanPreview';
 import type { FloorPlan, PlanArea } from './types';
 import type { Room } from '../../types';
 
@@ -43,37 +45,66 @@ export function PlanViewer({
   const [baseline, setBaseline] = useState(() => ({ areas: clean(plan.areas ?? []), updatedAt: plan.updatedAt }));
   const [selected, setSelected] = useState(selectedRoomId || plan.areas?.[0]?.roomId || rooms[0]?.id || 0);
   const [rect, setRect] = useState({ x: 0.1, y: 0.1, width: 0.2, height: 0.2 });
+  const [activePart, setActivePart] = useState<number | null>(null);
+  const [draftActive, setDraftActive] = useState(false);
+  const [savedMessage, setSavedMessage] = useState('');
   const [history, setHistory] = useState<PlanArea[][]>([]);
   const [savedZoom, setZoom] = usePersistentState<unknown>(`nv_plan_zoom_${plan.id}`, 100);
   const zoom =
-    typeof savedZoom === 'number' && Number.isInteger(savedZoom) && savedZoom >= 25 && savedZoom <= 300 && savedZoom % 25 === 0
+    typeof savedZoom === 'number' &&
+    Number.isInteger(savedZoom) &&
+    savedZoom >= 25 &&
+    savedZoom <= 300 &&
+    savedZoom % 25 === 0
       ? savedZoom
       : 100;
-  const [url, setUrl] = useState(''),
-    [imageError, setImageError] = useState(''),
+  const preview = usePlanPreview(plan.id);
+  const url = preview.url;
+  const [imageError, setImageError] = useState(''),
     [error, setError] = useState('');
   const [remove, setRemove] = useState(false);
   const surface = useRef<HTMLDivElement>(null),
     start = useRef<{ x: number; y: number } | null>(null);
-  const visible = editing ? areas : clean(plan.areas ?? []);
-  const dirty = editing && JSON.stringify(areas) !== JSON.stringify(baseline.areas);
+  const suppressRoomClick = useRef(false);
+  const visible = useMemo(() => (editing ? areas : clean(plan.areas ?? [])), [editing, areas, plan.areas]);
+  const names = useMemo(() => new Map(rooms.map((r) => [r.id, r.name])), [rooms]);
+  const dirty = editing && (draftActive || JSON.stringify(areas) !== JSON.stringify(baseline.areas));
   const selectedRoom = rooms.find((r) => r.id === selected);
+  const withRect = () => {
+    if (!selected || !validRect(rect))
+      throw new Error('Bitte einen Raum und eine gültige Teilfläche innerhalb des Plans wählen.');
+    const next = clean(areas);
+    const candidate = { roomId: selected, ...rect };
+    if (next.some((a, i) => i !== activePart && JSON.stringify(a) === JSON.stringify(candidate)))
+      throw new Error('Diese Teilfläche ist diesem Raum bereits zugeordnet.');
+    if (activePart === null) next.push(candidate);
+    else next[activePart] = candidate;
+    if (next.length > 500) throw new Error('Pro Plan sind maximal 500 Teilflächen möglich.');
+    return next;
+  };
   const save = useMutation({
-    mutationFn: async () =>
-      (
+    mutationFn: async (finish: boolean) => {
+      const next = draftActive ? withRect() : clean(areas);
+      const updated = (
         await api.put<FloorPlan>(`/floor-plans/${plan.id}/areas`, {
-          areas: clean(areas),
+          areas: next,
           expectedUpdatedAt: baseline.updatedAt,
         })
-      ).data,
-    onSuccess: async (updated) => {
-      setBaseline({ areas: clean(areas), updatedAt: updated.updatedAt });
+      ).data;
+      return { updated, next, finish };
+    },
+    onSuccess: async ({ updated, next, finish }) => {
+      setAreas(next);
+      setBaseline({ areas: next, updatedAt: updated.updatedAt });
+      setDraftActive(false);
+      setActivePart(null);
       setHistory([]);
+      setSavedMessage('Zuordnungen gespeichert. Weitere Teilflächen und Räume können zugeordnet werden.');
       await qc.invalidateQueries({ queryKey: ['floor-plans'] });
-      setEditing(false);
+      if (finish) setEditing(false);
     },
   });
-  const owner = useUnsavedChanges(dirty, 'Raumflächen im Etagenplan', () => save.mutateAsync());
+  const owner = useUnsavedChanges(dirty, 'Raumflächen im Etagenplan', () => save.mutateAsync(false));
   const del = useMutation({
     mutationFn: async () => api.delete(`/floor-plans/${plan.id}`, { data: { expectedUpdatedAt: plan.updatedAt } }),
     onSuccess: async () => {
@@ -82,33 +113,16 @@ export function PlanViewer({
       await qc.invalidateQueries({ queryKey: ['floor-plans'] });
     },
   });
-  useEffect(() => {
-    let live = true,
-      objectUrl: string | undefined;
-    const controller = new AbortController();
-    void api
-      .get<Blob>(`/floor-plans/${plan.id}/preview`, { responseType: 'blob', signal: controller.signal })
-      .then((res) => {
-        if (live) {
-          objectUrl = URL.createObjectURL(res.data);
-          setUrl(objectUrl);
-        }
-      })
-      .catch((e) => {
-        if (live) setImageError(errorMessage(e));
-      });
-    return () => {
-      live = false;
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [plan.id]);
   const change = (next: PlanArea[]) => {
     setHistory((h) => [...h, areas]);
     setAreas(clean(next));
+    setDraftActive(false);
+    setActivePart(null);
+    setSavedMessage('');
+    setError('');
     save.reset();
   };
-  const point = (e: PointerEvent) => {
+  const point = (e: { clientX: number; clientY: number }) => {
     const b = surface.current!.getBoundingClientRect();
     return {
       x: Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)),
@@ -135,6 +149,9 @@ export function PlanViewer({
             onClick={() => {
               setAreas(clean(plan.areas ?? []));
               setBaseline({ areas: clean(plan.areas ?? []), updatedAt: plan.updatedAt });
+              setActivePart(null);
+              setDraftActive(false);
+              setSavedMessage('');
               setEditing(true);
             }}
           >
@@ -148,8 +165,8 @@ export function PlanViewer({
         )}
       </Stack>
       <Typography variant="body2" color="text.secondary">
-        Seite {plan.page} · Hochgeladen am {new Date(plan.createdAt).toLocaleString('de-DE')} · {visible.length} von{' '}
-        {rooms.length} Räumen verknüpft
+        Seite {plan.page} · Hochgeladen am {new Date(plan.createdAt).toLocaleString('de-DE')} ·{' '}
+        {new Set(visible.map((a) => a.roomId)).size} von {rooms.length} Räumen verknüpft
       </Typography>
       {(error || save.isError) && (
         <Alert severity="error">
@@ -170,8 +187,14 @@ export function PlanViewer({
       )}
       {editing && (
         <Alert severity="info">
-          Raum wählen und eine Fläche aufziehen. Alternativ Position und Größe in Prozent eingeben. Eine bestehende
-          Fläche desselben Raums wird beim Übernehmen ersetzt. {dirty ? 'Änderungen noch nicht gespeichert.' : ''}
+          Raum wählen und Teilflächen aufziehen. Überlappende oder aneinanderliegende Teilflächen bilden gemeinsam einen
+          Raum oder Flur. Zwischenspeichern lässt die Zuordnung geöffnet; erst „Fertig“ schließt sie.
+          {dirty ? ' Änderungen noch nicht gespeichert.' : ''}
+        </Alert>
+      )}
+      {editing && savedMessage && (
+        <Alert severity="success" role="status">
+          {savedMessage}
         </Alert>
       )}
       <Box
@@ -184,17 +207,35 @@ export function PlanViewer({
       >
         <Paper variant="outlined" sx={{ minWidth: 0, overflow: 'hidden' }}>
           <Stack direction="row" spacing={1} sx={{ p: 1, alignItems: 'center' }}>
-            <Button aria-label="Plan verkleinern" disabled={zoom <= 25} onClick={() => setZoom(Math.max(25, zoom - 25))}>
+            <Button
+              aria-label="Plan verkleinern"
+              disabled={zoom <= 25}
+              onClick={() => setZoom(Math.max(25, zoom - 25))}
+            >
               −
             </Button>
             <Typography variant="body2">{zoom}%</Typography>
-            <Button aria-label="Plan vergrößern" disabled={zoom >= 300} onClick={() => setZoom(Math.min(300, zoom + 25))}>
+            <Button
+              aria-label="Plan vergrößern"
+              disabled={zoom >= 300}
+              onClick={() => setZoom(Math.min(300, zoom + 25))}
+            >
               +
             </Button>
             <Button onClick={() => setZoom(100)}>Einpassen</Button>
           </Stack>
-          {imageError ? (
-            <Alert severity="error">{imageError}</Alert>
+          {imageError || preview.error ? (
+            <Alert severity="error">
+              {imageError || preview.error}
+              <Button
+                onClick={() => {
+                  setImageError('');
+                  preview.retry();
+                }}
+              >
+                Erneut laden
+              </Button>
+            </Alert>
           ) : !url ? (
             <Typography sx={{ p: 2 }} role="status">
               Plan wird geladen …
@@ -212,21 +253,19 @@ export function PlanViewer({
                   cursor: editing ? 'crosshair' : 'auto',
                 }}
                 onPointerDown={(e) => {
-                  if (
-                    !editing ||
-                    save.isPending ||
-                    e.button !== 0 ||
-                    !selected ||
-                    (e.target as HTMLElement).closest('button')
-                  )
-                    return;
+                  if (!editing || save.isPending || e.button !== 0 || !selected) return;
                   start.current = point(e);
-                  e.currentTarget.setPointerCapture(e.pointerId);
                 }}
                 onPointerMove={(e) => {
                   if (!start.current) return;
                   const p = point(e),
-                    s = start.current;
+                    s = start.current,
+                    b = e.currentTarget.getBoundingClientRect();
+                  if (Math.hypot((p.x - s.x) * b.width, (p.y - s.y) * b.height) < 3) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setActivePart(null);
+                  setDraftActive(true);
+                  setSavedMessage('');
                   setRect({
                     x: Math.min(s.x, p.x),
                     y: Math.min(s.y, p.y),
@@ -234,11 +273,35 @@ export function PlanViewer({
                     height: Math.abs(p.y - s.y),
                   });
                 }}
-                onPointerUp={() => {
+                onPointerUp={(e) => {
+                  if (start.current) {
+                    const p = point(e),
+                      s = start.current,
+                      b = surface.current!.getBoundingClientRect();
+                    if (Math.hypot((p.x - s.x) * b.width, (p.y - s.y) * b.height) >= 3) {
+                      setRect({
+                        x: Math.min(s.x, p.x),
+                        y: Math.min(s.y, p.y),
+                        width: Math.abs(p.x - s.x),
+                        height: Math.abs(p.y - s.y),
+                      });
+                      setActivePart(null);
+                      setDraftActive(true);
+                      setSavedMessage('');
+                      suppressRoomClick.current = true;
+                    }
+                  }
                   start.current = null;
+                }}
+                onClick={() => {
+                  suppressRoomClick.current = false;
                 }}
                 onPointerCancel={() => {
                   start.current = null;
+                  suppressRoomClick.current = false;
+                }}
+                onPointerLeave={(e) => {
+                  if (!e.currentTarget.hasPointerCapture(e.pointerId)) start.current = null;
                 }}
               >
                 <Box
@@ -249,49 +312,30 @@ export function PlanViewer({
                   onError={() => setImageError('Die Planvorschau konnte nicht angezeigt werden.')}
                   sx={{ display: 'block', width: '100%', bgcolor: '#fff', userSelect: 'none', pointerEvents: 'none' }}
                 />
-                {visible.map((a) => (
-                  <Button
-                    key={a.roomId}
-                    aria-label={`Raum ${rooms.find((r) => r.id === a.roomId)?.name ?? a.roomId} auswählen`}
-                    aria-pressed={a.roomId === selected}
-                    onClick={() => {
-                      setSelected(a.roomId);
-                      setRect({ x: a.x, y: a.y, width: a.width, height: a.height });
-                    }}
-                    sx={{
-                      position: 'absolute',
-                      left: `${a.x * 100}%`,
-                      top: `${a.y * 100}%`,
-                      width: `${a.width * 100}%`,
-                      height: `${a.height * 100}%`,
-                      minWidth: 0,
-                      p: 0,
-                      border: 2,
-                      borderColor: a.roomId === selected ? 'primary.main' : 'rgba(25,118,210,.7)',
-                      bgcolor: a.roomId === selected ? 'rgba(25,118,210,.3)' : 'rgba(25,118,210,.1)',
-                      borderRadius: 0.5,
-                      '&:hover': { bgcolor: 'rgba(25,118,210,.4)' },
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <Box
-                      component="span"
-                      sx={{
-                        bgcolor: 'background.paper',
-                        color: 'text.primary',
-                        px: 0.5,
-                        lineHeight: 1.4,
-                        fontSize: 12,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {rooms.find((r) => r.id === a.roomId)?.name}
-                    </Box>
-                  </Button>
-                ))}
-                {editing && validRect(rect) && (
+                <RoomPlanOverlay
+                  areas={visible}
+                  names={names}
+                  selectedRoomId={selected}
+                  onSelect={(roomId, e) => {
+                    if (suppressRoomClick.current) return;
+                    setSelected(roomId);
+                    if (editing) {
+                      const p = 'clientX' in e ? point(e) : undefined;
+                      const index = visible.findIndex(
+                        (a) =>
+                          a.roomId === roomId &&
+                          (!p || (p.x >= a.x && p.x <= a.x + a.width && p.y >= a.y && p.y <= a.y + a.height)),
+                      );
+                      if (index >= 0) {
+                        setActivePart(index);
+                        const a = visible[index];
+                        setRect({ x: a.x, y: a.y, width: a.width, height: a.height });
+                        setDraftActive(false);
+                      }
+                    }
+                  }}
+                />
+                {editing && (draftActive || activePart !== null) && validRect(rect) && (
                   <Box
                     sx={{
                       position: 'absolute',
@@ -318,11 +362,14 @@ export function PlanViewer({
                 onClick={() => {
                   setSelected(r.id);
                   const a = visible.find((a) => a.roomId === r.id);
-                  if (a) setRect({ x: a.x, y: a.y, width: a.width, height: a.height });
+                  setActivePart(null);
+                  if (a && !draftActive) setRect({ x: a.x, y: a.y, width: a.width, height: a.height });
                 }}
               >
                 {r.name}
-                {!visible.some((a) => a.roomId === r.id) ? ' · ohne Fläche' : ''}
+                {visible.some((a) => a.roomId === r.id)
+                  ? ` · zugeordnet (${visible.filter((a) => a.roomId === r.id).length})`
+                  : ' · ohne Fläche'}
               </Button>
             ))}
           </Stack>
@@ -336,13 +383,44 @@ export function PlanViewer({
                 label="Raum dieser Etage"
                 value={selected || ''}
                 disabled={save.isPending}
-                onChange={(e) => setSelected(Number(e.target.value))}
+                onChange={(e) => {
+                  setSelected(Number(e.target.value));
+                  setActivePart(null);
+                }}
               >
                 {rooms.map((r) => (
                   <MenuItem key={r.id} value={r.id}>
                     {r.name}
+                    {areas.some((a) => a.roomId === r.id)
+                      ? ` · zugeordnet (${areas.filter((a) => a.roomId === r.id).length} Teilflächen)`
+                      : ' · noch nicht zugeordnet'}
                   </MenuItem>
                 ))}
+              </TextField>
+              <TextField
+                select
+                label="Teilfläche bearbeiten"
+                value={activePart ?? ''}
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                disabled={save.isPending}
+                onChange={(e) => {
+                  const index = e.target.value === '' ? null : Number(e.target.value);
+                  setActivePart(index);
+                  setDraftActive(false);
+                  if (index !== null) {
+                    const a = areas[index];
+                    setRect({ x: a.x, y: a.y, width: a.width, height: a.height });
+                  }
+                }}
+              >
+                <MenuItem value="">Neue Teilfläche hinzufügen</MenuItem>
+                {areas.map((a, i) =>
+                  a.roomId === selected ? (
+                    <MenuItem key={i} value={i}>
+                      Teilfläche {areas.slice(0, i + 1).filter((p) => p.roomId === selected).length}
+                    </MenuItem>
+                  ) : null,
+                )}
               </TextField>
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
                 {(['x', 'y', 'width', 'height'] as const).map((key, i) => (
@@ -353,16 +431,33 @@ export function PlanViewer({
                     disabled={save.isPending}
                     value={Number((rect[key] * 100).toFixed(2))}
                     slotProps={{ htmlInput: { min: 0, max: 100, step: 0.1 } }}
-                    onChange={(e) => setRect((r) => ({ ...r, [key]: Number(e.target.value) / 100 }))}
+                    onChange={(e) => {
+                      setRect((r) => ({ ...r, [key]: Number(e.target.value) / 100 }));
+                      setDraftActive(true);
+                      setSavedMessage('');
+                    }}
                   />
                 ))}
               </Box>
               <Button
                 variant="outlined"
                 disabled={!selected || !validRect(rect) || save.isPending || !url}
-                onClick={() => change([...areas.filter((a) => a.roomId !== selected), { roomId: selected, ...rect }])}
+                onClick={() => {
+                  try {
+                    change(withRect());
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+                }}
               >
-                Fläche übernehmen
+                {activePart === null ? 'Fläche hinzufügen' : 'Teilfläche aktualisieren'}
+              </Button>
+              <Button
+                color="error"
+                disabled={activePart === null || save.isPending}
+                onClick={() => change(areas.filter((_, i) => i !== activePart))}
+              >
+                Teilfläche entfernen
               </Button>
               <Button
                 color="error"
@@ -376,12 +471,25 @@ export function PlanViewer({
                 onClick={() => {
                   setAreas(clean(history[history.length - 1]));
                   setHistory((h) => h.slice(0, -1));
+                  setActivePart(null);
+                  setDraftActive(false);
+                  setSavedMessage('');
                 }}
               >
                 Letzte Änderung zurück
               </Button>
-              <Button variant="contained" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
+              <Button variant="outlined" disabled={!dirty || save.isPending} onClick={() => save.mutate(false)}>
                 Zuordnungen speichern
+              </Button>
+              <Button
+                variant="contained"
+                disabled={save.isPending}
+                onClick={() => {
+                  if (dirty) save.mutate(true);
+                  else setEditing(false);
+                }}
+              >
+                Fertig
               </Button>
               <Button disabled={save.isPending} onClick={() => requestLeave(() => setEditing(false), owner)}>
                 Bearbeitung beenden

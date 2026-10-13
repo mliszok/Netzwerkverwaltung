@@ -43,6 +43,7 @@ import { EmptyState } from '../components/EmptyState';
 import { StatusChip } from '../components/StatusChip';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { FormDialog } from '../components/FormDialog';
+import { RoomPlanCard } from '../components/plans/RoomPlanCard';
 import {
   EMPTY_OUTLET_FORM,
   OutletFormFields,
@@ -204,6 +205,7 @@ function OutletView({ outlet }: { outlet: Outlet }) {
               </CardContent>
             </Card>
             {canWrite && <PatchAssignmentCard outlet={outlet} onError={setError} />}
+            {outlet.roomId != null && <RoomPlanCard key={outlet.roomId} roomId={outlet.roomId} />}
             <Card>
               <CardContent>
                 <Typography variant="h6" gutterBottom>

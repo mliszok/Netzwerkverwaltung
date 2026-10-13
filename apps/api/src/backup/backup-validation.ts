@@ -84,7 +84,7 @@ interface ListSpec {
 
 const SPECS: ListSpec[] = [
   { key: 'floorPlans', label: 'Etagenplan', referenced: true, strings: ['name', 'fileName', 'contentType', 'content', 'preview'], ints: ['page', 'width', 'height'], dates: ['createdAt'], refs: { floorId: { list: 'floors', required: true } } },
-  { key: 'floorPlanAreas', label: 'Raumfläche', refs: { planId: { list: 'floorPlans', required: true }, roomId: { list: 'rooms', required: true } }, unique: [['planId', 'roomId']] },
+  { key: 'floorPlanAreas', label: 'Raumfläche', refs: { planId: { list: 'floorPlans', required: true }, roomId: { list: 'rooms', required: true } }, unique: [['planId', 'roomId', 'x', 'y', 'width', 'height']] },
   { key: 'objectResources', label: 'Zusatzdaten', strings: ['kind', 'category', 'name'], ints: ['objectId'], optionalStrings: ['content', 'contentType'], enums: { kind: RESOURCE_KINDS, category: ['ATTACHMENT', 'CABLE', 'INTEGRATION'] } },
   { key: 'issueWorkflows', label: 'Hinweiszuständigkeit', strings: ['key'], optionalStrings: ['assigneeEmail', 'reason'], dates: ['deferredUntil'], unique: [['key']] },
   { key: 'documentationRecords', label: 'Prüfstand', ints: ['objectId'], strings: ['kind'], enums: { kind: ['room', 'rack', 'switch'] }, optionalStrings: ['note', 'checkedFingerprint', 'exportedFingerprint'], dates: ['checkedAt', 'exportedAt'], unique: [['kind', 'objectId']] },

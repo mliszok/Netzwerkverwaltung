@@ -1,7 +1,7 @@
 # Benutzeranleitung
 
 Diese Anleitung erklärt die tägliche Arbeit mit der **Netzwerkverwaltung** aus
-Anwendersicht (Stand v1.58.1). Sie setzt voraus, dass die Anwendung bereits läuft
+Anwendersicht (Stand v1.59.0). Sie setzt voraus, dass die Anwendung bereits läuft
 (siehe [INSTALL.md](INSTALL.md); für eine Produktivinstallation siehe
 [Docker & Portainer](docs/INSTALLATION-DOCKER-PORTAINER.md)).
 
@@ -216,13 +216,26 @@ Unter **Standorte** öffnet **Gebäudepläne** am Gebäude die Planverwaltung;
    gewünschte Seite wählen, Etage und Planbezeichnung festlegen. Die Vorschau
    wird lokal im Browser erzeugt; PDF-Schriften werden mit der Anwendung ausgeliefert.
 2. **Räume zuordnen**: einen vorhandenen Raum der Etage wählen und seine Fläche
-   aufziehen. Alternativ Position und Größe in Prozent eingeben. **Fläche übernehmen**
-   fügt die Fläche zum Entwurf hinzu; **Zuordnungen speichern** speichert alle Änderungen.
-   Pro Raum und Planstand ist eine rechteckige Fläche möglich. **Zuordnung entfernen**
-   entfernt nur die Fläche; **Letzte Änderung zurück** macht einen Bearbeitungsschritt rückgängig.
+   aufziehen. Alternativ Position und Größe in Prozent eingeben. **Fläche hinzufügen**
+   fügt eine Teilfläche zum Entwurf hinzu. Ein Raum kann mehrere Teilflächen haben:
+   überlappende oder aneinanderliegende Rechtecke erscheinen als zusammenhängende
+   Raumform ohne innere Trennlinien, etwa für L-förmige Räume und verzweigte Flure.
+   Bereits zugeordnete Räume sind in Auswahl und Raumliste gekennzeichnet.
+   **Teilfläche bearbeiten** wählt eine vorhandene Fläche zum Ändern oder Entfernen;
+   **Zuordnung entfernen** entfernt alle Teilflächen des gewählten Raums.
+   **Letzte Änderung zurück** macht einen Bearbeitungsschritt rückgängig.
+   **Zuordnungen speichern** speichert und lässt die Bearbeitung geöffnet.
+   **Fertig** speichert die Änderungen und beendet die Bearbeitung. Pro Plan sind
+   insgesamt bis zu 500 Teilflächen möglich.
 3. **Raum anklicken**: die Raumvorschau zeigt aktuelle Bestandszahlen. **Raumübersicht
    öffnen** führt zu Racks, Netzwerkknoten, Patchfeldern, Dosen, Geräten und Begehung.
    **Zurück zum Etagenplan** erhält Planstand und Raumauswahl.
+
+Die Detailansicht einer Datendose zeigt den Etagenplan, wenn ihr Raum darauf
+markiert ist. Hervorgehoben wird der Raum, nicht die genaue Position der Dose.
+**Raum im Etagenplan öffnen** führt zum vollständigen Plan. Enthält nur ein älterer
+Planstand eine Raumzuordnung, wird dies ausdrücklich angezeigt; mehrere passende
+Planstände sind auswählbar.
 
 Die Ansicht lässt sich mit **− / +** in Schritten von 25 % zwischen **25 % und 300 %**
 skalieren. **Einpassen** setzt sie auf 100 %. Die zuletzt gewählte Zoomstufe wird
@@ -232,7 +245,7 @@ Neuladen oder erneutem Anmelden. Bei blockiertem Browserspeicher gilt sie für d
 Jeder Upload ist ein eigener Planstand. Alte Stände bleiben über **Planstand**
 wählbar; neue Zeichnungen erhalten neue Raumzuordnungen. Umbenennen eines Raums
 ändert dessen Beschriftung im Plan. Verschieben auf eine andere Etage oder Löschen
-entfernt seine bisherige Planfläche. Ohne Plan bleibt die normale Raumliste erreichbar.
+entfernt seine bisherigen Planflächen. Ohne Plan bleibt die normale Raumliste erreichbar.
 Administratoren und Techniker dürfen hochladen und zuordnen, Leser ansehen und herunterladen.
 Nur Administratoren löschen Planstände; Räume und Inventar bleiben dabei erhalten.
 

@@ -922,7 +922,7 @@ model FloorPlanArea {
   y Float
   width Float
   height Float
-  @@unique([planId, roomId])
+  @@index([planId, roomId])
   @@index([roomId])
 }
 

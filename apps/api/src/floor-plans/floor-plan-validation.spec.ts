@@ -68,4 +68,14 @@ describe('floor plan integrity and backup', () => {
       validateBackupDocument({ ...doc, floorPlanAreas: [...doc.floorPlanAreas, ...doc.floorPlanAreas] }).length,
     ).toBeGreaterThan(0);
   });
+  it('round-trips multiple different parts of one room', () => {
+    const multiple = {
+      ...doc,
+      floorPlanAreas: [...doc.floorPlanAreas, { ...doc.floorPlanAreas[0], x: 0.5, width: 0.2 }],
+    };
+    expect(validateBackupDocument(multiple)).toEqual([]);
+    const restored = readBackupFile(buildBackupArchive(multiple, []));
+    expect(restored.doc).toEqual(multiple);
+    expect(validateBackupDocument(restored.doc)).toEqual([]);
+  });
 });

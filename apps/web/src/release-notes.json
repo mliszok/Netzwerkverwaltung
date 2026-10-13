@@ -2,6 +2,19 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.59.0",
+      "date": "2026-10-13",
+      "title": "Mehrteilige Raumflächen und Pläne bei Datendosen",
+      "added": [
+        "Räume und Flure können aus mehreren Teilflächen bestehen. Überlappende oder aneinanderliegende Rechtecke werden als gemeinsame Raumform ohne innere Trennlinien dargestellt; einzelne Teilflächen bleiben bearbeitbar und löschbar.",
+        "Datendosen zeigen eine Planvorschau mit hervorgehobenem Raum und einem Link zum vollständigen Etagenplan, sofern eine Raumzuordnung vorliegt. Ältere Planstände werden ausdrücklich gekennzeichnet."
+      ],
+      "changed": [
+        "Bereits zugeordnete Räume sind in Raumliste und Auswahl markiert. Zuordnungen speichern lässt die Bearbeitung geöffnet; Fertig speichert und beendet sie.",
+        "Mandanten-Sicherungen und Wiederherstellung unterstützen mehrere Teilflächen desselben Raums. Bestehende Pläne und ältere Sicherungen bleiben erhalten."
+      ]
+    },
+    {
       "version": "1.58.1",
       "date": "2026-10-13",
       "title": "Planansicht verkleinern und Zoom merken",

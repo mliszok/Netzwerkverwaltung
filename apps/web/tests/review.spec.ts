@@ -1,6 +1,7 @@
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
+import { roomShape } from '../src/components/plans/roomShape';
 type Seed = { email: string; noTenantEmail: string; technicianEmail: string; readerEmail: string; tenantId: number; tenantName: string; otherTenantId: number; otherTenantName: string; rooms: number[]; rackId: number; switchId: number; panelId: number; outletId: number; newOutletId: number; deviceId: number };
 let seed: Seed;
 // Reuse rotating refresh-cookie sessions between flows. Browser contexts stay
@@ -90,24 +91,50 @@ test('floor plans render PDF pages, save room areas, protect drafts and return f
   await dialog.getByRole('textbox', { name: 'Planbezeichnung', exact: true }).fill('QA Gebäudeplan');
   await dialog.getByRole('button', { name: 'Plan speichern & Räume zuordnen', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Fläche übernehmen', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fläche hinzufügen', exact: true })).toBeVisible();
   const image = page.getByRole('img', { name: 'Etagenplan QA Gebäudeplan', exact: true });
   await expect(image).toBeVisible();
   const bounds = (await image.boundingBox())!;
   await page.mouse.move(bounds.x + bounds.width * .1, bounds.y + bounds.height * .2); await page.mouse.down();
   await page.mouse.move(bounds.x + bounds.width * .45, bounds.y + bounds.height * .6, { steps: 8 }); await page.mouse.up();
-  await page.getByRole('button', { name: 'Fläche übernehmen', exact: true }).click();
+  await page.getByRole('button', { name: 'Fläche hinzufügen', exact: true }).click();
   await page.getByRole('button', { name: 'Bearbeitung beenden', exact: true }).click();
   const warning = page.getByRole('dialog', { name: 'Ungespeicherte Änderungen' });
   await expect(warning).toContainText('Raumflächen'); await warning.getByRole('button', { name: 'Weiterbearbeiten', exact: true }).click();
   await page.getByRole('button', { name: 'Zuordnungen speichern', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Fertig', exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Raum dieser Etage', exact: true }).click();
+  await expect(page.getByRole('option', { name: /Raum 01 · zugeordnet \(1 Teilflächen\)/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Selecting an existing area with the mouse must still work in drawing mode.
+  await page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Teilfläche aktualisieren', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Teilfläche entfernen', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Raum dieser Etage', exact: true })).toContainText('noch nicht zugeordnet');
+  await page.getByRole('button', { name: 'Letzte Änderung zurück', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Links (%)', exact: true }).fill('10');
+  await page.getByRole('spinbutton', { name: 'Oben (%)', exact: true }).fill('50');
+  await page.getByRole('spinbutton', { name: 'Breite (%)', exact: true }).fill('60');
+  await page.getByRole('spinbutton', { name: 'Höhe (%)', exact: true }).fill('20');
+  await page.getByRole('button', { name: 'Fläche hinzufügen', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Raum dieser Etage', exact: true })).toContainText('2 Teilflächen');
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Räume zuordnen', exact: true })).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true }).click();
+  await page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true }).focus(); await page.keyboard.press('Enter');
   await page.getByRole('link', { name: 'Raumübersicht öffnen', exact: true }).click();
   await expect(page).toHaveURL(/\/rooms\/\d+\?planId=\d+/);
   await page.getByRole('link', { name: 'Zurück zum Etagenplan', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Raum Raum 01 auswählen', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const mappedPlanUrl = page.url();
+  const mappedPlanParams = new URL(mappedPlanUrl).searchParams;
+  const expectMappedPlan = async () => {
+    await expect(page).toHaveURL(url => url.pathname === new URL(mappedPlanUrl).pathname && ['floorId', 'planId', 'roomId'].every(key => url.searchParams.get(key) === mappedPlanParams.get(key)));
+  };
+  await page.goto('/outlets/' + seed.outletId);
+  await expect(page.getByRole('img', { name: /Raum Raum 01 hervorgehoben/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Raum im Etagenplan öffnen', exact: true }).click();
+  await expectMappedPlan();
   const download = page.waitForEvent('download'); await page.getByRole('button', { name: 'Original herunterladen', exact: true }).click();
   const file = await download; expect(file.suggestedFilename()).toBe('Building.pdf'); expect(readFileSync((await file.path())!)).toEqual(pdf);
   await page.getByRole('button', { name: 'Plan vergrößern', exact: true }).click();
@@ -126,6 +153,10 @@ test('floor plans render PDF pages, save room areas, protect drafts and return f
   await shrink.click(); await shrink.click(); await shrink.click();
   await expect(page.getByText('25%', { exact: true })).toBeVisible(); await expect(shrink).toBeDisabled();
   const secondPlanUrl = page.url();
+  await page.goto('/outlets/' + seed.outletId);
+  await expect(page.getByText('Älterer Planstand:', { exact: false })).toBeVisible();
+  await page.getByRole('link', { name: 'Raum im Etagenplan öffnen', exact: true }).click();
+  await expectMappedPlan();
   await page.goto(firstPlanUrl); await expect(page.getByText('75%', { exact: true })).toBeVisible();
   await page.goto(secondPlanUrl); await expect(page.getByText('25%', { exact: true })).toBeVisible();
   // A fresh login resets session filters but must keep each plan's zoom.
@@ -142,6 +173,18 @@ test('floor plans render PDF pages, save room areas, protect drafts and return f
     if (width === 375 || width === 1440) await page.screenshot({ path: testInfo.outputPath('floor-plan-' + width + '.png'), fullPage: true });
   }
   expect(errors).toEqual([]);
+});
+
+test('merged room shapes preserve L corners and courtyard holes without inner walls', async ({ page }) => {
+  const shape = roomShape([{ x: .1, y: .1, width: .2, height: .5 }, { x: .1, y: .4, width: .5, height: .2 }]);
+  const ring = roomShape([{ x: .1, y: .1, width: .8, height: .2 }, { x: .1, y: .7, width: .8, height: .2 }, { x: .1, y: .1, width: .2, height: .8 }, { x: .7, y: .1, width: .2, height: .8 }]);
+  const result = await page.evaluate(({ shape, ring }) => {
+    const context = document.createElement('canvas').getContext('2d')!;
+    const l = new Path2D(shape.fill), edge = new Path2D(shape.outline), hole = new Path2D(ring.fill);
+    context.lineWidth = 2;
+    return { leg: context.isPointInPath(l, 200, 200), foot: context.isPointInPath(l, 500, 500), absent: context.isPointInPath(l, 500, 200), internal: context.isPointInStroke(edge, 300, 500), external: context.isPointInStroke(edge, 300, 200), hole: context.isPointInPath(hole, 500, 500), rim: context.isPointInPath(hole, 200, 500) };
+  }, { shape, ring });
+  expect(result).toEqual({ leg: true, foot: true, absent: false, internal: false, external: true, hole: false, rim: true });
 });
 test('two tabs keep separate tenant headers and lists', async ({ page, context }) => {
   await login(page, undefined, '/devices');

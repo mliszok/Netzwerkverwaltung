@@ -89,6 +89,11 @@ nicht zur Etage, wird der gesamte Import abgelehnt. Alte Sicherungen ohne Pläne
 bleiben lesbar. Browser-Sitzungen gehören zur Systemsicherung und werden im
 Mandanten-Backup nicht übertragen.
 
+Ab Version 1.59 darf derselbe Raum auf einem Plan mehrere Teilflächen besitzen.
+Diese werden vollständig exportiert und wiederhergestellt. Ältere Sicherungen
+mit einer einzelnen Fläche je Raum bleiben weiterhin lesbar; für Sicherungen
+mit mehreren Teilflächen ist beim Import Version 1.59 oder neuer erforderlich.
+
 - **Exportieren:** Mandant wählen → *Exportieren* → lädt das Archiv herunter.
   Enthält Standorte, Racks (inkl. Rack-Geräte/Kategorien und **Rack-Fotos**), VLANs, Subnetze,
   IP-Reservierungen, Switches/Ports (inkl. Uplinks), Patchfelder (inkl. LWL-Strecken),
