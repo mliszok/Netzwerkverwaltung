@@ -33,6 +33,7 @@ function useDebounced<T>(value: T, delayMs: number): T {
 const conflictKindLabel: Record<IpamLookup['conflicts'][number]['kind'], string> = {
   device: 'Gerät',
   switch: 'Netzwerkknoten',
+  rackdevice: 'Infrastruktur / Rack-Gerät',
   reservation: 'Reservierung',
 };
 

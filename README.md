@@ -30,6 +30,12 @@ sind im Mandanten-Backup enthalten. Einrichtung externer Quellen und SSO:
 [Integrationen](docs/INTEGRATIONEN.md). Befundzuordnung und Prüfergebnisse:
 [Umsetzungsbericht](docs/UMSETZUNG-2026-10-09.md).
 
+Version 1.60 ergänzt konfigurierbare Gerätetypen mit 25 Standardvorlagen,
+einer Feldsammlung und Formularvorschau. Der gemeinsame Bestand umfasst
+Netzwerk, Stromversorgung, KVM, Konsole, Telefonie und weitere Infrastruktur.
+[Gerätetypen und Vorlagen](docs/GERAETETYPEN-UND-VORLAGEN.md) beschreibt
+Erfassung, Anschlüsse, Umwandlung und Sicherungsformat 2.
+
 Die dauerhafte Browserprüfung läuft mit `npm run test:browser`. Sie baut die
 Anwendung und nutzt ausschließlich eine Datenbank namens
 `netzwerkverwaltung_test` oder `netzwerkverwaltung_test_<Zusatz>` aus

@@ -78,6 +78,8 @@ export async function loadRackOccupancy(db: RackDb, rackId: number): Promise<Rac
 export function assertNoOverlap(heightUnits: number, placements: readonly RackPlacement[]): void {
   const occupied = new Map<number, RackPlacement>(); // HE -> Objekt
   for (const item of placements) {
+    if (!Number.isInteger(item.units) || item.units < 1)
+      throw new BadRequestException(`${describe(item)}: Seitliche / 0U-Geräte belegen keine Höheneinheit.`);
     if (item.position < 1) {
       throw new BadRequestException(`${describe(item)}: Rack-Position muss mindestens 1 sein.`);
     }

@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Get, Injectable, Module, NotFoundException, Query } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
@@ -9,6 +9,7 @@ import { looksLikeMac, macPrefilterVariants, normalizeMac } from './mac-match';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 export type SearchResultType =
+  | 'equipment'
   | 'switch'
   | 'port'
   | 'vlan'
@@ -356,6 +357,9 @@ export class SearchService {
       });
     }
 
+    const equipmentIds = await this.prisma.$queryRaw<Array<{ id: number }>>(Prisma.sql`SELECT p.id FROM "EquipmentProfile" p JOIN "EquipmentTypeDefinition" t ON t.id = p."typeId" WHERE p."tenantId" = ${tenantId} AND (p.values::text ILIKE ${'%' + term + '%'} OR t.name ILIKE ${'%' + term + '%'}) LIMIT 10`);
+    const equipment = await this.prisma.equipmentProfile.findMany({ where: { tenantId, id: { in: equipmentIds.map(e => e.id) } }, include: { type: true, switch: true, rackDevice: true, device: true } });
+    for (const e of equipment) add({ type: 'equipment', id: e.id, title: e.switch?.displayName || e.switch?.hostname || e.rackDevice?.name || e.device?.name || e.type.name, subtitle: e.type.name, path: `/equipment/${e.id}` });
     return [...results.values()];
   }
 }

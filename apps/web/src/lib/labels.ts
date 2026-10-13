@@ -50,7 +50,7 @@ export const labelRole = (r: string | null | undefined): string =>
   (r && (roleLabel as Record<string, string>)[r]) || (r ?? '');
 
 /** Geräte-Lebenszyklus (Reihenfolge für Auswahlfelder) – Labels stammen aus theme.ts. */
-export const DEVICE_STATUSES: DeviceStatus[] = ['PLANNED', 'ACTIVE', 'MAINTENANCE', 'DEFECTIVE', 'REPLACED', 'RETIRED'];
+export const DEVICE_STATUSES: DeviceStatus[] = ['PLANNED', 'ACTIVE', 'SPARE', 'MAINTENANCE', 'DEFECTIVE', 'REPLACED', 'RETIRED'];
 export { deviceStatusLabel, portStatusLabel };
 export const labelDeviceStatus = (s: string | null | undefined): string => (s && deviceStatusLabel[s]) || (s ?? '');
 export const labelPortStatus = (s: PortStatus | string | null | undefined): string =>
@@ -58,7 +58,7 @@ export const labelPortStatus = (s: PortStatus | string | null | undefined): stri
 
 export const portModeLabel: Record<PortMode, string> = { ACCESS: 'Access', TRUNK: 'Trunk' };
 
-export const nodeKindLabel: Record<NodeKind, string> = { SWITCH: 'Switch', SD_RED: 'SD-RED' };
+export const nodeKindLabel: Record<NodeKind, string> = { SWITCH: 'Switch', SD_RED: 'SD-RED', CUSTOM: 'Netzwerkknoten' };
 
 export const patchPanelMediumLabel: Record<PatchPanelMedium, string> = { COPPER: 'Kupfer', FIBER: 'Glasfaser' };
 
@@ -80,6 +80,8 @@ export const AUDIT_ACTIONS = ['CREATE', 'UPDATE', 'DELETE', 'EXPORT'] as const;
 
 /** Objekttypen des Audit-Logs (Controller-Namen) in lesbarer Form. */
 export const auditObjectTypeLabel: Record<string, string> = {
+  Equipment: 'Infrastruktur / Inventar',
+  EquipmentTypes: 'Gerätetyp / Vorlage',
   Sites: 'Standort',
   Buildings: 'Gebäude',
   Floors: 'Etage',

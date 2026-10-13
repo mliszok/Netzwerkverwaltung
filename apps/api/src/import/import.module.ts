@@ -222,7 +222,7 @@ export class ImportService {
           }
           if (dryRun) {
             if (previous) Object.assign(previous, data);
-            else simulated.push({ id: -(i + 1), tenantId, type, status: 'ACTIVE', ipAddress: null, macAddress: null, roomId: null, outletId: null, portId: null, serialNumber: null, commissionedAt: null, decommissionedAt: null, warrantyUntil: null, replacedById: null, createdAt: new Date(), updatedAt: new Date(), ...data });
+            else simulated.push({ id: -(i + 1), tenantId, type, status: 'ACTIVE', ipAddress: null, macAddress: null, roomId: null, outletId: null, portId: null, hostname: null, vendor: null, model: null, firmware: null, serialNumber: null, commissionedAt: null, decommissionedAt: null, warrantyUntil: null, replacedById: null, createdAt: new Date(), updatedAt: new Date(), ...data });
           }
           if (previous) result.updated = (result.updated ?? 0) + 1; else result.created++;
         });

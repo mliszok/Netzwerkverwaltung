@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { EquipmentLink } from '../components/equipment/EquipmentLink';
+import { EquipmentEditBridge } from '../components/equipment/EquipmentEditBridge';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -384,7 +386,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
   // statt sie neu aufzubauen – Klappzustand, Formular und Auswahl bleiben erhalten.
   // SNMP-Zugangsdaten, Test und Link-Status an einem Ort; eine SD-RED hat kein
   // lokales SNMP/LLDP -> Karte ausblenden.
-  const snmpBlock = !isRed ? (
+  const snmpBlock = (sw.equipmentProfile?.type.capabilities.snmp ?? (!isRed && sw.kind !== 'CUSTOM')) ? (
     <Box key="snmp" sx={{ displayPrint: 'none' }}>
       <SnmpConfigCard switchId={sw.id} canEdit={canEdit} />
     </Box>
@@ -501,17 +503,18 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
       <PageHeader
         breadcrumbs={crumbs}
         icon={isRed ? <LanIcon /> : <RouterIcon />}
-        title={sw.hostname}
-        meta={isRed ? <Chip size="small" color="secondary" label="SD-RED" /> : undefined}
+        title={sw.displayName || sw.hostname}
+        meta={sw.equipmentProfile ? <Chip size="small" label={sw.equipmentProfile.type.name} /> : isRed ? <Chip size="small" color="secondary" label="SD-RED" /> : undefined}
         subtitle={subtitle}
         actionItems={headerActions}
       />
 
-      <SwitchFormDialog open={editOpen} value={sw} onClose={() => setEditOpen(false)} />
+      {editOpen && sw.kind === 'CUSTOM' && sw.equipmentProfile ? <EquipmentEditBridge id={sw.equipmentProfile.id} onClose={() => setEditOpen(false)} /> : <SwitchFormDialog open={editOpen} value={sw} onClose={() => setEditOpen(false)} />}
       {canEdit && <PortRenameDialog open={renameOpen} onClose={() => setRenameOpen(false)} sw={sw} />}
       <PortListExportDialog open={exportOpen} onClose={() => setExportOpen(false)} sw={sw} />
 
       {sections}
+      <EquipmentLink kind="switch" objectId={sw.id} />
       <DocumentationCard kind="switch" id={sw.id} />
 
       {canEdit && (

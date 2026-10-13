@@ -21,6 +21,7 @@ export class PortStatusService {
         mode: true,
         status: true,
         device: { select: { id: true } },
+        equipmentEndpoint: { select: { connectionsA: { select: { id: true } }, connectionsB: { select: { id: true } } } },
         patchPanelPort: { select: { outlet: { select: { _count: { select: { devices: true } } } } } },
       },
     });
@@ -30,7 +31,7 @@ export class PortStatusService {
     if (port.mode === PortMode.TRUNK) {
       status = PortStatus.UPLINK;
     } else {
-      const hasDevice = !!port.device || (port.patchPanelPort?.outlet?._count.devices ?? 0) > 0;
+      const hasDevice = !!port.device || (port.patchPanelPort?.outlet?._count.devices ?? 0) > 0 || !!port.equipmentEndpoint?.connectionsA.length || !!port.equipmentEndpoint?.connectionsB.length;
       status = hasDevice ? PortStatus.ACTIVE : PortStatus.FREE;
     }
     if (status !== port.status) {

@@ -34,6 +34,7 @@ export const PORT_PATTERN_PRESETS: PortPatternPreset[] = [
 export const DEFAULT_PORT_PATTERN: Record<NodeKind, string> = {
   SWITCH: 'Gi1/0/{n}',
   SD_RED: 'LAN{n}',
+  CUSTOM: 'Port{n}',
 };
 
 export function isValidPortPattern(pattern: string): boolean {

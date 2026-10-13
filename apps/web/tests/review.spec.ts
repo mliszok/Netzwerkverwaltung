@@ -385,3 +385,132 @@ test('dark mode and the narrow screen keep all major workflows reachable', async
   await page.screenshot({ path: testInfo.outputPath('backup-dark-320.png'), fullPage: true });
   expect(errors).toEqual([]);
 });
+
+test.describe.serial('equipment template workflows', () => {
+let equipmentUpsPath: string;
+test('administrators compose and preview a reusable UPS template', async ({ page }, testInfo) => {
+  await page.setViewportSize({width:1440,height:1000});
+  await login(page,undefined,'/settings?tab=equipment-types');
+  await page.getByRole('button',{name:'Gerätetyp anlegen',exact:true}).click();
+  const form = page.getByRole('dialog',{name:'Neuer Gerätetyp',exact:true});
+  await form.getByRole('combobox',{name:'Mit Vorlage beginnen',exact:true}).click();
+  await page.getByRole('option',{name:'USV',exact:true}).click();
+  await form.getByRole('textbox',{name:'Typbezeichnung',exact:true}).fill('QA USV mit Vertrag');
+  await form.getByRole('button',{name:'Eigenes Feld hinzufügen',exact:true}).click();
+  await form.getByRole('textbox',{name:'Feldkennung',exact:true}).fill('custom_contract');
+  await form.getByRole('textbox',{name:'Beschriftung',exact:true}).fill('Wartungsvertrag');
+  await form.getByRole('textbox',{name:'Standardwert',exact:true}).fill('Service A');
+  await form.getByRole('checkbox',{name:'Pflichtfeld',exact:true}).check();
+  await form.getByRole('button',{name:'Wartungsvertrag nach oben',exact:true}).click();
+  await form.getByRole('tab',{name:'Formularvorschau',exact:true}).click();
+  await expect(form.getByRole('textbox',{name:'Wartungsvertrag',exact:true})).toHaveValue('Service A');
+  await page.screenshot({path:testInfo.outputPath('equipment-template-preview.png'),fullPage:true});
+  await form.getByRole('button',{name:'Speichern',exact:true}).click(); await expect(form).toBeHidden();
+  await page.getByRole('textbox',{name:'Gerätetypen durchsuchen',exact:true}).fill('QA USV mit Vertrag');
+  await expect(page.getByText('QA USV mit Vertrag',{exact:true})).toBeVisible();
+  await page.reload(); await expect(page.getByText('QA USV mit Vertrag',{exact:true})).toBeVisible();
+});
+
+test('equipment forms preserve rack context, measurements and counted power relationships', async ({ page }, testInfo) => {
+  await page.setViewportSize({width:1440,height:1000});
+  await login(page,undefined,'/racks/'+seed.rackId);
+  await page.getByRole('button',{name:'Einbau hinzufügen',exact:true}).click();
+  await page.getByRole('button',{name:'Gerät nach Vorlage (USV, KVM, Firewall …)',exact:true}).click();
+  const form = page.getByRole('dialog',{name:'Gerät nach Vorlage anlegen',exact:true});
+  await form.getByRole('combobox',{name:'Gerätetyp',exact:true}).click();
+  await page.getByRole('option',{name:/^QA USV mit Vertrag ·/}).click();
+  await expect(form.getByRole('combobox',{name:'Rack',exact:true})).toHaveValue('QA Rack');
+  await expect(form.getByRole('textbox',{name:'Wartungsvertrag',exact:true})).toHaveValue('Service A');
+  await form.getByRole('textbox',{name:'Bezeichnung',exact:true}).fill('QA UPS template');
+  await form.getByRole('spinbutton',{name:'Nennscheinleistung (VA)',exact:true}).fill('1500');
+  await form.getByRole('spinbutton',{name:'Nennwirkleistung (W)',exact:true}).fill('900');
+  await form.getByRole('spinbutton',{name:'Stromeingänge / Netzteile',exact:true}).fill('1');
+  await form.getByRole('spinbutton',{name:'Stromausgänge',exact:true}).fill('2');
+  await form.getByRole('spinbutton',{name:'Restlaufzeit (min): Wert',exact:true}).fill('35');
+  await form.getByRole('textbox',{name:'Restlaufzeit: Quelle',exact:true}).fill('Frontpanel');
+  await form.getByLabel('Restlaufzeit: Zeitpunkt',{exact:true}).fill('2026-10-13T12:00');
+  await form.getByRole('button',{name:'Speichern',exact:true}).click(); await expect(form).toBeHidden();
+  await page.goto('/equipment'); await page.getByRole('link',{name:'QA UPS template',exact:true}).click();
+  equipmentUpsPath = new URL(page.url()).pathname;
+  await expect(page.getByText('1500 VA',{exact:true})).toBeVisible();
+  await expect(page.getByText('Stromausgang 2',{exact:true})).toBeVisible();
+  await expect(page.getByText(/35 min · Frontpanel/)).toBeVisible();
+  await page.reload(); await expect(page.getByText('Service A',{exact:true})).toBeVisible();
+  await page.goto('/equipment'); await page.getByRole('button',{name:'Gerät nach Vorlage anlegen',exact:true}).click();
+  await form.getByRole('combobox',{name:'Gerätetyp',exact:true}).click();
+  await page.getByRole('option',{name:/^PDU \/ Stromleiste ·/}).click();
+  await form.getByRole('textbox',{name:'Bezeichnung',exact:true}).fill('QA PDU template');
+  await expect(form.getByRole('combobox',{name:'Einbauart',exact:true})).toHaveText('Seitlich / 0U');
+  await expect(form.getByRole('spinbutton',{name:'Bauhöhe (HE)',exact:true})).toHaveCount(0);
+  await form.getByRole('spinbutton',{name:'Stromeingänge / Netzteile',exact:true}).fill('1');
+  await form.getByRole('button',{name:'Speichern',exact:true}).click(); await expect(form).toBeHidden();
+  await expect(page.getByRole('heading',{name:'QA PDU template',exact:true})).toBeVisible();
+  await page.goto(equipmentUpsPath);
+  const output = page.locator('.MuiPaper-root').filter({has:page.getByText('Stromausgang 1',{exact:true})}).last();
+  await output.getByRole('button',{name:'Verbinden',exact:true}).click();
+  const connection = page.getByRole('dialog',{name:'Stromausgang 1 verbinden',exact:true});
+  await connection.getByRole('combobox',{name:'Gegenanschluss',exact:true}).fill('QA PDU template');
+  await page.getByRole('option',{name:/^QA PDU template · Stromeingang 1 · C14/}).click();
+  await connection.getByRole('textbox',{name:'Kabelkennung',exact:true}).fill('QA power cable');
+  await connection.getByRole('button',{name:'Verbinden',exact:true}).click(); await expect(connection).toBeHidden();
+  await expect(page.getByRole('link',{name:'QA PDU template · Stromeingang 1',exact:true})).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath('equipment-ups-connected.png'),fullPage:true});
+});
+
+test('custom network types generate native ports and virtual devices clear rack placement', async ({ page }) => {
+  await page.setViewportSize({width:1440,height:1000});
+  await login(page,undefined,'/equipment');
+  await page.getByRole('button',{name:'Gerät nach Vorlage anlegen',exact:true}).click();
+  const form = page.getByRole('dialog',{name:'Gerät nach Vorlage anlegen',exact:true});
+  await form.getByRole('combobox',{name:'Gerätetyp',exact:true}).click(); await page.getByRole('option',{name:/^Firewall ·/}).click();
+  await form.getByRole('textbox',{name:'Bezeichnung',exact:true}).fill('QA Template Firewall');
+  await form.getByRole('textbox',{name:'Hostname',exact:true}).fill('QA-FW-01');
+  await form.getByRole('spinbutton',{name:'Netzwerkport-Anzahl',exact:true}).fill('3');
+  await form.getByRole('textbox',{name:'Port-Namensschema',exact:true}).fill('Port{n}');
+  await form.getByRole('button',{name:'Speichern',exact:true}).click(); await expect(form).toBeHidden();
+  await expect(page.getByRole('heading',{name:'QA Template Firewall',exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Netzwerkports / SNMP öffnen',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Port Port1: Frei',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Port Port3: Frei',exact:true})).toBeVisible();
+  await page.goto('/equipment'); await page.getByRole('button',{name:'Gerät nach Vorlage anlegen',exact:true}).click();
+  await form.getByRole('combobox',{name:'Gerätetyp',exact:true}).click(); await page.getByRole('option',{name:/^Virtuelle Maschine \/ Appliance ·/}).click();
+  await form.getByRole('textbox',{name:'Bezeichnung',exact:true}).fill('QA VM template');
+  await expect(form.getByRole('combobox',{name:'Rack',exact:true})).toHaveCount(0);
+  await expect(form.getByRole('spinbutton',{name:'Bauhöhe (HE)',exact:true})).toHaveCount(0);
+  await form.getByRole('button',{name:'Speichern',exact:true}).click(); await expect(form).toBeHidden();
+  await expect(page.getByRole('heading',{name:'QA VM template',exact:true})).toBeVisible();
+});
+
+test('equipment administration and detail views remain usable across screen widths and reader roles', async ({ page }, testInfo) => {
+  const errors:string[]=[]; page.on('pageerror',e=>errors.push(e.message));
+  await login(page,undefined,'/equipment');
+  for (const width of [320,375,768,1440]) {
+    await page.setViewportSize({width,height:900});
+    for (const path of ['/equipment','/settings?tab=equipment-types',equipmentUpsPath]) {
+      await page.goto(path); await expect(page.getByRole('heading',{level:1})).toBeVisible();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),`${width} ${path}`).toBe(true);
+    }
+  }
+  await page.getByRole('button',{name:'Zu Dark Mode wechseln',exact:true}).click();
+  await page.setViewportSize({width:375,height:900}); await page.screenshot({path:testInfo.outputPath('equipment-dark-375.png'),fullPage:true});
+  await page.getByRole('button',{name:'Bearbeiten',exact:true}).first().click();
+  const form = page.getByRole('dialog',{name:'Gerät nach Vorlage bearbeiten',exact:true});
+  await expect(form.getByRole('textbox',{name:'Wartungsvertrag',exact:true})).toHaveValue('Service A');
+  expect(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('equipment-form-dark-375.png'),fullPage:true});
+  await form.getByRole('button',{name:'Abbrechen',exact:true}).click(); await expect(form).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('readers can inspect infrastructure but cannot manage templates or connections', async ({ page }) => {
+  await page.setViewportSize({width:1440,height:1000});
+  await login(page,seed.readerEmail,'/equipment');
+  await expect(page.getByRole('button',{name:'Gerät nach Vorlage anlegen',exact:true})).toHaveCount(0);
+  await page.goto(equipmentUpsPath);
+  await expect(page.getByRole('heading',{name:'QA UPS template',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Bearbeiten',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Anschluss hinzufügen',exact:true})).toHaveCount(0);
+  await page.goto('/settings?tab=equipment-types');
+  await expect(page.getByRole('tab',{name:'Gerätetypen',exact:true})).toHaveCount(0);
+});
+});

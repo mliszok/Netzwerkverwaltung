@@ -96,6 +96,7 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
       { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
       { label: 'IP-Adressen', path: '/ipam', icon: <SettingsEthernetIcon /> },
       { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
+      { label: 'Infrastruktur & Inventar', path: '/equipment', icon: <SettingsEthernetIcon /> },
     ],
   },
   {

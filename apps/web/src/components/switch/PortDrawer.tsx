@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -208,6 +209,10 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
             )}
           </Stack>
 
+          {(port.equipmentEndpoint?.connectionsA[0]?.b || port.equipmentEndpoint?.connectionsB[0]?.a) && (() => {
+            const peer = port.equipmentEndpoint?.connectionsA[0]?.b ?? port.equipmentEndpoint?.connectionsB[0]?.a;
+            return <Alert severity="info">Infrastrukturverbindung: {peer?.profile.switch?.hostname ?? peer?.profile.rackDevice?.name ?? peer?.profile.device?.name} · {peer?.name}<Button component={RouterLink} to={`/equipment/${peer?.profileId}`}>Gegenstelle öffnen</Button></Alert>;
+          })()}
           {canEdit ? (
             <Stack spacing={2} sx={{ mb: 3 }}>
               <PortEditor key={port.id} port={port} />
@@ -261,7 +266,7 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
                   labelId="port-vlan-label"
                   label="VLAN (untagged/Access)"
                   value={port.vlanId ?? ''}
-                  disabled={updatePort.isPending}
+                  disabled={updatePort.isPending || sw.equipmentProfile?.type.capabilities.vlans === false}
                   onChange={(e) =>
                     updatePort.mutate({
                       portId: port.id,
@@ -286,7 +291,7 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
                   multiple
                   label="Getaggte VLANs"
                   value={(port.taggedVlans ?? []).map((t) => t.vlan.id)}
-                  disabled={updatePort.isPending}
+                  disabled={updatePort.isPending || sw.equipmentProfile?.type.capabilities.vlans === false}
                   onChange={(e) => {
                     const val = e.target.value;
                     const ids = (typeof val === 'string' ? val.split(',').map(Number) : val) as number[];

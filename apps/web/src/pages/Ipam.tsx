@@ -47,12 +47,13 @@ import type { IpReservation, Subnet, SubnetAddress, SubnetDetail } from '../type
 const kindLabel: Record<SubnetAddress['kind'], string> = {
   switch: 'Netzwerkknoten',
   device: 'Gerät',
+  rackdevice: 'Infrastruktur / Rack-Gerät',
   reservation: 'Reservierung',
 };
 
 /** Route des Adress-Inhabers (Reservierungen werden im Bearbeiten-Dialog geöffnet). */
 const kindPath = (u: SubnetAddress): string | null =>
-  u.kind === 'switch' ? `/switches/${u.id}` : u.kind === 'device' ? `/devices/${u.id}` : null;
+  u.kind === 'switch' ? `/switches/${u.id}` : u.kind === 'device' ? `/devices/${u.id}` : u.kind === 'rackdevice' ? `/equipment/object/rackdevice/${u.id}` : null;
 
 interface SubnetForm {
   name: string;

@@ -40,6 +40,7 @@ interface BackupPreview {
 
 /** Lesbare Bezeichnungen der Zähler in Vorschau und Import-Ergebnis. */
 const COUNT_LABELS: Record<string, string> = {
+  equipmentTypes: 'Gerätetypen', equipmentProfiles: 'Geräteprofile', equipmentEndpoints: 'Geräteanschlüsse', equipmentConnections: 'Geräteverbindungen',
   sites: 'Standorte',
   buildings: 'Gebäude',
   floors: 'Etagen',

@@ -125,6 +125,7 @@ export const portStatusLabel: Record<string, string> = {
 
 // Farbschema und Beschriftung des Geräte-Lebenszyklus (Asset-Status).
 export const deviceStatusColor: Record<string, string> = {
+  SPARE: '#546e7a',
   PLANNED: '#1565c0', // blau = geplant/bestellt
   ACTIVE: '#2e7d32', // grün = im Betrieb
   MAINTENANCE: '#f9a825', // gelb = in Wartung
@@ -134,6 +135,7 @@ export const deviceStatusColor: Record<string, string> = {
 };
 
 export const deviceStatusLabel: Record<string, string> = {
+  SPARE: 'Reserve',
   PLANNED: 'Geplant',
   ACTIVE: 'Aktiv',
   MAINTENANCE: 'In Wartung',

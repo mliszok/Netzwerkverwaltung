@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { EquipmentLink } from '../components/equipment/EquipmentLink';
 import { useParams } from 'react-router-dom';
 import { Box, Button, Card, CardContent, Chip, Grid, Stack, Typography } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
@@ -145,6 +146,7 @@ export function DeviceDetail() {
                       Verlauf
                     </Typography>
                     <HistoryPanel objectType="Devices" objectId={d.id} />
+                    <EquipmentLink kind="device" objectId={d.id} />
                   </CardContent>
                 </Card>
               </Stack>

@@ -37,6 +37,7 @@ export class DashboardService {
       errors,
       defectiveOutlets,
       recentChanges,
+      customNodes,
     ] = await Promise.all([
       this.prisma.site.count({ where: { tenantId } }),
       this.prisma.rack.count({ where: { tenantId } }),
@@ -61,6 +62,7 @@ export class DashboardService {
         orderBy: { createdAt: 'desc' },
         include: { user: { select: { name: true } } },
       }),
+      this.prisma.switch.count({ where: { tenantId, kind: 'CUSTOM' } }),
     ]);
 
     return {
@@ -82,6 +84,7 @@ export class DashboardService {
       errors,
       defectiveOutlets,
       recentChanges,
+      customNodes,
     };
   }
 
@@ -97,7 +100,7 @@ export class DashboardService {
     // `link` = relativer Pfad zur betroffenen Stelle (für Klick-Navigation).
     const issues: { type: string; message: string; objectType: string; objectId: number; link: string }[] = [];
 
-    const [ports, outlets, devices, switches, lastScan] = await Promise.all([
+    const [ports, outlets, devices, switches, lastScan, rackDevices] = await Promise.all([
       // Nur Ports, die für eine der Port-Prüfungen relevant sind (aktiv oder Link down).
       this.prisma.port.findMany({
         where: { switch: { tenantId }, OR: [{ status: PortStatus.ACTIVE }, { linkActive: false }] },
@@ -110,8 +113,9 @@ export class DashboardService {
           patchPanelPortId: true,
           linkedPortId: true,
           linkedFrom: { select: { id: true } },
+          equipmentEndpoint: { select: { connectionsA: { select: { id: true } }, connectionsB: { select: { id: true } } } },
           linkActive: true,
-          switch: { select: { hostname: true, rack: { select: { room: roomLocation } } } },
+          switch: { select: { hostname: true, kind: true, equipmentProfile: { select: { type: { select: { capabilities: true } } } }, rack: { select: { room: roomLocation } } } },
           device: { select: { name: true } },
           patchPanelPort: {
             select: { outlet: { select: { devices: { select: { name: true }, take: 1 } } } },
@@ -127,7 +131,7 @@ export class DashboardService {
       }),
       this.prisma.device.findMany({
         where: { tenantId },
-        select: { id: true, name: true, outletId: true, portId: true, macAddress: true, ipAddress: true, room: roomLocation },
+        select: { id: true, name: true, outletId: true, portId: true, macAddress: true, ipAddress: true, room: roomLocation, equipmentProfile: { select: { values: true } } },
         orderBy: { id: 'asc' },
       }),
       this.prisma.switch.findMany({
@@ -141,6 +145,7 @@ export class DashboardService {
         orderBy: { startedAt: 'desc' },
         select: { id: true, summary: true },
       }),
+      this.prisma.rackDevice.findMany({where:{tenantId,managementIp:{not:null}},select:{id:true,name:true,managementIp:true}}),
     ]);
 
     // Aktive Ports ohne dokumentierte Gegenstelle. Als Gegenstelle zählt jede
@@ -150,7 +155,7 @@ export class DashboardService {
     for (const p of ports) {
       if (p.status !== PortStatus.ACTIVE) continue;
       const documented =
-        p.patchPanelPortId != null || p.device != null || p.linkedPortId != null || p.linkedFrom != null;
+        p.patchPanelPortId != null || p.device != null || p.linkedPortId != null || p.linkedFrom != null || !!p.equipmentEndpoint?.connectionsA.length || !!p.equipmentEndpoint?.connectionsB.length;
       if (documented) continue;
       issues.push({
         type: 'PORT_OHNE_GEGENSTELLE',
@@ -179,6 +184,8 @@ export class DashboardService {
     // Ports ohne VLAN-Zuordnung, die aktiv sind
     for (const p of ports) {
       if (p.status !== PortStatus.ACTIVE || p.vlanId != null) continue;
+      const templateCaps = p.switch.equipmentProfile?.type.capabilities;
+      if (templateCaps && typeof templateCaps === 'object' && !Array.isArray(templateCaps) ? !templateCaps.vlans : p.switch.kind === 'SD_RED') continue;
       issues.push({
         type: 'PORT_OHNE_VLAN',
         message: `Aktiver Port ${p.switch.hostname} ${p.name} hat kein VLAN zugeordnet`,
@@ -215,6 +222,8 @@ export class DashboardService {
     // Geräte ohne Datendose und ohne direkten Switch-Port
     for (const d of devices) {
       if (d.outletId != null || d.portId != null) continue;
+      const values = d.equipmentProfile?.values;
+      if (values && typeof values === 'object' && !Array.isArray(values) && values.mountMode === 'Virtuell') continue;
       issues.push({
         type: 'GERAET_OHNE_DOSE',
         message: `Gerät ${d.name} ist weder einer Datendose noch einem Switch-Port zugeordnet`,
@@ -248,14 +257,15 @@ export class DashboardService {
     }
 
     // Doppelte IP-Adressen (mandantenweit) über Geräte-IP + Switch-Management-IP.
-    const byIp = new Map<string, { kind: 'device' | 'switch'; id: number; label: string }[]>();
-    const pushIp = (ip: string | null, e: { kind: 'device' | 'switch'; id: number; label: string }) => {
+    const byIp = new Map<string, { kind: 'device' | 'switch' | 'rackdevice'; id: number; label: string }[]>();
+    const pushIp = (ip: string | null, e: { kind: 'device' | 'switch' | 'rackdevice'; id: number; label: string }) => {
       const key = (ip ?? '').trim();
       if (!key) return;
       (byIp.get(key) ?? byIp.set(key, []).get(key)!).push(e);
     };
     for (const d of devices) pushIp(d.ipAddress, { kind: 'device', id: d.id, label: d.name });
     for (const s of switches) pushIp(s.managementIp, { kind: 'switch', id: s.id, label: s.hostname });
+    for (const d of rackDevices) pushIp(d.managementIp, { kind: 'rackdevice', id: d.id, label: d.name });
     for (const [ip, owners] of byIp) {
       if (owners.length < 2) continue;
       for (const o of owners) {
@@ -265,9 +275,9 @@ export class DashboardService {
             .filter((x) => x !== o)
             .map((x) => x.label)
             .join(', ')})`,
-          objectType: o.kind === 'switch' ? 'Switch' : 'Device',
+          objectType: o.kind === 'switch' ? 'Switch' : o.kind === 'rackdevice' ? 'RackDevice' : 'Device',
           objectId: o.id,
-          link: o.kind === 'switch' ? `/switches/${o.id}` : `/devices/${o.id}`,
+          link: o.kind === 'switch' ? `/switches/${o.id}` : o.kind === 'rackdevice' ? `/equipment/object/rackdevice/${o.id}` : `/devices/${o.id}`,
         });
       }
     }

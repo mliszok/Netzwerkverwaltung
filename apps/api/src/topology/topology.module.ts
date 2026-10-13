@@ -243,7 +243,7 @@ export class TopologyService implements OnModuleInit {
 
     const switches = await this.prisma.switch.findMany({
       // Nur echte Switche scannen; SD-RED-Appliances haben kein lokales SNMP/LLDP.
-      where: { tenantId, kind: 'SWITCH' },
+      where: { tenantId, OR: [{ kind: 'SWITCH', equipmentProfile: null }, { equipmentProfile: { type: { AND: [{ capabilities: { path: ['lldp'], equals: true } }, { capabilities: { path: ['snmp'], equals: true } }] } } }] },
       select: {
         id: true,
         hostname: true,

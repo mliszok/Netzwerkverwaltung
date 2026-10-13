@@ -47,7 +47,7 @@ interface SwitchForm {
   description: string;
 }
 
-const DEFAULT_PORT_COUNT: Record<NodeKind, number> = { SWITCH: 48, SD_RED: 4 };
+const DEFAULT_PORT_COUNT: Record<NodeKind, number> = { SWITCH: 48, SD_RED: 4, CUSTOM: 0 };
 
 const EMPTY: SwitchForm = {
   kind: 'SWITCH',

@@ -30,6 +30,8 @@ import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorato
 import { checkViewState, isSavedViewScope, normalizeViewName } from '../saved-views/saved-view-validation';
 import { MetricsService } from '../common/metrics/metrics.service';
 import { SUPPORTED_BACKUP_VERSION, validateBackupDocument, type BackupIssue } from './backup-validation';
+import { referenceValues } from '../equipment/validation';
+import type { EquipmentField } from '../equipment/catalog';
 import {
   buildBackupArchive,
   readBackupFile,
@@ -94,6 +96,7 @@ const COUNT_KEYS = [
   'issueWorkflows',
   'floorPlans',
   'floorPlanAreas',
+  'equipmentTypes', 'equipmentProfiles', 'equipmentEndpoints', 'equipmentConnections',
 ] as const;
 
 function countLists(doc: Row): Record<(typeof COUNT_KEYS)[number], number> {
@@ -160,6 +163,7 @@ export class BackupService {
       issueWorkflows,
       floorPlans,
       floorPlanAreas,
+      equipmentTypes, equipmentProfiles, equipmentEndpoints, equipmentConnections,
     ] = await Promise.all([
       db.site.findMany({ where: { tenantId } }),
       db.building.findMany({ where: { tenantId } }),
@@ -190,13 +194,19 @@ export class BackupService {
       db.issueWorkflow.findMany({ where: { tenantId } }),
       db.floorPlan.findMany({ where: { tenantId } }),
       db.floorPlanArea.findMany({ where: { plan: { tenantId } } }),
+      db.equipmentTypeDefinition.findMany({ where: { tenantId } }),
+      db.equipmentProfile.findMany({ where: { tenantId } }),
+      db.equipmentEndpoint.findMany({ where: { tenantId } }),
+      db.equipmentConnection.findMany({ where: { tenantId } }),
     ]);
 
     const current: Record<string, Set<number>> = { room: new Set(rooms.map(x => x.id)), rack: new Set(racks.map(x => x.id)), switch: new Set(switches.map(x => x.id)), device: new Set(devices.map(x => x.id)), outlet: new Set(outlets.map(x => x.id)), patchpanel: new Set(patchPanels.map(x => x.id)), port: new Set(ports.map(x => x.id)), panelport: new Set(patchPanelPorts.map(x => x.id)), tenant: new Set([tenantId]) };
+    current.rackdevice = new Set(rackDevices.map(x => x.id));
     return {
       version: SUPPORTED_BACKUP_VERSION,
       floorPlans,
       floorPlanAreas,
+      equipmentTypes, equipmentProfiles, equipmentEndpoints, equipmentConnections,
       exportedAt: new Date().toISOString(),
       tenant: { name: tenant.name, patchPlanningEnabled: tenant.patchPlanningEnabled, topologyScanEnabled: tenant.topologyScanEnabled, topologyScanInterval: tenant.topologyScanInterval },
       sites,
@@ -353,7 +363,7 @@ export class BackupService {
       port: IdMap = {},
       plan: IdMap = {};
     const category: IdMap = {},
-      device: IdMap = {}, subnet: IdMap = {};
+      device: IdMap = {}, subnet: IdMap = {}, rackDevice: IdMap = {};
     const list = (k: string): Row[] => (Array.isArray(doc[k]) ? doc[k] : []);
     const importedCounts: Record<string, number> = countLists(doc);
     for (const key of ['objectResources', 'issueWorkflows', 'documentationRecords', 'savedViews']) importedCounts[key] = 0;
@@ -416,9 +426,10 @@ export class BackupService {
       category[c.id] = created.id;
     }
     for (const d of list('rackDevices')) {
-      await tx.rackDevice.create({
+      const created = await tx.rackDevice.create({
         data: {
           name: d.name,
+          hostname: d.hostname ?? null, vendor: d.vendor ?? null, model: d.model ?? null, firmware: d.firmware ?? null,
           categoryId: category[d.categoryId],
           rackId: d.rackId != null ? rack[d.rackId] : null,
           rackPosition: d.rackPosition ?? null,
@@ -429,6 +440,7 @@ export class BackupService {
           tenantId: tid,
         },
       });
+      rackDevice[d.id] = created.id;
     }
     for (const v of list('vlans')) {
       const c = await tx.vlan.create({
@@ -460,6 +472,7 @@ export class BackupService {
       const c = await tx.switch.create({
         data: {
           hostname: s.hostname,
+          displayName: s.displayName ?? null,
           kind: s.kind ?? 'SWITCH',
           vendor: s.vendor ?? null,
           model: s.model ?? null,
@@ -562,6 +575,7 @@ export class BackupService {
         data: {
           name: d.name,
           type: d.type ?? 'OTHER',
+          hostname: d.hostname ?? null, vendor: d.vendor ?? null, model: d.model ?? null, firmware: d.firmware ?? null,
           status: d.status ?? 'ACTIVE',
           ipAddress: d.ipAddress ?? null,
           macAddress: d.macAddress ?? null,
@@ -633,7 +647,24 @@ export class BackupService {
     for (const a of list('floorPlanAreas')) {
       await tx.floorPlanArea.create({ data: { planId: floorPlan[a.planId], roomId: room[a.roomId], x: a.x, y: a.y, width: a.width, height: a.height } });
     }
-    const targets: Record<string, IdMap> = { room, rack, switch: sw, device, outlet, patchpanel: panel, port, panelport: panelPort };
+    const targets: Record<string, IdMap> = { room, rack, switch: sw, rackdevice: rackDevice, device, outlet, patchpanel: panel, port, panelport: panelPort };
+    const equipmentType: IdMap = {}, equipmentProfile: IdMap = {}, equipmentEndpoint: IdMap = {};
+    for (const t of list('equipmentTypes')) {
+      const created = await tx.equipmentTypeDefinition.create({ data: { tenantId: tid, key: t.key, name: t.name, icon: t.icon, color: t.color, target: t.target, builtin: !!t.builtin, archived: !!t.archived, fields: t.fields, capabilities: t.capabilities } });
+      equipmentType[t.id] = created.id;
+    }
+    for (const p of list('equipmentProfiles')) {
+      const definition = list('equipmentTypes').find(t => t.id === p.typeId);
+      const values = structuredClone(p.values);
+      for (const ref of referenceValues(definition!.fields as EquipmentField[], values)) ref.id = targets[String(ref.kind)][Number(ref.id)];
+      const created = await tx.equipmentProfile.create({ data: { tenantId: tid, typeId: equipmentType[p.typeId], switchId: p.switchId != null ? sw[p.switchId] : null, rackDeviceId: p.rackDeviceId != null ? rackDevice[p.rackDeviceId] : null, deviceId: p.deviceId != null ? device[p.deviceId] : null, roomId: p.roomId != null ? room[p.roomId] : null, values } });
+      equipmentProfile[p.id] = created.id;
+    }
+    for (const e of list('equipmentEndpoints')) {
+      const created = await tx.equipmentEndpoint.create({ data: { tenantId: tid, profileId: equipmentProfile[e.profileId], name: e.name, category: e.category, connector: e.connector, role: e.role, direction: e.direction, attributes: e.attributes, portId: e.portId != null ? port[e.portId] : null, sourceField: e.sourceField ?? null, sourceIndex: e.sourceIndex ?? null } });
+      equipmentEndpoint[e.id] = created.id;
+    }
+    for (const c of list('equipmentConnections')) await tx.equipmentConnection.create({ data: { tenantId: tid, aId: equipmentEndpoint[c.aId], bId: equipmentEndpoint[c.bId], cableId: c.cableId ?? null, note: c.note ?? null } });
     for (const resource of list('objectResources')) {
       const objectId = resource.kind === 'tenant' ? tid : targets[resource.kind]?.[resource.objectId];
       if (!objectId) continue;

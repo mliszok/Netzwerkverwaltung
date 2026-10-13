@@ -38,6 +38,7 @@ import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
 import { IsMacOrEmpty } from '../common/validators/network.validator';
 import { portChainInclude } from './port-chain.include';
+import { assertVlanCapability } from '../equipment/capability-guards';
 
 // Der Status (FREE/ACTIVE/UPLINK) wird automatisch abgeleitet und ist hier
 // nicht setzbar. Manuell steuerbar ist nur mode (ACCESS bzw. TRUNK/Uplink).
@@ -123,6 +124,7 @@ export class PortsService {
 
   async update(id: number, dto: UpdatePortDto, userId?: number) {
     const before = await this.findOne(id);
+    await assertVlanCapability(this.prisma, [before.switchId], dto);
     const tenantId = this.tenant.requireTenantId();
     // taggedVlanIds ist kein Port-Skalarfeld – getrennt behandeln.
     const { taggedVlanIds, expectedUpdatedAt, ...portData } = dto;
@@ -223,6 +225,8 @@ export class PortsService {
       throw new NotFoundException('Mindestens ein Port existiert nicht oder gehört nicht zum aktiven Mandanten.');
     }
     const data = dto.data;
+    const nodes = await this.prisma.port.findMany({ where: { id: { in: ids } }, select: { switchId: true } });
+    await assertVlanCapability(this.prisma, [...new Set(nodes.map(p => p.switchId))], data);
     await this.fk.assertVlan(data.vlanId);
     const taggedIds = await this.validTaggedIds(data.taggedVlanIds, tenantId);
 
@@ -298,6 +302,7 @@ export class PortsService {
       await this.prisma.$transaction(async (tx) => {
         const current = await tx.port.findFirst({ where: { id, switch: { tenantId: this.tenant.requireTenantId() } }, include: { linkedFrom: { select: { id: true } } } });
         if (!current || (current.linkedPortId ?? current.linkedFrom?.id ?? null) !== (source.linkedPortId ?? source.linkedFrom?.id ?? null)) throw new ConflictException('Die Verbindung wurde zwischenzeitlich geändert. Bitte neu laden.');
+        await tx.equipmentConnection.deleteMany({ where: { tenantId: this.tenant.requireTenantId(), OR: [{ a: { portId: { in: affected } } }, { b: { portId: { in: affected } } }] } });
         await tx.port.updateMany({
           where: { switch: { tenantId: this.tenant.requireTenantId() }, OR: [{ id: { in: affected } }, { linkedPortId: { in: affected } }] },
           data: {

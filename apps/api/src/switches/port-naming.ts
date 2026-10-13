@@ -11,6 +11,7 @@ export const PORT_PATTERN_MAX_LENGTH = 40;
 export const DEFAULT_PORT_PATTERN: Record<NodeKind, string> = {
   SWITCH: 'Gi1/0/{n}',
   SD_RED: 'LAN{n}',
+  CUSTOM: 'Port{n}',
 };
 
 // SD-RED WAN-/Uplink-Ports heißen „WAN" bzw. „WAN1", „WAN2" … und werden bei

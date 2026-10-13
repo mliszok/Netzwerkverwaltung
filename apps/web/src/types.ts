@@ -6,7 +6,7 @@ export type PortStatus = 'ACTIVE' | 'FREE' | 'RESERVED' | 'ERROR' | 'UPLINK';
 export type PortMedium = 'COPPER' | 'SFP';
 export type DeviceType =
   'PC' | 'NOTEBOOK' | 'PRINTER' | 'PHONE' | 'ACCESS_POINT' | 'CAMERA' | 'SERVER' | 'NAS' | 'IOT' | 'OTHER';
-export type DeviceStatus = 'PLANNED' | 'ACTIVE' | 'MAINTENANCE' | 'DEFECTIVE' | 'REPLACED' | 'RETIRED';
+export type DeviceStatus = 'PLANNED' | 'ACTIVE' | 'SPARE' | 'MAINTENANCE' | 'DEFECTIVE' | 'REPLACED' | 'RETIRED';
 
 export interface Tenant {
   id: number;
@@ -81,7 +81,7 @@ export interface Subnet {
 }
 export interface SubnetAddress {
   ip: string;
-  kind: 'switch' | 'device' | 'reservation';
+  kind: 'switch' | 'device' | 'rackdevice' | 'reservation';
   id: number;
   label: string;
 }
@@ -123,7 +123,7 @@ export interface ImportResult {
 // Antwort von GET /ipam/lookup?ip=… (Subnetz-Erkennung + Konflikte für ein IP-Feld).
 export interface IpamLookup {
   subnet: { id: number; name: string; cidr: string; vlanId?: number | null } | null;
-  conflicts: { kind: 'device' | 'switch' | 'reservation'; id: number; name: string }[];
+  conflicts: { kind: 'device' | 'switch' | 'rackdevice' | 'reservation'; id: number; name: string }[];
 }
 
 // Antwort der Sammel-Endpunkte (PATCH /devices/bulk, /ports/bulk, /vlans/bulk).
@@ -193,6 +193,7 @@ export interface RackDeviceCategory {
   _count?: { devices: number };
 }
 export interface RackDevice {
+  equipmentProfile?: { id: number } | null;
   id: number;
   name: string;
   categoryId: number;
@@ -205,9 +206,11 @@ export interface RackDevice {
   description?: string | null;
 }
 
-export type NodeKind = 'SWITCH' | 'SD_RED';
+export type NodeKind = 'SWITCH' | 'SD_RED' | 'CUSTOM';
 
 export interface SwitchModel {
+  displayName?: string | null;
+  equipmentProfile?: { id: number; type: { name: string; icon: string; color: string; capabilities: { snmp: boolean; vlans: boolean; lldp: boolean } } } | null;
   id: number;
   kind?: NodeKind;
   hostname: string;
@@ -229,6 +232,7 @@ export interface SwitchModel {
 }
 
 export interface Port {
+  equipmentEndpoint?: { connectionsA: { b: { name: string; profileId: number; profile: { switch?: { hostname: string } | null; rackDevice?: { name: string } | null; device?: { name: string } | null } } }[]; connectionsB: { a: { name: string; profileId: number; profile: { switch?: { hostname: string } | null; rackDevice?: { name: string } | null; device?: { name: string } | null } } }[] } | null;
   updatedAt?: string;
   id: number;
   name: string;
@@ -458,6 +462,7 @@ export interface IpReservation {
 }
 
 export type SearchResultType =
+  | 'equipment'
   | 'switch'
   | 'port'
   | 'vlan'
@@ -482,6 +487,7 @@ export interface SearchResult {
 }
 
 export interface DashboardStats {
+  customNodes: number;
   sites: number;
   racks: number;
   switches: number;

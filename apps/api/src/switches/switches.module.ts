@@ -62,6 +62,8 @@ import {
   wanPortName,
 } from './port-naming';
 import { planPortRows, PORT_NAME_MAX_LENGTH, PORT_TEMP_NAME_PREFIX, PortRowResult } from './port-rows';
+import { capabilities } from '../equipment/validation';
+import { assertVlanCapability } from '../equipment/capability-guards';
 
 // Namensschema fuer Ports: Platzhalter {n} ist Pflicht (siehe port-naming.ts).
 const PORT_PATTERN_MESSAGE = 'Das Port-Namensschema muss den Platzhalter {n} enthalten (z.B. „Gi1/0/{n}").';
@@ -160,7 +162,7 @@ function appliedPortRows(ctx: AuditIdContext) {
 }
 
 // Standard-Portanzahl je Knotenart, falls im Anlegen-Dialog nichts gesetzt wird.
-const DEFAULT_PORT_COUNT: Record<NodeKind, number> = { SWITCH: 48, SD_RED: 4 };
+const DEFAULT_PORT_COUNT: Record<NodeKind, number> = { SWITCH: 48, SD_RED: 4, CUSTOM: 0 };
 
 // Datensatz eines neuen Ports (createMany).
 type NewPort = {
@@ -209,6 +211,7 @@ export class SwitchesService {
       where: { tenantId: this.tenant.requireTenantId(), rackId: rackId ?? undefined },
       orderBy: { hostname: 'asc' },
       include: {
+        equipmentProfile: { select: { id: true, type: { select: { name: true, icon: true, color: true, capabilities: true } } } },
         ...rackLocationInclude,
         _count: { select: { ports: true } },
         // Nur die SFP-Port-IDs (für die Vorbelegung des SFP-Felds im Bearbeiten-Dialog).
@@ -223,6 +226,7 @@ export class SwitchesService {
     const sw = await this.prisma.switch.findFirst({
       where: { id, tenantId: this.tenant.requireTenantId() },
       include: {
+        equipmentProfile: { select: { id: true, type: { select: { name: true, icon: true, color: true, capabilities: true } } } },
         ...rackLocationInclude,
         ports: { include: portChainInclude, orderBy: { id: 'asc' } },
       },
@@ -238,6 +242,8 @@ export class SwitchesService {
     // wanPortCount/sfpPortCount/portNamePattern sind keine Switch-Felder, sondern steuern nur die Port-Anlage.
     const { wanPortCount, sfpPortCount, portNamePattern, ...rest } = dto;
     const kind = dto.kind ?? NodeKind.SWITCH;
+    if (await this.prisma.equipmentTypeDefinition.count({ where: { tenantId, key: kind === NodeKind.SD_RED ? 'sd-red' : 'switch', archived: true } }))
+      throw new BadRequestException('Dieser Gerätetyp wurde deaktiviert. Bitte einen verfügbaren Gerätetyp verwenden.');
     const portCount = dto.portCount ?? DEFAULT_PORT_COUNT[kind];
     const rackUnits = dto.rackUnits ?? 1;
     // Rack-Position ohne Rack ist bedeutungslos -> verwerfen.
@@ -484,6 +490,7 @@ export class SwitchesService {
   async updatePortRows(id: number, dto: UpdatePortRowsDto): Promise<UpdatePortRowsResult> {
     const tenantId = this.tenant.requireTenantId();
     await this.own(id);
+    for (const item of dto.items) await assertVlanCapability(this.prisma, [id], item);
     const ports = await this.prisma.port.findMany({
       where: { switchId: id },
       orderBy: { id: 'asc' },
@@ -556,6 +563,7 @@ export class SwitchesService {
 
   /** SNMP-Status eines Switches: Erben-Flag, eigene Daten, effektive Quelle. */
   async getSnmp(id: number) {
+    await this.assertSnmpEnabled(id);
     const tenantId = this.tenant.requireTenantId();
     const sw = await this.prisma.switch.findFirst({ where: { id, tenantId }, select: this.snmpSelect });
     if (!sw) throw new NotFoundException('Switch nicht gefunden');
@@ -571,6 +579,7 @@ export class SwitchesService {
   /** SNMP-Konfiguration setzen. inherit=true -> Mandanten-Standard erben (eigene
    *  Daten werden geleert); sonst eigene Zugangsdaten verschluesselt ablegen. */
   async setSnmp(id: number, dto: SnmpConfigDto) {
+    await this.assertSnmpEnabled(id);
     await this.own(id);
     if (dto.inherit) {
       await this.prisma.switch.update({ where: { id }, data: { snmpInherit: true, ...SNMP_CLEARED } });
@@ -596,6 +605,7 @@ export class SwitchesService {
    * Speichern/Scannen prüfen), ohne etwas zu schreiben. Liefert ok + Meldung.
    */
   async testSnmp(id: number): Promise<{ ok: boolean; message: string; interfaces?: number }> {
+    await this.assertSnmpEnabled(id);
     const tenantId = this.tenant.requireTenantId();
     const sw = await this.prisma.switch.findFirst({
       where: { id, tenantId },
@@ -623,6 +633,7 @@ export class SwitchesService {
    * Portnamen (ifName/ifDescr). Manueller Abruf (wie der Topologie-Scan).
    */
   async pollLinkStatus(id: number) {
+    await this.assertSnmpEnabled(id);
     const tenantId = this.tenant.requireTenantId();
     const sw = await this.prisma.switch.findFirst({
       where: { id, tenantId },
@@ -663,6 +674,11 @@ export class SwitchesService {
     if (ops.length) await this.prisma.$transaction(ops);
 
     return { polled: statuses.length, matched: ops.length, total: sw.ports.length, at: now };
+  }
+  private async assertSnmpEnabled(id: number) {
+    const node = await this.prisma.switch.findFirst({ where: { id, tenantId: this.tenant.requireTenantId() }, include: { equipmentProfile: { include: { type: true } } } });
+    if (!node) throw new NotFoundException('Netzwerkknoten nicht gefunden.');
+    if (node.equipmentProfile ? !capabilities(node.equipmentProfile.type.capabilities).snmp : node.kind !== 'SWITCH') throw new BadRequestException('SNMP ist für diesen Gerätetyp nicht verfügbar.');
   }
 }
 

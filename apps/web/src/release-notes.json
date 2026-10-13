@@ -2,6 +2,25 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.60.0",
+      "date": "2026-10-13",
+      "title": "Konfigurierbare Gerätetypen und Infrastruktur",
+      "added": [
+        "Gerätetypen und Vorlagen in der Administration: 25 Vorlagen für Netzwerk, Telefonie, USV, PDU, KVM, Konsole, Server, Speicher und Sensoren; eigene Felder, Einheiten, Pflichtangaben, Bedingungen, Listen und Formularvorschau.",
+        "Infrastruktur & Inventar vereint bestehende Netzwerkknoten, Rack-Geräte und Endgeräte ohne doppelte Bestände. Erfassung aus Rack- und Netzwerkansichten, Suche, CSV/XLSX-Export, Anhänge und Änderungsverlauf sind integriert.",
+        "Getrennte Anschlussfunktionen für Netzwerk, Strom, KVM, Konsole und Telefonie mit kompatiblen Gegenstellen. Port- und Kanalanzahlen erzeugen tatsächliche Anschlüsse; USV → PDU → Server und KVM → Computer lassen sich dokumentieren.",
+        "Administratoraktion zum Umwandeln zwischen Erfassungsbereichen mit Erhalt von Profil-ID, Zusatzangaben, Anhängen und geeigneten Anschlüssen. Messwerte tragen Quelle und Zeitpunkt; neue automatische USV-/Sensorabfragen sind nicht enthalten."
+      ],
+      "changed": [
+        "Mandantensicherung verwendet Format 2 und enthält Gerätetypen, Profile, Anschlüsse und Beziehungen. Ältere Sicherungen bleiben importierbar; Format 2 mit Anwendung 1.60.0 oder neuer wiederherstellen.",
+        "Seitlicher Einbau mit 0U und virtuelle Geräte belegen keine Höheneinheiten. Der Status Reserve ist für Endgeräte gesondert verfügbar."
+      ],
+      "fixed": [
+        "Belegte und geplante Anschlüsse bleiben bei Anzahl- und Typänderungen geschützt. Entfernte Felder behalten archivierte Werte; gleichzeitige Bearbeitungen werden geprüft.",
+        "Objektzuordnungen werden nach dem Löschen bereinigt und bei Umwandlung oder Wiederherstellung übertragen. Das Löschen einer Infrastruktur-Gegenstelle gibt den verbundenen Netzwerkport frei."
+      ]
+    },
+    {
       "version": "1.59.1",
       "date": "2026-10-13",
       "title": "Räume als gemeinsame Kontur erweitern",

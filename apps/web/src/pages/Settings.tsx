@@ -15,14 +15,16 @@ const AuditRetentionTab = lazy(() => import('./settings/AuditRetentionTab'));
 const OperationsTab = lazy(() => import('./settings/OperationsTab'));
 const SystemUpdateTab = lazy(() => import('./settings/SystemUpdateTab'));
 const IntegrationsTab = lazy(() => import('./settings/IntegrationsTab'));
+const EquipmentTypesTab = lazy(() => import('./settings/EquipmentTypesTab'));
 
 /** Tab-Kennungen in der URL (`?tab=<name>`), stabil statt numerischem Index. */
-export type SettingsTabKey = 'account' | 'users' | 'tenants' | 'snmp' | 'backup' | 'audit' | 'operations' | 'updates' | 'integrations';
+export type SettingsTabKey = 'account' | 'users' | 'tenants' | 'snmp' | 'backup' | 'audit' | 'operations' | 'updates' | 'integrations' | 'equipment-types';
 
 const TABS: { key: SettingsTabKey; label: string; adminOnly: boolean; render: () => JSX.Element }[] = [
   { key: 'account', label: 'Mein Konto', adminOnly: false, render: () => <AccountTab /> },
   { key: 'users', label: 'Benutzer', adminOnly: true, render: () => <UsersTab /> },
   { key: 'tenants', label: 'Mandanten', adminOnly: true, render: () => <TenantsTab /> },
+  { key: 'equipment-types', label: 'Gerätetypen', adminOnly: true, render: () => <EquipmentTypesTab /> },
   { key: 'snmp', label: 'SNMP', adminOnly: true, render: () => <SnmpDefaultTab /> },
   { key: 'integrations', label: 'Integrationen', adminOnly: true, render: () => <IntegrationsTab /> },
   { key: 'backup', label: 'Sicherung', adminOnly: true, render: () => <BackupTab /> },

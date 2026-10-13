@@ -15,12 +15,13 @@ const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' })
 const filterOptions = createFilterOptions<RackOption>({ stringify: option => [option.label, option.site, option.location].join(' ') });
 
 /** Durchsuchbare Rackauswahl mit Standortgruppen und vollständigem Raumpfad. */
-export function RackSelect({ racks, value, onChange, loading, error }: {
+export function RackSelect({ racks, value, onChange, loading, error, disabled }: {
   racks: Rack[];
   value: string;
   onChange: (id: string) => void;
   loading?: boolean;
   error?: string;
+  disabled?: boolean;
 }) {
   const options = useMemo(() => {
     const choices = racks.map((rack): RackOption => {
@@ -46,6 +47,7 @@ export function RackSelect({ racks, value, onChange, loading, error }: {
   const groups = new Map(options.map(option => [option.group, option.site]));
   return (
     <Autocomplete
+      disabled={disabled}
       fullWidth
       sx={{ minWidth: 0, flex: 1 }}
       options={options}

@@ -100,7 +100,7 @@ function GettingStarted({ stats, roomCount }: { stats: DashboardStats; roomCount
     { label: 'Rack anlegen', done: stats.racks > 0, to: '/racks', hint: 'Verteilerschrank im Raum' },
     {
       label: 'Netzwerkknoten anlegen',
-      done: stats.switches + stats.sdReds > 0,
+      done: stats.switches + stats.sdReds + (stats.customNodes ?? 0) > 0,
       to: '/switches',
       hint: 'Switch oder SD-RED mit Ports',
     },
@@ -350,7 +350,7 @@ export function Dashboard() {
                   <Kpi label="Racks" value={stats.racks} to="/racks" />
                 </Grid>
                 <Grid size={{ xs: 6, md: 3 }}>
-                  <Kpi label="Netzwerkknoten" value={stats.switches + stats.sdReds} to="/switches" />
+                  <Kpi label="Netzwerkknoten" value={stats.switches + stats.sdReds + (stats.customNodes ?? 0)} to="/switches" />
                 </Grid>
                 <Grid size={{ xs: 6, md: 3 }}>
                   <Kpi label="Ports" value={stats.ports} to="/switches">

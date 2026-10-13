@@ -340,6 +340,16 @@ automatisch rueckgaengig. Bei inkompatiblen Schemaaenderungen muss der vor dem
 Update erzeugte Dump nach dem dokumentierten Restore-Verfahren eingespielt
 werden. Deshalb werden Releases mit Migrationen gesondert gekennzeichnet.
 
+### Upgrade-Hinweis: Gerätetypen ab 1.60.0
+
+Version 1.60.0 enthält vier Migrationen für Gerätetypen, Geräteprofile,
+Anschlüsse und Verbindungen sowie zusätzliche Inventarfelder und den
+Endgerätestatus Reserve. Die API wendet sie beim regulären Update an.
+Vorhandene Inventarobjekte bleiben erhalten; Profile und Standardvorlagen
+werden beim ersten Zugriff mandantenweise ergänzt. Sicherungsformat 2
+erfordert Anwendung 1.60.0 oder neuer. Vor dem Update eine Systemsicherung
+erstellen; ein Image-Rollback entfernt diese Schemaänderungen nicht.
+
 ### Upgrade-Hinweis: Migration `20260917100000_indexes_and_unique_constraints`
 
 Diese Migration legt Indizes an und erzwingt drei Eindeutigkeiten künftig auf

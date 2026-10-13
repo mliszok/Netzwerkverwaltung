@@ -34,6 +34,8 @@ import { queryKeys, useSites, useSwitches } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SwitchFormDialog } from '../components/SwitchFormDialog';
+import { EquipmentForm } from '../components/equipment/EquipmentForm';
+import { EquipmentEditBridge } from '../components/equipment/EquipmentEditBridge';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
 import { LocationFilter, useSiteFilter } from '../components/LocationFilter';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
@@ -73,6 +75,7 @@ function ReachChip({ r }: { r?: ReachabilityResult }) {
 
 /** Liste der Netzwerkknoten (Switches und SD-REDs), gruppiert nach Standort/Etage. */
 export function Switches() {
+  const [templateOpen, setTemplateOpen] = useState(false);
   const navigate = useNavigate();
   const { canWrite, canDelete } = useRole();
   const qc = useQueryClient();
@@ -197,6 +200,7 @@ export function Switches() {
     },
   ];
   if (canWrite) {
+    actionItems.push({ key: 'template', label: 'Nach Gerätetyp-Vorlage anlegen', onClick: () => setTemplateOpen(true) });
     actionItems.push({
       key: 'create',
       label: 'Neuer Netzwerkknoten',
@@ -527,7 +531,8 @@ export function Switches() {
         </Box>
       </Drawer>
 
-      <SwitchFormDialog open={editing !== null} value={editingSwitch} onClose={() => setEditing(null)} />
+      {editingSwitch?.kind === 'CUSTOM' && editingSwitch.equipmentProfile ? <EquipmentEditBridge id={editingSwitch.equipmentProfile.id} onClose={() => setEditing(null)} /> : <SwitchFormDialog open={editing !== null} value={editingSwitch} onClose={() => setEditing(null)} />}
+      {templateOpen && <EquipmentForm value={null} target="switch" onClose={() => setTemplateOpen(false)} onSaved={() => undefined} />}
 
       <ConfirmDialog
         open={toDelete !== null}

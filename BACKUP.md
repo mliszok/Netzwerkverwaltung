@@ -65,6 +65,12 @@ einspielen. Die Prisma-Migrationen sind im Dump enthalten; ein erneutes
 
 ## 2. Mandanten-Backup in der App (ZIP)
 
+Ab Anwendung **1.60.0** verwendet der Mandantenexport Sicherungsformat **2**.
+Es enthält außerdem Gerätetypen, Zusatzprofile, Anschlüsse und Beziehungen
+der Infrastrukturverwaltung. Version-1-Sicherungen bleiben importierbar;
+Version 2 muss mit 1.60.0 oder neuer wiederhergestellt werden. Verschachtelte
+Objektverweise und Verbindungen werden auf die neuen IDs übertragen.
+
 **Einstellungen → Sicherung** (nur Administrator).
 
 **Format:** ZIP-Archiv `backup-<mandant>-<datum>.zip` mit

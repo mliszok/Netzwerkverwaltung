@@ -2,7 +2,14 @@
 // (Port -> Patchfeld-Port -> Dose -> Raum/Standort -> Geräte). Wird von den
 // Ports- und Switches-Endpunkten gemeinsam genutzt (eine Definition, damit
 // beide Antworten dieselbe Struktur haben).
+const equipmentPeerInclude = {
+  profile: { select: { id: true, switch: { select: { hostname: true } }, rackDevice: { select: { name: true } }, device: { select: { name: true } } } },
+} as const;
 export const portChainInclude = {
+  equipmentEndpoint: { include: {
+    connectionsA: { include: { b: { include: equipmentPeerInclude } } },
+    connectionsB: { include: { a: { include: equipmentPeerInclude } } },
+  } },
   switch: { select: { id: true, hostname: true } },
   vlan: true,
   taggedVlans: { include: { vlan: true } },

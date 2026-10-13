@@ -25,6 +25,9 @@ const Sites = lazyPage(() => import('./pages/Sites'), 'Sites');
 const BuildingPlans = lazyPage(() => import('./pages/BuildingPlans'), 'BuildingPlans');
 const Switches = lazyPage(() => import('./pages/Switches'), 'Switches');
 const SwitchDetail = lazyPage(() => import('./pages/SwitchDetail'), 'SwitchDetail');
+const Equipment = lazyPage(() => import('./pages/Equipment'), 'Equipment');
+const EquipmentDetail = lazyPage(() => import('./pages/EquipmentDetail'), 'EquipmentDetail');
+const EquipmentObjectLink = lazyPage(() => import('./pages/EquipmentObjectLink'), 'EquipmentObjectLink');
 const Topology = lazyPage(() => import('./pages/Topology'), 'Topology');
 const Vlans = lazyPage(() => import('./pages/Vlans'), 'Vlans');
 const VlanDetail = lazyPage(() => import('./pages/VlanDetail'), 'VlanDetail');
@@ -110,6 +113,9 @@ function ProtectedRoutes() {
             <Route path="/buildings/:id/plans" element={<BuildingPlans />} />
             <Route path="/switches" element={<Switches />} />
             <Route path="/switches/:id" element={<SwitchDetail />} />
+            <Route path="/equipment" element={<Equipment />} />
+            <Route path="/equipment/:id" element={<EquipmentDetail />} />
+            <Route path="/equipment/object/:kind/:id" element={<EquipmentObjectLink />} />
             <Route path="/topology" element={<Topology />} />
             <Route path="/racks" element={<Racks />} />
             <Route path="/racks/:id" element={<RackDetail />} />

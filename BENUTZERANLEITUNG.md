@@ -841,3 +841,17 @@ Integrationen** definiert außerdem Monitoring-, DHCP- oder DNS-Abgleichquellen
 und deren Feldhoheit. JSON-Abgleiche zunächst prüfen, dann bewusst übernehmen.
 Die Einrichtung eines konkreten Anbieters ist in
 [INTEGRATIONEN.md](docs/INTEGRATIONEN.md) beschrieben.
+
+### Gerätetypen, USV, KVM und weitere Infrastruktur (ab 1.60.0)
+
+Administratoren stellen unter **Einstellungen → Gerätetypen** eigene Vorlagen
+aus der Feldsammlung zusammen. **Infrastruktur & Inventar** vereint bestehende
+Netzwerkknoten, Rack-Geräte und Endgeräte ohne doppelte Inventareinträge.
+Geräte nach Vorlage lassen sich auch aus dem Rack-Kontext anlegen.
+
+25 Standardvorlagen decken Netzwerk, Telefonie, Stromversorgung, KVM,
+serielle Konsole, Server, Speicher und Sensoren ab. Anschlüsse dokumentieren
+zum Beispiel USV → PDU → Server oder KVM → Computer. Messwerte tragen Quelle
+und Zeitpunkt; neue automatische USV-/Sensorabfragen sind nicht enthalten.
+Feldkonfiguration, Einbauarten, Typwechsel, Umwandlung und Sicherung erklärt
+die [Anleitung zu Gerätetypen und Vorlagen](docs/GERAETETYPEN-UND-VORLAGEN.md).

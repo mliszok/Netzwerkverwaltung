@@ -11,6 +11,9 @@ import {
 } from '@prisma/client';
 import { RESOURCE_KINDS, validateAttachment, validateCable } from '../resources/resource-validation';
 import { validatePlanFiles, validPlanArea } from '../floor-plans/floor-plan-validation';
+import { definitionErrors, isRecord, referenceValues, valueErrors } from '../equipment/validation';
+import { CONNECTORS, ENDPOINT_CATEGORIES, type EquipmentField } from '../equipment/catalog';
+import { connectionError, endpointErrors } from '../equipment/endpoints';
 
 // Strukturelle Pruefung eines JSON-Mandanten-Backups VOR der Import-Transaktion.
 // Frueher lief das Dokument als `any` direkt in Prisma – Tippfehler, fehlende
@@ -18,7 +21,7 @@ import { validatePlanFiles, validPlanArea } from '../floor-plans/floor-plan-vali
 // Jetzt: 400 mit Pfadangabe (z.B. `outlets[3].roomId`) und ohne DB-Zugriff.
 
 /** Schema-Version des JSON-Backups. */
-export const SUPPORTED_BACKUP_VERSION = 1;
+export const SUPPORTED_BACKUP_VERSION = 2;
 
 export interface BackupIssue {
   path: string;
@@ -54,6 +57,7 @@ export const BACKUP_LISTS = [
   'issueWorkflows',
   'floorPlans',
   'floorPlanAreas',
+  'equipmentTypes', 'equipmentProfiles', 'equipmentEndpoints', 'equipmentConnections',
 ] as const;
 export type BackupListKey = (typeof BACKUP_LISTS)[number];
 
@@ -83,6 +87,10 @@ interface ListSpec {
 }
 
 const SPECS: ListSpec[] = [
+  { key: 'equipmentTypes', label: 'Gerätetyp', referenced: true, strings: ['key', 'name', 'icon', 'color', 'target'], unique: [['key']] },
+  { key: 'equipmentProfiles', label: 'Geräteprofil', referenced: true, refs: { typeId: { list: 'equipmentTypes', required: true }, switchId: { list: 'switches' }, rackDeviceId: { list: 'rackDevices' }, deviceId: { list: 'devices' }, roomId: { list: 'rooms' } }, unique: [['switchId'], ['rackDeviceId'], ['deviceId']] },
+  { key: 'equipmentEndpoints', label: 'Geräteanschluss', referenced: true, strings: ['name', 'category', 'connector', 'direction'], optionalStrings: ['role', 'sourceField'], optionalInts: ['sourceIndex'], refs: { profileId: { list: 'equipmentProfiles', required: true }, portId: { list: 'ports' } }, unique: [['profileId', 'name'], ['portId'], ['profileId', 'sourceField', 'sourceIndex']] },
+  { key: 'equipmentConnections', label: 'Geräteverbindung', refs: { aId: { list: 'equipmentEndpoints', required: true }, bId: { list: 'equipmentEndpoints', required: true } }, optionalStrings: ['cableId', 'note'] },
   { key: 'floorPlans', label: 'Etagenplan', referenced: true, strings: ['name', 'fileName', 'contentType', 'content', 'preview'], ints: ['page', 'width', 'height'], dates: ['createdAt'], refs: { floorId: { list: 'floors', required: true } } },
   { key: 'floorPlanAreas', label: 'Raumfläche', refs: { planId: { list: 'floorPlans', required: true }, roomId: { list: 'rooms', required: true } }, unique: [['planId', 'roomId', 'x', 'y', 'width', 'height']] },
   { key: 'objectResources', label: 'Zusatzdaten', strings: ['kind', 'category', 'name'], ints: ['objectId'], optionalStrings: ['content', 'contentType'], enums: { kind: RESOURCE_KINDS, category: ['ATTACHMENT', 'CABLE', 'INTEGRATION'] } },
@@ -143,6 +151,7 @@ const SPECS: ListSpec[] = [
   {
     key: 'rackDevices',
     label: 'Rack-Gerät',
+    referenced: true,
     strings: ['name'],
     optionalInts: ['rackPosition', 'rackUnits'],
     optionalStrings: ['managementIp', 'serialNumber', 'description'],
@@ -314,7 +323,7 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
     c.add('sites', 'Ungültige Backup-Datei (keine „sites"-Liste gefunden).');
     return c.issues;
   }
-  if (doc.version !== undefined && doc.version !== SUPPORTED_BACKUP_VERSION) {
+  if (doc.version !== undefined && ![1, SUPPORTED_BACKUP_VERSION].includes(Number(doc.version))) {
     c.add(
       'version',
       `Nicht unterstützte Backup-Version ${String(doc.version)} (erwartet ${SUPPORTED_BACKUP_VERSION}).`,
@@ -387,6 +396,40 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
         if (!Number.isInteger(row.page) || Number(row.page) < 1 || Number(row.page) > 10000 || (row.contentType !== 'application/pdf' && row.page !== 1)) c.add(p('page'), 'Ungültige Planseite.');
         if (String(row.name).length > 255 || String(row.fileName).length > 255) c.add(p('name'), 'Planname oder Dateiname zu lang.');
       }
+      if (spec.key === 'equipmentTypes') {
+        for (const error of definitionErrors(row)) c.add(p('fields'), error);
+      }
+      if (spec.key === 'equipmentProfiles') {
+        const targetFields = ['switchId', 'rackDeviceId', 'deviceId'].filter(key => row[key] != null);
+        if (targetFields.length !== 1) c.add(p('switchId'), 'Genau ein Inventarobjekt zuordnen.');
+        const type = lists.get('equipmentTypes')?.find(type => type.id === row.typeId);
+        if (type && definitionErrors(type).length === 0 && Array.isArray(type.fields) && isRecord(row.values)) {
+          if (targetFields.length === 1 && ({ switchId: 'switch', rackDeviceId: 'rackdevice', deviceId: 'device' } as Record<string,string>)[targetFields[0]] !== type.target) c.add(p('typeId'), 'Gerätetyp passt nicht zum Inventarbereich.');
+          for (const error of valueErrors(type.fields as EquipmentField[], row.values, row.values, false)) c.add(p('values'), error);
+          for (const ref of referenceValues(type.fields as EquipmentField[], row.values)) {
+            const target = ({ switch: 'switches', rackdevice: 'rackDevices', device: 'devices', room: 'rooms', rack: 'racks' } as Record<string,BackupListKey>)[String(ref.kind)];
+            if (!target || !ids.get(target)?.has(Number(ref.id))) c.add(p('values'), 'Objektzuordnung verweist auf einen fehlenden Eintrag.');
+          }
+        } else c.add(p('values'), 'Ungültige Gerätedaten.');
+      }
+      if (spec.key === 'equipmentEndpoints') {
+        if ((row.sourceField == null) !== (row.sourceIndex == null) || (row.sourceField != null && (!isInt(row.sourceIndex) || Number(row.sourceIndex) < 1))) c.add(p('sourceIndex'), 'Anschlussgruppe benötigt eine Feldkennung und einen positiven Index.');
+        for (const error of endpointErrors({ ...row, role: row.role ?? '' })) c.add(p('attributes'), error);
+        if (!ENDPOINT_CATEGORIES.includes(row.category as typeof ENDPOINT_CATEGORIES[number]) || !CONNECTORS[String(row.category)]?.includes(String(row.connector)) || !['INPUT','OUTPUT','BIDIRECTIONAL'].includes(String(row.direction)) || !isRecord(row.attributes) || JSON.stringify(row.attributes).length > 8000) c.add(p('category'), 'Ungültiger Geräteanschluss.');
+        if (row.portId != null) {
+          const port = lists.get('ports')?.find(port => port.id === row.portId);
+          const profile = lists.get('equipmentProfiles')?.find(profile => profile.id === row.profileId);
+          if (row.category !== 'NETWORK' || port?.switchId !== profile?.switchId) c.add(p('portId'), 'Netzwerkport gehört nicht zum Geräteprofil.');
+        }
+      }
+      if (spec.key === 'equipmentConnections') {
+        const endpoints = lists.get('equipmentEndpoints') ?? [];
+        const a = endpoints.find(e => e.id === row.aId), b = endpoints.find(e => e.id === row.bId);
+        if (a && b && connectionError(a, b)) c.add(p('aId'), connectionError(a, b)!);
+        if (row.aId === row.bId || (a && b && (a.profileId === b.profileId || a.category !== b.category || (a.direction === b.direction && a.direction !== 'BIDIRECTIONAL')))) c.add(p('aId'), 'Ungültige Geräteverbindung.');
+        const used = lists.get('equipmentConnections')?.filter(link => link.aId === row.aId || link.bId === row.aId || link.aId === row.bId || link.bId === row.bId);
+        if ((used?.length ?? 0) > 1) c.add(p('aId'), 'Anschluss ist mehrfach verbunden.');
+      }
       if (spec.key === 'floorPlanAreas') {
         if (!validPlanArea(row)) c.add(p('x'), 'Ungültige Raumfläche.');
         const plan = lists.get('floorPlans')?.find(plan => plan.id === row.planId);
@@ -398,7 +441,7 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
         else if (row.category === 'ATTACHMENT') { const error = validateAttachment(row.content, row.contentType); if (error) c.add(p('content'), error); }
         else if (row.category === 'CABLE') { const error = validateCable(row.data); if (error) c.add(p('data'), error); }
         else if (row.category === 'INTEGRATION' && (row.kind !== 'tenant' || !['MONITORING', 'DHCP', 'DNS'].includes(String(row.data.source)) || !Array.isArray(row.data.ownedFields) || row.data.ownedFields.some(field => !['name', 'ipAddress'].includes(String(field))))) c.add(p('data'), 'Ungültige Quelle / Datenhoheit.');
-        const target = ({ device: 'devices', outlet: 'outlets', patchpanel: 'patchPanels', port: 'ports', panelport: 'patchPanelPorts', room: 'rooms', rack: 'racks', switch: 'switches' } as Record<string, BackupListKey>)[String(row.kind)];
+        const target = ({ device: 'devices', outlet: 'outlets', patchpanel: 'patchPanels', port: 'ports', panelport: 'patchPanelPorts', room: 'rooms', rack: 'racks', switch: 'switches', rackdevice: 'rackDevices' } as Record<string, BackupListKey>)[String(row.kind)];
         if (target && !ids.get(target)?.has(row.objectId as number)) c.add(p('objectId'), 'Zusatzdaten verweisen auf ein fehlendes Objekt.');
       }
       if (spec.key === 'issueWorkflows' && typeof row.key === 'string' && !/^[A-Z_]+:[A-Za-z]+:\d+$/.test(row.key)) c.add(p('key'), 'Hinweisschlüssel ungültig.');

@@ -45,7 +45,7 @@ class UpdateSubnetDto {
 // Eine im Netz belegte bzw. reservierte Adresse mit ihrem „Besitzer".
 interface UsedAddress {
   ip: string;
-  kind: 'switch' | 'device' | 'reservation';
+  kind: 'switch' | 'device' | 'rackdevice' | 'reservation';
   id: number;
   label: string;
 }
@@ -67,7 +67,7 @@ export class IpamService {
    * Belegungs- und Konfliktanzeige ein (z.B. reservierte IP kollidiert mit Gerät).
    */
   private async addresses(tenantId: number): Promise<UsedAddress[]> {
-    const [switches, devices, reservations] = await Promise.all([
+    const [switches, devices, reservations, rackDevices] = await Promise.all([
       this.prisma.switch.findMany({
         where: { tenantId, NOT: { managementIp: null } },
         select: { id: true, hostname: true, managementIp: true },
@@ -80,8 +80,11 @@ export class IpamService {
         where: { tenantId },
         select: { id: true, ipAddress: true, hostname: true },
       }),
+      this.prisma.rackDevice.findMany({where:{tenantId,managementIp:{not:null}},select:{id:true,name:true,managementIp:true}}),
     ]);
     const entries: UsedAddress[] = [];
+    for (const d of rackDevices) if (d.managementIp && ipToInt(d.managementIp) != null)
+      entries.push({ip:d.managementIp,kind:'rackdevice',id:d.id,label:d.name});
     for (const s of switches) {
       if (s.managementIp && ipToInt(s.managementIp) != null) {
         entries.push({ ip: s.managementIp, kind: 'switch', id: s.id, label: s.hostname });
@@ -377,7 +380,7 @@ export class IpReservationsService {
   /** Reservierungen des Mandanten inkl. Hinweis, ob die IP bereits belegt ist (Konflikt). */
   async findAll() {
     const tenantId = this.tid;
-    const [reservations, switches, devices] = await Promise.all([
+    const [reservations, switches, devices, rackDevices] = await Promise.all([
       this.prisma.ipReservation.findMany({ where: { tenantId }, orderBy: { ipAddress: 'asc' } }),
       this.prisma.switch.findMany({
         where: { tenantId, NOT: { managementIp: null } },
@@ -387,9 +390,11 @@ export class IpReservationsService {
         where: { tenantId, NOT: { ipAddress: null } },
         select: { id: true, name: true, ipAddress: true },
       }),
+      this.prisma.rackDevice.findMany({where:{tenantId,managementIp:{not:null}},select:{id:true,name:true,managementIp:true}}),
     ]);
     // Belegte IP -> Bezeichnung des Besitzers (Switch/Gerät), für Konflikthinweis.
     const owners = new Map<string, string>();
+    for (const d of rackDevices) if (d.managementIp) owners.set(d.managementIp, d.name);
     for (const s of switches) if (s.managementIp) owners.set(s.managementIp, s.hostname);
     for (const d of devices) if (d.ipAddress) owners.set(d.ipAddress, d.name);
     return reservations.map((r) => ({

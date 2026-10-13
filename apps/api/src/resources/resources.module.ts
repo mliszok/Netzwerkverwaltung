@@ -40,6 +40,7 @@ export class ResourcesService {
       : kind === 'room' ? await db.room.findFirst({ where })
       : kind === 'rack' ? await db.rack.findFirst({ where })
       : kind === 'switch' ? await db.switch.findFirst({ where })
+      : kind === 'rackdevice' ? await db.rackDevice.findFirst({ where })
       : kind === 'port' ? await db.port.findFirst({ where: { id, switch: { tenantId } }, include: { device: { select: { id: true } }, linkedFrom: { select: { id: true } } } })
       : kind === 'panelport' ? await db.patchPanelPort.findFirst({ where: { id, patchPanel: { tenantId } }, include: { switchPort: { select: { id: true } }, linkedFromPanelPort: { select: { id: true } } } })
       : id === tenantId ? await db.tenant.findUnique({ where: { id } }) : null;

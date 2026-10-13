@@ -724,7 +724,7 @@ function TrayItem({
       )}
       <Chip
         size="small"
-        label={`${item.rackUnits} HE`}
+        label={item.rackUnits === 0 ? 'Seitlich / 0U' : `${item.rackUnits} HE`}
         sx={{ bgcolor: 'rgba(0,0,0,0.25)', color: fg, height: 18, fontSize: 10 }}
       />
     </Box>

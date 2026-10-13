@@ -12,6 +12,7 @@ import { errorMessage } from '../lib/format';
 import { toast } from '../lib/toast';
 import { normalizePayload, numberOrUndefined } from '../lib/useCrudDialog';
 import type { RackDevice } from '../types';
+import { EquipmentEditBridge } from './equipment/EquipmentEditBridge';
 
 interface DeviceForm {
   name: string;
@@ -134,6 +135,7 @@ export function RackDeviceDialog({
     }
   };
 
+  if (open && device?.equipmentProfile) return <EquipmentEditBridge id={device.equipmentProfile.id} onClose={onClose} />;
   return (
     <>
       <FormDialog

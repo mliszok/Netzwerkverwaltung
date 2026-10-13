@@ -1,4 +1,5 @@
 import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom';
+import { RoomEquipment } from '../components/equipment/RoomEquipment';
 import { Box, ListItemButton, ListItemText } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 import AddIcon from '@mui/icons-material/Add';
@@ -150,6 +151,7 @@ export function RoomDetail() {
                 ))}
               </SectionCard>
             </Box>
+            <RoomEquipment roomId={r.id} />
           </Box>
         );
       }}

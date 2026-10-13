@@ -115,7 +115,7 @@ export class RacksService {
         ...roomWithChainInclude,
         switches: { orderBy: { rackPosition: 'asc' } },
         patchPanels: { orderBy: { rackPosition: 'asc' } },
-        rackDevices: { orderBy: { rackPosition: 'asc' }, include: { category: true } },
+        rackDevices: { orderBy: { rackPosition: 'asc' }, include: { category: true, equipmentProfile: { select: { id: true } } } },
         // Nur Metadaten (keine Bilddaten) – signalisiert dem Frontend, ob ein Foto da ist.
         photo: { select: { updatedAt: true } },
       },

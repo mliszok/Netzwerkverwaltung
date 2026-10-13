@@ -57,6 +57,10 @@ model User {
 // ---------------------------------------------------------------------------
 
 model Tenant {
+  equipmentTypes EquipmentTypeDefinition[]
+  equipmentProfiles EquipmentProfile[]
+  equipmentEndpoints EquipmentEndpoint[]
+  equipmentConnections EquipmentConnection[]
   id                   Int                  @id @default(autoincrement())
   name                 String               @unique
   // Optionales Tool "Patchplanung" pro Mandant einzeln aktivierbar (Admin).
@@ -161,6 +165,7 @@ model Floor {
 }
 
 model Room {
+  equipmentProfiles EquipmentProfile[]
   id          Int      @id @default(autoincrement())
   name        String
   description String?
@@ -236,6 +241,11 @@ model RackDeviceCategory {
 }
 
 model RackDevice {
+  equipmentProfile EquipmentProfile?
+  hostname String?
+  vendor String?
+  model String?
+  firmware String?
   id           Int                @id @default(autoincrement())
   name         String
   category     RackDeviceCategory @relation(fields: [categoryId], references: [id])
@@ -310,9 +320,12 @@ model Subnet {
 enum NodeKind {
   SWITCH
   SD_RED
+  CUSTOM
 }
 
 model Switch {
+  equipmentProfile EquipmentProfile?
+  displayName String?
   id           Int      @id @default(autoincrement())
   kind         NodeKind @default(SWITCH)
   hostname     String
@@ -375,6 +388,7 @@ enum PortMedium {
 }
 
 model Port {
+  equipmentEndpoint EquipmentEndpoint?
   id           Int        @id @default(autoincrement())
   name         String // z.B. Gi1/0/24
   description  String?
@@ -546,6 +560,7 @@ enum DeviceType {
 
 // Lebenszyklus-Status eines Endgeraets (Asset-Management ueber die Zeit).
 enum DeviceStatus {
+  SPARE // Reservebestand, getrennt von geplanten Geräten
   PLANNED // geplant/bestellt, noch nicht in Betrieb
   ACTIVE // im Betrieb (Default)
   MAINTENANCE // voruebergehend in Wartung
@@ -555,6 +570,11 @@ enum DeviceStatus {
 }
 
 model Device {
+  equipmentProfile EquipmentProfile?
+  hostname String?
+  vendor String?
+  model String?
+  firmware String?
   id         Int          @id @default(autoincrement())
   name       String
   type       DeviceType   @default(OTHER)
@@ -910,6 +930,88 @@ model FloorPlan {
   areas FloorPlanArea[]
   @@index([tenantId, floorId, createdAt])
   @@index([floorId])
+}
+
+// Ein gemeinsamer Vorlagenkatalog ergänzt bestehende Inventarobjekte, ohne sie zu duplizieren.
+model EquipmentTypeDefinition {
+  id Int @id @default(autoincrement())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key String
+  name String
+  icon String @default("equipment")
+  color String @default("#607d8b")
+  target String
+  builtin Boolean @default(false)
+  archived Boolean @default(false)
+  fields Json
+  capabilities Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  profiles EquipmentProfile[]
+  @@unique([tenantId, key])
+}
+
+model EquipmentProfile {
+  id Int @id @default(autoincrement())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  typeId Int
+  type EquipmentTypeDefinition @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  switchId Int? @unique
+  switch Switch? @relation(fields: [switchId], references: [id], onDelete: Cascade)
+  rackDeviceId Int? @unique
+  rackDevice RackDevice? @relation(fields: [rackDeviceId], references: [id], onDelete: Cascade)
+  deviceId Int? @unique
+  device Device? @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  roomId Int?
+  room Room? @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  values Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  endpoints EquipmentEndpoint[]
+  @@index([tenantId, typeId])
+  @@index([roomId])
+}
+
+model EquipmentEndpoint {
+  sourceField String?
+  sourceIndex Int?
+  id Int @id @default(autoincrement())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  profileId Int
+  profile EquipmentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name String
+  category String
+  connector String
+  role String
+  direction String
+  attributes Json
+  portId Int? @unique
+  port Port? @relation(fields: [portId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  connectionsA EquipmentConnection[] @relation("EquipmentConnectionA")
+  connectionsB EquipmentConnection[] @relation("EquipmentConnectionB")
+  @@unique([profileId, name])
+  @@unique([profileId, sourceField, sourceIndex])
+  @@index([tenantId])
+}
+
+model EquipmentConnection {
+  id Int @id @default(autoincrement())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  aId Int @unique
+  a EquipmentEndpoint @relation("EquipmentConnectionA", fields: [aId], references: [id], onDelete: Cascade)
+  bId Int @unique
+  b EquipmentEndpoint @relation("EquipmentConnectionB", fields: [bId], references: [id], onDelete: Cascade)
+  cableId String?
+  note String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([tenantId])
 }
 
 model FloorPlanArea {
