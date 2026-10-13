@@ -2,6 +2,15 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.58.1",
+      "date": "2026-10-13",
+      "title": "Planansicht verkleinern und Zoom merken",
+      "fixed": [
+        "Etagenpläne lassen sich bis auf 25 Prozent verkleinern und bis auf 300 Prozent vergrößern. Verkleinerte Pläne stehen mittig in der Ansicht.",
+        "Die zuletzt gewählte Zoomstufe bleibt je Benutzer, Mandant und Planstand in diesem Browser erhalten, auch nach Neuladen oder erneuter Anmeldung. Einpassen speichert wieder 100 Prozent."
+      ]
+    },
+    {
       "version": "1.58.0",
       "date": "2026-10-13",
       "title": "Interaktive Gebäudepläne und verlässliche Sitzungen",

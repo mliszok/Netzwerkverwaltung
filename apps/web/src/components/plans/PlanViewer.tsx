@@ -7,6 +7,7 @@ import { errorMessage } from '../../lib/format';
 import { requestLeave, useUnsavedChanges } from '../../lib/unsavedChanges';
 import { downloadExport } from '../../lib/download';
 import { useRole } from '../../lib/useRole';
+import { usePersistentState } from '../../lib/usePersistentState';
 import { ConfirmDialog } from '../ConfirmDialog';
 import type { FloorPlan, PlanArea } from './types';
 import type { Room } from '../../types';
@@ -43,8 +44,12 @@ export function PlanViewer({
   const [selected, setSelected] = useState(selectedRoomId || plan.areas?.[0]?.roomId || rooms[0]?.id || 0);
   const [rect, setRect] = useState({ x: 0.1, y: 0.1, width: 0.2, height: 0.2 });
   const [history, setHistory] = useState<PlanArea[][]>([]);
-  const [zoom, setZoom] = useState(100),
-    [url, setUrl] = useState(''),
+  const [savedZoom, setZoom] = usePersistentState<unknown>(`nv_plan_zoom_${plan.id}`, 100);
+  const zoom =
+    typeof savedZoom === 'number' && Number.isInteger(savedZoom) && savedZoom >= 25 && savedZoom <= 300 && savedZoom % 25 === 0
+      ? savedZoom
+      : 100;
+  const [url, setUrl] = useState(''),
     [imageError, setImageError] = useState(''),
     [error, setError] = useState('');
   const [remove, setRemove] = useState(false);
@@ -179,11 +184,11 @@ export function PlanViewer({
       >
         <Paper variant="outlined" sx={{ minWidth: 0, overflow: 'hidden' }}>
           <Stack direction="row" spacing={1} sx={{ p: 1, alignItems: 'center' }}>
-            <Button aria-label="Plan verkleinern" disabled={zoom <= 100} onClick={() => setZoom((z) => z - 25)}>
+            <Button aria-label="Plan verkleinern" disabled={zoom <= 25} onClick={() => setZoom(Math.max(25, zoom - 25))}>
               −
             </Button>
             <Typography variant="body2">{zoom}%</Typography>
-            <Button aria-label="Plan vergrößern" disabled={zoom >= 300} onClick={() => setZoom((z) => z + 25)}>
+            <Button aria-label="Plan vergrößern" disabled={zoom >= 300} onClick={() => setZoom(Math.min(300, zoom + 25))}>
               +
             </Button>
             <Button onClick={() => setZoom(100)}>Einpassen</Button>
@@ -201,6 +206,7 @@ export function PlanViewer({
                 sx={{
                   position: 'relative',
                   width: `${zoom}%`,
+                  mx: 'auto',
                   lineHeight: 0,
                   touchAction: editing ? 'none' : 'auto',
                   cursor: editing ? 'crosshair' : 'auto',

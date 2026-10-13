@@ -1,7 +1,7 @@
 # Benutzeranleitung
 
 Diese Anleitung erklärt die tägliche Arbeit mit der **Netzwerkverwaltung** aus
-Anwendersicht (Stand v1.58.0). Sie setzt voraus, dass die Anwendung bereits läuft
+Anwendersicht (Stand v1.58.1). Sie setzt voraus, dass die Anwendung bereits läuft
 (siehe [INSTALL.md](INSTALL.md); für eine Produktivinstallation siehe
 [Docker & Portainer](docs/INSTALLATION-DOCKER-PORTAINER.md)).
 
@@ -223,6 +223,11 @@ Unter **Standorte** öffnet **Gebäudepläne** am Gebäude die Planverwaltung;
 3. **Raum anklicken**: die Raumvorschau zeigt aktuelle Bestandszahlen. **Raumübersicht
    öffnen** führt zu Racks, Netzwerkknoten, Patchfeldern, Dosen, Geräten und Begehung.
    **Zurück zum Etagenplan** erhält Planstand und Raumauswahl.
+
+Die Ansicht lässt sich mit **− / +** in Schritten von 25 % zwischen **25 % und 300 %**
+skalieren. **Einpassen** setzt sie auf 100 %. Die zuletzt gewählte Zoomstufe wird
+in diesem Browser je Benutzer, Mandant und Planstand gespeichert, auch nach
+Neuladen oder erneutem Anmelden. Bei blockiertem Browserspeicher gilt sie für die Sitzung.
 
 Jeder Upload ist ein eigener Planstand. Alte Stände bleiben über **Planstand**
 wählbar; neue Zeichnungen erhalten neue Raumzuordnungen. Umbenennen eines Raums

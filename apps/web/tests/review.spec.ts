@@ -111,7 +111,31 @@ test('floor plans render PDF pages, save room areas, protect drafts and return f
   const download = page.waitForEvent('download'); await page.getByRole('button', { name: 'Original herunterladen', exact: true }).click();
   const file = await download; expect(file.suggestedFilename()).toBe('Building.pdf'); expect(readFileSync((await file.path())!)).toEqual(pdf);
   await page.getByRole('button', { name: 'Plan vergrößern', exact: true }).click();
-  await expect(page.getByText('125%', { exact: true })).toBeVisible(); await page.getByRole('button', { name: 'Einpassen', exact: true }).click();
+  await expect(page.getByText('125%', { exact: true })).toBeVisible();
+  const shrink = page.getByRole('button', { name: 'Plan verkleinern', exact: true });
+  await shrink.click(); await shrink.click();
+  await expect(page.getByText('75%', { exact: true })).toBeVisible();
+  await page.reload(); await expect(page.getByText('75%', { exact: true })).toBeVisible();
+  const firstPlanUrl = page.url();
+  await page.getByRole('button', { name: 'Plan hochladen', exact: true }).first().click();
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'Second-plan.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await expect(dialog.getByRole('img', { name: 'Vorschau, Seite 1', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Plan speichern & Räume zuordnen', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('100%', { exact: true })).toBeVisible();
+  await shrink.click(); await shrink.click(); await shrink.click();
+  await expect(page.getByText('25%', { exact: true })).toBeVisible(); await expect(shrink).toBeDisabled();
+  const secondPlanUrl = page.url();
+  await page.goto(firstPlanUrl); await expect(page.getByText('75%', { exact: true })).toBeVisible();
+  await page.goto(secondPlanUrl); await expect(page.getByText('25%', { exact: true })).toBeVisible();
+  // A fresh login resets session filters but must keep each plan's zoom.
+  await page.getByRole('button', { name: 'Abmelden', exact: true }).click();
+  await expect(page).toHaveURL(/\/login/);
+  sessions.delete(seed.email); await login(page, undefined, firstPlanUrl);
+  await page.goto(firstPlanUrl);
+  await expect(page.getByText('75%', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Einpassen', exact: true }).click();
+  await page.reload(); await expect(page.getByText('100%', { exact: true })).toBeVisible();
   for (const width of [320, 375, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
