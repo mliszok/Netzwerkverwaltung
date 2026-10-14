@@ -17,6 +17,7 @@ import { QueryState } from '../components/QueryState';
 import { ConnectionChain } from '../components/ConnectionChain';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { EntityLink } from '../components/EntityLink';
+import { OutletOccupancy } from '../components/outlet/OutletOccupancy';
 import { StatusChip } from '../components/StatusChip';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { DeviceFormDialog } from '../components/device/DeviceFormDialog';
@@ -87,7 +88,10 @@ export function DeviceDetail() {
                         d.port ? (
                           `Switch-Port (direkt): ${d.port.switch?.hostname ?? ''} ${d.port.name}`
                         ) : d.outlet ? (
-                          <EntityLink to={`/outlets/${d.outlet.id}`}>Datendose {d.outlet.label}</EntityLink>
+                          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
+                            <EntityLink to={`/outlets/${d.outlet.id}`}>Datendose {d.outlet.label}</EntityLink>
+                            <OutletOccupancy outlet={d.outlet} onlyShared compact />
+                          </Stack>
                         ) : (
                           'nicht angeschlossen'
                         )

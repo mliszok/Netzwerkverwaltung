@@ -6,7 +6,7 @@ import { roomComponentCount, snapRoomRect } from '../src/components/plans/roomGe
 import { systemUpdateLabel } from '../src/lib/auditText';
 import { groupBySiteThenFloorThenRoom } from '../src/lib/location';
 import type { Room } from '../src/types';
-type Seed = { email: string; noTenantEmail: string; technicianEmail: string; readerEmail: string; tenantId: number; tenantName: string; otherTenantId: number; otherTenantName: string; rooms: number[]; rackId: number; switchId: number; panelId: number; outletId: number; newOutletId: number; deviceId: number };
+type Seed = { email: string; noTenantEmail: string; technicianEmail: string; readerEmail: string; tenantId: number; tenantName: string; otherTenantId: number; otherTenantName: string; rooms: number[]; rackId: number; switchId: number; panelId: number; outletId: number; newOutletId: number; externalOutletId: number; sharedOutletId: number; sharedDeviceId: number; sharedPortId: number; deviceId: number };
 let seed: Seed;
 // Reuse rotating refresh-cookie sessions between flows. Browser contexts stay
 // isolated and the production login throttle remains enabled.
@@ -49,6 +49,128 @@ test('device creation from an outlet preserves its room and connection', async (
   await form.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(form).toBeHidden();
   await page.goto('/outlets/' + seed.newOutletId);
   await expect(page.getByRole('link', { name: 'QA Dose PC', exact: true })).toBeVisible();
+});
+
+test('clearing a wrong outlet through X preserves the room and works across grouping modes', async ({ page }) => {
+  await login(page, undefined, '/devices');
+  await page.goto('/devices?roomId=' + seed.rooms[0]);
+  const form = page.getByRole('dialog', { name: 'Neues Gerät', exact: true });
+  await form.getByRole('button', { name: 'Datendose', exact: true }).click();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const select = form.getByRole('combobox', { name: 'Datendose', exact: true });
+    const toggle = form.getByRole('switch', { name: 'Freie Datendosen außerhalb des Raums anzeigen', exact: true });
+    await toggle.check(); await select.click();
+    await page.getByRole('option', { name: /^QA externe freie Dose/ }).click();
+    await toggle.uncheck();
+    await expect(select).toHaveValue('QA externe freie Dose');
+    await select.focus();
+    await form.getByRole('button', { name: 'Auswahl entfernen', exact: true }).click();
+    await expect(select).toHaveValue('');
+    await expect(form).toBeVisible();
+    await expect(form.getByRole('combobox', { name: 'Gebäude', exact: true })).toContainText('Haus A');
+    await toggle.check(); await select.click();
+    await page.getByRole('option', { name: /^QA externe freie Dose/ }).click();
+    await form.getByRole('button', { name: 'Auswahl entfernen', exact: true }).click();
+    await expect(select).toHaveValue(''); await toggle.uncheck();
+    await expect(page.getByText("Cannot read properties of undefined", { exact: false })).toHaveCount(0);
+  }
+});
+
+test('shared outlet indicators, filter and grouped devices agree across all overview contexts', async ({ page }, testInfo) => {
+  await login(page, undefined, '/outlets');
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'QA geteilte Dose', exact: true }) });
+  await row.getByRole('button', { name: /^Datendose QA geteilte Dose: 2 Geräte · geteilt/ }).click();
+  const popup = page.getByRole('dialog', { name: 'Geräte an Datendose QA geteilte Dose', exact: true });
+  await expect(popup.getByRole('link', { name: /^QA geteilter PC/ })).toBeVisible();
+  await expect(popup.getByRole('link', { name: /^QA geteiltes Telefon/ })).toBeVisible();
+  await popup.press('Escape');
+  const filter = page.getByRole('button', { name: 'Nur mehrfach belegte (1)', exact: true });
+  await filter.click(); await expect(filter).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('link', { name: 'QA freie Dose', exact: true })).toHaveCount(0);
+  await page.reload(); await expect(filter).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Aktuelle Filter als Ansicht speichern', exact: true }).click();
+  const viewDialog = page.getByRole('dialog');
+  await viewDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Mehrfachbelegung');
+  await viewDialog.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(viewDialog).toBeHidden();
+  await filter.click(); await expect(filter).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('combobox', { name: 'Ansicht', exact: true }).click();
+  await page.getByRole('option', { name: 'QA Mehrfachbelegung', exact: true }).click();
+  await expect(filter).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/devices');
+  const deviceRow = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'QA geteilter PC', exact: true }) });
+  await expect(deviceRow.getByRole('button', { name: /^Datendose QA geteilte Dose: geteilt · 2/ })).toBeVisible();
+  await page.goto('/rooms/' + seed.rooms[0]);
+  await page.getByRole('region', { name: 'Datendosen', exact: true }).getByRole('button', { name: /^Datendose QA geteilte Dose: 2 Geräte · geteilt/ }).click();
+  await expect(popup.getByRole('link', { name: /^QA geteiltes Telefon/ })).toBeVisible(); await popup.press('Escape');
+  await page.goto('/outlets/' + seed.sharedOutletId);
+  await expect(page.getByRole('button', { name: /^Datendose QA geteilte Dose: 2 Geräte · geteilt/ })).toBeVisible();
+  const group = page.getByRole('list', { name: 'Gemeinsam an Datendose QA geteilte Dose', exact: true });
+  await expect(group.getByRole('link')).toHaveCount(2);
+  await expect(group.getByRole('link', { name: /^QA geteiltes Telefon/ })).toBeVisible();
+  await page.goto('/devices/' + seed.sharedDeviceId); await expect(group.getByRole('link')).toHaveCount(2);
+  await page.goto('/patchpanels/' + seed.panelId);
+  await page.getByRole('button', { name: /^Port 3:.*2 Geräte, geteilte Datendose/ }).click();
+  await expect(page.getByRole('button', { name: /^Datendose QA geteilte Dose: 2 Geräte · geteilt/ })).toBeVisible();
+  await expect(group.getByRole('link')).toHaveCount(2);
+  await page.goto('/switches/' + seed.switchId);
+  const sharedTile = page.getByRole('button', { name: /^Port Gi3:.*2 Geräte, geteilte Datendose/ });
+  await expect(sharedTile).toBeVisible();
+  const labelBounds = (await sharedTile.locator('span[aria-hidden]').filter({ hasText: /^3$/ }).boundingBox())!;
+  const countBounds = (await sharedTile.locator('span[aria-hidden]').filter({ hasText: /^2$/ }).boundingBox())!;
+  expect(labelBounds.x < countBounds.x + countBounds.width && labelBounds.x + labelBounds.width > countBounds.x &&
+    labelBounds.y < countBounds.y + countBounds.height && labelBounds.y + labelBounds.height > countBounds.y).toBe(false);
+  await page.screenshot({ path: testInfo.outputPath('shared-port-grid.png'), fullPage: true, animations: 'disabled' });
+  await sharedTile.click();
+  await expect(page.getByRole('button', { name: /^Datendose QA geteilte Dose: 2 Geräte · geteilt/ })).toBeVisible();
+  await expect(group.getByRole('link')).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /^Datendose QA geteilte Dose: 2 Geräte · geteilt/ }).click();
+  await expect(popup.getByRole('link', { name: /^QA geteilter PC/ })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('shared-outlet-mobile.png'), fullPage: true, animations: 'disabled' });
+});
+
+test('external free outlet selection preserves the device room and survives editing', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, undefined, '/devices');
+  await page.goto('/devices?roomId=' + seed.rooms[0]);
+  const form = page.getByRole('dialog', { name: 'Neues Gerät', exact: true });
+  await form.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Raumübergreifender PC');
+  await form.getByRole('button', { name: 'Datendose', exact: true }).click();
+  const toggle = form.getByRole('switch', { name: 'Freie Datendosen außerhalb des Raums anzeigen', exact: true });
+  const select = form.getByRole('combobox', { name: 'Datendose', exact: true });
+  await expect(toggle).not.toBeChecked();
+  await select.click();
+  await expect(page.getByRole('option', { name: /^QA externe freie Dose/ })).toHaveCount(0);
+  await select.press('Escape');
+  await toggle.check();
+  await select.click();
+  await expect(page.getByRole('option', { name: /^QA externe freie Dose/ })).toContainText('QA Site / Haus B / EG / Raum 01');
+  await expect(page.getByRole('option', { name: /^QA externe belegte Dose/ })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: /^QA externe defekte Dose/ })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: /^QA mandantenfremde Dose/ })).toHaveCount(0);
+  await page.getByRole('option', { name: /^QA externe freie Dose/ }).click();
+  await expect(form.getByRole('combobox', { name: 'Gebäude', exact: true })).toContainText('Haus A');
+  await expect(form.getByText('Das Gerät bleibt im gewählten Raum.', { exact: false })).toBeVisible();
+  await toggle.uncheck(); await expect(select).toHaveValue('QA externe freie Dose');
+  await page.screenshot({ path: testInfo.outputPath('device-external-outlet-mobile.png'), fullPage: true });
+  const responsePromise = page.waitForResponse(response => response.url().endsWith('/api/devices') && response.request().method() === 'POST');
+  await form.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const response = await responsePromise; expect(response.status()).toBe(201);
+  const saved = await response.json(); expect(saved.roomId).toBe(seed.rooms[0]); expect(saved.outletId).toBe(seed.externalOutletId);
+  await expect(form).toBeHidden();
+  await page.goto('/devices/' + saved.id);
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const edit = page.getByRole('dialog', { name: 'Gerät bearbeiten', exact: true });
+  await expect(edit.getByRole('switch', { name: 'Freie Datendosen außerhalb des Raums anzeigen', exact: true })).not.toBeChecked();
+  await expect(edit.getByRole('combobox', { name: 'Datendose', exact: true })).toHaveValue('QA externe freie Dose');
+  await expect(edit.getByRole('combobox', { name: 'Gebäude', exact: true })).toContainText('Haus A');
+  await edit.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Raumübergreifender PC bearbeitet');
+  const updatePromise = page.waitForResponse(response => response.url().endsWith('/api/devices/' + saved.id) && response.request().method() === 'PATCH');
+  await edit.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const updatedResponse = await updatePromise; expect(updatedResponse.status()).toBe(200);
+  const updated = await updatedResponse.json(); expect(updated.roomId).toBe(seed.rooms[0]); expect(updated.outletId).toBe(seed.externalOutletId);
+  await expect(edit).toBeHidden();
 });
 
 test('patch panel switch selection contains only nodes from its own rack', async ({ page }) => {

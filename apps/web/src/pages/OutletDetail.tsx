@@ -35,6 +35,7 @@ import { toast } from '../lib/toast';
 import { ConnectionChain } from '../components/ConnectionChain';
 import { EntitySelect } from '../components/EntitySelect';
 import { EntityLink } from '../components/EntityLink';
+import { OutletOccupancy } from '../components/outlet/OutletOccupancy';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { PageHeader } from '../components/PageHeader';
 import { roomCrumbs } from '../components/Breadcrumbs';
@@ -105,7 +106,10 @@ function OutletView({ outlet }: { outlet: Outlet }) {
         breadcrumbs={[...roomCrumbs(outlet.room), { label: outlet.label }]}
         icon={<SettingsInputHdmiIcon />}
         title={`Datendose ${outlet.label}`}
-        meta={outlet.defective && <Chip color="error" size="small" icon={<ReportProblemIcon />} label="Defekt" />}
+        meta={<Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
+          {outlet.defective && <Chip color="error" size="small" icon={<ReportProblemIcon />} label="Defekt" />}
+          <OutletOccupancy outlet={outlet} onlyShared />
+        </Stack>}
         subtitle={
           outlet.room ? (
             <>

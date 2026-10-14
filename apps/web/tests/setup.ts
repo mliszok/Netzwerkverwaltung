@@ -32,14 +32,24 @@ export default async function setup() {
     const panel = await prisma.patchPanel.create({ data: { tenantId: tenant.id, rackId: rack.id, rackPosition: 20, name: 'QA Patchfeld', portCount: 4, ports: { create: Array.from({ length: 4 }, (_, n) => ({ number: n + 1 })) } } });
     const outlet = await prisma.outlet.create({ data: { tenantId: tenant.id, roomId: rooms[0], label: 'QA Dose' } });
     const newOutlet = await prisma.outlet.create({ data: { tenantId: tenant.id, roomId: rooms[0], label: 'QA freie Dose' } });
+    const externalOutlet = await prisma.outlet.create({ data: { tenantId: tenant.id, roomId: rooms[1], label: 'QA externe freie Dose' } });
+    const externalOccupied = await prisma.outlet.create({ data: { tenantId: tenant.id, roomId: rooms[1], label: 'QA externe belegte Dose' } });
+    await prisma.device.create({ data: { tenantId: tenant.id, name: 'QA externes Telefon', roomId: rooms[1], outletId: externalOccupied.id } });
+    await prisma.outlet.create({ data: { tenantId: tenant.id, roomId: rooms[1], label: 'QA externe defekte Dose', defective: true } });
+    await prisma.outlet.create({ data: { tenantId: secondTenant.id, label: 'QA mandantenfremde Dose' } });
     const otherRack = await prisma.rack.create({ data: { tenantId: tenant.id, roomId: rooms[0], name: 'QA anderes Rack', heightUnits: 42 } });
     await prisma.switch.create({ data: { tenantId: tenant.id, rackId: otherRack.id, hostname: 'QA Switch anderes Rack', portCount: 2, ports: { create: [{ name: 'Gi1' }, { name: 'Gi2' }] } } });
     await prisma.patchPanelPort.update({ where: { patchPanelId_number: { patchPanelId: panel.id, number: 1 } }, data: { outletId: outlet.id } });
     const device = await prisma.device.create({ data: { tenantId: tenant.id, name: 'QA PC', roomId: rooms[0], outletId: outlet.id, ipAddress: '10.97.0.10' } });
+    const sharedOutlet = await prisma.outlet.create({ data: { tenantId: tenant.id, roomId: rooms[0], label: 'QA geteilte Dose' } });
+    const sharedDevice = await prisma.device.create({ data: { tenantId: tenant.id, name: 'QA geteilter PC', type: 'PC', roomId: rooms[0], outletId: sharedOutlet.id } });
+    await prisma.device.create({ data: { tenantId: tenant.id, name: 'QA geteiltes Telefon', type: 'PHONE', status: 'PLANNED', roomId: rooms[1], outletId: sharedOutlet.id } });
+    const sharedPort = await prisma.patchPanelPort.update({ where: { patchPanelId_number: { patchPanelId: panel.id, number: 3 } }, data: { outletId: sharedOutlet.id } });
+    await prisma.port.update({ where: { switchId_name: { switchId: sw.id, name: 'Gi3' } }, data: { patchPanelPortId: sharedPort.id, status: 'ACTIVE' } });
     await prisma.device.create({ data: { tenantId: tenant.id, name: 'QA Ersatzgerät', status: 'PLANNED' } });
     await prisma.device.create({ data: { tenantId: secondTenant.id, name: 'Other tenant device' } });
     await prisma.subnet.create({ data: { tenantId: tenant.id, name: 'QA Subnet', cidr: '10.97.0.0/24' } });
     await mkdir('test-results', { recursive: true });
-    await writeFile('test-results/seed.json', JSON.stringify({ email, noTenantEmail, technicianEmail, readerEmail, tenantId: tenant.id, tenantName: tenant.name, otherTenantId: secondTenant.id, otherTenantName: secondTenant.name, rooms, rackId: rack.id, switchId: sw.id, panelId: panel.id, outletId: outlet.id, newOutletId: newOutlet.id, deviceId: device.id }));
+    await writeFile('test-results/seed.json', JSON.stringify({ email, noTenantEmail, technicianEmail, readerEmail, tenantId: tenant.id, tenantName: tenant.name, otherTenantId: secondTenant.id, otherTenantName: secondTenant.name, rooms, rackId: rack.id, switchId: sw.id, panelId: panel.id, outletId: outlet.id, newOutletId: newOutlet.id, externalOutletId: externalOutlet.id, sharedOutletId: sharedOutlet.id, sharedDeviceId: sharedDevice.id, sharedPortId: sharedPort.id, deviceId: device.id }));
   } finally { await prisma.$disconnect(); }
 }

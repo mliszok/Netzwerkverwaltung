@@ -32,6 +32,7 @@ import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
 import { roomWithChainInclude } from '../locations/location-chain.include';
+import { outletDeviceSelect } from './outlet-device.select';
 
 export class CreateOutletDto {
   @IsString() @MaxLength(100) label!: string;
@@ -101,7 +102,7 @@ const outletListSelect = {
   roomId: true,
   room: { select: roomListSelect },
   devices: {
-    select: { id: true, name: true, type: true, status: true, ipAddress: true, macAddress: true },
+    select: outletDeviceSelect,
   },
   patchPanelPort: {
     select: {

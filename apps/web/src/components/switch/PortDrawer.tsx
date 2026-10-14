@@ -27,6 +27,8 @@ import { chainFromPort } from '../../lib/chain';
 import { errorMessage, formatDateTime, vlanText } from '../../lib/format';
 import { portStatusColor, portStatusLabel, statusColors } from '../../theme';
 import { ConnectionChain } from '../ConnectionChain';
+import { OutletOccupancy } from '../outlet/OutletOccupancy';
+import { outletAtSwitchPort } from '../../lib/outletOccupancy';
 import { StatusChip } from '../StatusChip';
 import type { Port, SwitchModel, Vlan } from '../../types';
 import { PortCabling } from './PortCabling';
@@ -151,6 +153,7 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
           </Box>
 
           {/* Kompakte Port-Infos für alle Rollen – auf Touch-Geräten der Ersatz für den Hover-Tooltip. */}
+          {outletAtSwitchPort(port) && <Box sx={{ mb: 1 }}><OutletOccupancy outlet={outletAtSwitchPort(port)!} onlyShared /></Box>}
           <Stack spacing={0.75} sx={{ mb: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               <StatusChip label={portStatusLabel[port.status]} color={portStatusColor[port.status]} />

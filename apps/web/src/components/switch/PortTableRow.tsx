@@ -15,6 +15,8 @@ import { portStatusColor, portStatusLabel } from '../../theme';
 import type { Port, PortMedium, PortMode, Vlan } from '../../types';
 import { isFieldChanged, portToForm, type PortField, type PortPatch, type SetPortCell } from './portDraft';
 import { DUPLEX_OPTIONS, portShortLabel } from './portUtils';
+import { OutletOccupancy } from '../outlet/OutletOccupancy';
+import { outletAtSwitchPort } from '../../lib/outletOccupancy';
 
 const PORT_MEDIUM_LABEL: Record<PortMedium, string> = { COPPER: 'Kupfer', SFP: 'SFP' };
 
@@ -98,6 +100,7 @@ export const PortTableRow = memo(function PortTableRow({
     <TableCell sx={{ whiteSpace: 'nowrap' }}>
       {statusDot}
       {portShortLabel(port)}
+      {outletAtSwitchPort(port) && <Box sx={{ mt: 0.5 }}><OutletOccupancy outlet={outletAtSwitchPort(port)!} onlyShared compact /></Box>}
     </TableCell>
   );
 

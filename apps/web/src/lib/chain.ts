@@ -33,6 +33,8 @@ export interface ChainStep {
   onClick?: () => void;
   /** True für den Schritt, von dem aus die Kette betrachtet wird. */
   current?: boolean;
+  /** Gleichrangige Geräte an derselben Dose; keine erfundene Durchschleifreihenfolge. */
+  members?: ChainStep[];
 }
 
 export const chainIcons = {
@@ -103,12 +105,13 @@ function linkStep(lp: NonNullable<PatchPanelPort['linkedPanelPort']>): ChainStep
   };
 }
 
-function outletStep(outlet: Pick<Outlet, 'id' | 'label' | 'room' | 'defective'>, current?: boolean): ChainStep {
+function outletStep(outlet: Pick<Outlet, 'id' | 'label' | 'room' | 'defective' | 'devices'>, current?: boolean): ChainStep {
   return {
     icon: chainIcons.outlet,
     label: 'Datendose',
     value: outlet.label,
-    sub: [outlet.room?.name, outlet.defective ? 'defekt' : null].filter(Boolean).join(' · ') || undefined,
+    sub: [outlet.room?.name, outlet.defective ? 'defekt' : null,
+      (outlet.devices?.length ?? 0) > 1 ? `${outlet.devices!.length} Geräte · geteilt` : null].filter(Boolean).join(' · ') || undefined,
     to: `/outlets/${outlet.id}`,
     current,
   };
@@ -129,6 +132,17 @@ function deviceStep(
   };
 }
 
+function deviceSteps(outlet: Outlet, currentDeviceId?: number): ChainStep[] {
+  const devices = outlet.devices ?? [];
+  const members = devices.map((device) => deviceStep(device, { current: device.id === currentDeviceId }));
+  return members.length < 2 ? members : [{
+    icon: chainIcons.device,
+    label: `Gemeinsam an Datendose ${outlet.label}`,
+    value: `${members.length} Geräte · geteilt`,
+    members,
+  }];
+}
+
 /** Panel-Port → (Strecke) → Dose → Geräte (Richtung „zum Raum"). */
 function downstreamFromPanelPort(pp: PatchPanelPort, panel?: PanelRef, current?: boolean): ChainStep[] {
   const steps: ChainStep[] = [panelStep(pp, panel, current)];
@@ -138,7 +152,7 @@ function downstreamFromPanelPort(pp: PatchPanelPort, panel?: PanelRef, current?:
   const outlet = pp.outlet ?? lp?.outlet;
   if (outlet) {
     steps.push(outletStep(outlet));
-    for (const d of outlet.devices ?? []) steps.push(deviceStep(d));
+    steps.push(...deviceSteps(outlet));
   }
   return steps;
 }
@@ -177,7 +191,7 @@ export function chainFromPort(port: Port, sw: SwitchRef): ChainStep[] {
 /** Kette ab Datendose: Geräte → Dose → Patchfeld → Strecke? → Switch-Port. */
 export function chainFromOutlet(outlet: Outlet): ChainStep[] {
   const steps: ChainStep[] = [];
-  for (const d of outlet.devices ?? []) steps.push(deviceStep(d));
+  steps.push(...deviceSteps(outlet));
   steps.push(outletStep(outlet, true));
   if (outlet.patchPanelPort) steps.push(...upstreamFromPanelPort(outlet.patchPanelPort));
   return steps;
@@ -185,7 +199,8 @@ export function chainFromOutlet(outlet: Outlet): ChainStep[] {
 
 /** Kette ab Endgerät: Gerät → direkter Switch-Port? → Dose → Patchfeld → Strecke? → Switch-Port. */
 export function chainFromDevice(device: Device): ChainStep[] {
-  const steps: ChainStep[] = [deviceStep(device, { current: true })];
+  const steps: ChainStep[] = (device.outlet?.devices?.length ?? 0) > 1 ?
+    deviceSteps(device.outlet!, device.id) : [deviceStep(device, { current: true })];
   if (device.port) steps.push(portStep(device.port, device.port.switch, { direct: true }));
   if (device.outlet) {
     steps.push(outletStep(device.outlet));

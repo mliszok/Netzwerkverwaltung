@@ -435,7 +435,8 @@ export interface Device {
   // level bzw. sortOrder), in GET /devices/:id vollständig.
   room?: Room | null;
   outletId?: number | null;
-  // Liste: Kurzreferenz { id, label, defective, roomId }; Detail: inkl. Patchfeld-Kette.
+  // Liste: Kurzreferenz inkl. zugeordneter Geräte für die Belegungsanzeige;
+  // Detail: zusätzlich inkl. Patchfeld-Kette.
   outlet?: Outlet | null;
   portId?: number | null;
   // Direkter Switch-Port-Anschluss. In GET /devices/:id vollständig (inkl. VLANs),

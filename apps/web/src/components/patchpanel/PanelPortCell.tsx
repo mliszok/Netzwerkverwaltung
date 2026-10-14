@@ -2,6 +2,8 @@
 import { Box, ButtonBase, Stack, Tooltip, Typography } from '@mui/material';
 import { contrastText, statusColors } from '../../theme';
 import type { PatchPanelPort } from '../../types';
+import { SharedOutletCount } from '../outlet/OutletOccupancy';
+import { outletAtPanelPort } from '../../lib/outletOccupancy';
 
 /** Standard-Markierungsfarbe für Fremdnutzung ohne eigene Farbe. */
 export const FOREIGN_DEFAULT_COLOR = '#d32f2f';
@@ -34,7 +36,10 @@ export function panelPortSummary(p: PatchPanelPort): string {
   if (p.linkedPanelPort) {
     parts.push(`Strecke zu ${p.linkedPanelPort.patchPanel?.name ?? 'Patchfeld'} Port ${p.linkedPanelPort.number}`);
   }
-  parts.push(p.outlet ? `Datendose ${p.outlet.label}` : 'keine Datendose');
+  const outlet = outletAtPanelPort(p);
+  parts.push(outlet ? `Datendose ${outlet.label}` : 'keine Datendose');
+  const shared = outlet?.devices?.length ?? 0;
+  if (shared > 1) parts.push(`${shared} Geräte, geteilte Datendose`);
   if (p.note) parts.push(`Notiz: ${p.note}`);
   return parts.join(', ');
 }
@@ -58,6 +63,7 @@ export function PanelPortCell({
   const foreign = !!port.foreignUse;
   const foreignColor = port.color || FOREIGN_DEFAULT_COLOR;
   const bg = foreign ? foreignColor : panelPortColor(port);
+  const outlet = outletAtPanelPort(port);
   const tooltip = (
     <Box sx={{ p: 0.5 }}>
       <Typography variant="subtitle2">Port {port.number}</Typography>
@@ -85,8 +91,11 @@ export function PanelPortCell({
           display: 'block',
         }}
       >
-        Datendose: {port.outlet?.label ?? '–'}
+        Datendose: {outlet?.label ?? '–'}
       </Typography>
+      {(outlet?.devices?.length ?? 0) > 1 && <Typography variant="caption" sx={{ display: 'block' }}>
+        {outlet!.devices!.length} Geräte · geteilt: {outlet!.devices!.map((device) => device.name).join(', ')}
+      </Typography>}
       {port.linkedPanelPort && (
         <Typography
           variant="caption"
@@ -141,6 +150,7 @@ export function PanelPortCell({
         })}
       >
         {port.number}
+        <SharedOutletCount outlet={outlet} />
         {/* Notiz-Indikator (ohne dass die Belegungsfarbe verloren geht). */}
         {port.note && (
           <Box aria-hidden sx={{ position: 'absolute', top: 1, right: 3, fontSize: 9, lineHeight: 1 }}>

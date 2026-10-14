@@ -38,6 +38,7 @@ import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { IsIpv4OrEmpty, IsMacOrEmpty } from '../common/validators/network.validator';
 import { PortStatusService } from '../common/port-status/port-status.service';
 import { roomWithChainInclude } from '../locations/location-chain.include';
+import { outletDeviceSelect } from '../outlets/outlet-device.select';
 
 const NAME_MAX = 100;
 const TEXT_MAX = 200;
@@ -59,6 +60,8 @@ class CreateDeviceDto {
   @IsOptional() @IsString() @MaxLength(TEXT_MAX) @IsMacOrEmpty() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number;
+  /** Bewusster Anschluss über eine Dose außerhalb des Geräteraums. Kein DB-Feld. */
+  @IsOptional() @IsBoolean() keepRoom?: boolean;
   @IsOptional() @IsInt() portId?: number | null;
   // Lifecycle-/Inventar-Felder (alle optional)
   @IsOptional() @IsString() @MaxLength(TEXT_MAX) serialNumber?: string;
@@ -76,6 +79,7 @@ class UpdateDeviceDto {
   @IsOptional() @IsString() @MaxLength(TEXT_MAX) @IsMacOrEmpty() macAddress?: string;
   @IsOptional() @IsInt() roomId?: number;
   @IsOptional() @IsInt() outletId?: number | null;
+  @IsOptional() @IsBoolean() keepRoom?: boolean;
   @IsOptional() @IsInt() portId?: number | null;
   @IsOptional() @IsString() @MaxLength(TEXT_MAX) serialNumber?: string;
   @IsOptional() @IsDateString() commissionedAt?: string | null;
@@ -156,7 +160,7 @@ const deviceListSelect = {
   warrantyUntil: true,
   replacedById: true,
   room: { select: roomListSelect },
-  outlet: { select: { id: true, label: true, defective: true, roomId: true } },
+  outlet: { select: { id: true, label: true, defective: true, roomId: true, devices: { select: outletDeviceSelect } } },
   // Direkter Switch-Port, damit direkt gepatchte Geräte in der Liste nicht „unverbunden" wirken.
   port: { select: portSummarySelect },
 } satisfies Prisma.DeviceSelect;
@@ -166,6 +170,7 @@ const deviceChainInclude = {
   ...roomWithChainInclude,
   outlet: {
     include: {
+      devices: { select: outletDeviceSelect },
       patchPanelPort: {
         include: {
           patchPanel: true,
@@ -348,7 +353,7 @@ export class DevicesService {
     await this.assertPortFree(dto.portId, tenantId);
     await this.loadUsableOutlet(dto.outletId, tenantId);
     await this.assertReplacedBy(dto.replacedById, undefined, tenantId);
-    const { reservationId, ...values } = dto;
+    const { reservationId, keepRoom, ...values } = dto;
     const device = await this.prisma.$transaction(
       async (tx) => {
         const outlet = await this.loadUsableOutlet(dto.outletId, tenantId, tx);
@@ -368,7 +373,7 @@ export class DevicesService {
         const created = await tx.device.create({
           data: {
             ...this.toDeviceData(values),
-            ...(outlet ? { roomId: outlet.roomId } : {}),
+            ...(outlet && !(keepRoom && dto.roomId != null) ? { roomId: outlet.roomId } : {}),
             tenantId,
           },
         });
@@ -382,13 +387,18 @@ export class DevicesService {
   }
 
   async update(id: number, dto: UpdateDeviceDto) {
-    const { expectedUpdatedAt, ...values } = dto;
+    const { expectedUpdatedAt, keepRoom: requestedKeepRoom, ...values } = dto;
     const before = await this.findOne(id);
     const tenantId = this.tenant.requireTenantId();
     // Effektive Anschlusswerte nach dem Update gegen Doppelanschluss prüfen.
     const effPort = dto.portId !== undefined ? dto.portId : before.portId;
     const effOutlet = dto.outletId !== undefined ? dto.outletId : before.outletId;
-    if (effOutlet != null && dto.roomId !== undefined) {
+    // Eine bewusst gespeicherte externe Verbindung bei reinen Inventaränderungen
+    // erhalten. Neue abweichende Raum-/Dosen-Kombinationen brauchen das Opt-in.
+    const keepRoom = requestedKeepRoom === true || (requestedKeepRoom === undefined &&
+      effOutlet === before.outletId && before.outlet != null && before.roomId != null &&
+      before.roomId !== before.outlet.roomId && (dto.roomId === undefined || dto.roomId === before.roomId));
+    if (!keepRoom && effOutlet != null && dto.roomId !== undefined) {
       const connected = await this.prisma.outlet.findFirst({ where: { id: effOutlet, tenantId }, select: { roomId: true } });
       if (connected && dto.roomId !== connected.roomId) throw new ConflictException('Der Raum wird aus der Datendose abgeleitet. Für den Umzug einen passenden Anschluss wählen oder die Verbindung trennen.');
     }
@@ -401,13 +411,13 @@ export class DevicesService {
     const updated = await this.prisma.$transaction(
       async (tx) => {
         const outlet = dto.outletId != null ? await this.loadUsableOutlet(dto.outletId, tenantId, tx) : effOutlet != null ? await tx.outlet.findFirst({ where: { id: effOutlet, tenantId }, select: { roomId: true } }) : null;
-        if (outlet && dto.roomId !== undefined && dto.roomId !== outlet.roomId) throw new ConflictException('Raum und Datendose passen nicht zusammen. Den Umzug erneut prüfen.');
+        if (!keepRoom && outlet && dto.roomId !== undefined && dto.roomId !== outlet.roomId) throw new ConflictException('Raum und Datendose passen nicht zusammen. Den Umzug erneut prüfen.');
         await assertPortAssignment(tx, effPort, tenantId, 'DEVICE', id);
         const current = await tx.device.findFirst({ where: { id, tenantId }, select: { updatedAt: true } });
         if (!current || current.updatedAt.toISOString() !== (expectedUpdatedAt ?? before.updatedAt.toISOString())) throw new ConflictException('Das Gerät wurde inzwischen geändert. Bitte den aktuellen Stand laden und die Änderungen vergleichen.');
         return tx.device.update({
           where: { id },
-          data: { ...this.toDeviceData(values), ...(outlet ? { roomId: outlet.roomId } : {}) },
+          data: { ...this.toDeviceData(values), ...(outlet && !keepRoom ? { roomId: outlet.roomId } : {}) },
         });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

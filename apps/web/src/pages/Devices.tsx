@@ -59,6 +59,7 @@ import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
+import { OutletOccupancy } from '../components/outlet/OutletOccupancy';
 import { StatusChip } from '../components/StatusChip';
 import { DeviceFormDialog, type DeviceFormValues } from '../components/device/DeviceFormDialog';
 import type { BulkUpdateResult, Device, DeviceStatus, DeviceType } from '../types';
@@ -85,9 +86,12 @@ function ConnectionCell({ d }: { d: Device }) {
   }
   if (d.outlet) {
     return (
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
       <EntityLink to={`/outlets/${d.outlet.id}`} title="Datendose">
         {d.outlet.label}
       </EntityLink>
+      <OutletOccupancy outlet={d.outlet} onlyShared compact />
+      </Stack>
     );
   }
   return (

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { floorChainInclude, roomChainInclude, switchRowSelect } from './location-chain.include';
+import { outletDeviceSelect } from '../outlets/outlet-device.select';
 
 /**
  * Gemeinsamer Service für die Standort-Hierarchie
@@ -283,7 +284,7 @@ export class LocationsService {
             patchPanels: { orderBy: { name: 'asc' } },
           },
         },
-        outlets: { orderBy: { label: 'asc' } },
+        outlets: { orderBy: { label: 'asc' }, include: { devices: { select: outletDeviceSelect } } },
         devices: { orderBy: { name: 'asc' } },
       },
     });

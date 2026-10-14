@@ -78,7 +78,22 @@ export function ConnectionChain({ steps }: { steps: ChainStep[] }) {
                 }),
               }}
             >
-              {step.to ? (
+              {step.members ? (
+                <Box sx={{ p: 1.5 }}>
+                  <Typography variant="caption" color="text.secondary">{step.label}</Typography>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{step.value}</Typography>
+                  <Box component="ul" aria-label={step.label} sx={{ listStyle: 'none', p: 0, mt: 1, mb: 0,
+                    display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
+                    {step.members.map((member) => <Card key={member.to ?? member.value} component="li"
+                      variant="outlined" sx={member.current ? { borderColor: 'primary.main' } : undefined}>
+                      <CardActionArea component={RouterLink} to={member.to!} aria-current={member.current ? 'true' : undefined} sx={{ p: 1 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600, wordBreak: 'break-word' }}>{member.value}</Typography>
+                        {member.sub && <Typography variant="caption" color="text.secondary">{member.sub}</Typography>}
+                      </CardActionArea>
+                    </Card>)}
+                  </Box>
+                </Box>
+              ) : step.to ? (
                 <CardActionArea
                   component={RouterLink}
                   to={step.to}

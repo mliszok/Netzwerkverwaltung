@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.63.0",
+      "date": "2026-10-14",
+      "title": "Gemeinsam genutzte Datendosen sichtbar machen",
+      "added": [
+        "Einheitliche Belegungsanzeige in Datendosen-, Geräte- und Raumübersichten sowie Detailseiten: Ab zwei zugeordneten Geräten erscheint ein blauer Hinweis mit anklickbarer Geräteliste.",
+        "Filter Nur mehrfach belegte mit gespeicherten Ansichten; Switch- und Patchfeld-Portansichten zeigen zusätzliche Geräteanzahlen, auch über eine Patchfeld-Strecke."
+      ],
+      "changed": [
+        "Mehrere Geräte an derselben Dose erscheinen in der Verbindungskette als gemeinsame Gruppe mit Links zu jedem Gerät. Die Anzeige berücksichtigt auch Zuordnungen aus anderen Räumen."
+      ],
+      "fixed": [
+        "Das Entfernen einer Dosenauswahl über X verursacht beim Wechsel zwischen gruppierter und einfacher Anzeige keinen Absturz mehr. Die Optionsstruktur bleibt auch während der Schließanimation stabil; der Geräteraum bleibt erhalten."
+      ]
+    },
+    {
+      "version": "1.62.0",
+      "date": "2026-10-14",
+      "title": "Geräte mit Datendosen anderer Räume verbinden",
+      "added": [
+        "Ein Schalter im Geräteformular ergänzt freie, intakte Datendosen außerhalb des Geräteraums. Die Auswahl zeigt den vollständigen Raumpfad; der Standort des Geräts bleibt auch bei einer Dose im Nachbarraum erhalten."
+      ],
+      "changed": [
+        "Bestehende raumübergreifende Anschlüsse bleiben beim Ausschalten des Filters und bei späteren Geräteänderungen erhalten.",
+        "Der Release-Workflow verwendet aktuelle Docker-Actions mit Node.js 24. Weitere Paket-, Laufzeit- und Workflow-Updates sind mit Prüfstand und Kompatibilitätsgrenzen im Backlog dokumentiert."
+      ]
+    },
+    {
       "version": "1.61.0",
       "date": "2026-10-14",
       "title": "Raumgruppen bei Datendosen und lesbarer Update-Verlauf",

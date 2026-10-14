@@ -4,6 +4,8 @@ import { contrastText, portStatusColor, portStatusLabel, statusColors } from '..
 import { formatDateTime, vlanText } from '../../lib/format';
 import type { Port } from '../../types';
 import { isSfpPort, portAriaLabel, portShortLabel } from './portUtils';
+import { SharedOutletCount } from '../outlet/OutletOccupancy';
+import { outletAtSwitchPort } from '../../lib/outletOccupancy';
 
 export interface PortCellProps {
   port: Port;
@@ -42,6 +44,7 @@ export const PortCell = memo(function PortCell({
   const theme = useTheme();
   const color = portStatusColor[port.status];
   const sfp = isSfpPort(port);
+  const outlet = outletAtSwitchPort(port);
   const ref = useRef<HTMLButtonElement>(null);
   const paper = theme.palette.background.paper;
   const primary = theme.palette.primary.main;
@@ -129,8 +132,11 @@ export const PortCell = memo(function PortCell({
           display: 'block',
         }}
       >
-        Datendose: {port.patchPanelPort?.outlet?.label ?? '–'}
+        Datendose: {outlet?.label ?? '–'}
       </Typography>
+      {(outlet?.devices?.length ?? 0) > 1 && <Typography variant="caption" sx={{ display: 'block' }}>
+        {outlet!.devices!.length} Geräte · geteilt: {outlet!.devices!.map((device) => device.name).join(', ')}
+      </Typography>}
       {port.device && (
         <Typography
           variant="caption"
@@ -225,6 +231,7 @@ export const PortCell = memo(function PortCell({
         })}
       >
         <span aria-hidden>{portShortLabel(port)}</span>
+        <SharedOutletCount outlet={outlet} />
       </ButtonBase>
     </Tooltip>
   );

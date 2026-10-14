@@ -332,12 +332,36 @@ alle Datenports mit Vorschau), **Drucken**, **Portliste exportieren** sowie die
 
 ### 5.5 Geräte
 
+**Gemeinsam genutzte Datendosen:** Ab zwei zugeordneten Geräten erscheint ein
+blauer Hinweis **„2 Geräte · geteilt“** bzw. **„geteilt · 2“**. Er steht in der
+Datendosenliste, beim Anschluss in der Geräteliste und auf den Detailseiten
+sowie bei den Dosen in der Raumübersicht. Klick oder Antippen öffnet die
+zugeordneten Geräte mit Links zu deren Details. Mit **„Nur mehrfach belegte“**
+lassen sich solche Dosen filtern; der Filter bleibt erhalten und kann in
+einer Ansicht gespeichert werden. Switch- und Patchfeld-Portkacheln zeigen
+zusätzlich die Geräteanzahl. Im Portdetail ist die Geräteliste zugänglich.
+
+Die Anzeige zählt alle gespeicherten Gerätezuordnungen, auch aus anderen
+Räumen oder mit Status „Geplant“. Sie zeigt keine gemessene Erreichbarkeit.
+In der Verbindungskette stehen mehrere Geräte gemeinsam in einer Gruppe;
+eine bestimmte Durchschleifreihenfolge wird daraus nicht abgeleitet.
+Das Häkchen **„Datendose mehrfach belegen“** erlaubt eine gemeinsame
+Zuordnung; es ist selbst kein Nachweis einer Mehrfachbelegung.
+
 - **Neues Gerät**: Name, Typ, Status (Lebenszyklus), IP/MAC, Raum, Seriennummer
   und der **Anschluss** – entweder an einer **Datendose** oder **direkt an
   einem Switch-Port** (gegenseitig exklusiv). Belegte Ports sind gesperrt und
   zeigen die Belegung; eine Datendose kann mit **„Datendose mehrfach belegen"**
   (Durchschleifung, z. B. Telefon + PC) geteilt werden. Fehlt die Datendose,
   legt **„+ Neu anlegen"** sie direkt aus dem Feld an.
+- **Freie Datendosen außerhalb des Raums anzeigen:** Der Schalter ergänzt
+  freie, intakte Dosen anderer Räume desselben Mandanten. Standort, Gebäude,
+  Etage und Raum stehen in der Auswahl. Der Geräteraum bleibt beim Zuweisen
+  erhalten, beispielsweise bei einem Kabel zum Nachbarraum. Belegte oder
+  defekte Dosen anderer Räume werden nicht ergänzt. Ausschalten begrenzt die
+  Suche wieder; eine bereits ausgewählte externe Dose bleibt erhalten.
+  Ohne gewählten Geräteraum werden ohnehin alle Räume angezeigt und der
+  Raum einer ausgewählten Dose übernommen.
 - **IP-Prüfung**: beim Tippen zeigt das IP-Feld das erkannte Subnetz und
   Konflikte an; **„Nächste freie"** schlägt die nächste freie Adresse des
   Subnetzes vor.

@@ -16,6 +16,7 @@ import { DocumentationCard } from '../components/DocumentationCard';
 import { RoomWalkthrough } from '../components/RoomWalkthrough';
 import { QueryState } from '../components/QueryState';
 import { SectionCard } from '../components/SectionCard';
+import { OutletOccupancy } from '../components/outlet/OutletOccupancy';
 import { labelDeviceType } from '../lib/labels';
 import { useRecentlyOpened } from '../lib/useRecentlyOpened';
 import type { Room } from '../types';
@@ -120,7 +121,8 @@ export function RoomDetail() {
                 emptyText="Keine Datendose in diesem Raum."
               >
                 {outlets.map((o) => (
-                  <ListItemButton key={o.id} component={RouterLink} to={`/outlets/${o.id}`}>
+                  <Box component="li" key={o.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, pr: 2, flexWrap: 'wrap' }}>
+                  <ListItemButton component={RouterLink} to={`/outlets/${o.id}`} sx={{ flex: 1, minWidth: 120 }}>
                     <ListItemText
                       primary={o.label}
                       secondary={o.defective ? 'defekt' : undefined}
@@ -131,6 +133,8 @@ export function RoomDetail() {
                       }}
                     />
                   </ListItemButton>
+                  <OutletOccupancy outlet={o} onlyShared />
+                  </Box>
                 ))}
               </SectionCard>
 

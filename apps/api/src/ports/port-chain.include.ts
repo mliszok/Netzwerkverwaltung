@@ -1,3 +1,5 @@
+import { outletDeviceSelect } from '../outlets/outlet-device.select';
+
 // Vollständige Verbindungskette eines Switch-Ports für Detailansichten
 // (Port -> Patchfeld-Port -> Dose -> Raum/Standort -> Geräte). Wird von den
 // Ports- und Switches-Endpunkten gemeinsam genutzt (eine Definition, damit
@@ -31,7 +33,7 @@ export const portChainInclude = {
         include: {
           patchPanel: { select: { id: true, name: true, medium: true } },
           switchPort: { select: { id: true, name: true, switch: { select: { id: true, hostname: true } } } },
-          outlet: { select: { id: true, label: true, roomId: true } },
+          outlet: { include: { room: true, devices: { select: outletDeviceSelect } } },
         },
       },
     },

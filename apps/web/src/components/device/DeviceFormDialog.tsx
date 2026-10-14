@@ -11,6 +11,7 @@ import {
   InputAdornment,
   MenuItem,
   Stack,
+  Switch,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -23,7 +24,7 @@ import LinkOffIcon from '@mui/icons-material/LinkOff';
 import { api } from '../../api/client';
 import { queryKeys, useDevices, useOutlets, useRooms, useSwitches } from '../../api/queries';
 import { emptyToNull, normalizePayload, numberOrNull } from '../../lib/useCrudDialog';
-import { errorMessage, errorStatus } from '../../lib/format';
+import { errorMessage, errorStatus, roomLabel } from '../../lib/format';
 import { toast } from '../../lib/toast';
 import { DEVICE_STATUSES, DEVICE_TYPES, deviceStatusLabel, labelDeviceType, nodeKindLabel } from '../../lib/labels';
 import { FormDialog } from '../FormDialog';
@@ -154,6 +155,7 @@ export function DeviceFormDialog({ open, onClose, device, initial, reservationId
   const [baseline, setBaseline] = useState<DeviceFormValues>(EMPTY_DEVICE_FORM);
   const [conflict, setConflict] = useState<Device>();
   const [moveConfirmed, setMoveConfirmed] = useState(false);
+  const [showOtherRoomOutlets, setShowOtherRoomOutlets] = useState(false);
   const patch = (fields: Partial<DeviceFormValues>) => { setForm((f) => ({ ...f, ...fields })); setMoveConfirmed(false); };
 
   // Bei jedem Öffnen aus Gerät bzw. Vorbelegung neu befüllen.
@@ -166,6 +168,7 @@ export function DeviceFormDialog({ open, onClose, device, initial, reservationId
     setBaseline(device ? deviceToForm(device) : { ...EMPTY_DEVICE_FORM, ...(initial ?? {}) });
     setVersion(device?.updatedAt);
     setConflict(undefined); setMoveConfirmed(false);
+    setShowOtherRoomOutlets(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, device?.id]);
 
@@ -181,27 +184,33 @@ export function DeviceFormDialog({ open, onClose, device, initial, reservationId
 
   const currentOutlet = outlets?.find((o) => String(o.id) === form.outletId);
 
-  // Dosen: im gewählten Raum (sonst alle, nach Raum gruppiert); belegte je nach Option gesperrt.
+  const outletOutsideRoom = !!currentOutlet && form.roomId !== '' && String(currentOutlet.roomId ?? '') !== form.roomId;
+
+  // Außerhalb des Geräteraums nur freie, intakte Dosen ergänzen. Die aktuelle
+  // Zuordnung bleibt auch beim Ausschalten des reinen Anzeigefilters sichtbar.
   const outletOptions = useMemo<EntityOption[]>(
     () =>
       (outlets ?? [])
-        .filter((o) => form.roomId === '' || String(o.roomId) === form.roomId || String(o.id) === form.outletId)
+        .filter((o) => form.roomId === '' || String(o.roomId) === form.roomId || String(o.id) === form.outletId ||
+          (showOtherRoomOutlets && !o.defective && !(o.devices ?? []).some((d) => d.id !== device?.id)))
         .map((o) => {
           const others = (o.devices ?? []).filter((d) => d.id !== device?.id);
           const isCurrent = String(o.id) === form.outletId;
           const subParts: string[] = [];
+          if (o.room) subParts.push(roomLabel(o.room));
+          else subParts.push('Ohne Raum');
           if (others.length > 0) subParts.push(`bereits: ${others.map((d) => d.name).join(', ')}`);
           if (o.defective) subParts.push('defekt');
           return {
             id: o.id,
             label: o.label,
-            group: form.roomId === '' ? (o.room?.name ?? 'Ohne Raum') : undefined,
+            group: form.roomId === '' || showOtherRoomOutlets || outletOutsideRoom ? (o.room ? roomLabel(o.room) : 'Ohne Raum') : undefined,
             sub: subParts.join(' · ') || undefined,
             // Defekte Dosen lehnt das Backend ab; belegte nur mit „mehrfach belegen".
             disabled: !isCurrent && (o.defective || (others.length > 0 && !form.allowSharedOutlet)),
           };
         }),
-    [outlets, form.roomId, form.outletId, form.allowSharedOutlet, device?.id],
+    [outlets, form.roomId, form.outletId, form.allowSharedOutlet, device?.id, showOtherRoomOutlets, outletOutsideRoom],
   );
 
   const portOptions = useMemo<EntityOption[]>(
@@ -258,6 +267,7 @@ export function DeviceFormDialog({ open, onClose, device, initial, reservationId
       // Anschluss exklusiv: die jeweils andere Verbindung wird gelöst.
       const outletId = form.connection === 'outlet' ? numberOrNull(form.outletId) : null;
       const portId = form.connection === 'port' ? numberOrNull(form.portId) : null;
+      if (outletId != null && outletOutsideRoom) base.keepRoom = true;
       if (isEdit) {
         base.expectedUpdatedAt = version;
         base.outletId = outletId;
@@ -337,7 +347,7 @@ export function DeviceFormDialog({ open, onClose, device, initial, reservationId
         error={error}
       >
           <Stack spacing={2} sx={{ mt: 1 }}>
-            {purpose === 'move' && <Alert severity="info"><Typography>1. Zielraum und Anschluss wählen. Der Raum einer Datendose wird übernommen; „keiner“ trennt den bisherigen Anschluss.</Typography><Typography>2. Vorschau: {device?.room?.name ?? 'ohne Raum'} → {rooms?.find(r => String(r.id) === form.roomId)?.name ?? 'ohne Raum'} · {device?.outlet?.label ?? device?.port?.name ?? 'kein Anschluss'} → {form.connection === 'outlet' ? currentOutlet?.label ?? 'Dose wählen' : form.connection === 'port' ? ports?.find(p => String(p.id) === form.portId)?.name ?? 'Port wählen' : 'kein Anschluss'} · IP {device?.ipAddress ?? 'keine'} → {form.ipAddress || 'keine'}</Typography><FormControlLabel label="3. Zielanschluss und IP geprüft" control={<Checkbox checked={moveConfirmed} onChange={e => setMoveConfirmed(e.target.checked)} />} /></Alert>}
+            {purpose === 'move' && <Alert severity="info"><Typography>1. Zielraum und Anschluss wählen. Mit „Freie Datendosen außerhalb des Raums anzeigen“ bleibt der gewählte Geräteraum erhalten; „keiner“ trennt den bisherigen Anschluss.</Typography><Typography>2. Vorschau: {device?.room?.name ?? 'ohne Raum'} → {rooms?.find(r => String(r.id) === form.roomId)?.name ?? 'ohne Raum'} · {device?.outlet?.label ?? device?.port?.name ?? 'kein Anschluss'} → {form.connection === 'outlet' ? currentOutlet?.label ?? 'Dose wählen' : form.connection === 'port' ? ports?.find(p => String(p.id) === form.portId)?.name ?? 'Port wählen' : 'kein Anschluss'} · IP {device?.ipAddress ?? 'keine'} → {form.ipAddress || 'keine'}</Typography><FormControlLabel label="3. Zielanschluss und IP geprüft" control={<Checkbox checked={moveConfirmed} onChange={e => setMoveConfirmed(e.target.checked)} />} /></Alert>}
             {conflict && <Alert severity="warning"><Typography>Aktueller Serverstand: {conflict.name} · {conflict.room?.name ?? 'ohne Raum'} · {conflict.ipAddress ?? 'keine IP'}</Typography>{(Object.keys(form) as (keyof DeviceFormValues)[]).filter(key => deviceToForm(conflict)[key] !== baseline[key]).map(key => <Typography key={key} variant="body2">{key}: Server {String(deviceToForm(conflict)[key]) || 'leer'} · Entwurf {String(form[key]) || 'leer'}</Typography>)}<Button onClick={() => { const latest = deviceToForm(conflict); const next = { ...latest }; for (const key of Object.keys(form) as (keyof DeviceFormValues)[]) if (form[key] !== baseline[key]) Object.assign(next, { [key]: form[key] }); setForm(next); setBaseline(latest); setVersion(conflict.updatedAt); setConflict(undefined); setError(undefined); setPortError(undefined); setMoveConfirmed(false); }}>Meine geänderten Felder nach Vergleich übernehmen</Button><Button onClick={() => { const latest = deviceToForm(conflict); setForm(latest); setBaseline(latest); setVersion(conflict.updatedAt); setConflict(undefined); setError(undefined); setPortError(undefined); }}>Serverstand laden und Entwurf verwerfen</Button></Alert>}
           <TextField
             label="Name"
@@ -400,13 +410,13 @@ export function DeviceFormDialog({ open, onClose, device, initial, reservationId
             />
           </Stack>
 
-          {/* Standort → Gebäude → Etage → Raum; Raumwechsel löst eine Datendose aus einem anderen Raum. */}
+          {/* Raumwechsel darf bei bewusst erweitertem Filter die Verbindung behalten. */}
           <RoomPicker
             rooms={rooms ?? []}
             value={form.roomId}
             allowCreate
             onChange={(roomId) => {
-              const keep = currentOutlet && String(currentOutlet.roomId) === roomId;
+              const keep = currentOutlet && (showOtherRoomOutlets || String(currentOutlet.roomId) === roomId);
               patch({ roomId, outletId: keep ? form.outletId : '' });
             }}
           />
@@ -446,23 +456,39 @@ export function DeviceFormDialog({ open, onClose, device, initial, reservationId
 
           {form.connection === 'outlet' && (
             <>
+              <FormControlLabel
+                control={<Switch size="small" checked={showOtherRoomOutlets} disabled={form.roomId === ''}
+                  onChange={(e) => setShowOtherRoomOutlets(e.target.checked)} />}
+                label={<Typography variant="body2">Freie Datendosen außerhalb des Raums anzeigen</Typography>}
+              />
+              <Typography variant="caption" color="text.secondary">
+                {form.roomId === '' ? 'Ohne gewählten Geräteraum werden bereits alle Räume angezeigt.' :
+                  showOtherRoomOutlets ? 'Zusätzlich werden freie, intakte Datendosen aller Räume dieses Mandanten angezeigt. Der Geräteraum bleibt erhalten.' :
+                    'Die Auswahl ist auf den Geräteraum beschränkt. Eine bestehende Zuordnung bleibt sichtbar.'}
+              </Typography>
               <EntitySelect
                 label="Datendose"
                 required
                 value={form.outletId === '' ? '' : Number(form.outletId)}
                 onChange={(id) => {
                   const o = outlets?.find((x) => x.id === id);
-                  // Raum der Datendose übernehmen (das Backend gleicht ihn ohnehin an).
+                  // Bei erweitertem Filter Geräteraum und Anschlussraum getrennt
+                  // halten; ohne Geräteraum weiterhin den Raum der Dose übernehmen.
                   patch({
                     outletId: id === '' ? '' : String(id),
-                    roomId: o?.roomId != null ? String(o.roomId) : '',
+                    ...(o && !(form.roomId !== '' && (showOtherRoomOutlets || outletOutsideRoom)) ?
+                      { roomId: o.roomId != null ? String(o.roomId) : '' } : {}),
                   });
                 }}
-                placeholder={form.roomId === '' ? 'alle Räume durchsuchen…' : 'Datendose im Raum suchen…'}
+                placeholder={form.roomId === '' || showOtherRoomOutlets ? 'alle Räume durchsuchen…' : 'Datendose im Raum suchen…'}
                 options={outletOptions}
                 onCreateNew={() => setOutletCreateOpen(true)}
                 createLabel="Datendose anlegen"
               />
+              {outletOutsideRoom && <Alert severity="info" variant="outlined">
+                Datendose in {currentOutlet.room ? roomLabel(currentOutlet.room) : 'einem nicht zugeordneten Raum'}.
+                {' '}Das Gerät bleibt im gewählten Raum.
+              </Alert>}
               <FormControlLabel
                 control={
                   <Checkbox

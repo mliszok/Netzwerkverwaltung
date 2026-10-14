@@ -6,6 +6,7 @@
 import type { QueryKey } from '@tanstack/react-query';
 import { queryKeys } from '../../api/queries';
 import { portStatusLabel } from '../../theme';
+import { outletAtSwitchPort } from '../../lib/outletOccupancy';
 import type { NodeKind, Port, SwitchModel } from '../../types';
 
 // ---------------------------------------------------------------------------
@@ -101,6 +102,8 @@ export function portShortLabel(port: Pick<Port, 'name'>): string {
 /** Zugänglicher Name einer Port-Kachel („Port Gi1/0/24: Aktiv, VLAN 10, SFP, ausgewählt"). */
 export function portAriaLabel(port: Port, opts?: { selected?: boolean; active?: boolean }): string {
   const parts = [portStatusLabel[port.status] ?? port.status];
+  const shared = outletAtSwitchPort(port)?.devices?.length ?? 0;
+  if (shared > 1) parts.push(`${shared} Geräte, geteilte Datendose`);
   if (port.vlan) parts.push(`VLAN ${port.vlan.vlanId}`);
   if (isSfpPort(port)) parts.push('SFP');
   if (port.linkActive != null) parts.push(port.linkActive ? 'Link aktiv' : 'kein Link');

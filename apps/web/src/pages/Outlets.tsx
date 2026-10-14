@@ -51,6 +51,7 @@ import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
+import { OutletOccupancy } from '../components/outlet/OutletOccupancy';
 import {
   EMPTY_OUTLET_FORM,
   OutletFormFields,
@@ -82,6 +83,7 @@ export function Outlets() {
   // Filter bleiben (wie der Standortfilter) über Besuche hinweg erhalten.
   const [defectiveOnly, setDefectiveOnly] = usePersistentState('nv_defective_outlets', false);
   const [connectedOnly, setConnectedOnly] = usePersistentState('nv_connected_outlets', false);
+  const [sharedOnly, setSharedOnly] = usePersistentState('nv_shared_outlets', false);
   const [search, setSearch] = usePersistentState<string>('nv_search_outlets', '');
   const deferredSearch = useDeferredValue(search);
   const { siteId, setSiteId } = useSiteFilter('nv_filter_outlets');
@@ -193,6 +195,7 @@ export function Outlets() {
       (q.data ?? [])
         .filter((o) => (defectiveOnly ? o.defective : true))
         .filter((o) => (connectedOnly ? (o.devices?.length ?? 0) > 0 : true))
+        .filter((o) => !sharedOnly || (o.devices?.length ?? 0) > 1)
         .filter((o) => !o.room || matchesSite(o.room, siteId))
         .filter((o) =>
           matchesSearch(deferredSearch, [
@@ -208,7 +211,7 @@ export function Outlets() {
             ...(o.devices ?? []).flatMap((d) => [d.name, d.ipAddress, d.macAddress]),
           ]),
         ),
-    [q.data, defectiveOnly, connectedOnly, siteId, deferredSearch],
+    [q.data, defectiveOnly, connectedOnly, sharedOnly, siteId, deferredSearch],
   );
   const groups = useMemo(
     () =>
@@ -233,16 +236,19 @@ export function Outlets() {
   });
   const defectiveCount = useMemo(() => q.data?.filter((o) => o.defective).length ?? 0, [q.data]);
   const connectedCount = useMemo(() => q.data?.filter((o) => (o.devices?.length ?? 0) > 0).length ?? 0, [q.data]);
+  const sharedCount = useMemo(() => q.data?.filter((o) => (o.devices?.length ?? 0) > 1).length ?? 0, [q.data]);
   const resetFilters = () => {
     setSiteId(null);
     setSearch('');
     setDefectiveOnly(false);
     setConnectedOnly(false);
+    setSharedOnly(false);
   };
   const colSpan = 6;
 
   // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
   const activeFilters: ActiveFilter[] = [];
+  if (sharedOnly) activeFilters.push({ key: 'shared', label: 'Nur mehrfach belegte', onClear: () => setSharedOnly(false) });
   if (siteId != null) {
     activeFilters.push({
       key: 'site',
@@ -311,6 +317,9 @@ export function Outlets() {
               onClick={() => setConnectedOnly(!connectedOnly)}
               aria-pressed={connectedOnly}
             />
+            <Chip icon={<ComputerIcon />} label={`Nur mehrfach belegte${sharedCount ? ` (${sharedCount})` : ''}`}
+              color={sharedOnly ? 'info' : 'default'} variant={sharedOnly ? 'filled' : 'outlined'}
+              onClick={() => setSharedOnly(!sharedOnly)} aria-pressed={sharedOnly} />
             <SavedViews
               scope="outlets"
               fields={{
@@ -318,6 +327,7 @@ export function Outlets() {
                 search: viewText(search, setSearch),
                 defectiveOnly: viewFlag(defectiveOnly, setDefectiveOnly),
                 connectedOnly: viewFlag(connectedOnly, setConnectedOnly),
+                sharedOnly: viewFlag(sharedOnly, setSharedOnly),
                 sortBy: viewText(sortBy, setSortBy),
                 sortOrder: viewText(sortOrder, setSortOrder),
               }}
@@ -465,7 +475,7 @@ export function Outlets() {
                                             )}
                                           </TableCell>
                                           <TableCell align="right">
-                                            <Chip size="small" label={o.devices?.length ?? 0} />
+                                            <OutletOccupancy outlet={o} />
                                           </TableCell>
                                           <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                                             {canWrite && (
