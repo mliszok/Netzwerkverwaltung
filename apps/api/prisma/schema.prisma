@@ -422,6 +422,7 @@ enum PortMode {
 enum PortStatus {
   ACTIVE // gruen
   FREE // grau
+  PATCHED // gelb: Patchfeld verbunden, kein Endgerät zugeordnet
   RESERVED // gelb
   ERROR // rot
   UPLINK // blau (Trunk/Uplink)

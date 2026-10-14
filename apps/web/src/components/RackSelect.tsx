@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Autocomplete, Box, ListSubheader, TextField, Typography, createFilterOptions } from '@mui/material';
 import type { Rack } from '../types';
+import { useTouchSelection } from '../lib/useTouchSelection';
 
 interface RackOption {
   id: string;
@@ -23,6 +24,7 @@ export function RackSelect({ racks, value, onChange, loading, error, disabled }:
   error?: string;
   disabled?: boolean;
 }) {
+  const touch = useTouchSelection();
   const options = useMemo(() => {
     const choices = racks.map((rack): RackOption => {
       const room = rack.room, building = room?.floor?.building, site = building?.site;
@@ -47,9 +49,10 @@ export function RackSelect({ racks, value, onChange, loading, error, disabled }:
   const groups = new Map(options.map(option => [option.group, option.site]));
   return (
     <Autocomplete
+      {...touch.selectionProps}
       disabled={disabled}
       fullWidth
-      sx={{ minWidth: 0, flex: 1 }}
+      sx={{ minWidth: 0, flex: 1, '@media (any-pointer: coarse)': { '& .MuiAutocomplete-clearIndicator': { visibility: 'visible' } } }}
       options={options}
       value={selected}
       onChange={(_, option) => onChange(option?.id ?? '')}
@@ -95,7 +98,7 @@ export function RackSelect({ racks, value, onChange, loading, error, disabled }:
           placeholder="Rack, Standort, Gebäude oder Raum suchen"
           error={!!error}
           helperText={error || (selected?.id ? [selected.site, selected.location].join(' · ') : loading ? 'Racks werden geladen …' : racks.length === 0 ? 'Keine Racks für diesen Standort vorhanden. Ohne Rackzuordnung bleibt möglich.' : 'Nach Rackname, Standort, Gebäude, Etage oder Raum suchen.')}
-          slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, autoComplete: 'off' }, formHelperText: { sx: { overflowWrap: 'anywhere' } } }}
+          slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, ...touch.inputProps, autoComplete: 'off' }, formHelperText: { sx: { overflowWrap: 'anywhere' } } }}
         />
       )}
     />

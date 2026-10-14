@@ -13,6 +13,86 @@ let seed: Seed;
 const sessions = new Map<string, Awaited<ReturnType<BrowserContext['cookies']>>>();
 const accounts = new WeakMap<BrowserContext, string>();
 test.beforeAll(() => { seed = JSON.parse(readFileSync('test-results/seed.json', 'utf8')); });
+test('patched ports are yellow and switch unlinking preserves the outlet wiring', async ({ page }) => {
+  await login(page, undefined, '/switches');
+  const auth = await page.request.post('/api/auth/refresh'); expect(auth.ok()).toBe(true);
+  const headers = { Authorization: 'Bearer ' + (await auth.json()).accessToken, 'X-Tenant-Id': String(seed.tenantId) };
+  const node = await page.request.post('/api/switches', { headers, data: { hostname: 'QA gelber Port', rackId: seed.rackId, portCount: 2 } }); expect(node.ok()).toBe(true);
+  const sw = await node.json(), pid = sw.ports[0].id;
+  const panel = await page.request.post('/api/patchpanels', { headers, data: { name: 'QA gelbes Patchfeld', rackId: seed.rackId, portCount: 2 } }); expect(panel.ok()).toBe(true);
+  const pp = await panel.json(), panelPortId = pp.ports[0].id;
+  const outlet = await page.request.post('/api/outlets', { headers, data: { label: 'QA gelbe Dose', roomId: seed.rooms[0] } }); expect(outlet.ok()).toBe(true);
+  const oid = (await outlet.json()).id;
+  expect((await page.request.patch('/api/ports/' + pid, { headers, data: { patchPanelPortId: panelPortId } })).ok()).toBe(true);
+  await page.goto('/switches/' + sw.id);
+  const port = page.getByRole('button', { name: /^Port Gi1\/0\/1:/ });
+  await expect(port).toHaveCSS('background-color', 'rgb(249, 168, 37)');
+  await expect(page.getByRole('list', { name: 'Legende' })).toContainText('Gepatcht – ohne Endgerät');
+  await page.getByRole('button', { name: 'Tabelle', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Gepatcht – ohne Endgerät', exact: true })).toHaveCSS('background-color', 'rgb(249, 168, 37)');
+  await page.getByRole('button', { name: 'Raster', exact: true }).click();
+  await port.click();
+  const drawer = page.getByRole('complementary', { name: 'Port Gi1/0/1', exact: true });
+  await expect(drawer.getByText('Gepatcht – ohne Endgerät', { exact: true }).first()).toBeVisible();
+  await drawer.getByRole('combobox', { name: 'Datendose', exact: true }).fill('QA gelbe Dose');
+  await page.getByRole('option', { name: 'QA gelbe Dose', exact: true }).click();
+  await drawer.getByRole('button', { name: 'Verbinden', exact: true }).click();
+  await expect(drawer.getByRole('link', { name: 'QA gelbe Dose', exact: true })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'Datendose trennen', exact: true })).toHaveCount(0);
+  await expect(port).toHaveCSS('background-color', 'rgb(249, 168, 37)');
+  const device = await page.request.post('/api/devices', { headers, data: { name: 'QA gelber Port PC', outletId: oid } }); expect(device.ok()).toBe(true);
+  const did = (await device.json()).id;
+  await page.reload(); await expect(port).toHaveCSS('background-color', 'rgb(46, 125, 50)');
+  if (!await drawer.isVisible()) await port.click();
+  await drawer.getByRole('button', { name: 'Verbindung zum Patchfeld-Port trennen', exact: true }).click();
+  await expect(port).toHaveCSS('background-color', 'rgb(97, 97, 97)');
+  const kept = await (await page.request.get('/api/patchpanels/' + pp.id, { headers })).json();
+  expect(kept.ports[0].outletId).toBe(oid);
+  expect((await (await page.request.get('/api/devices/' + did, { headers })).json()).outletId).toBe(oid);
+});
+
+test('touch selection opens without editing and enables search on the next tap', async ({ browser }, testInfo) => {
+  test.setTimeout(120000);
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1024, height: 768 } });
+  const page = await context.newPage(), errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  try {
+    await login(page, undefined, '/switches/' + seed.switchId);
+    await page.getByRole('button', { name: /^Port Gi1:/ }).tap();
+    const drawer = page.getByRole('complementary', { name: 'Port Gi1', exact: true });
+    const select = drawer.getByRole('combobox', { name: 'Patchfeld', exact: true });
+    await select.focus(); // An already focused input must still enter browse mode.
+    await select.tap();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await expect(select).toHaveJSProperty('readOnly', true); await expect(select).toHaveAttribute('inputmode', 'none');
+    await page.screenshot({ path: testInfo.outputPath('tablet-selection-without-keyboard.png') });
+    await select.tap();
+    await expect(select).toHaveJSProperty('readOnly', false); await expect(select).toHaveAttribute('inputmode', 'search');
+    await expect(select).toBeFocused();
+    await select.fill('QA Patchfeld'); await page.getByRole('option', { name: /^QA Patchfeld/ }).tap();
+    await expect(select).toHaveValue('QA Patchfeld');
+    await select.tap(); await expect(select).toHaveJSProperty('readOnly', true);
+    await page.getByRole('option', { name: /^QA Patchfeld/ }).tap();
+    const control = drawer.locator('.MuiAutocomplete-root').filter({ has: page.getByRole('combobox', { name: 'Patchfeld', exact: true }) });
+    await control.getByRole('button', { name: 'Auswahl entfernen', exact: true }).tap();
+    await expect(select).toHaveValue('');
+    await select.tap(); await expect(select).toHaveJSProperty('readOnly', true);
+    await page.getByRole('option', { name: /^QA Patchfeld/ }).tap();
+    await expect(drawer.getByRole('combobox', { name: 'Patchfeld-Port', exact: true })).toBeVisible();
+    await expect(drawer.getByRole('combobox', { name: 'Patchfeld-Port', exact: true })).toHaveValue('');
+    await drawer.getByRole('combobox', { name: 'Patchfeld-Port', exact: true }).tap();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await expect(drawer.getByRole('combobox', { name: 'Patchfeld-Port', exact: true })).toHaveJSProperty('readOnly', true);
+    await page.getByRole('option', { name: /^Port 2/ }).tap();
+    await drawer.locator('label').filter({ hasText: 'Patchfeld-Port' }).tap();
+    const portSelect = drawer.getByRole('combobox', { name: 'Patchfeld-Port', exact: true });
+    await expect(portSelect).toHaveJSProperty('readOnly', true);
+    await portSelect.tap(); await expect(portSelect).toHaveJSProperty('readOnly', false);
+    await portSelect.fill('Port'); await portSelect.tap();
+    await expect(portSelect).toHaveJSProperty('readOnly', false); // Normal caret taps remain editing gestures.
+    expect(errors).toEqual([]);
+    sessions.set(seed.email, await context.cookies());
+  } finally { await context.close().catch(() => undefined); }
+});
 test('rack photos retain versions, warn about physical changes and support mobile verification', async ({ page, browser }, testInfo) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await login(page, undefined, '/racks');

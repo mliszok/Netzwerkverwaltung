@@ -2,6 +2,19 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.65.0",
+      "date": "2026-10-14",
+      "title": "Gepatchte Ports erkennen und Auswahl auf Touch-Geräten verbessern",
+      "added": [
+        "Switch-Ports mit Patchfeld-Verbindung ohne zugeordnetes Endgerät erscheinen gelb als Gepatcht – ohne Endgerät. Die Anzeige ist in Raster, Tabelle, Portdetails, Legende, Verbindungsketten und Exporten einheitlich und berücksichtigt Geräte am entfernten Ende einer Patchfeld-Strecke."
+      ],
+      "changed": [
+        "Im Switch-Menü lässt sich ausschließlich die Verbindung zum Patchfeld-Port trennen. Die Zuordnung zwischen Patchfeld und Datendose bleibt erhalten; Datendosen verbinden ist weiterhin möglich.",
+        "Durchsuchbare Auswahlfelder öffnen bei Touch-Bedienung zunächst die Liste ohne Texteingabe. Ein zweiter Tipp auf das Suchfeld aktiviert die Suche mit Tastatur; Maus- und Hardware-Tastaturbedienung bleiben direkt verfügbar.",
+        "Vorhandene Portzustände und wiederhergestellte ältere Backups werden an die neue Belegungsregel angepasst. Direkt verbundene Netzwerkknoten bleiben blaue Uplinks."
+      ]
+    },
+    {
       "version": "1.64.0",
       "date": "2026-10-14",
       "title": "Rack-Fotohistorie und Hinweise auf veraltete Fotos",

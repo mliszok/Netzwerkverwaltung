@@ -254,14 +254,14 @@ describe('Netzwerkverwaltung API (e2e)', () => {
 
       await patch(`/api/ports/${portId}`, adminToken, { patchPanelPortId: ppPortId }, t1).expect(200);
       await patch(`/api/patchpanels/ports/${ppPortId}/link`, adminToken, { outletId: outlet.body.id }, t1).expect(200);
-      expect(await portStatus()).toBe('FREE'); // noch kein Gerät an der Dose
+      expect(await portStatus()).toBe('PATCHED'); // gepatcht, noch kein Gerät an der Dose
 
       await patch(`/api/devices/${deviceId}`, adminToken, { outletId: outlet.body.id }, t1).expect(200);
       expect(await portStatus()).toBe('ACTIVE');
 
       // aufräumen: Gerät von der Dose lösen
       await patch(`/api/devices/${deviceId}`, adminToken, { outletId: null }, t1).expect(200);
-      expect(await portStatus()).toBe('FREE');
+      expect(await portStatus()).toBe('PATCHED');
     });
   });
 

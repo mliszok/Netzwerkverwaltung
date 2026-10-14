@@ -18,7 +18,7 @@ const HEADERS = [
   'VLAN',
   'Belegung',
 ];
-const STATES: CabinetState[] = ['Belegt', 'Frei', 'Reserviert', 'Prüfen', 'Uplink', 'Fehler'];
+const STATES: CabinetState[] = ['Belegt', 'Gepatcht', 'Frei', 'Reserviert', 'Prüfen', 'Uplink', 'Fehler'];
 
 /** Measured wrapping, including unbroken identifiers. Never use ellipsis in documentation. */
 function wrap(doc: PDFKit.PDFDocument, value: string, width: number): string[] {

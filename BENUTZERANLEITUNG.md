@@ -427,7 +427,7 @@ zwischen Patchfeldern erscheinen als eigener Schritt.
 
 Endgeräte werden entweder **über die Patchkette** (Datendose → Patchfeld →
 Port) oder **direkt** an einem Switch-Port angeschlossen. Der **Port-Status**
-(Frei/Aktiv/Trunk-Uplink) wird daraus automatisch abgeleitet. Ein Port kann
+(Frei/Gepatcht/Aktiv/Trunk-Uplink) wird daraus automatisch abgeleitet. Ein Port kann
 nur eine Art Gegenstelle haben: Patchfeld **oder** direktes Endgerät **oder**
 Uplink zu einem anderen Netzwerkknoten – die Oberfläche erklärt, was zuerst
 getrennt werden muss.
@@ -443,6 +443,14 @@ die Schnellansicht), um die **grafische Portansicht** zu öffnen:
   im Raster vorkommen); beim Überfahren erscheinen Details (VLAN, Datendose,
   Endgerät). SFP-Ports sind gestrichelt markiert; nach einem SNMP-Abruf zeigt
   ein Punkt den Link-Status.
+  **Gelb – „Gepatcht – ohne Endgerät“** bedeutet: Der Switch-Port ist mit einem
+  Patchfeld-Port verbunden, aber es ist kein Endgerät zugeordnet. Mit mindestens
+  einem Gerät an der Dose wird er grün; dies berücksichtigt auch mehrfach belegte
+  Dosen und Geräte am entfernten Ende einer Patchfeld-Strecke. Ohne Anschluss
+  bleibt der Port grau. Direkt verbundene Netzwerkknoten und Trunk-Ports bleiben
+  blaue Uplinks. Die Kennzeichnung gilt auch in Tabelle, Portdetails, Kette und
+  Exporten. Die Anzeige beschreibt die Dokumentation, nicht den gemessenen
+  SNMP-Linkstatus.
 - Ein Klick auf einen Port öffnet den **Port-Drawer** rechts. Er enthält:
   - **Bearbeiten** – Name, Beschreibung, Geschwindigkeit, Duplex (Enter
     speichert; doppelte Namen werden am Feld gemeldet),
@@ -456,6 +464,17 @@ die Schnellansicht), um die **grafische Portansicht** zu öffnen:
     Einklappen trennt keine Verbindung; beim Portwechsel wird die Auswahl
     zurückgesetzt,
   - die Verbindungskette und den Verlauf des Ports.
+
+  **„Verbindung zum Patchfeld-Port trennen“** löst nur den Switch-Anschluss.
+  Die Verbindung zwischen Patchfeld-Port und Datendose sowie Geräte an der Dose
+  bleiben erhalten. Eine Datendose lässt sich im Switch-Menü weiterhin verbinden;
+  zum Trennen der Dose das Patchfeld oder die Datendose öffnen.
+
+  Bei **Touch-Bedienung** öffnet das erste Antippen eines durchsuchbaren
+  Auswahlfelds die Liste ohne Texteingabe. Ein zweiter Tipp auf das Suchfeld
+  aktiviert Suche und Tastatur. Nach einer Auswahl oder dem Schließen beginnt
+  die nächste Auswahl wieder mit der Liste. Das gilt auch für Rack- und
+  Raumzuordnungen; Maus- und Hardware-Tastaturbedienung bleiben direkt möglich.
 
   Der gewählte Port steht in der Adresse (`?port=`), Links darauf sind teilbar.
 - **Mehrfachauswahl**: Shift-Klick wählt einen Bereich, Strg/Cmd-Klick einzelne
@@ -751,7 +770,7 @@ Auf dem Dashboard unter „Zuletzt geöffnet" (pro Mandant, die letzten fünf).
 | ------------------------- | ------------------------------------------------------------------------------------------- |
 | **Netzwerkknoten**        | Sammelbegriff in Navigation und Listen für Switch und SD-RED.                              |
 | **Switch / SD-RED**       | Die beiden Arten von Netzwerkknoten; in Detailansichten und Ketten heißt es „Switch-Port". |
-| **Port / Switch-Port**    | Anschluss eines Netzwerkknotens; Status Frei, Aktiv oder Trunk/Uplink.                     |
+| **Port / Switch-Port**    | Anschluss eines Netzwerkknotens; Status Frei, Gepatcht ohne Endgerät, Aktiv oder Trunk/Uplink. |
 | **Patchfeld**             | Rangierfeld im Rack; seine **Patchfeld-Ports** verbinden Switch-Ports mit Datendosen.       |
 | **Strecke**               | Glasfaser-Verbindung zwischen zwei Patchfeld-Ports (statt einer Datendose).                |
 | **Datendose**             | Anschluss im Raum mit einer **Bezeichnung** (z. B. `D-214-02`); Kurzform „Dosen" nur in Zählern. |

@@ -133,6 +133,11 @@ describe('Schrankdokumentation: Anschlusswege', () => {
       '6': 'Fehler',
     });
   });
+  it('labels an empty patch as patched without confusing it with reserved or active', () => {
+    const report = buildCabinetReport(sw([port({ status: 'PATCHED', patchPanelPort: { ...panel, outlet: null } })]));
+    expect(report.rows[0].state).toBe('Gepatcht');
+    expect(report.rows[0].endpoint).toBe('Ohne Endgerät');
+  });
   it('druckt direkte Geräte, Notizen und eindeutige untagged/tagged VLANs', () => {
     const report = buildCabinetReport(
       sw([

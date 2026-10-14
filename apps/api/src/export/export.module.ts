@@ -25,6 +25,7 @@ import { inventoryReport } from './inventory-report';
 const statusLabel: Record<PortStatus, string> = {
   ACTIVE: 'Aktiv',
   FREE: 'Frei',
+  PATCHED: 'Gepatcht – ohne Endgerät',
   RESERVED: 'Reserviert',
   ERROR: 'Fehler',
   UPLINK: 'Uplink',

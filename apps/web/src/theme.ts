@@ -110,6 +110,7 @@ export const buildTheme = (mode: PaletteMode) =>
 export const portStatusColor: Record<string, string> = {
   ACTIVE: '#2e7d32', // grün = aktiv
   FREE: '#616161', // grau = frei
+  PATCHED: '#f9a825', // gelb = gepatcht, ohne Endgerät
   RESERVED: '#f9a825', // gelb = reserviert
   ERROR: '#c62828', // rot = Fehler
   UPLINK: '#1565c0', // blau = Trunk/Uplink
@@ -118,6 +119,7 @@ export const portStatusColor: Record<string, string> = {
 export const portStatusLabel: Record<string, string> = {
   ACTIVE: 'Aktiv',
   FREE: 'Frei',
+  PATCHED: 'Gepatcht – ohne Endgerät',
   RESERVED: 'Reserviert',
   ERROR: 'Fehler',
   UPLINK: 'Trunk/Uplink',

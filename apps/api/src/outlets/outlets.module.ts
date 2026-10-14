@@ -263,9 +263,9 @@ export class OutletsService {
     const outlet = await this.findOne(id);
     // Switch-Port hinter der Dose merken: nach dem Löschen (SetNull) muss sein
     // Status neu abgeleitet werden, sonst bleibt er „Aktiv" ohne Gegenstelle.
-    const switchPortId = outlet.patchPanelPort?.switchPort?.id;
+    const panelPortId = outlet.patchPanelPort?.id;
     const removed = await this.prisma.outlet.delete({ where: { id } });
-    await this.portStatus.recompute(switchPortId);
+    await this.portStatus.recomputeForPatchPanelPort(panelPortId);
     return removed;
   }
 }

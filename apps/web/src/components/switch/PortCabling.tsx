@@ -107,7 +107,7 @@ function LazyField({
   children: ReactNode;
 }) {
   return (
-    <Box onPointerEnter={() => onActivate(list)} onFocusCapture={() => onActivate(list)}>
+    <Box onPointerEnter={() => onActivate(list)} onPointerDownCapture={() => onActivate(list)} onFocusCapture={() => onActivate(list)}>
       {children}
     </Box>
   );
@@ -332,7 +332,7 @@ export function PortCabling({ port, sw }: PortCablingProps) {
           <Connected
             icon={chainIcons.panel}
             disabled={busy}
-            label="Patchfeld trennen"
+            label="Verbindung zum Patchfeld-Port trennen"
             onDisconnect={() => linkPanel.mutate(null)}
           >
             <EntityLink to={panelPortPath(pp.patchPanel?.id ?? pp.patchPanelId, pp.number)}>
@@ -361,12 +361,9 @@ export function PortCabling({ port, sw }: PortCablingProps) {
             </Box>
           ) : pp.outlet ? (
             <Box sx={{ pl: 2 }}>
-              <Connected
-                icon={chainIcons.outlet}
-                disabled={busy}
-                label="Datendose trennen"
-                onDisconnect={() => linkOutlet.mutate({ panelPortId: pp.id, outlet: null })}
-              >
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Box sx={{ display: 'flex', color: 'text.secondary' }} aria-hidden>{chainIcons.outlet}</Box>
+                <Typography variant="body2" component="div">
                 Datendose <EntityLink to={`/outlets/${pp.outlet.id}`}>{pp.outlet.label}</EntityLink>
                 {pp.outlet.room ? (
                   <>
@@ -376,7 +373,8 @@ export function PortCabling({ port, sw }: PortCablingProps) {
                 ) : (
                   ''
                 )}
-              </Connected>
+                </Typography>
+              </Box>
             </Box>
           ) : (
             <Stack spacing={1} sx={{ pl: 2 }}>

@@ -402,7 +402,7 @@ export class PatchPanelsService {
     // Switch-Ports hinter diesem Patchfeld merken: nach dem Löschen (SetNull auf
     // patchPanelPortId) muss ihr Status neu abgeleitet werden (sonst bleibt „Aktiv").
     const affected = await this.prisma.port.findMany({
-      where: { patchPanelPort: { patchPanelId: id } },
+      where: { patchPanelPort: { OR: [{ patchPanelId: id }, { linkedPanelPort: { patchPanelId: id } }, { linkedFromPanelPort: { patchPanelId: id } }] } },
       select: { id: true },
     });
     const removed = await this.prisma.patchPanel.delete({ where: { id } });
@@ -466,6 +466,12 @@ export class PatchPanelsService {
     const port = await this.ownPort(portId);
 
     const targetId = dto.targetPortId ?? null;
+    const affected = await this.prisma.patchPanelPort.findMany({
+      where: { OR: [
+        { id: { in: [portId, targetId, port.linkedPanelPortId].filter((id): id is number => id != null) } },
+        { linkedPanelPortId: { in: [portId, targetId].filter((id): id is number => id != null) } },
+      ] }, select: { id: true },
+    });
     if (targetId == null) {
       // Strecke beidseitig loesen (eigener Verweis + evtl. Gegenverweis).
       await this.prisma.$transaction([
@@ -475,6 +481,7 @@ export class PatchPanelsService {
         }),
         this.prisma.patchPanelPort.update({ where: { id: portId }, data: { linkedPanelPortId: null } }),
       ]);
+      for (const p of affected) await this.portStatus.recomputeForPatchPanelPort(p.id);
       return this.prisma.patchPanelPort.findUnique({ where: { id: portId }, include: panelPortInclude });
     }
 
@@ -483,6 +490,7 @@ export class PatchPanelsService {
       where: { id: targetId, patchPanel: { tenantId: this.tenant.requireTenantId() } },
     });
     if (!target) throw new NotFoundException('Ziel-Patchfeld-Port nicht gefunden');
+    if (target.linkedPanelPortId != null && !affected.some(p => p.id === target.linkedPanelPortId)) affected.push({ id: target.linkedPanelPortId });
 
     // Exklusivität: Dose und Strecke schließen sich aus (auf beiden Seiten).
     if (port.outletId != null) {
@@ -508,6 +516,7 @@ export class PatchPanelsService {
       await tx.patchPanelPort.update({ where: { id: portId }, data: { linkedPanelPortId: targetId } });
       await tx.patchPanelPort.update({ where: { id: targetId }, data: { linkedPanelPortId: portId } });
     });
+    for (const p of affected) await this.portStatus.recomputeForPatchPanelPort(p.id);
     return this.prisma.patchPanelPort.findUnique({ where: { id: portId }, include: panelPortInclude });
   }
 

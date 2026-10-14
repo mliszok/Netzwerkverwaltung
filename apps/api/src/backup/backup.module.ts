@@ -32,6 +32,7 @@ import { MetricsService } from '../common/metrics/metrics.service';
 import { SUPPORTED_BACKUP_VERSION, validateBackupDocument, type BackupIssue } from './backup-validation';
 import { referenceValues } from '../equipment/validation';
 import { rackPhotoMetadata } from '../racks/racks.module';
+import { derivePortStatus, portStatusSelect } from '../common/port-status/port-status.service';
 import type { EquipmentField } from '../equipment/catalog';
 import {
   buildBackupArchive,
@@ -207,6 +208,10 @@ export class BackupService {
     ]);
 
     const current: Record<string, Set<number>> = { room: new Set(rooms.map(x => x.id)), rack: new Set(racks.map(x => x.id)), switch: new Set(switches.map(x => x.id)), device: new Set(devices.map(x => x.id)), outlet: new Set(outlets.map(x => x.id)), patchpanel: new Set(patchPanels.map(x => x.id)), port: new Set(ports.map(x => x.id)), panelport: new Set(patchPanelPorts.map(x => x.id)), tenant: new Set([tenantId]) };
+    // Restore allocates new IDs in export order. Preserve source order so room
+    // checks/drafts that enumerate by ID do not change solely during restore.
+    outlets.sort((a, b) => a.id - b.id);
+    devices.sort((a, b) => a.id - b.id);
     current.rackdevice = new Set(rackDevices.map(x => x.id));
     return {
       version: SUPPORTED_BACKUP_VERSION,
@@ -755,6 +760,13 @@ export class BackupService {
         await tx.savedView.create({ data: { tenantId: tid, userId: ownerId, scope: view.scope, name: viewName, state } });
         importedCounts.savedViews++;
       }
+    }
+    // Older backups called an empty patch FREE. Recalculate only after every
+    // device and connection is restored, using the same rule as live changes.
+    if (Object.keys(port).length) for (const restored of await tx.port.findMany({ where: { switch: { tenantId: tid } }, select: portStatusSelect })) {
+      if (['ERROR', 'RESERVED'].includes(restored.status)) continue;
+      const status = derivePortStatus(restored);
+      if (status !== restored.status) await tx.port.update({ where: { id: restored.id }, data: { status } });
     }
     return {
       tenantId: tid,

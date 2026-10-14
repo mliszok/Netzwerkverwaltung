@@ -1,6 +1,6 @@
 {
   "name": "@netzwerkverwaltung/api",
-  "version": "1.64.0",
+  "version": "1.65.0",
   "private": true,
   "description": "NestJS REST-API fuer das Netzwerkverwaltungssystem",
   "scripts": {

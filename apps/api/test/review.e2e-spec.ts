@@ -7,6 +7,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { TenantContext } from '../src/common/tenant/tenant-context.service';
 import { TenantContextMiddleware } from '../src/common/tenant/tenant-context.middleware';
 import { totp } from '../src/auth/totp';
+import { BackupService } from '../src/backup/backup.module';
 describe('Project review regressions', () => {
   let app: INestApplication, db: PrismaService, tenant: number, other: number, room: number, rack: number, outlet: number, panelPort: number, switchId: number;
   let ports: number[], admin: string, technician: string, reader: string;
@@ -41,6 +42,43 @@ describe('Project review regressions', () => {
     await api('patch', '/patchpanels/ports/' + panelPort + '/link', { outletId: outlet }).expect(200);
   }, 60000);
   afterAll(async () => { if (app) await app.close(); });
+  it('distinguishes empty patches, shared devices, remote outlets and direct uplinks', async () => {
+    const node = (await api('post', '/switches', { hostname: 'Patched status ' + suffix, rackId: rack, portCount: 2 }).expect(201)).body;
+    const pid = node.ports[0].id;
+    const panel = (await api('post', '/patchpanels', { name: 'Patched status panel', rackId: rack, portCount: 2 }).expect(201)).body;
+    const near = panel.ports[0].id, far = panel.ports[1].id;
+    const dose = (await api('post', '/outlets', { label: 'Patched status outlet', roomId: room }).expect(201)).body.id;
+    const status = async () => (await api('get', '/ports/' + pid).expect(200)).body.status;
+    expect(await status()).toBe('FREE');
+    await api('patch', '/ports/' + pid, { patchPanelPortId: near }).expect(200); expect(await status()).toBe('PATCHED');
+    await api('patch', '/patchpanels/ports/' + near + '/link', { outletId: dose }).expect(200); expect(await status()).toBe('PATCHED');
+    const backup = app.get(BackupService), legacy = await backup.export(tenant);
+    legacy.ports.find(p => p.id === pid)!.status = 'FREE';
+    const restored = await backup.import({ doc: legacy, photos: [], notes: [] });
+    const restoredNode = await db.switch.findFirstOrThrow({ where: { tenantId: restored.tenantId, hostname: node.hostname }, include: { ports: true } });
+    expect(restoredNode.ports.find(p => p.name === node.ports[0].name)!.status).toBe('PATCHED');
+    const phone = (await api('post', '/devices', { name: 'Patched shared phone', type: 'PHONE', outletId: dose }).expect(201)).body.id;
+    const pc = (await api('post', '/devices', { name: 'Patched shared PC', outletId: dose }).expect(201)).body.id;
+    expect(await status()).toBe('ACTIVE');
+    await api('delete', '/devices/' + phone).expect(200); expect(await status()).toBe('ACTIVE');
+    await api('patch', '/ports/' + pid, { patchPanelPortId: null }).expect(200); expect(await status()).toBe('FREE');
+    const intact = await db.patchPanelPort.findUniqueOrThrow({ where: { id: near } }); expect(intact.outletId).toBe(dose);
+    expect((await db.device.findUniqueOrThrow({ where: { id: pc } })).outletId).toBe(dose);
+    await api('delete', '/devices/' + pc).expect(200);
+    await api('patch', '/patchpanels/ports/' + near + '/link', { outletId: null }).expect(200);
+    // Legacy/imported one-way panel links must also propagate outlet changes.
+    await db.patchPanelPort.update({ where: { id: near }, data: { linkedPanelPortId: far } });
+    await db.patchPanelPort.update({ where: { id: far }, data: { outletId: dose } });
+    await api('patch', '/ports/' + pid, { patchPanelPortId: near }).expect(200); expect(await status()).toBe('PATCHED');
+    const remote = (await api('post', '/devices', { name: 'Patched far-end PC', outletId: dose }).expect(201)).body.id;
+    expect(await status()).toBe('ACTIVE');
+    await api('delete', '/devices/' + remote).expect(200); expect(await status()).toBe('PATCHED');
+    await api('delete', '/outlets/' + dose).expect(200); expect(await status()).toBe('PATCHED');
+    await api('delete', '/patchpanels/' + panel.id).expect(200); expect(await status()).toBe('FREE');
+    const peer = (await api('post', '/switches', { hostname: 'Patched status peer ' + suffix, portCount: 1 }).expect(201)).body;
+    await api('patch', '/ports/' + pid + '/direct-link', { targetPortId: peer.ports[0].id }).expect(200); expect(await status()).toBe('UPLINK');
+    await api('patch', '/ports/' + pid + '/direct-link', { targetPortId: null }).expect(200); expect(await status()).toBe('FREE');
+  });
   it('atomically consumes reservations for technicians and rejects mismatched addresses', async () => {
     const reservation = await db.ipReservation.create({ data: { tenantId: tenant, ipAddress: '10.95.0.10' } });
     await api('post', '/devices', { name: 'Wrong IP', reservationId: reservation.id, ipAddress: '10.95.0.11' }, technician).expect(409);

@@ -2,7 +2,7 @@
 
 export type Role = 'ADMIN' | 'TECHNICIAN' | 'READER';
 export type PortMode = 'ACCESS' | 'TRUNK';
-export type PortStatus = 'ACTIVE' | 'FREE' | 'RESERVED' | 'ERROR' | 'UPLINK';
+export type PortStatus = 'ACTIVE' | 'FREE' | 'PATCHED' | 'RESERVED' | 'ERROR' | 'UPLINK';
 export type PortMedium = 'COPPER' | 'SFP';
 export type DeviceType =
   'PC' | 'NOTEBOOK' | 'PRINTER' | 'PHONE' | 'ACCESS_POINT' | 'CAMERA' | 'SERVER' | 'NAS' | 'IOT' | 'OTHER';

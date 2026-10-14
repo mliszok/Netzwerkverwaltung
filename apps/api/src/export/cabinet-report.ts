@@ -53,7 +53,7 @@ export const cabinetSwitchSelect = {
 } satisfies Prisma.SwitchSelect;
 
 export type CabinetSwitch = Prisma.SwitchGetPayload<{ select: typeof cabinetSwitchSelect }>;
-export type CabinetState = 'Belegt' | 'Frei' | 'Reserviert' | 'Prüfen' | 'Uplink' | 'Fehler';
+export type CabinetState = 'Belegt' | 'Gepatcht' | 'Frei' | 'Reserviert' | 'Prüfen' | 'Uplink' | 'Fehler';
 export interface CabinetRow {
   port: string;
   patch: string;
@@ -101,7 +101,7 @@ export function buildCabinetReport(sw: CabinetSwitch, createdAt = new Date()): C
     const outlet = panel?.outlet ?? remote?.outlet;
     const peer = p.linkedPort ?? p.linkedFrom ?? remote?.switchPort;
     const connected = Boolean(panel || peer || p.device);
-    const missing = (!connected && !['FREE', 'RESERVED'].includes(p.status)) || Boolean(panel && !outlet && !peer);
+    const missing = (!connected && !['FREE', 'RESERVED'].includes(p.status)) || Boolean(panel && !outlet && !peer && p.status !== 'PATCHED');
     const conflict = p.status === 'FREE' && connected;
     const state: CabinetState =
       p.status === 'ERROR'
@@ -112,6 +112,8 @@ export function buildCabinetReport(sw: CabinetSwitch, createdAt = new Date()): C
             ? 'Reserviert'
             : peer || p.status === 'UPLINK'
               ? 'Uplink'
+              : p.status === 'PATCHED'
+                ? 'Gepatcht'
               : connected
                 ? 'Belegt'
                 : 'Frei';
@@ -119,6 +121,7 @@ export function buildCabinetReport(sw: CabinetSwitch, createdAt = new Date()): C
       ...(peer ? [peer.switch.hostname + ' / ' + peer.name] : []),
       ...(p.device ? [p.device.name] : []),
       ...(outlet?.devices.map((d) => d.name) ?? []),
+      ...(p.status === 'PATCHED' ? ['Ohne Endgerät'] : []),
       ...(p.description ? ['Notiz: ' + p.description] : []),
       ...(missing ? ['Zuordnung vor Ort prüfen'] : []),
       ...(conflict ? ['Status Frei trotz dokumentierter Verbindung'] : []),
