@@ -495,14 +495,51 @@ nutzen:
   auf einen Einbau öffnet dessen Detailseite.
 - **Rack-Gerät hinzufügen** legt sonstige Geräte an; Kategorien lassen sich im
   selben Dialog verwalten.
-- Ein **Foto** des Racks kann hochgeladen und vergrößert werden (nicht Teil
-  des Mandanten-Backups).
+- **Rack-Fotos** lassen sich hochladen und vergrößern. Jedes neue Foto wird
+  als eigene Version gespeichert; die **Fotohistorie** enthält ältere Bilder,
+  Upload-Zeitpunkt, Benutzer, Kommentare und Prüfnachweise. Fotos und Historie
+  sind Teil des Mandanten-Backups.
 - Beim Anlegen von Netzwerkknoten und Patchfeldern schlägt das Positionsfeld
   die **freien HE** des Racks vor.
 
 Racks werden im Bereich **Racks** angelegt (Name, Höheneinheiten, Raum – der
 Raum lässt sich dort direkt anlegen). „Aus Rack entfernen" auf der Patchfeld-
 bzw. Netzwerkknoten-Seite löst den Einbau, ohne ihn zu löschen.
+
+Beim Foto-Upload ist **Aufgenommen am** optional. Das tatsächliche Aufnahmedatum
+ist vom automatisch gespeicherten Upload-Zeitpunkt getrennt. Ohne ausdrückliche
+Bestätigung **„Foto zeigt den aktuellen Rack-Aufbau“** bleibt die Aktualität
+ungeprüft. Bestehende Fotos erhalten kein erfundenes Aufnahmedatum.
+Bei bekanntem Aufnahmedatum werden bereits dokumentierte Änderungen danach
+berücksichtigt. Ohne Aufnahmedatum lassen sich Änderungen nach dem Upload
+erkennen; auch ein ungeprüftes Foto erhält dann den Aktualisierungshinweis.
+
+**„Foto aktualisieren“** erscheint, wenn nach der letzten Bestätigung relevante
+Änderungen dokumentiert wurden: Einbau, Ausbau, Gerätewechsel, Position oder
+Bauhöhe, Portanzahl/-medium sowie Verkabelung an Switches und Patchfeldern.
+USV, KVM und andere Rack-Geräte werden ebenfalls berücksichtigt. Beim Wechsel
+zwischen Racks sind beide betroffen. Reine IP-, VLAN-, Firmware-, Beschreibungs-
+oder SNMP-Änderungen sowie automatisch erkannte Statusänderungen lösen keinen
+Hinweis aus. **„Änderungen ansehen“** zeigt die Gründe mit Zeitpunkten und
+vorherigen/neuen Werten.
+
+Mit **„Foto geprüft“** kann ein Techniker nach Sichtprüfung bestätigen, dass
+das vorhandene Foto weiterhin zum Aufbau und zur Verkabelung passt. Benutzer,
+Zeitpunkt und optionale Prüfnotiz bleiben in der Fotohistorie erhalten; das
+Aufnahmedatum ändert sich nicht. Wurde das Rack inzwischen verändert, wird
+eine Bestätigung des alten Stands abgelehnt.
+
+In der Rack-Liste zeigt **„Fotos aktualisieren / prüfen“** veraltete und ungeprüfte
+Fotos. Der Filter bleibt erhalten und kann in einer Ansicht gespeichert werden.
+**„Aktuelles Foto entfernen“** nimmt ein Foto aus der Rack-Ansicht; ältere Bilder
+und Prüfnachweise bleiben in der Fotohistorie verfügbar. Leser können Fotos und
+Historie ansehen, aber weder hochladen noch prüfen oder entfernen.
+
+Die Erkennung berücksichtigt dokumentierte Änderungen. Tatsächliche Umbauten,
+die nicht in der Anwendung erfasst wurden, kann sie nicht erkennen. Alte
+Backup-Archive bleiben importierbar; daraus wiederhergestellte Fotos ohne
+Prüfnachweis gelten als ungeprüft. Das neue ZIP-Format sichert alle Fotoversionen,
+Aufnahme-/Upload-Zeitpunkte, Prüfnachweise und Rack-Änderungen.
 
 ---
 

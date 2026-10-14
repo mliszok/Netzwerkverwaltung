@@ -78,6 +78,10 @@ describe('buildBackupArchive / readBackupFile', () => {
 });
 
 describe('readBackupFile – Abwehr praeparierter Archive', () => {
+  it('rejects missing version files and missing photo-history metadata', () => {
+    expect(() => buildBackupArchive({ ...dokument, rackPhotos: [{ id: 1, rackId: 7 }] }, [])).toThrow(BadRequestException);
+    expect(() => readBackupFile(archivMit({ 'photos/rack-7-photo-1.png': png() }))).toThrow(BadRequestException);
+  });
   it('ignoriert Pfadwechsel (..) und absolute Pfade', () => {
     const archiv = archivMit({
       '../rack-7.png': png(),

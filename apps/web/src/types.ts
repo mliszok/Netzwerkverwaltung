@@ -181,8 +181,36 @@ export interface Rack {
   patchPanels?: PatchPanel[];
   rackDevices?: RackDevice[];
   // Nur Metadaten (Bilddaten werden separat über /racks/:id/photo geladen).
-  photo?: { updatedAt: string } | null;
+  photoRevision?: number;
+  photoChanges?: { createdAt: string }[];
+  activePhotoId?: number | null;
+  photo?: RackPhoto | null;
   _count?: { switches: number; patchPanels: number };
+}
+
+export interface RackPhoto {
+  id: number;
+  updatedAt: string;
+  uploadedAt: string;
+  capturedAt?: string | null;
+  uploadedByName?: string | null;
+  comment?: string | null;
+  baselineRevision?: number | null;
+  checkedRevision?: number | null;
+  checkedAt?: string | null;
+  checkedByName?: string | null;
+  checks?: { id: number; revision: number; checkedAt: string; checkedByName?: string | null; note?: string | null }[];
+}
+export interface RackPhotoChange {
+  id: number;
+  revision: number;
+  objectType: string;
+  objectId: number;
+  objectName: string;
+  action: string;
+  oldValue?: Record<string, unknown> | null;
+  newValue?: Record<string, unknown> | null;
+  createdAt: string;
 }
 
 export interface RackDeviceCategory {

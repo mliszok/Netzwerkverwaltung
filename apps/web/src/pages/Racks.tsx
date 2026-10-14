@@ -6,6 +6,8 @@ import {
   Card,
   CardContent,
   Chip,
+  FormControlLabel,
+  Switch,
   IconButton,
   Stack,
   TableBody,
@@ -43,7 +45,8 @@ import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
 import { RoomPicker } from '../components/RoomPicker';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
-import { SavedViews, viewId, viewText } from '../components/SavedViews';
+import { SavedViews, viewFlag, viewId, viewText } from '../components/SavedViews';
+import { rackPhotoStatus } from '../lib/rackPhoto';
 import type { Rack } from '../types';
 
 const rackLabel = (r: Rack): QrLabel => ({
@@ -83,6 +86,7 @@ export function Racks() {
   const { siteId, setSiteId } = useSiteFilter('nv_filter_racks');
   const [search, setSearch] = usePersistentState<string>('nv_search_racks', '');
   const deferredSearch = useDeferredValue(search);
+  const [photoActionOnly, setPhotoActionOnly] = usePersistentState('nv_filter_rack_photos', false);
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
 
   const crud = useCrudDialog<Rack, RackForm>({
@@ -130,9 +134,10 @@ export function Racks() {
       (q.data ?? []).filter(
         (r) =>
           (!r.room || matchesSite(r.room, siteId)) &&
+          (!photoActionOnly || ['stale', 'unverified'].includes(rackPhotoStatus(r))) &&
           matchesSearch(deferredSearch, [r.name, r.description, r.room?.name, r.room ? roomLabel(r.room) : null]),
       ),
-    [q.data, siteId, deferredSearch],
+    [q.data, siteId, deferredSearch, photoActionOnly],
   );
   const groups = useMemo(() => groupBySiteThenFloor(filtered, (r) => r.room), [filtered]);
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
@@ -140,12 +145,13 @@ export function Racks() {
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_racks', {
     defaultOpen: shouldStartExpanded(groups.length, filtered.length),
   });
-  const filterActive = siteId != null || deferredSearch.trim() !== '';
+  const filterActive = siteId != null || deferredSearch.trim() !== '' || photoActionOnly;
 
   const colSpan = 6;
 
   // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
   const activeFilters: ActiveFilter[] = [];
+  if (photoActionOnly) activeFilters.push({ key: 'photos', label: 'Fotos aktualisieren / prüfen', onClear: () => setPhotoActionOnly(false) });
   if (siteId != null) {
     activeFilters.push({
       key: 'site',
@@ -204,9 +210,10 @@ export function Racks() {
         filters={
           <>
             <LocationFilter siteId={siteId} onChange={setSiteId} />
+            <FormControlLabel control={<Switch checked={photoActionOnly} onChange={e => setPhotoActionOnly(e.target.checked)} />} label="Fotos aktualisieren / prüfen" />
             <SavedViews
               scope="racks"
-              fields={{ site: viewId(siteId, setSiteId), search: viewText(search, setSearch) }}
+              fields={{ site: viewId(siteId, setSiteId), search: viewText(search, setSearch), photoActionOnly: viewFlag(photoActionOnly, setPhotoActionOnly) }}
             />
           </>
         }
@@ -237,6 +244,7 @@ export function Racks() {
                   onResetFilter={() => {
                     setSiteId(null);
                     setSearch('');
+                    setPhotoActionOnly(false);
                   }}
                 />
               ) : (
@@ -285,6 +293,10 @@ export function Racks() {
                                       <EntityLink to={`/racks/${r.id}`} fontWeight={600}>
                                         {r.name}
                                       </EntityLink>
+                                      <Box sx={{ mt: 0.5 }}>
+                                        {rackPhotoStatus(r) === 'stale' && <Chip size="small" color="warning" label="Foto aktualisieren" />}
+                                        {rackPhotoStatus(r) === 'unverified' && <Chip size="small" color="info" label="Foto ungeprüft" />}
+                                      </Box>
                                     </TableCell>
                                     <TableCell>
                                       {r.room ? <EntityLink to={`/rooms/${r.room.id}`}>{r.room.name}</EntityLink> : '-'}

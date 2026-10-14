@@ -14,6 +14,7 @@ export const queryScope = {
     const area = path.split('/').filter(Boolean)[0];
     if (!area || ['auth', 'saved-views', 'system', 'audit'].includes(area)) return;
     const derived = new Set(['documentation', 'documentation-history', 'documentation-worklist', 'dashboard', 'consistency', 'audit', 'history', 'search', 'resources', 'workflows', 'notifications']);
+    ['rack-photo-history', 'rack-photo-changes'].forEach(key => derived.add(key));
     const connected = new Set(['device', 'devices', 'outlet', 'outlets', 'ports', 'switch', 'switches', 'patchpanel', 'patchpanels', 'rack', 'racks', 'room', 'rooms', 'floor-plans', 'subnet', 'subnets', 'ip-reservations', 'ipam-lookup', 'vlan', 'vlans', 'patchplan', 'patchplans', 'topology-links', 'topology-drift']);
     const topology = new Set(['topology-scans', 'topology-scan', 'switch-snmp', 'snmp-default']);
     ['equipment', 'equipment-types', 'equipment-references', 'equipment-endpoints'].forEach(key => connected.add(key));

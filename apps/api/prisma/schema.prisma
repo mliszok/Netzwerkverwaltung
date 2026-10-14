@@ -201,7 +201,11 @@ model Rack {
   switches    Switch[]
   patchPanels PatchPanel[]
   rackDevices RackDevice[]
-  photo       RackPhoto?
+  photoRevision Int @default(0)
+  activePhotoId Int? @unique
+  photo RackPhoto? @relation("ActiveRackPhoto", fields: [activePhotoId], references: [id], onDelete: SetNull)
+  photos RackPhoto[] @relation("RackPhotoHistory")
+  photoChanges RackPhotoChange[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -209,16 +213,57 @@ model Rack {
   @@index([roomId])
 }
 
-// Optionales Foto eines Racks (in der DB als Bytea abgelegt, 1:1 zum Rack).
+// Fotoversionen eines Racks (in der DB als Bytea abgelegt).
 // Bewusst eigene Tabelle, damit die Bilddaten nicht bei jeder Rack-Abfrage
 // mitgeladen werden. Mandantentrennung erfolgt ueber das verknuepfte Rack.
 model RackPhoto {
   id        Int      @id @default(autoincrement())
-  rack      Rack     @relation(fields: [rackId], references: [id], onDelete: Cascade)
-  rackId    Int      @unique
+  rack      Rack     @relation("RackPhotoHistory", fields: [rackId], references: [id], onDelete: Cascade)
+  rackId    Int
+  activeFor Rack? @relation("ActiveRackPhoto")
   mimeType  String
   data      Bytes
   updatedAt DateTime @updatedAt
+  uploadedAt DateTime @default(now())
+  capturedAt DateTime?
+  uploadedByName String?
+  comment String?
+  baselineRevision Int?
+  checkedRevision Int?
+  checkedAt DateTime?
+  checkedByName String?
+  checks RackPhotoCheck[]
+
+  @@index([rackId, id])
+}
+
+model RackPhotoCheck {
+  id Int @id @default(autoincrement())
+  photo RackPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  photoId Int
+  revision Int
+  checkedAt DateTime @default(now())
+  checkedByName String?
+  note String?
+
+  @@index([photoId, id])
+}
+
+model RackPhotoChange {
+  id Int @id @default(autoincrement())
+  rack Rack @relation(fields: [rackId], references: [id], onDelete: Cascade)
+  rackId Int
+  revision Int
+  objectType String
+  objectId Int
+  objectName String
+  action String
+  oldValue Json?
+  newValue Json?
+  createdAt DateTime @default(now())
+
+  @@unique([rackId, revision])
+  @@index([rackId, id])
 }
 
 // ---------------------------------------------------------------------------

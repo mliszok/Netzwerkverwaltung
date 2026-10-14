@@ -32,6 +32,7 @@ export const MAX_UNPACKED_BYTES = 128 * 1024 * 1024;
 /** Ein Rack-Foto im Archiv; `rackId` ist die ID AUS DEM BACKUP, nicht die spaetere. */
 export interface BackupPhoto {
   rackId: number;
+  photoId?: number;
   mimeType: DetectedImageType;
   /** Eigener ArrayBuffer – Prisma 7 verlangt fuer `Bytes` genau diese Form. */
   data: Uint8Array<ArrayBuffer>;
@@ -56,7 +57,7 @@ const EXTENSION: Record<DetectedImageType, string> = {
 // Erlaubte Eintragsnamen fuer Fotos. Bewusst eng: nur `photos/rack-<zahl>.<ext>`,
 // damit weder absolute Pfade (`/etc/…`, `C:\…`) noch Verzeichniswechsel (`..`)
 // oder Unterverzeichnisse durchkommen.
-const PHOTO_ENTRY = /^photos\/rack-(\d+)\.[a-z0-9]{1,5}$/;
+const PHOTO_ENTRY = /^photos\/rack-(\d+)(?:-photo-(\d+))?\.[a-z0-9]{1,5}$/;
 const PLAN_ENTRY = /^plans\/plan-\d+-(original|preview)\.bin$/;
 
 // ZIP-Signatur "PK\x03\x04" am Dateianfang; alles andere behandeln wir als JSON.
@@ -68,8 +69,8 @@ export function toImageType(mimeType: string): DetectedImageType | null {
 }
 
 /** Dateiname eines Fotos im Archiv. */
-export function photoEntryName(rackId: number, mimeType: DetectedImageType): string {
-  return `${PHOTO_DIR}rack-${rackId}.${EXTENSION[mimeType]}`;
+export function photoEntryName(rackId: number, mimeType: DetectedImageType, photoId?: number): string {
+  return `${PHOTO_DIR}rack-${rackId}${photoId == null ? '' : '-photo-' + photoId}.${EXTENSION[mimeType]}`;
 }
 
 /** Erkennt an der Signatur, ob die hochgeladene Datei ein ZIP-Archiv ist. */
@@ -98,7 +99,7 @@ export function buildBackupArchive(doc: unknown, photos: BackupPhoto[]): Buffer 
   if (json.length > MAX_JSON_BYTES) throw new BadRequestException('Die Sicherungsmetadaten überschreiten 16 MB. Bitte eine Vollsicherung verwenden.');
   entries[BACKUP_JSON_ENTRY] = json;
   for (const p of photos) {
-    entries[photoEntryName(p.rackId, p.mimeType)] = [p.data, { level: 0 }];
+    entries[photoEntryName(p.rackId, p.mimeType, p.photoId)] = [p.data, { level: 0 }];
   }
   const archive = Buffer.from(zipSync(entries, { level: 6 }));
   if (archive.length > MAX_ARCHIVE_BYTES) throw new BadRequestException('Die Sicherung überschreitet 64 MB. Bitte eine Vollsicherung verwenden.');
@@ -151,10 +152,20 @@ export function readBackupFile(buf: Buffer): ReadBackupResult {
       notes.push(`„${name}" übersprungen: kein unterstütztes Bild (PNG, JPEG, GIF, WEBP, BMP).`);
       continue;
     }
-    photos.push({ rackId, mimeType, data });
+    photos.push({ rackId, ...(match[2] ? { photoId: Number(match[2]) } : {}), mimeType, data });
   }
 
   const doc = parseJson(Buffer.from(json));
+  if (photos.some(p => p.photoId != null) && (!doc || typeof doc !== 'object' || !('rackPhotos' in doc) || !Array.isArray(doc.rackPhotos))) throw new BadRequestException('Die Metadaten der Fotohistorie fehlen.');
+  // A versioned photo must be present exactly once and belong to its declared
+  // rack. Reject partial history imports rather than silently dropping proof.
+  if (doc && typeof doc === 'object' && 'rackPhotos' in doc && Array.isArray(doc.rackPhotos)) {
+    const metadata = doc.rackPhotos as { id?: unknown; rackId?: unknown }[];
+    for (const item of metadata) {
+      if (!item || photos.filter(p => p.photoId === item.id && p.rackId === item.rackId).length !== 1) throw new BadRequestException('Eine Fotoversion fehlt oder ist doppelt vorhanden. Es wird nichts importiert.');
+    }
+    if (photos.some(p => p.photoId != null && !metadata.some(item => item?.id === p.photoId && item.rackId === p.rackId))) throw new BadRequestException('Eine Fotoversion hat keine passenden Metadaten.');
+  }
   if (doc && typeof doc === 'object' && 'floorPlans' in doc && Array.isArray(doc.floorPlans)) {
     for (const plan of doc.floorPlans) {
       if (!plan || typeof plan !== 'object') continue;

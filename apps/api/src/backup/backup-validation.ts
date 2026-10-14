@@ -21,7 +21,7 @@ import { connectionError, endpointErrors } from '../equipment/endpoints';
 // Jetzt: 400 mit Pfadangabe (z.B. `outlets[3].roomId`) und ohne DB-Zugriff.
 
 /** Schema-Version des JSON-Backups. */
-export const SUPPORTED_BACKUP_VERSION = 2;
+export const SUPPORTED_BACKUP_VERSION = 3;
 
 export interface BackupIssue {
   path: string;
@@ -35,6 +35,7 @@ export const BACKUP_LISTS = [
   'floors',
   'rooms',
   'racks',
+  'rackPhotos', 'rackPhotoChecks', 'rackPhotoChanges',
   'rackDeviceCategories',
   'rackDevices',
   'vlans',
@@ -87,6 +88,9 @@ interface ListSpec {
 }
 
 const SPECS: ListSpec[] = [
+  { key: 'rackPhotos', label: 'Rack-Fotoversion', referenced: true, refs: { rackId: { list: 'racks', required: true } }, optionalInts: ['checkedRevision', 'baselineRevision'], dates: ['uploadedAt', 'capturedAt', 'checkedAt'], optionalStrings: ['uploadedByName', 'checkedByName', 'comment'] },
+  { key: 'rackPhotoChecks', label: 'Rack-Fotoprüfung', refs: { photoId: { list: 'rackPhotos', required: true } }, ints: ['revision'], dates: ['checkedAt'], optionalStrings: ['checkedByName', 'note'] },
+  { key: 'rackPhotoChanges', label: 'Rack-Fotoänderung', refs: { rackId: { list: 'racks', required: true } }, ints: ['revision', 'objectId'], strings: ['objectType', 'objectName', 'action'], dates: ['createdAt'], enums: { action: ['INSERT', 'UPDATE', 'DELETE'], objectType: ['Rack', 'Switch', 'RackDevice', 'PatchPanel', 'Port', 'PatchPanelPort', 'Device', 'EquipmentConnection'] }, unique: [['rackId', 'revision']] },
   { key: 'equipmentTypes', label: 'Gerätetyp', referenced: true, strings: ['key', 'name', 'icon', 'color', 'target'], unique: [['key']] },
   { key: 'equipmentProfiles', label: 'Geräteprofil', referenced: true, refs: { typeId: { list: 'equipmentTypes', required: true }, switchId: { list: 'switches' }, rackDeviceId: { list: 'rackDevices' }, deviceId: { list: 'devices' }, roomId: { list: 'rooms' } }, unique: [['switchId'], ['rackDeviceId'], ['deviceId']] },
   { key: 'equipmentEndpoints', label: 'Geräteanschluss', referenced: true, strings: ['name', 'category', 'connector', 'direction'], optionalStrings: ['role', 'sourceField'], optionalInts: ['sourceIndex'], refs: { profileId: { list: 'equipmentProfiles', required: true }, portId: { list: 'ports' } }, unique: [['profileId', 'name'], ['portId'], ['profileId', 'sourceField', 'sourceIndex']] },
@@ -137,9 +141,9 @@ const SPECS: ListSpec[] = [
     label: 'Rack',
     referenced: true,
     strings: ['name'],
-    optionalInts: ['heightUnits'],
+    optionalInts: ['heightUnits', 'photoRevision'],
     optionalStrings: ['description'],
-    refs: { roomId: { list: 'rooms' } },
+    refs: { roomId: { list: 'rooms' }, activePhotoId: { list: 'rackPhotos' } },
   },
   {
     key: 'rackDeviceCategories',
@@ -323,7 +327,7 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
     c.add('sites', 'Ungültige Backup-Datei (keine „sites"-Liste gefunden).');
     return c.issues;
   }
-  if (doc.version !== undefined && ![1, SUPPORTED_BACKUP_VERSION].includes(Number(doc.version))) {
+  if (doc.version !== undefined && ![1, 2, SUPPORTED_BACKUP_VERSION].includes(Number(doc.version))) {
     c.add(
       'version',
       `Nicht unterstützte Backup-Version ${String(doc.version)} (erwartet ${SUPPORTED_BACKUP_VERSION}).`,
@@ -384,6 +388,18 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
       const p = (field: string) => `${spec.key}[${i}].${field}`;
       for (const f of spec.strings ?? []) {
         if (!isNonEmptyString(row[f])) c.add(p(f), 'Pflichtfeld fehlt oder ist kein Text.');
+      }
+      if (spec.key === 'racks' && row.activePhotoId != null) {
+        const photo = lists.get('rackPhotos')?.find(p => p.id === row.activePhotoId);
+        if (photo?.rackId !== row.id) c.add(p('activePhotoId'), 'Aktuelles Foto gehört nicht zu diesem Rack.');
+      }
+      if (['rackPhotos', 'rackPhotoChecks', 'rackPhotoChanges'].includes(spec.key)) {
+        const photo = spec.key === 'rackPhotoChecks' ? lists.get('rackPhotos')?.find(p => p.id === row.photoId) : row;
+        const rack = lists.get('racks')?.find(r => r.id === photo?.rackId);
+        const revision = row[spec.key === 'rackPhotos' ? 'checkedRevision' : 'revision'];
+        if (revision != null && (!isInt(revision) || Number(revision) < 0 || Number(revision) > Number(rack?.photoRevision ?? 0))) c.add(p('revision'), 'Fotostand liegt außerhalb der Rack-Historie.');
+        if (spec.key === 'rackPhotos' && row.baselineRevision != null && (!isInt(row.baselineRevision) || Number(row.baselineRevision) < 0 || Number(row.baselineRevision) > Number(rack?.photoRevision ?? 0))) c.add(p('baselineRevision'), 'Fotostand liegt außerhalb der Rack-Historie.');
+        for (const field of ['oldValue', 'newValue']) if (row[field] != null && (!isRec(row[field]) || JSON.stringify(row[field]).length > 16000)) c.add(p(field), 'Ungültige Änderungsdaten.');
       }
       if (['savedViews', 'walkthroughDrafts'].includes(spec.key) && (!isRec(row.state) || Buffer.byteLength(JSON.stringify(row.state)) > (spec.key === 'savedViews' ? 8192 : 262144))) c.add(p('state'), 'Ungültiger oder zu großer Zustand.');
       if (spec.key === 'documentationRecords' && typeof row.kind === 'string') {

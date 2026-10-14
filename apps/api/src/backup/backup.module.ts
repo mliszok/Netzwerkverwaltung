@@ -31,6 +31,7 @@ import { checkViewState, isSavedViewScope, normalizeViewName } from '../saved-vi
 import { MetricsService } from '../common/metrics/metrics.service';
 import { SUPPORTED_BACKUP_VERSION, validateBackupDocument, type BackupIssue } from './backup-validation';
 import { referenceValues } from '../equipment/validation';
+import { rackPhotoMetadata } from '../racks/racks.module';
 import type { EquipmentField } from '../equipment/catalog';
 import {
   buildBackupArchive,
@@ -75,6 +76,7 @@ const COUNT_KEYS = [
   'floors',
   'rooms',
   'racks',
+  'rackPhotos', 'rackPhotoChecks', 'rackPhotoChanges',
   'vlans',
   'subnets',
   'switches',
@@ -164,6 +166,7 @@ export class BackupService {
       floorPlans,
       floorPlanAreas,
       equipmentTypes, equipmentProfiles, equipmentEndpoints, equipmentConnections,
+      rackPhotos, rackPhotoChecks, rackPhotoChanges,
     ] = await Promise.all([
       db.site.findMany({ where: { tenantId } }),
       db.building.findMany({ where: { tenantId } }),
@@ -198,12 +201,16 @@ export class BackupService {
       db.equipmentProfile.findMany({ where: { tenantId } }),
       db.equipmentEndpoint.findMany({ where: { tenantId } }),
       db.equipmentConnection.findMany({ where: { tenantId } }),
+      db.rackPhoto.findMany({ where: { rack: { tenantId } }, select: { ...rackPhotoMetadata, rackId: true } }),
+      db.rackPhotoCheck.findMany({ where: { photo: { rack: { tenantId } } } }),
+      db.rackPhotoChange.findMany({ where: { rack: { tenantId } } }),
     ]);
 
     const current: Record<string, Set<number>> = { room: new Set(rooms.map(x => x.id)), rack: new Set(racks.map(x => x.id)), switch: new Set(switches.map(x => x.id)), device: new Set(devices.map(x => x.id)), outlet: new Set(outlets.map(x => x.id)), patchpanel: new Set(patchPanels.map(x => x.id)), port: new Set(ports.map(x => x.id)), panelport: new Set(patchPanelPorts.map(x => x.id)), tenant: new Set([tenantId]) };
     current.rackdevice = new Set(rackDevices.map(x => x.id));
     return {
       version: SUPPORTED_BACKUP_VERSION,
+      rackPhotos, rackPhotoChecks, rackPhotoChanges,
       floorPlans,
       floorPlanAreas,
       equipmentTypes, equipmentProfiles, equipmentEndpoints, equipmentConnections,
@@ -244,7 +251,7 @@ export class BackupService {
   async exportArchive(tenantId: number) {
     const { doc, stored } = await this.prisma.$transaction(async tx => ({
       doc: await this.export(tenantId, tx),
-      stored: await tx.rackPhoto.findMany({ where: { rack: { tenantId } }, select: { rackId: true, mimeType: true, data: true } }),
+      stored: await tx.rackPhoto.findMany({ where: { rack: { tenantId } }, select: { id: true, rackId: true, mimeType: true, data: true } }),
     }), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 });
     const photos: BackupPhoto[] = [];
     for (const p of stored) {
@@ -253,7 +260,7 @@ export class BackupService {
         this.logger.warn(`Rack-Foto ${p.rackId} übersprungen: unbekannter Typ „${p.mimeType}".`);
         continue;
       }
-      photos.push({ rackId: p.rackId, mimeType, data: new Uint8Array(p.data) });
+      photos.push({ rackId: p.rackId, photoId: p.id, mimeType, data: new Uint8Array(p.data) });
     }
     const date = new Date().toISOString().slice(0, 10);
     return {
@@ -275,6 +282,7 @@ export class BackupService {
     if (!Array.isArray(d.sites)) return { valid: false, issues, notes };
     const racks = rackIdsOf(d);
     const assignable = photos.filter((p) => racks.has(p.rackId)).length;
+    if (Array.isArray(d.rackPhotos) && d.rackPhotos.some((meta: Row) => photos.filter(p => p.photoId === meta.id && p.rackId === meta.rackId).length !== 1)) issues.push('rackPhotos: Die Fotohistorie benötigt das vollständige ZIP-Archiv mit allen Bilddateien.');
     const hints = [...notes];
     if (d.documentationRecords?.length) hints.push('Prüfzeitpunkte und Bemerkungen werden erhalten; globale Benutzer-IDs werden nicht übernommen.');
     if (d.savedViews?.length) hints.push('Gespeicherte Ansichten werden dem importierenden Benutzer zugeordnet.');
@@ -313,6 +321,9 @@ export class BackupService {
       });
     }
     const d = doc as Row;
+    if (Array.isArray(d.rackPhotos) && d.rackPhotos.some((meta: Row) => photos.filter(p => p.photoId === meta.id && p.rackId === meta.rackId).length !== 1)) {
+      throw new BadRequestException('Die Fotohistorie benötigt das vollständige ZIP-Archiv mit allen Bilddateien.');
+    }
 
     const baseName = `${d.tenant?.name ?? 'Import'} (Import)`;
     let name = baseName;
@@ -345,6 +356,9 @@ export class BackupService {
 
   /** Eigentlicher Import innerhalb der Transaktion. Reihenfolge = FK-Abhängigkeiten. */
   private async importInto(tx: Prisma.TransactionClient, doc: Row, name: string, photos: BackupPhoto[], ownerId?: number) {
+    // Preserve the backup revision/history instead of creating synthetic
+    // changes for every restored row. Local to this one import transaction.
+    await tx.$executeRaw`SELECT set_config('nv.rack_photo_restore', 'on', true)`;
     const tenant = await tx.tenant.create({
       data: { name, patchPlanningEnabled: !!doc.tenant?.patchPlanningEnabled, topologyScanEnabled: !!doc.tenant?.topologyScanEnabled, topologyScanInterval: doc.tenant?.topologyScanInterval ?? 24 },
     });
@@ -398,6 +412,7 @@ export class BackupService {
           description: r.description ?? null,
           roomId: r.roomId != null ? room[r.roomId] : null,
           tenantId: tid,
+          photoRevision: r.photoRevision ?? 0,
         },
       });
       rack[r.id] = c.id;
@@ -406,19 +421,27 @@ export class BackupService {
     // enthaltene Rack-ID, die hier bereits auf die neu vergebene ID abgebildet
     // ist (`rack`-Map wie bei allen anderen Verweisen). Fotos zu unbekannten
     // Racks werden gezählt und gemeldet, brechen den Import aber nicht ab.
-    // `upsert` statt `create`: ein Archiv könnte zwei Dateien zum selben Rack
-    // enthalten (rackId ist eindeutig), die letzte gewinnt.
+    // Jede Version bekommt eine neue ID; die aktive Version und Prüfnachweise
+    // werden über dieselbe Foto-ID-Abbildung wieder verbunden.
     let photosImported = 0;
+    const photoMap: IdMap = {};
     for (const p of photos) {
       const rackId = rack[p.rackId];
       if (rackId == null) continue;
-      await tx.rackPhoto.upsert({
-        where: { rackId },
-        create: { rackId, mimeType: p.mimeType, data: p.data },
-        update: { mimeType: p.mimeType, data: p.data },
-      });
+      const meta = p.photoId == null ? null : list('rackPhotos').find(item => item.id === p.photoId && item.rackId === p.rackId);
+      const created = await tx.rackPhoto.create({ data: {
+        rackId, mimeType: p.mimeType, data: p.data,
+        uploadedAt: meta?.uploadedAt ?? new Date(), capturedAt: meta?.capturedAt ?? null,
+        uploadedByName: meta?.uploadedByName ?? null, comment: meta?.comment ?? null,
+        baselineRevision: meta ? meta.baselineRevision ?? null : 0,
+        checkedRevision: meta?.checkedRevision ?? null, checkedAt: meta?.checkedAt ?? null, checkedByName: meta?.checkedByName ?? null,
+      } });
+      if (p.photoId != null) photoMap[p.photoId] = created.id;
+      else await tx.rack.update({ where: { id: rackId }, data: { activePhotoId: created.id } });
       photosImported++;
     }
+    for (const r of list('racks')) if (r.activePhotoId != null && photoMap[r.activePhotoId]) await tx.rack.update({ where: { id: rack[r.id] }, data: { activePhotoId: photoMap[r.activePhotoId] } });
+    for (const item of list('rackPhotoChecks')) await tx.rackPhotoCheck.create({ data: { photoId: photoMap[item.photoId], revision: item.revision, checkedAt: item.checkedAt ?? new Date(), checkedByName: item.checkedByName ?? null, note: item.note ?? null } });
     for (const c of list('rackDeviceCategories')) {
       const created = await tx.rackDeviceCategory.create({
         data: { name: c.name, color: c.color ?? '#607d8b', isBuiltin: !!c.isBuiltin, tenantId: tid },
@@ -648,7 +671,7 @@ export class BackupService {
       await tx.floorPlanArea.create({ data: { planId: floorPlan[a.planId], roomId: room[a.roomId], x: a.x, y: a.y, width: a.width, height: a.height } });
     }
     const targets: Record<string, IdMap> = { room, rack, switch: sw, rackdevice: rackDevice, device, outlet, patchpanel: panel, port, panelport: panelPort };
-    const equipmentType: IdMap = {}, equipmentProfile: IdMap = {}, equipmentEndpoint: IdMap = {};
+    const equipmentType: IdMap = {}, equipmentProfile: IdMap = {}, equipmentEndpoint: IdMap = {}, equipmentConnection: IdMap = {};
     for (const t of list('equipmentTypes')) {
       const created = await tx.equipmentTypeDefinition.create({ data: { tenantId: tid, key: t.key, name: t.name, icon: t.icon, color: t.color, target: t.target, builtin: !!t.builtin, archived: !!t.archived, fields: t.fields, capabilities: t.capabilities } });
       equipmentType[t.id] = created.id;
@@ -664,7 +687,18 @@ export class BackupService {
       const created = await tx.equipmentEndpoint.create({ data: { tenantId: tid, profileId: equipmentProfile[e.profileId], name: e.name, category: e.category, connector: e.connector, role: e.role, direction: e.direction, attributes: e.attributes, portId: e.portId != null ? port[e.portId] : null, sourceField: e.sourceField ?? null, sourceIndex: e.sourceIndex ?? null } });
       equipmentEndpoint[e.id] = created.id;
     }
-    for (const c of list('equipmentConnections')) await tx.equipmentConnection.create({ data: { tenantId: tid, aId: equipmentEndpoint[c.aId], bId: equipmentEndpoint[c.bId], cableId: c.cableId ?? null, note: c.note ?? null } });
+    for (const c of list('equipmentConnections')) {
+      const created = await tx.equipmentConnection.create({ data: { tenantId: tid, aId: equipmentEndpoint[c.aId], bId: equipmentEndpoint[c.bId], cableId: c.cableId ?? null, note: c.note ?? null } });
+      equipmentConnection[c.id] = created.id;
+    }
+    const changeObjects: Record<string, IdMap> = { Rack: rack, Switch: sw, PatchPanel: panel, RackDevice: rackDevice, Port: port, PatchPanelPort: panelPort, Device: device, EquipmentConnection: equipmentConnection };
+    const changeRefs: Record<string, IdMap> = { rackId: rack, roomId: room, patchPanelPortId: panelPort, linkedPanelPortId: panelPort, linkedPortId: port, portId: port, outletId: outlet, categoryId: category, aId: equipmentEndpoint, bId: equipmentEndpoint };
+    const remapChange = (value: Row | null): Prisma.InputJsonObject | undefined => value ? Object.fromEntries(Object.entries(value).map(([key, id]) => [key, changeRefs[key] && id != null ? changeRefs[key][Number(id)] ?? -Math.abs(Number(id)) : id])) as Prisma.InputJsonObject : undefined;
+    for (const item of list('rackPhotoChanges')) await tx.rackPhotoChange.create({ data: {
+      rackId: rack[item.rackId], revision: item.revision, objectType: item.objectType,
+      objectId: changeObjects[item.objectType]?.[item.objectId] ?? -Math.abs(item.objectId), objectName: item.objectName,
+      action: item.action, oldValue: remapChange(item.oldValue), newValue: remapChange(item.newValue), createdAt: item.createdAt ?? new Date(),
+    } });
     for (const resource of list('objectResources')) {
       const objectId = resource.kind === 'tenant' ? tid : targets[resource.kind]?.[resource.objectId];
       if (!objectId) continue;

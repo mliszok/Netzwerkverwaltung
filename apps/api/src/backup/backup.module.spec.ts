@@ -20,21 +20,21 @@ const dokument = {
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]);
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x02]);
 
-interface UpsertAufruf {
-  where: { rackId: number };
-  create: { rackId: number; mimeType: string };
+interface FotoAufruf {
+  data: { rackId: number; mimeType: string };
 }
 
 function prismaDoppel() {
-  const fotos: UpsertAufruf[] = [];
+  const fotos: FotoAufruf[] = [];
   let naechsteRackId = 100;
   const tx = {
+    $executeRaw: () => Promise.resolve(1),
     tenant: { create: () => Promise.resolve({ id: 42 }) },
-    rack: { create: () => Promise.resolve({ id: naechsteRackId++ }) },
+    rack: { create: () => Promise.resolve({ id: naechsteRackId++ }), update: () => Promise.resolve({}) },
     rackPhoto: {
-      upsert: (args: UpsertAufruf) => {
+      create: (args: FotoAufruf) => {
         fotos.push(args);
-        return Promise.resolve({});
+        return Promise.resolve({ id: fotos.length });
       },
     },
   };
@@ -61,8 +61,8 @@ describe('BackupService.import – Rack-Fotos', () => {
 
     expect(res.photos).toEqual({ imported: 2, skipped: 0 });
     // Rack 7 -> 100, Rack 8 -> 101 (Reihenfolge der Anlage im Import).
-    expect(fotos.map((f) => f.where.rackId)).toEqual([100, 101]);
-    expect(fotos.map((f) => f.create.mimeType)).toEqual(['image/png', 'image/jpeg']);
+    expect(fotos.map((f) => f.data.rackId)).toEqual([100, 101]);
+    expect(fotos.map((f) => f.data.mimeType)).toEqual(['image/png', 'image/jpeg']);
   });
 
   it('ueberspringt Fotos zu unbekannten Racks, ohne den Import abzubrechen', async () => {

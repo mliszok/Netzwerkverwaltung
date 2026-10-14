@@ -2,6 +2,19 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.64.0",
+      "date": "2026-10-14",
+      "title": "Rack-Fotohistorie und Hinweise auf veraltete Fotos",
+      "added": [
+        "Rack-Fotos behalten ältere Versionen mit getrennten Aufnahme- und Upload-Zeitpunkten, Benutzer, Kommentar und Prüfnachweisen. Die Fotohistorie ist auch für Leser verfügbar.",
+        "Foto aktualisieren zeigt Änderungen an Rack-Aufbau und Verkabelung; die Rack-Liste bietet einen dauerhaften Filter für veraltete oder ungeprüfte Fotos. Foto geprüft bestätigt einen weiterhin passenden Stand mit Benutzer und Zeitpunkt."
+      ],
+      "changed": [
+        "Die Änderungserkennung berücksichtigt Einbau, Ausbau, Positionswechsel, Portanzahl/-medium und Verkabelung einschließlich Mehrfachpatchen, Patchplänen, Importen und beiden Racks bei einem Wechsel. Reine Konfigurations- und automatische Statusänderungen bleiben ausgenommen.",
+        "Mandanten-Backups sichern alle Fotoversionen, Datumsangaben, Prüfnachweise und Rack-Änderungen. Ältere Sicherungen bleiben importierbar; bestehende Fotos erhalten den Status Aktualität ungeprüft."
+      ]
+    },
+    {
       "version": "1.63.0",
       "date": "2026-10-14",
       "title": "Gemeinsam genutzte Datendosen sichtbar machen",

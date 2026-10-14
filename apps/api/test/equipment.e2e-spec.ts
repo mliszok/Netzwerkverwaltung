@@ -253,7 +253,7 @@ describe('Equipment templates and connections', () => {
     const ref = (kvm.values as { kvmComputers: Array<{ computer: { id: number } }> }).kvmComputers[0].computer;
     expect(await db.device.findFirst({ where: { id: ref.id, tenantId: restored.tenantId } })).not.toBeNull();
     expect(ref.id).not.toBe((await call('get', `/equipment/${serverId}`).expect(200)).body.objectId);
-    expect((parsed.doc as { version: number }).version).toBe(2);
+    expect((parsed.doc as { version: number }).version).toBe(3);
   });
   it('checks stale edits, retains removed field values and prevents schema changes in use', async () => {
     const old = (await call('get', `/equipment/${upsId}`).expect(200)).body;

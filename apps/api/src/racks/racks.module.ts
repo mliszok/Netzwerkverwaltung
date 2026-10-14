@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ConflictException,
   Delete,
   Get,
   Header,
@@ -25,6 +26,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
+  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -50,6 +52,24 @@ import {
   type RackPlacement,
 } from './rack-layout';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
+import { CurrentUser, type JwtUser } from '../common/decorators/current-user.decorator';
+
+export const rackPhotoMetadata = {
+  id: true, updatedAt: true, uploadedAt: true, capturedAt: true, uploadedByName: true,
+  comment: true, baselineRevision: true, checkedRevision: true, checkedAt: true, checkedByName: true,
+} satisfies Prisma.RackPhotoSelect;
+
+class UploadPhotoDto {
+  @IsOptional() @IsDateString() capturedAt?: string;
+  @IsOptional() @IsString() @MaxLength(1000) comment?: string;
+  @IsOptional() @IsIn(['true', 'false']) current?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) expectedRevision?: number;
+}
+class CheckPhotoDto {
+  @IsInt() @Min(1) photoId!: number;
+  @IsInt() @Min(0) expectedRevision!: number;
+  @IsOptional() @IsString() @MaxLength(1000) note?: string;
+}
 
 // Maximale Bildgroesse fuer Rack-Fotos (auch hart im FileInterceptor begrenzt).
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -104,6 +124,8 @@ export class RacksService {
       include: {
         ...roomWithChainInclude,
         _count: { select: { switches: true, patchPanels: true } },
+        photo: { select: rackPhotoMetadata },
+        photoChanges: { orderBy: { revision: 'desc' }, take: 1, select: { createdAt: true } },
       },
     });
   }
@@ -117,7 +139,8 @@ export class RacksService {
         patchPanels: { orderBy: { rackPosition: 'asc' } },
         rackDevices: { orderBy: { rackPosition: 'asc' }, include: { category: true, equipmentProfile: { select: { id: true } } } },
         // Nur Metadaten (keine Bilddaten) – signalisiert dem Frontend, ob ein Foto da ist.
-        photo: { select: { updatedAt: true } },
+        photo: { select: rackPhotoMetadata },
+        photoChanges: { orderBy: { revision: 'desc' }, take: 1, select: { createdAt: true } },
       },
     });
     if (!rack) throw new NotFoundException('Rack nicht gefunden');
@@ -179,7 +202,7 @@ export class RacksService {
   }
 
   /** Speichert/ersetzt das Rack-Foto (als Bytea in der DB). */
-  async setPhoto(id: number, file?: UploadedImage) {
+  async setPhoto(id: number, file?: UploadedImage, dto: UploadPhotoDto = {}, userId?: number) {
     await this.own(id); // Mandanten-/Existenzpruefung
     if (!file) throw new BadRequestException('Keine Datei empfangen.');
     // Echte Bildtyp-Pruefung anhand der Datei-Signatur (Magic Bytes) – der
@@ -190,10 +213,28 @@ export class RacksService {
     }
     // Prisma 7 erwartet ein Uint8Array (mit eigenem ArrayBuffer) fuer Bytes.
     const data = new Uint8Array(file.buffer);
-    await this.prisma.rackPhoto.upsert({
-      where: { rackId: id },
-      create: { rackId: id, mimeType: detected, data },
-      update: { mimeType: detected, data },
+    const capturedAt = dto.capturedAt ? new Date(dto.capturedAt) : null;
+    if (capturedAt && capturedAt.getTime() > Date.now()) throw new BadRequestException('Das Aufnahmedatum darf nicht in der Zukunft liegen.');
+    const author = userId ? await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true } }) : null;
+    await this.prisma.$transaction(async tx => {
+      // Serialize against physical revisions, replacing the active photo and
+      // checking it. A changed rack cannot be silently confirmed after upload.
+      const [rack] = await tx.$queryRaw<{ photoRevision: number }[]>`SELECT "photoRevision" FROM "Rack" WHERE id = ${id} FOR UPDATE`;
+      if (!rack) throw new NotFoundException('Rack nicht gefunden');
+      const confirmed = dto.current === 'true';
+      if (confirmed && dto.expectedRevision !== rack.photoRevision) throw new ConflictException('Der Rack-Aufbau wurde inzwischen geändert. Bitte neu laden und das Foto erneut prüfen.');
+      const now = new Date();
+      // If the capture date is known, include documented changes after that
+      // date. Otherwise we can only establish changes after this upload.
+      const baselineRevision = capturedAt ? (await tx.rackPhotoChange.findFirst({ where: { rackId: id, createdAt: { lte: capturedAt } }, orderBy: { revision: 'desc' }, select: { revision: true } }))?.revision ?? 0 : rack.photoRevision;
+      const photo = await tx.rackPhoto.create({ data: {
+        rackId: id, mimeType: detected, data, capturedAt, uploadedByName: author?.name ?? null,
+        comment: dto.comment?.trim() || null,
+        baselineRevision,
+        ...(confirmed ? { checkedRevision: rack.photoRevision, checkedAt: now, checkedByName: author?.name ?? null } : {}),
+      } });
+      if (confirmed) await tx.rackPhotoCheck.create({ data: { photoId: photo.id, revision: rack.photoRevision, checkedAt: now, checkedByName: author?.name ?? null, note: 'Beim Upload als aktueller Rack-Aufbau bestätigt.' } });
+      await tx.rack.update({ where: { id }, data: { activePhotoId: photo.id } });
     });
     return { ok: true };
   }
@@ -201,15 +242,50 @@ export class RacksService {
   /** Liefert die Bilddaten (oder 404, wenn kein Foto hinterlegt ist). */
   async getPhoto(id: number) {
     await this.own(id);
-    const photo = await this.prisma.rackPhoto.findUnique({ where: { rackId: id } });
+    const rack = await this.own(id);
+    const photo = rack.activePhotoId == null ? null : await this.prisma.rackPhoto.findFirst({ where: { id: rack.activePhotoId, rackId: id } });
     if (!photo) throw new NotFoundException('Kein Foto vorhanden');
     return photo;
   }
 
   async deletePhoto(id: number) {
     await this.own(id);
-    await this.prisma.rackPhoto.deleteMany({ where: { rackId: id } });
+    // Removing the displayed photo preserves the previous documentation.
+    await this.prisma.rack.update({ where: { id }, data: { activePhotoId: null } });
     return { ok: true };
+  }
+
+  async photoHistory(id: number, beforeId?: number) {
+    await this.own(id);
+    return this.prisma.rackPhoto.findMany({
+      where: { rackId: id, id: beforeId ? { lt: beforeId } : undefined }, orderBy: { id: 'desc' }, take: 25,
+      select: { ...rackPhotoMetadata, checks: { orderBy: { id: 'desc' }, select: { id: true, revision: true, checkedAt: true, checkedByName: true, note: true } } },
+    });
+  }
+
+  async archivedPhoto(id: number, photoId: number) {
+    await this.own(id);
+    const photo = await this.prisma.rackPhoto.findFirst({ where: { id: photoId, rackId: id } });
+    if (!photo) throw new NotFoundException('Foto nicht gefunden');
+    return photo;
+  }
+
+  async photoChanges(id: number, afterRevision = 0, beforeRevision?: number) {
+    await this.own(id);
+    return this.prisma.rackPhotoChange.findMany({ where: { rackId: id, revision: { gt: afterRevision, lt: beforeRevision } }, orderBy: { revision: 'desc' }, take: 50 });
+  }
+
+  async checkPhoto(id: number, dto: CheckPhotoDto, userId: number) {
+    await this.own(id);
+    const author = await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    return this.prisma.$transaction(async tx => {
+      const [rack] = await tx.$queryRaw<{ photoRevision: number; activePhotoId: number | null }[]>`SELECT "photoRevision", "activePhotoId" FROM "Rack" WHERE id = ${id} FOR UPDATE`;
+      if (!rack) throw new NotFoundException('Rack nicht gefunden');
+      if (rack.photoRevision !== dto.expectedRevision || rack.activePhotoId !== dto.photoId) throw new ConflictException('Foto oder Rack-Aufbau wurde inzwischen geändert. Bitte neu laden.');
+      const check = await tx.rackPhotoCheck.create({ data: { photoId: dto.photoId, revision: rack.photoRevision, checkedByName: author?.name ?? null, note: dto.note?.trim() || null } });
+      await tx.rackPhoto.update({ where: { id: dto.photoId }, data: { checkedRevision: check.revision, checkedAt: check.checkedAt, checkedByName: check.checkedByName } });
+      return { ok: true };
+    });
   }
 
   /**
@@ -333,8 +409,8 @@ class RacksController {
   @AuditAction('UPDATE')
   @Post(':id/photo')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PHOTO_BYTES } }))
-  uploadPhoto(@Param('id', ParseIntPipe) id: number, @UploadedFile() file: UploadedImage) {
-    return this.svc.setPhoto(id, file);
+  uploadPhoto(@Param('id', ParseIntPipe) id: number, @UploadedFile() file: UploadedImage, @Body() dto: UploadPhotoDto, @CurrentUser() user: JwtUser) {
+    return this.svc.setPhoto(id, file, dto, user.id);
   }
   @Get(':id/photo')
   @Header('Cache-Control', 'no-cache')
@@ -348,6 +424,28 @@ class RacksController {
   @Delete(':id/photo')
   deletePhoto(@Param('id', ParseIntPipe) id: number) {
     return this.svc.deletePhoto(id);
+  }
+
+  @Get(':id/photos')
+  photoHistory(@Param('id', ParseIntPipe) id: number, @Query('beforeId', new ParseIntPipe({ optional: true })) beforeId?: number) {
+    return this.svc.photoHistory(id, beforeId);
+  }
+  @Get(':id/photos/:photoId')
+  @Header('Cache-Control', 'no-cache')
+  async archivedPhoto(@Param('id', ParseIntPipe) id: number, @Param('photoId', ParseIntPipe) photoId: number, @Res({ passthrough: true }) res: Response) {
+    const photo = await this.svc.archivedPhoto(id, photoId);
+    res.setHeader('Content-Type', photo.mimeType);
+    return new StreamableFile(Buffer.from(photo.data));
+  }
+  @Get(':id/photo-changes')
+  photoChanges(@Param('id', ParseIntPipe) id: number, @Query('afterRevision', new ParseIntPipe({ optional: true })) afterRevision?: number, @Query('beforeRevision', new ParseIntPipe({ optional: true })) beforeRevision?: number) {
+    return this.svc.photoChanges(id, afterRevision, beforeRevision);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @AuditAction('UPDATE')
+  @Post(':id/photo-check')
+  checkPhoto(@Param('id', ParseIntPipe) id: number, @Body() dto: CheckPhotoDto, @CurrentUser() user: JwtUser) {
+    return this.svc.checkPhoto(id, dto, user.id);
   }
 
   @Roles(Role.ADMIN) @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) {
