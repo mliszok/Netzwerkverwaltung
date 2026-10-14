@@ -36,7 +36,7 @@ import { useCrudDialog } from '../lib/useCrudDialog';
 import { errorMessage } from '../lib/format';
 import { toast } from '../lib/toast';
 import { panelPortPath } from '../lib/chain';
-import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
+import { allGroupKeys, groupBySiteThenFloorThenRoom, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
 import { usePersistentState } from '../lib/usePersistentState';
 import { ScrollTable } from '../components/ScrollTable';
@@ -211,13 +211,25 @@ export function Outlets() {
     [q.data, defectiveOnly, connectedOnly, siteId, deferredSearch],
   );
   const groups = useMemo(
-    () => groupBySiteThenFloor(sortOutlets(filtered, sortKey, sortDirection), (o) => o.room),
+    () =>
+      groupBySiteThenFloorThenRoom(
+        sortOutlets(filtered, sortKey, sortDirection),
+        (o) => o.room,
+        sortKey === 'room' ? sortDirection : 'asc',
+      ),
     [filtered, sortKey, sortDirection],
   );
-  const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
+  const groupKeys = useMemo(
+    () => [
+      ...allGroupKeys(groups),
+      ...groups.flatMap((site) => site.floors.flatMap((floor) => floor.rooms.map((room) => room.key))),
+    ],
+    [groups],
+  );
   // Kleine Bestände starten aufgeklappt (Gruppen und Zeilen sind hier schon berechnet).
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_outlets', {
     defaultOpen: shouldStartExpanded(groups.length, filtered.length),
+    allKeys: groupKeys,
   });
   const defectiveCount = useMemo(() => q.data?.filter((o) => o.defective).length ?? 0, [q.data]);
   const connectedCount = useMemo(() => q.data?.filter((o) => (o.devices?.length ?? 0) > 0).length ?? 0, [q.data]);
@@ -314,7 +326,7 @@ export function Outlets() {
         }
         activeFilters={activeFilters}
         actionItems={actionItems}
-        exportContext={{ kind: 'outlets', visibleIds: filtered.map(d => d.id) }}
+        exportContext={{ kind: 'outlets', visibleIds: filtered.map((d) => d.id) }}
       />
       <Card>
         <CardContent>
@@ -343,7 +355,7 @@ export function Outlets() {
               ) : (
                 <ScrollTable scope="outlets" size="small" aria-label="Datendosen">
                   <caption style={{ captionSide: 'bottom', textAlign: 'left' }}>
-                    Über die Spaltenüberschriften innerhalb der Standort- und Etagengruppen sortieren.
+                    Räume unter den Etagen aufklappen. Über die Spaltenüberschriften Räume und Datendosen sortieren.
                   </caption>
                   <TableHead>
                     <TableRow>
@@ -387,106 +399,130 @@ export function Outlets() {
                                 onToggle={() => toggle(f.key)}
                               />
                               {isOpen(f.key) &&
-                                f.items.map((o) => (
-                                  <TableRow
-                                    key={o.id}
-                                    hover
-                                    sx={{ cursor: 'pointer' }}
-                                    onClick={() => navigate(`/outlets/${o.id}`)}
-                                  >
-                                    <TableCell>
-                                      <EntityLink
-                                        to={`/outlets/${o.id}`}
-                                        fontWeight={600}
-                                        sx={
-                                          o.defective
-                                            ? { textDecoration: 'line-through', color: 'text.disabled' }
-                                            : undefined
-                                        }
-                                      >
-                                        {o.label}
-                                      </EntityLink>
-                                    </TableCell>
-                                    <TableCell>
-                                      {o.room ? <EntityLink to={`/rooms/${o.room.id}`}>{o.room.name}</EntityLink> : '-'}
-                                    </TableCell>
-                                    <TableCell>
-                                      {o.patchPanelPort ? (
-                                        <EntityLink
-                                          to={panelPortPath(
-                                            o.patchPanelPort.patchPanel?.id ?? o.patchPanelPort.patchPanelId,
-                                            o.patchPanelPort.number,
-                                          )}
+                                f.rooms.map((room) => (
+                                  <Fragment key={room.key}>
+                                    <GroupRow
+                                      colSpan={colSpan}
+                                      label={room.label}
+                                      count={room.items.length}
+                                      open={isOpen(room.key)}
+                                      level={2}
+                                      onToggle={() => toggle(room.key)}
+                                    />
+                                    {isOpen(room.key) &&
+                                      room.items.map((o) => (
+                                        <TableRow
+                                          key={o.id}
+                                          hover
+                                          sx={{ cursor: 'pointer' }}
+                                          onClick={() => navigate(`/outlets/${o.id}`)}
                                         >
-                                          {o.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port{' '}
-                                          {o.patchPanelPort.number}
-                                        </EntityLink>
-                                      ) : (
-                                        '-'
-                                      )}
-                                    </TableCell>
-                                    <TableCell>
-                                      {o.defective ? (
-                                        <Chip size="small" color="error" icon={<ReportProblemIcon />} label="Defekt" />
-                                      ) : (
-                                        <Chip size="small" color="success" variant="outlined" label="OK" />
-                                      )}
-                                    </TableCell>
-                                    <TableCell align="right">
-                                      <Chip size="small" label={o.devices?.length ?? 0} />
-                                    </TableCell>
-                                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                                      {canWrite && (
-                                        <Tooltip
-                                          title={o.defective ? 'Als funktionsfähig markieren' : 'Als defekt markieren'}
-                                        >
-                                          <IconButton
-                                            size="small"
-                                            color={o.defective ? 'success' : 'warning'}
-                                            aria-label={
-                                              o.defective
-                                                ? `${o.label} als funktionsfähig markieren`
-                                                : `${o.label} als defekt markieren`
-                                            }
-                                            disabled={toggleDefective.isPending}
-                                            onClick={() => toggleDefective.mutate(o)}
-                                          >
-                                            {o.defective ? (
-                                              <CheckCircleIcon fontSize="small" />
+                                          <TableCell>
+                                            <EntityLink
+                                              to={`/outlets/${o.id}`}
+                                              fontWeight={600}
+                                              sx={
+                                                o.defective
+                                                  ? { textDecoration: 'line-through', color: 'text.disabled' }
+                                                  : undefined
+                                              }
+                                            >
+                                              {o.label}
+                                            </EntityLink>
+                                          </TableCell>
+                                          <TableCell>
+                                            {o.room ? (
+                                              <EntityLink to={`/rooms/${o.room.id}`}>{o.room.name}</EntityLink>
                                             ) : (
-                                              <ReportProblemIcon fontSize="small" />
+                                              '-'
                                             )}
-                                          </IconButton>
-                                        </Tooltip>
-                                      )}
-                                      {canWrite && (
-                                        <Tooltip title="Bearbeiten">
-                                          <IconButton
-                                            size="small"
-                                            aria-label={`Datendose ${o.label} bearbeiten`}
-                                            onClick={() => {
-                                              setCreateMode('single');
-                                              crud.openEdit(o);
-                                            }}
-                                          >
-                                            <EditIcon fontSize="small" />
-                                          </IconButton>
-                                        </Tooltip>
-                                      )}
-                                      {canDelete && (
-                                        <Tooltip title="Löschen">
-                                          <IconButton
-                                            size="small"
-                                            color="error"
-                                            aria-label={`Datendose ${o.label} löschen`}
-                                            onClick={() => crud.askRemove(o)}
-                                          >
-                                            <DeleteIcon fontSize="small" />
-                                          </IconButton>
-                                        </Tooltip>
-                                      )}
-                                    </TableCell>
-                                  </TableRow>
+                                          </TableCell>
+                                          <TableCell>
+                                            {o.patchPanelPort ? (
+                                              <EntityLink
+                                                to={panelPortPath(
+                                                  o.patchPanelPort.patchPanel?.id ?? o.patchPanelPort.patchPanelId,
+                                                  o.patchPanelPort.number,
+                                                )}
+                                              >
+                                                {o.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port{' '}
+                                                {o.patchPanelPort.number}
+                                              </EntityLink>
+                                            ) : (
+                                              '-'
+                                            )}
+                                          </TableCell>
+                                          <TableCell>
+                                            {o.defective ? (
+                                              <Chip
+                                                size="small"
+                                                color="error"
+                                                icon={<ReportProblemIcon />}
+                                                label="Defekt"
+                                              />
+                                            ) : (
+                                              <Chip size="small" color="success" variant="outlined" label="OK" />
+                                            )}
+                                          </TableCell>
+                                          <TableCell align="right">
+                                            <Chip size="small" label={o.devices?.length ?? 0} />
+                                          </TableCell>
+                                          <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                                            {canWrite && (
+                                              <Tooltip
+                                                title={
+                                                  o.defective ? 'Als funktionsfähig markieren' : 'Als defekt markieren'
+                                                }
+                                              >
+                                                <IconButton
+                                                  size="small"
+                                                  color={o.defective ? 'success' : 'warning'}
+                                                  aria-label={
+                                                    o.defective
+                                                      ? `${o.label} als funktionsfähig markieren`
+                                                      : `${o.label} als defekt markieren`
+                                                  }
+                                                  disabled={toggleDefective.isPending}
+                                                  onClick={() => toggleDefective.mutate(o)}
+                                                >
+                                                  {o.defective ? (
+                                                    <CheckCircleIcon fontSize="small" />
+                                                  ) : (
+                                                    <ReportProblemIcon fontSize="small" />
+                                                  )}
+                                                </IconButton>
+                                              </Tooltip>
+                                            )}
+                                            {canWrite && (
+                                              <Tooltip title="Bearbeiten">
+                                                <IconButton
+                                                  size="small"
+                                                  aria-label={`Datendose ${o.label} bearbeiten`}
+                                                  onClick={() => {
+                                                    setCreateMode('single');
+                                                    crud.openEdit(o);
+                                                  }}
+                                                >
+                                                  <EditIcon fontSize="small" />
+                                                </IconButton>
+                                              </Tooltip>
+                                            )}
+                                            {canDelete && (
+                                              <Tooltip title="Löschen">
+                                                <IconButton
+                                                  size="small"
+                                                  color="error"
+                                                  aria-label={`Datendose ${o.label} löschen`}
+                                                  onClick={() => crud.askRemove(o)}
+                                                >
+                                                  <DeleteIcon fontSize="small" />
+                                                </IconButton>
+                                              </Tooltip>
+                                            )}
+                                          </TableCell>
+                                        </TableRow>
+                                      ))}
+                                  </Fragment>
                                 ))}
                             </Fragment>
                           ))}

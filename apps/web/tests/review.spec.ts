@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 import { roomShape } from '../src/components/plans/roomShape';
 import { roomComponentCount, snapRoomRect } from '../src/components/plans/roomGeometry';
+import { systemUpdateLabel } from '../src/lib/auditText';
+import { groupBySiteThenFloorThenRoom } from '../src/lib/location';
+import type { Room } from '../src/types';
 type Seed = { email: string; noTenantEmail: string; technicianEmail: string; readerEmail: string; tenantId: number; tenantName: string; otherTenantId: number; otherTenantName: string; rooms: number[]; rackId: number; switchId: number; panelId: number; outletId: number; newOutletId: number; deviceId: number };
 let seed: Seed;
 // Reuse rotating refresh-cookie sessions between flows. Browser contexts stay
@@ -69,6 +72,71 @@ test('a temporary refresh failure allows retry without losing the browser sessio
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Geräte', level: 1, exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/devices$/);
+});
+
+test('system update labels show version changes and preserve truthful legacy fallbacks', async ({page}) => {
+  const entries = [
+    {id:9001,objectType:'SystemUpdate',objectId:'qa-update-job',action:'UPDATE',createdAt:'2026-10-14T08:00:00Z',newValue:{fromVersion:'1.60.0',toVersion:'1.60.1'},user:{name:'QA Admin'}},
+    {id:9002,objectType:'SystemUpdate',objectId:'qa-old-job',action:'UPDATE',createdAt:'2026-10-14T07:00:00Z',newValue:{version:'1.59.1'},user:{name:'QA Admin'}},
+  ];
+  expect(systemUpdateLabel({objectType:'SystemUpdate',newValue:{job:{fromVersion:'v1.60.1',toVersion:'1.61.0'}}})).toBe('Update von Version 1.60.1 → Version 1.61.0');
+  expect(systemUpdateLabel({objectType:'SystemUpdate',newValue:{version:17}})).toBe('Systemupdate');
+  expect(systemUpdateLabel({objectType:'Devices',newValue:{version:'1.60.1'}})).toBeUndefined();
+  await page.route('**/api/dashboard',async route=> {
+    const response = await route.fetch();
+    await route.fulfill({response,json:{...await response.json(),recentChanges:entries}});
+  });
+  await page.route('**/api/audit?*',route=>route.fulfill({json:entries}));
+  await login(page);
+  await expect(page.getByRole('table',{name:'Letzte Änderungen'})).toContainText('Update von Version 1.60.0 → Version 1.60.1');
+  await expect(page.getByRole('table',{name:'Letzte Änderungen'})).toContainText('Update auf Version 1.59.1');
+  await expect(page.getByText(/SystemUpdate #qa-/)).toHaveCount(0);
+  await page.goto('/changes');
+  await expect(page.getByText('Update von Version 1.60.0 → Version 1.60.1',{exact:true})).toBeVisible();
+  await expect(page.getByText('Update auf Version 1.59.1',{exact:true})).toBeVisible();
+});
+
+test('room grouping keeps duplicate names separate and preserves sorting inside rooms', () => {
+  const room = (id:number,name:string) => ({id,name,floor:{id:7,name:'EG',level:0,building:{name:'Haus',site:{id:3,name:'Standort',sortOrder:0}}}}) as Room;
+  const first = room(1,'Raum 10'), second=room(2,'Raum 2'), duplicate=room(3,'Raum 2');
+  const groups=groupBySiteThenFloorThenRoom([{id:4,room:first},{id:3,room:second},{id:2,room:duplicate},{id:1,room:second},{id:0,room:null}],item=>item.room);
+  expect(groups[0].floors[0].rooms.map(r=>r.label)).toEqual(['Raum 2','Raum 2','Raum 10']);
+  expect(new Set(groups[0].floors[0].rooms.map(r=>r.key)).size).toBe(3);
+  expect(groups[0].floors[0].rooms[0].items.map(item=>item.id)).toEqual([3,1]);
+  expect(groups[1].floors[0].rooms[0].label).toBe('Nicht zugeordnet');
+  expect(groupBySiteThenFloorThenRoom([{room:first},{room:second}],item=>item.room,'desc')[0].floors[0].rooms.map(r=>r.label)).toEqual(['Raum 10','Raum 2']);
+});
+
+test('outlets collapse by room, preserve collapsed rooms and reopen every level', async ({page},testInfo) => {
+  await page.setViewportSize({width:1440,height:1000});
+  await login(page,undefined,'/outlets');
+  const second = page.getByRole('button',{name:/^Raum Raum 02, 1 Einträge,/});
+  const outlet = page.getByRole('link',{name:'QA Raum 02 Dose',exact:true});
+  await expect(second).toHaveAttribute('aria-expanded','true');
+  await expect(outlet).toBeVisible();
+  await second.focus(); await page.keyboard.press('Enter');
+  await expect(second).toHaveAttribute('aria-expanded','false');
+  await expect(outlet).toHaveCount(0);
+  await expect(page.getByRole('link',{name:'QA Dose',exact:true})).toBeVisible();
+  await page.reload(); await expect(second).toHaveAttribute('aria-expanded','false');
+  const floor=page.getByRole('button',{name:/^Etage Haus A · EG,/});
+  await floor.click(); await expect(second).toHaveCount(0); await floor.click();
+  await expect(second).toHaveAttribute('aria-expanded','false');
+  await page.getByRole('button',{name:'Alle ausklappen',exact:true}).click(); await expect(outlet).toBeVisible();
+  await page.getByRole('button',{name:'Alle einklappen',exact:true}).click(); await expect(second).toHaveCount(0);
+  await page.getByRole('button',{name:'Alle ausklappen',exact:true}).click(); await expect(outlet).toBeVisible();
+  await page.getByRole('searchbox',{name:'Datendosen durchsuchen',exact:true}).fill('QA Raum 02 Dose');
+  await expect(page.getByRole('button',{name:/^Raum Raum 01,/})).toHaveCount(0);
+  await expect(second).toHaveAttribute('aria-expanded','true');
+  await page.getByRole('searchbox',{name:'Datendosen durchsuchen',exact:true}).fill('');
+  await page.getByRole('button',{name:'Raum aufsteigend sortieren',exact:true}).click();
+  await page.getByRole('button',{name:'Raum absteigend sortieren',exact:true}).click();
+  await expect(page.getByRole('button',{name:/^Raum Raum 0[12],/}).first()).toContainText('Raum 02');
+  await page.screenshot({path:testInfo.outputPath('outlets-room-groups.png'),fullPage:true});
+  await page.getByRole('button',{name:'Zu Dark Mode wechseln',exact:true}).click();
+  await page.setViewportSize({width:375,height:900});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await expect(second).toBeVisible();
 });
 
 test('floor plans render PDF pages, save room areas, protect drafts and return from rooms', async ({ page }, testInfo) => {

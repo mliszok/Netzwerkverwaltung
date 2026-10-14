@@ -65,7 +65,7 @@ class ApplyUpdateDto {
 }
 
 @Injectable()
-class UpdaterClient {
+export class UpdaterClient {
   constructor(
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
@@ -146,8 +146,13 @@ class UpdaterClient {
       { method: 'POST', body: JSON.stringify({ version: dto.version }) },
       15_000,
     )) as Record<string, unknown>;
-    const job = result.job as { id?: unknown } | undefined;
-    return { ...result, id: typeof job?.id === 'string' ? job.id : undefined };
+    const job = result.job as Partial<UpdateJob> | undefined;
+    return {
+      ...result,
+      id: typeof job?.id === 'string' ? job.id : undefined,
+      fromVersion: typeof job?.fromVersion === 'string' ? job.fromVersion : this.currentVersion(),
+      toVersion: typeof job?.toVersion === 'string' ? job.toVersion : dto.version,
+    };
   }
 }
 
@@ -155,7 +160,7 @@ class UpdaterClient {
 @AuditObject('SystemUpdate')
 @Roles(Role.ADMIN)
 @Controller('system/update')
-class SystemUpdateController {
+export class SystemUpdateController {
   constructor(private readonly updater: UpdaterClient) {}
 
   @NoAudit()
@@ -173,6 +178,12 @@ class SystemUpdateController {
   }
 
   @AuditAction('UPDATE')
+  @AuditObject('SystemUpdate', {
+    newValueFrom: ({ result }) => {
+      const update = result as { fromVersion?: string; toVersion?: string };
+      return { fromVersion: update.fromVersion, toVersion: update.toVersion };
+    },
+  })
   @Throttle({ default: { ttl: 60_000, limit: 2 } })
   @HttpCode(HttpStatus.ACCEPTED)
   @Post('apply')

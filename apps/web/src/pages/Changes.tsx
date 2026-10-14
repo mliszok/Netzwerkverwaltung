@@ -28,6 +28,7 @@ import { EmptyState } from '../components/EmptyState';
 import { formatDateTime } from '../lib/format';
 import { AUDIT_ACTIONS, auditObjectTypeLabel, auditActionColor, auditActionLabel, labelAuditObjectType } from '../lib/labels';
 import type { AuditEntry } from '../types';
+import { systemUpdateLabel } from '../lib/auditText';
 
 function ValueBlock({ title, value }: { title: string; value: unknown }) {
   if (value == null) return null;
@@ -86,7 +87,7 @@ function ChangeRow({ c }: { c: AuditEntry }) {
         </TableCell>
         <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(c.createdAt)}</TableCell>
         <TableCell>
-          {labelAuditObjectType(c.objectType)}: {route && /^\d+$/.test(c.objectId) ? <EntityLink to={'/' + route + '/' + c.objectId}>{name}</EntityLink> : name}
+          {systemUpdateLabel(c) ?? <>{labelAuditObjectType(c.objectType)}: {route && /^\d+$/.test(c.objectId) ? <EntityLink to={'/' + route + '/' + c.objectId}>{name}</EntityLink> : name}</>}
         </TableCell>
         <TableCell>
           <Chip

@@ -42,6 +42,7 @@ import { useRecentlyOpenedList } from '../lib/useRecentlyOpened';
 import { errorMessage, formatDateTime } from '../lib/format';
 import { auditActionColor, auditActionLabel, labelAuditObjectType, labelConsistencyType } from '../lib/labels';
 import { statusColors } from '../theme';
+import { systemUpdateLabel } from '../lib/auditText';
 import type { DashboardStats } from '../types';
 
 function StatRow({ label, value, color }: { label: string; value: number; color?: string }) {
@@ -466,7 +467,7 @@ export function Dashboard() {
                                   </TableCell>
                                   <TableCell>{change.user?.name ?? 'System'}</TableCell>
                                   <TableCell>
-                                    {labelAuditObjectType(change.objectType)} #{change.objectId}
+                                    {systemUpdateLabel(change) ?? `${labelAuditObjectType(change.objectType)} #${change.objectId}`}
                                   </TableCell>
                                   <TableCell>
                                     <Chip

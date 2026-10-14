@@ -3,10 +3,11 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import PlaceIcon from '@mui/icons-material/Place';
 import LayersIcon from '@mui/icons-material/Layers';
+import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
 
 /**
- * Klappbare Gruppen-Kopfzeile für Tabellen-Listen (Standort/Etage).
- * level 0 = Standort (kräftiger, mit Standort-Symbol), level 1 = Etage (eingerückt).
+ * Klappbare Gruppen-Kopfzeile für Tabellen-Listen (Standort/Etage/Raum).
+ * level 0 = Standort, level 1 = Etage, level 2 = Raum; jeweils stärker eingerückt.
  * Die Zeile ist eine echte Schaltfläche (Tastatur, `aria-expanded`).
  */
 export function GroupRow({
@@ -21,7 +22,7 @@ export function GroupRow({
   label: string;
   count: number;
   open: boolean;
-  level: 0 | 1;
+  level: 0 | 1 | 2;
   onToggle: () => void;
 }) {
   const isSite = level === 0;
@@ -31,14 +32,14 @@ export function GroupRow({
         <ButtonBase
           onClick={onToggle}
           aria-expanded={open}
-          aria-label={`${isSite ? 'Standort' : 'Etage'} ${label}, ${count} Einträge, ${open ? 'einklappen' : 'ausklappen'}`}
+          aria-label={`${isSite ? 'Standort' : level === 1 ? 'Etage' : 'Raum'} ${label}, ${count} Einträge, ${open ? 'einklappen' : 'ausklappen'}`}
           sx={{
             width: '100%',
             justifyContent: 'flex-start',
             gap: 0.5,
             py: 0.75,
             pr: 2,
-            pl: isSite ? 2 : 5,
+            pl: 2 + level * 3,
             textAlign: 'left',
             '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 },
           }}
@@ -46,10 +47,12 @@ export function GroupRow({
           {open ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
           {isSite ? (
             <PlaceIcon fontSize="small" color="action" aria-hidden />
-          ) : (
+          ) : level === 1 ? (
             <LayersIcon fontSize="small" color="disabled" aria-hidden />
+          ) : (
+            <MeetingRoomIcon fontSize="small" color="disabled" aria-hidden />
           )}
-          <Typography component="span" variant="body2" sx={{ fontWeight: isSite ? 700 : 600 }}>
+          <Typography component="span" variant="body2" sx={{ fontWeight: isSite ? 700 : level === 1 ? 600 : 500 }}>
             {label}
           </Typography>
           <Typography

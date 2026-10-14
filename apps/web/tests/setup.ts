@@ -25,6 +25,9 @@ export default async function setup() {
       rooms.push((await prisma.room.create({ data: { tenantId: tenant.id, floorId: floor.id, name: 'Raum 01' } })).id);
     }
     const rack = await prisma.rack.create({ data: { tenantId: tenant.id, roomId: rooms[0], name: 'QA Rack', heightUnits: 42 } });
+    const firstRoom = await prisma.room.findUniqueOrThrow({where:{id:rooms[0]},select:{floorId:true}});
+    const groupingRoom = await prisma.room.create({data:{tenantId:tenant.id,floorId:firstRoom.floorId,name:'Raum 02'}});
+    await prisma.outlet.create({data:{tenantId:tenant.id,roomId:groupingRoom.id,label:'QA Raum 02 Dose'}});
     const sw = await prisma.switch.create({ data: { tenantId: tenant.id, rackId: rack.id, rackPosition: 40, hostname: 'QA Switch', portCount: 4, ports: { create: Array.from({ length: 4 }, (_, n) => ({ name: 'Gi' + (n + 1) })) } } });
     const panel = await prisma.patchPanel.create({ data: { tenantId: tenant.id, rackId: rack.id, rackPosition: 20, name: 'QA Patchfeld', portCount: 4, ports: { create: Array.from({ length: 4 }, (_, n) => ({ number: n + 1 })) } } });
     const outlet = await prisma.outlet.create({ data: { tenantId: tenant.id, roomId: rooms[0], label: 'QA Dose' } });

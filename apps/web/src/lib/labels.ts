@@ -80,6 +80,7 @@ export const AUDIT_ACTIONS = ['CREATE', 'UPDATE', 'DELETE', 'EXPORT'] as const;
 
 /** Objekttypen des Audit-Logs (Controller-Namen) in lesbarer Form. */
 export const auditObjectTypeLabel: Record<string, string> = {
+  SystemUpdate: 'Systemupdate',
   Equipment: 'Infrastruktur / Inventar',
   EquipmentTypes: 'Gerätetyp / Vorlage',
   Sites: 'Standort',

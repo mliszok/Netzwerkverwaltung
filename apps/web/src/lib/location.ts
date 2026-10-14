@@ -120,3 +120,42 @@ export function groupBySiteThenFloor<T>(items: T[], getRoom: (t: T) => Room | nu
 export function allGroupKeys<T>(groups: SiteGroup<T>[]): string[] {
   return groups.flatMap((s) => [s.key, ...s.floors.map((f) => f.key)]);
 }
+
+export interface RoomGroup<T> {
+  key: string;
+  label: string;
+  items: T[];
+}
+/** Ergänzt Räume, ohne die bestehende Standort-/Etagenreihenfolge zu verändern. */
+export function groupBySiteThenFloorThenRoom<T>(
+  items: T[],
+  getRoom: (item: T) => Room | null | undefined,
+  roomDirection: 'asc' | 'desc' = 'asc',
+) {
+  return groupBySiteThenFloor(items, getRoom).map((site) => ({
+    ...site,
+    floors: site.floors.map((floor) => {
+      const rooms = new Map<string, RoomGroup<T>>();
+      for (const item of floor.items) {
+        const room = getRoom(item);
+        const key = `${floor.key}-${room ? `r${room.id}` : 'rnone'}`;
+        let group = rooms.get(key);
+        if (!group) {
+          group = { key, label: room?.name || UNASSIGNED, items: [] };
+          rooms.set(key, group);
+        }
+        group.items.push(item);
+      }
+      return {
+        ...floor,
+        rooms: [...rooms.values()].sort((a, b) =>
+          a.key.endsWith('-rnone')
+            ? 1
+            : b.key.endsWith('-rnone')
+              ? -1
+              : a.label.localeCompare(b.label, 'de', { numeric: true }) * (roomDirection === 'desc' ? -1 : 1),
+        ),
+      };
+    }),
+  }));
+}

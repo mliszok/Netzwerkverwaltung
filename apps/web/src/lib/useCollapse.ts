@@ -1,9 +1,9 @@
 import { useState } from 'react';
 
 /**
- * Klapp-Zustand für gruppierte Listen (Standort/Etage).
+ * Klapp-Zustand für gruppierte Listen (Standort/Etage/Raum).
  *
- * Etagen (innerhalb eines aufgeklappten Standorts) sind immer offen. Ob die
+ * Etagen und Räume starten innerhalb ihrer Eltern aufgeklappt. Ob die
  * Standorte offen oder geschlossen STARTEN, entscheidet die Seite über
  * `defaultOpen` – bei kleinen Beständen offen (die Daten sind sofort da), bei
  * großen geschlossen (Übersicht zuerst). Siehe `shouldStartExpanded`.
@@ -33,7 +33,7 @@ export function shouldStartExpanded(groupCount: number, rowCount: number): boole
   return groupCount <= EXPAND_MAX_GROUPS || rowCount <= EXPAND_MAX_ROWS;
 }
 
-export function useCollapse(storageKey: string, options: { defaultOpen?: boolean } = {}) {
+export function useCollapse(storageKey: string, options: { defaultOpen?: boolean; allKeys?: readonly string[] } = {}) {
   const defaultOpen = options.defaultOpen ?? false;
   // Gespeichert werden nur Abweichungen vom Standard: enthaltene Standort-
   // Schlüssel = anders als der Standard, enthaltene Etagen-Schlüssel = eingeklappt.
@@ -67,13 +67,17 @@ export function useCollapse(storageKey: string, options: { defaultOpen?: boolean
   };
   const toggledSites = [...toggled].filter((k) => !isFloorKey(k));
   /**
-   * Steuert die Beschriftung „Alle einklappen“ / „Alle ausklappen“. Der Hook
-   * kennt die Gesamtzahl der Standorte nicht, deshalb eine Näherung: Bei
+   * Mit allKeys berücksichtigt die Beschriftung auch geschlossene Untergruppen.
+   * Ohne allKeys bleibt die bisherige Näherung für Standorte erhalten: Bei
    * offenem Standard gilt „alle offen“, solange nichts weggeklappt wurde; bei
    * geschlossenem Standard, sobald irgendetwas aufgeklappt wurde. toggleAll
    * rechnet mit den tatsächlichen Schlüsseln und trifft deshalb immer.
    */
-  const allOpen = defaultOpen ? toggledSites.length === 0 : toggledSites.length > 0;
+  const allOpen = options.allKeys
+    ? options.allKeys.every(isOpen)
+    : defaultOpen
+      ? toggledSites.length === 0
+      : toggledSites.length > 0;
   /**
    * Umschalten zwischen „alle offen“ und „alle zu“. Welche Menge dafür gespeichert
    * werden muss, hängt vom Standard ab: Bei offenem Standard heißt „alle zu“ =
@@ -81,7 +85,11 @@ export function useCollapse(storageKey: string, options: { defaultOpen?: boolean
    */
   const toggleAll = (allKeys: string[]) => {
     const siteKeys = allKeys.filter((k) => !isFloorKey(k));
-    const currentlyAllOpen = defaultOpen ? toggledSites.length === 0 : toggledSites.length >= siteKeys.length;
+    const currentlyAllOpen = options.allKeys
+      ? allKeys.every(isOpen)
+      : defaultOpen
+        ? toggledSites.length === 0
+        : toggledSites.length >= siteKeys.length;
     const wantOpen = !currentlyAllOpen;
     const storeAll = defaultOpen ? !wantOpen : wantOpen;
     persist(new Set(storeAll ? siteKeys : []));

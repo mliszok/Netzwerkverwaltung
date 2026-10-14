@@ -120,6 +120,9 @@ Das **Dashboard** (Startseite) zeigt:
   führt zur zugehörigen Liste.
 - **Konsistenzprüfung** – Anzahl offener Hinweise mit Sprung in die Prüfung.
 - **Letzte Änderungen** – die jüngsten Einträge des Audit-Logs.
+  Systemupdates nennen Ausgangs- und Zielversion, zum Beispiel **Update von
+  Version 1.60.1 → Version 1.61.0**. Ältere Einträge mit ausschließlich
+  gespeicherter Zielversion zeigen **Update auf Version …**.
 - **Verkabelung & Link-Status** (Link-Status nur, wenn per SNMP abgerufen).
 - **Zuletzt geöffnet** – die letzten fünf Detailseiten (pro Mandant).
 - **Verbindungsliste exportieren** – Export der dokumentierten
@@ -308,11 +311,16 @@ alle Datenports mit Vorschau), **Drucken**, **Portliste exportieren** sowie die
 ### 5.4 Datendosen
 
 - Liste: Klick auf **Bezeichnung**, **Raum**, **Patchfeld-Port** oder **Status**
-  sortiert die Datendosen innerhalb ihrer Standort- und Etagengruppen. Ein
+  sortiert die Datendosen innerhalb ihrer Raumgruppen. Die Hierarchie
+  **Standort → Etage → Raum** lässt sich einzeln auf- und zuklappen;
+  die Raumzeile zeigt die Anzahl der passenden Datendosen. Ein
   weiterer Klick kehrt die Richtung um; der Pfeil zeigt die aktive Sortierung.
   Zahlen werden natürlich sortiert (Port 2 vor Port 10), fehlende Zuordnungen
   stehen am Ende. Die Sortierung bleibt erhalten und wird in **Ansichten**
   mitgespeichert.
+- **Alle ausklappen** öffnet alle Ebenen wieder, auch zuvor eingeklappte Räume.
+  Einzelne Klappzustände bleiben bei einem erneuten Seitenbesuch erhalten.
+  Die Spalte **Raum** sortiert die Raumgruppen auf- oder absteigend.
 - Anlegen einzeln oder **„Mehrere"** (Präfix/Start/Anzahl/Stellen erzeugen die
   Bezeichnungen, die Liste bleibt frei editierbar).
 - **CSV-Import** (Spalten `label;raum;beschreibung`) mit Vorlage, Probelauf und

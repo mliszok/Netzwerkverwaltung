@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.61.0",
+      "date": "2026-10-14",
+      "title": "Raumgruppen bei Datendosen und lesbarer Update-Verlauf",
+      "added": [
+        "Datendosen lassen sich unter Standort und Etage zusätzlich nach Raum auf- und zuklappen. Raumgruppen zeigen Trefferzahlen, behalten ihren Klappzustand und unterstützen Suche und Sortierung innerhalb jedes Raums."
+      ],
+      "changed": [
+        "Systemupdates zeigen im Dashboard und Änderungsverlauf Ausgangs- und Zielversion. Neue Update-Anfragen speichern beide Versionen; ältere Einträge mit nur einer Zielversion werden als Update auf Version … angezeigt."
+      ]
+    },
+    {
       "version": "1.60.1",
       "date": "2026-10-13",
       "title": "Gewählte Gerätetyp-Vorlage sichtbar halten",
