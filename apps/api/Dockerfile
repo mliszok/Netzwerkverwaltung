@@ -4,6 +4,7 @@
 # Build-Stage: Abhaengigkeiten installieren, Prisma-Client generieren, API bauen
 # ---------------------------------------------------------------------------
 FROM node:24-alpine AS build
+RUN npm install --global npm@12.2.0
 WORKDIR /app
 
 # Manifeste zuerst kopieren (besseres Layer-Caching)
@@ -41,6 +42,7 @@ RUN npx prisma generate --schema apps/api/prisma/schema.prisma \
 # dennoch enthalten – harmlos, aber bekannt. Die Manifeste aller Workspaces
 # muessen fuer den Lockfile-Abgleich vorliegen.
 FROM node:24-alpine AS runtime
+RUN npm install --global npm@12.2.0
 ENV NODE_ENV=production
 WORKDIR /app
 

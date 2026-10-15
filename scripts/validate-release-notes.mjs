@@ -10,6 +10,13 @@ const versionSource = readFileSync('apps/web/src/version.ts', 'utf8');
 const match = /APP_VERSION\s*=\s*['"]([^'"]+)['"]/.exec(versionSource);
 
 const problems = [];
+const stationCompose = readFileSync('docker-compose.cs.yml', 'utf8');
+for (const image of ['api', 'web']) {
+  const imageMatch = new RegExp(`image:\\s*ghcr\\.io/mliszok/netzwerkverwaltung-${image}:([^\\s#]+)`).exec(stationCompose);
+  if (imageMatch?.[1] !== root.version) problems.push(`Container-Station-${image}-Image ${imageMatch?.[1] ?? 'fehlt'} stimmt nicht mit ${root.version} überein.`);
+}
+const stationVersion = /APP_VERSION:\s*["']?([^\s"'#]+)/.exec(stationCompose)?.[1];
+if (stationVersion !== root.version) problems.push(`Container-Station-APP_VERSION ${stationVersion ?? 'fehlt'} stimmt nicht mit ${root.version} überein.`);
 for (const [name, value] of [['API', api.version], ['Web', web.version], ['Updater', updater.version], ['UI', match?.[1]]]) {
   if (value !== root.version) problems.push(`${name}-Version ${value ?? 'fehlt'} stimmt nicht mit ${root.version} überein.`);
 }

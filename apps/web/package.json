@@ -1,6 +1,6 @@
 {
   "name": "@netzwerkverwaltung/web",
-  "version": "1.66.0",
+  "version": "1.67.0",
   "private": true,
   "type": "module",
   "description": "React-Frontend fuer das Netzwerkverwaltungssystem",
@@ -15,25 +15,23 @@
     "@emotion/react": "^11.13.3",
     "@emotion/styled": "^11.13.0",
     "@fontsource/inter": "^5.3.0",
-    "@mui/icons-material": "^9.4.0",
-    "@mui/material": "^9.4.0",
-    "@tanstack/react-query": "^5.103.2",
-    "@xyflow/react": "^12.11.6",
+    "@mui/icons-material": "^9.5.0",
+    "@mui/material": "^9.5.0",
+    "@tanstack/react-query": "^5.104.3",
+    "@xyflow/react": "^12.12.0",
     "axios": "^1.20.0",
     "jsqr": "^1.4.0",
     "pdfjs-dist": "^6.4.299",
     "qrcode.react": "^4.2.0",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.4",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.0",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.1",
-    "typescript": "^5.5.4",
-    "vite": "^8.3.0"
+    "@playwright/test": "^1.64.1",
+    "@vitejs/plugin-react": "^6.1.2",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.4"
   }
 }

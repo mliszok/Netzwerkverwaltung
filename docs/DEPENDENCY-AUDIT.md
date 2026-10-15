@@ -289,3 +289,86 @@ der Overrides nicht zuverlässig neu aufgelöst. Deshalb stammen die neuen
 Paketmetadaten aus einer separaten Prisma-Auflösung mit Overrides; die
 anschließende frische Workspace-Installation prüft die Reproduzierbarkeit.
 Der bestehende CI-Audit wird weder ausgeblendet noch abgeschwächt.
+
+## Wartungspaket 2026-10-15 (v1.67.0)
+
+Die im Backlog geprüften kompatiblen Updates sind im Lockfile und in den
+Versionsbereichen der Workspace-Manifeste übernommen:
+
+| Paketgruppe | Neuer Stand |
+|---|---|
+| NestJS Common/Core/Platform Express/Testing | 12.1.3 |
+| NestJS Config / JWT / Throttler | 12.0.1 / 12.0.3 / 6.7.1 |
+| NestJS CLI / Schematics / TypeScript | 12.0.8 / 12.0.7 / 6.0.3 |
+| React / React DOM / gemeinsame React-Typen | 19.3.1 / 19.3.1 / 19.3.0 |
+| MUI Material / Icons | 9.5.0 |
+| TanStack React Query / XYFlow | 5.104.3 / 12.12.0 |
+| Vite / React-Plugin / Playwright | 8.3.4 / 6.1.2 / 1.64.1 |
+| pg / net-snmp | 8.23.1 / 3.29.2 |
+| Supertest / Supertest-Typen / ts-jest | 7.3.1 / 7.2.1 / 29.4.15 |
+| Node-Typen / typescript-eslint | 24.19.2 / 8.71.2 |
+| Prettier / Globals | 3.9.10 / 17.13.0 |
+
+`@types/bcryptjs` ist entfernt; bcryptjs 3 enthält eigene Typen. Die
+TypeScript-Version ist auf die unterstützte 6.0-Reihe begrenzt, weil der
+Lint-Parser noch <6.1 verlangt. Dafür können CLI/Schematics jetzt ebenfalls
+auf NestJS 12 wechseln. Die Laufzeit bleibt Node 24 LTS (mindestens 24.15.0).
+
+Die gemeinsame React-Typbasis im Root verhindert, dass hoisted MUI-Pakete
+die React-18-Typen der Prisma-Studio-Abhängigkeiten verwenden. Der verbliebene
+globale `JSX`-Typverweis wurde auf einen ausdrücklichen Typimport aus React
+umgestellt. Vites bestehendes React-Deduplizieren bleibt erhalten.
+
+CI, Release-Prüfung und beide Node-Dockerfiles verwenden npm 12.2.0. Das
+lokale globale npm wird nicht verändert. Mit npm 12 werden auch die
+Prisma-Overrides korrekt erkannt. Die Installationsskript-Freigaben wurden
+mit dem tatsächlichen Paketbaum abgeglichen; die veraltete esbuild-Freigabe
+entfällt. Kein pauschales Freigeben fremder Installationsskripte.
+
+Die CI verwendet `actions/upload-artifact@v7` mit Archivmodus für mehrere
+Berichtsdateien. Die Container-Station-Vorlage verweist auf 1.67.0; die
+Release-Validierung vergleicht API-/Web-Image-Tags und APP_VERSION mit der
+Projektversion. Ein altes Image-Tag fällt dadurch schon vor dem Release auf.
+
+Docker-Builds verwenden `--pull` beziehungsweise `pull: true`. Geprüfte
+Basisstände: Node 24.22.0, nginx 1.31.7, PostgreSQL 16.15. Der Updater behält
+Docker 27.5.1 und aktualisiert Alpine-Pakete in derselben Reihe: Alpine
+3.21.8, Python 3.12.15, GitHub-CLI 2.63.0. Diese Stände ersetzen keine
+Sicherheitsbewertung aller Betriebssystempakete oder den Test auf dem NAS.
+
+Der vollständige Audit bleibt bei 20 moderaten Entwicklungsbefunden,
+ohne hohe oder kritische Befunde; der produktive Audit ist frei von
+Meldungen. Für [sprintf-js](https://github.com/advisories/GHSA-hp3w-g68c-fv3c)
+gibt es keinen veröffentlichten Fix. ESLint 10, TypeScript 7, Prisma 8 und
+die erforderlichen Produktions-/QNAP-Prüfungen sind im Backlog begründet.
+
+Die abschlie?ende Browserpr?fung deckte au?erdem konkurrierende erste
+Katalogabrufe auf: Ein von Prisma emuliertes leeres Upsert konnte in
+Zuordnungskonflikte oder Transaktions-Timeouts laufen. Die Initialisierung
+verwendet jetzt createMany mit skipDuplicates und liest den eindeutigen
+Datensatz danach. Acht parallele Abrufe eines neuen Mandanten sind durch
+einen API-Regressionstest abgesichert. Der produktive Audit blockiert in
+der CI wieder neue hohe oder kritische Befunde.
+
+Abschlussnachweise für v1.67.0:
+
+- 228 Unit-Tests, 115 API-Integrationstests und 37 Browserabläufe erfolgreich.
+- Lint für API, Prisma-Konfiguration, API-Tests und Web erfolgreich;
+  API- und Web-Produktionsbuild erfolgreich.
+- Alle 45 Migrationen auf PostgreSQL 16.15 angewendet; abschließender
+  Schema-Abgleich ohne Abweichung.
+- Alle drei Images mit neu bezogenen Basen lokal für AMD64 gebaut. Das
+  API-Image startet mit Node 24.22.0 und npm 12.2.0 und meldet unter
+  `/api/health` Status `ok`, Datenbank `up`, Version `1.67.0`.
+- Neun Updater-Tests im tatsächlichen Linux-/Python-3.12.15-Image erfolgreich.
+  Zwei dieser Dateirechte-Tests scheitern unter Windows an dessen anderen
+  Schreibschutzregeln; die ausgelieferte Linux-Laufzeit ist geprüft.
+- Workflow-YAML, alle drei Compose-Vorlagen und Release-Metadaten validiert;
+  die Versionsprüfung weist absichtlich veraltete Container-Station-Image-Tags
+  und APP_VERSION zurück.
+- Produktiver Audit: 0 Befunde. Gesamter Audit: 20 moderate Befunde über
+  `sprintf-js`, keine hohen oder kritischen Befunde.
+
+Produktive Container und die bestehende lokale PostgreSQL-16.14-Datenbank
+wurden nicht umgestellt. ARM64, QNAP-Kernel und das tatsächlich ausgerollte
+Produktionssystem bleiben die im Backlog benannten externen Nachweise.

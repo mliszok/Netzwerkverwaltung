@@ -9,3 +9,7 @@ node_modules
 !.env.production.example
 **/.vite
 coverage
+tmp/
+output/
+**/test-results/
+**/playwright-report/

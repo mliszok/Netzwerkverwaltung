@@ -4,11 +4,13 @@
 # Build-Stage: Frontend mit Vite bauen
 # ---------------------------------------------------------------------------
 FROM node:24-alpine AS build
+RUN npm install --global npm@12.2.0
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/updater/package.json apps/updater/
 RUN --mount=type=cache,id=netzwerkverwaltung-npm,target=/root/.npm,sharing=locked \
     npm ci --prefer-offline \
       --fetch-retries=5 \

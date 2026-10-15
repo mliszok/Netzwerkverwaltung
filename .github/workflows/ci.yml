@@ -34,15 +34,16 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Projektversion von npm verwenden
+        run: npm install --global npm@12.2.0
+
       - name: Dependencies installieren
         run: npm ci
 
-      # Produktive Abhaengigkeiten auf bekannte Schwachstellen pruefen. Bewusst
-      # nicht blockierend (continue-on-error): akzeptierte Ausnahmen ohne
-      # verfuegbaren Fix sind in docs/DEPENDENCY-AUDIT.md dokumentiert; neue
-      # High-Findings werden hier sichtbar und sind dort nachzuziehen.
+      # Der produktive Paketbaum ist frei von bekannten Befunden. Neue hohe
+      # oder kritische Befunde sollen vor dem Release auffallen und blockieren.
+      # Verbleibende Entwicklungsbefunde stehen in docs/DEPENDENCY-AUDIT.md.
       - name: Dependency-Audit (npm audit, produktive Abhaengigkeiten)
-        continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
 
       - name: Prisma-Client generieren
@@ -86,9 +87,10 @@ jobs:
 
       - name: Browserbericht aufbewahren
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-review
+          archive: true
           path: |
             apps/web/playwright-report
             apps/web/test-results
@@ -123,10 +125,10 @@ jobs:
       # Alle drei Images bauen (nicht pushen), damit ein Bruch im Dockerfile
       # oder im Produktions-Build nicht erst im Release auffaellt.
       - name: API-Image bauen
-        run: docker build -f apps/api/Dockerfile -t nv-api:test .
+        run: docker build --pull -f apps/api/Dockerfile -t nv-api:test .
 
       - name: Web-Image bauen
-        run: docker build -f apps/web/Dockerfile -t nv-web:test .
+        run: docker build --pull -f apps/web/Dockerfile -t nv-web:test .
 
       - name: Updater-Image bauen
-        run: docker build -f apps/updater/Dockerfile -t nv-updater:test .
+        run: docker build --pull -f apps/updater/Dockerfile -t nv-updater:test .

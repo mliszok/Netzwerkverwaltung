@@ -1,4 +1,5 @@
 import { lazy, Suspense, useMemo } from 'react';
+import type { JSX } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Box, Tab, Tabs } from '@mui/material';
 import { useRole } from '../lib/useRole';

@@ -88,6 +88,21 @@ describe('Equipment templates and connections', () => {
   afterAll(async () => {
     if (app) await app.close();
   });
+  it('initializes the catalog once when a fresh tenant receives concurrent reads', async () => {
+    const tenantId = (await db.tenant.create({ data: { name: 'Concurrent catalog ' + Date.now() } })).id;
+    const user = await db.user.findUniqueOrThrow({ where: { email: `ADMIN-${tid}@equipment.test` } });
+    await db.userTenant.create({ data: { tenantId, userId: user.id } });
+    const responses = await Promise.all(
+      Array.from({ length: 8 }, () => call('get', '/equipment-types', admin, tenantId).expect(200)),
+    );
+    for (const response of responses) {
+      expect(Array.isArray(response.body)).toBe(true);
+      expect(response.body.map((entry: { key: string }) => entry.key)).toEqual(
+        expect.arrayContaining(['pc', 'switch', 'legacy-device']),
+      );
+    }
+    expect(await db.equipmentTypeDefinition.count({ where: { tenantId, key: 'legacy-device' } })).toBe(1);
+  });
   it('provides all presets and limits type administration to admins', async () => {
     types = (await call('get', '/equipment-types', reader).expect(200)).body;
     expect(types.map((t) => t.key)).toEqual(

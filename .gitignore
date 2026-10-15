@@ -38,6 +38,7 @@ Thumbs.db
 .idea/
 
 # Test / coverage
+tmp/
 coverage/
 apps/web/test-results/
 apps/web/playwright-report/

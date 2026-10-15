@@ -24,7 +24,8 @@ Produktivbetrieb. Eine Kurzfassung findet sich in der [README](README.md).
 
 | Software       | Version       | Zweck                                  |
 | -------------- | ------------- | -------------------------------------- |
-| **Node.js**    | ≥ 20 LTS      | Laufzeit für API & Frontend (inkl. npm)|
+| **Node.js**    | ≥ 24.15.0 LTS | Laufzeit für API & Frontend |
+| **npm**        | 12.2.0        | Paketverwaltung; im Projekt festgelegt |
 | **Git**        | aktuell       | Repository klonen / Versionsverwaltung |
 | **PostgreSQL** | 16            | Datenbank – wahlweise per Docker oder nativ |
 | **Docker**     | aktuell (opt.)| einfachster Weg, PostgreSQL bereitzustellen |
@@ -32,7 +33,7 @@ Produktivbetrieb. Eine Kurzfassung findet sich in der [README](README.md).
 Prüfen, ob die Werkzeuge verfügbar sind:
 
 ```bash
-node -v    # erwartet v20.x oder höher
+node -v    # erwartet die aktuelle 24er-LTS-Reihe, mindestens 24.15.0
 npm -v
 git --version
 docker -v  # nur bei Variante Docker
@@ -44,7 +45,7 @@ docker -v  # nur bei Variante Docker
 <summary><b>Windows 11</b> (PowerShell, <code>winget</code>)</summary>
 
 ```powershell
-winget install OpenJS.NodeJS.LTS      # Node.js 20 LTS (inkl. npm)
+winget install OpenJS.NodeJS.LTS      # Node.js 24 LTS (inkl. npm)
 winget install Git.Git                # git
 
 # Datenbank – EINE Variante wählen:
@@ -61,7 +62,7 @@ winget install PostgreSQL.PostgreSQL.16  # B) PostgreSQL nativ
 <summary><b>macOS</b> (Homebrew)</summary>
 
 ```bash
-brew install node@20 git
+brew install node@24 git
 brew install --cask docker          # A) Docker (empfohlen)
 brew install postgresql@16          # B) PostgreSQL nativ
 ```
@@ -72,8 +73,8 @@ brew install postgresql@16          # B) PostgreSQL nativ
 <summary><b>Linux</b> (Debian/Ubuntu)</summary>
 
 ```bash
-# Node.js 20 LTS via NodeSource
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# Node.js 24 LTS via NodeSource
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt-get install -y nodejs git
 
 # Datenbank – EINE Variante wählen:
@@ -143,8 +144,13 @@ Das Projekt ist ein npm-Workspace-Monorepo. Ein einziger Befehl im Root
 installiert API **und** Frontend:
 
 ```bash
-npm install
+npx --yes npm@12.2.0 ci
 ```
+
+`packageManager` legt npm 12.2.0 fest. Der Aufruf über `npx` verwendet diese
+Version, ohne das globale npm auszutauschen. CI und Docker-Builds richten
+dieselbe Version ausdrücklich ein. Abhängigkeitsskripte bleiben durch
+`allowScripts` im Root-`package.json` auf die geprüften Pakete begrenzt.
 
 ---
 

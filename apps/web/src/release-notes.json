@@ -2,6 +2,22 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.67.0",
+      "date": "2026-10-15",
+      "title": "Aktualisierte Pakete und Wartungswerkzeuge",
+      "changed": [
+        "NestJS, React, MUI, Vite, Netzwerk- und Testbibliotheken auf aktuelle kompatible Versionen aktualisiert.",
+        "TypeScript 6 und NestJS CLI/Schematics 12 eingeführt; überflüssiges Typ-Paket für bcryptjs entfernt.",
+        "CI-Artefakte verwenden die Node-24-Action. Die Container-Station-Vorlage und ihre Release-Prüfung stimmen mit der Projektversion überein."
+      ],
+      "security": [
+        "Die korrigierten Prisma-Unterabhängigkeiten bleiben festgelegt. Der produktive Audit wird weiterhin ausgeführt."
+      ],
+      "fixed": [
+        "Gleichzeitige erste Katalogabrufe können die Gerätetyp-Vorlagen ohne Zuordnungskonflikt oder Transaktions-Timeout initialisieren."
+      ]
+    },
+    {
       "version": "1.66.0",
       "date": "2026-10-15",
       "title": "Kompaktes Dashboard und gemeinsame Geräteanlage",

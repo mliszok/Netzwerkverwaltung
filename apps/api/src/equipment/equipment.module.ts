@@ -192,21 +192,28 @@ export class EquipmentService {
       })),
     ];
     // OTHER-Vorlage für Alt-Endgeräte in ihrem bestehenden Erfassungsbereich erhalten.
-    const legacyDeviceType = await this.db.equipmentTypeDefinition.upsert({
+    // Ein leeres Upsert-Update wird von Prisma als Lesen + Schreiben emuliert.
+    // Parallele erste Katalogabrufe würden um denselben Schlüssel konkurrieren
+    // und zusätzlich mehrere Verbindungen pro Request für Transaktionen belegen.
+    await this.db.equipmentTypeDefinition.createMany({
+      data: [
+        {
+          tenantId,
+          key: 'legacy-device',
+          name: 'Endgerät',
+          target: 'device',
+          icon: 'equipment',
+          color: '#607d8b',
+          builtin: true,
+          archived: true,
+          fields: json(EQUIPMENT_PRESETS.find((p) => p.key === 'other')!.fields),
+          capabilities: json(EMPTY_CAPABILITIES),
+        },
+      ],
+      skipDuplicates: true,
+    });
+    const legacyDeviceType = await this.db.equipmentTypeDefinition.findUniqueOrThrow({
       where: { tenantId_key: { tenantId, key: 'legacy-device' } },
-      create: {
-        tenantId,
-        key: 'legacy-device',
-        name: 'Endgerät',
-        target: 'device',
-        icon: 'equipment',
-        color: '#607d8b',
-        builtin: true,
-        archived: true,
-        fields: json(EQUIPMENT_PRESETS.find((p) => p.key === 'other')!.fields),
-        capabilities: json(EMPTY_CAPABILITIES),
-      },
-      update: {},
     });
     for (const row of data)
       if (row.deviceId && types.find((t) => t.id === row.typeId)?.target !== 'device') row.typeId = legacyDeviceType.id;

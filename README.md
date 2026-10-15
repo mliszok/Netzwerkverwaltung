@@ -42,6 +42,11 @@ Eigene Endgerätetypen stehen auch in der normalen Geräteanlage und den Filtern
 bereit. Server und NAS können ohne zweites Inventarobjekt in einem Rack stehen.
 Neue Mandantensicherungen verwenden Format 4 und erhalten diese Rackzuordnung.
 
+Version 1.67 aktualisiert die Laufzeitpakete sowie TypeScript 6 und die
+NestJS-Entwicklungswerkzeuge. CI und Image-Builds verwenden npm 12.2.0;
+lokal wird Node 24 ab 24.15.0 benötigt. React-Typen liegen gemeinsam im
+Workspace-Root, damit hochgezogene UI-Bibliotheken dieselben Typen verwenden.
+
 Die dauerhafte Browserprüfung läuft mit `npm run test:browser`. Sie baut die
 Anwendung und nutzt ausschließlich eine Datenbank namens
 `netzwerkverwaltung_test` oder `netzwerkverwaltung_test_<Zusatz>` aus
@@ -110,7 +115,8 @@ und Portainer steht unter
 
 | Software       | Version       | Zweck                                  |
 | -------------- | ------------- | -------------------------------------- |
-| Node.js        | ≥ 24 LTS      | Laufzeit für API & Frontend (inkl. npm)|
+| Node.js        | ≥ 24.15.0 LTS | Laufzeit für API & Frontend |
+| npm            | 12.2.0        | Paketverwaltung; im Projekt festgelegt |
 | Git            | aktuell       | Repository klonen                      |
 | PostgreSQL     | 16            | Datenbank – per Docker oder nativ      |
 | Docker         | aktuell (opt.)| einfachster Weg für PostgreSQL         |
@@ -125,8 +131,9 @@ Im Projektverzeichnis (`Netzwerkverwaltung/`):
 # 1) .env aus Vorlage erstellen
 Copy-Item .env.example .env
 
-# 2) Abhaengigkeiten installieren (installiert API + Web ueber Workspaces)
-npm install
+# 2) Abhaengigkeiten mit der festgelegten npm-Version installieren
+#    npx aendert die globale npm-Installation nicht.
+npx --yes npm@12.2.0 ci
 
 # 3) Datenbank starten
 #    Variante A (Docker): Falls die Docker-Engine nicht laeuft, zuerst

@@ -12,7 +12,10 @@
 # Kernel gegenpruefen.
 FROM docker:27.5-cli
 
-RUN apk add --no-cache python3 github-cli
+# Sicherheitskorrekturen innerhalb der bestehenden Alpine-Reihe einspielen,
+# ohne die auf alten NAS-Kerneln geprüfte Docker-CLI auszutauschen.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache python3 github-cli
 
 WORKDIR /opt/netzwerkverwaltung
 COPY apps/updater/server.py /usr/local/bin/nv-updater
