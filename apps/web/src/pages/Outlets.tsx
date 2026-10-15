@@ -39,6 +39,7 @@ import { panelPortPath } from '../lib/chain';
 import { allGroupKeys, groupBySiteThenFloorThenRoom, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
 import { useUrlFilters } from '../lib/useUrlFilters';
+import { useMetadataBulkEdit } from '../components/bulk/useMetadataBulkEdit';
 import { ScrollTable } from '../components/ScrollTable';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -245,7 +246,8 @@ export function Outlets() {
     setConnectedOnly(false);
     setSharedOnly(false);
   };
-  const colSpan = 6;
+  const bulk = useMetadataBulkEdit('outlets', filtered, canWrite);
+  const colSpan = 6 + (canWrite ? 1 : 0);
 
   // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
   const activeFilters: ActiveFilter[] = [];
@@ -274,6 +276,7 @@ export function Outlets() {
     },
   ];
   if (canWrite) {
+    actionItems.push(...bulk.actions);
     actionItems.push(
       { key: 'import', label: 'CSV-Import', icon: <UploadFileIcon />, onClick: () => setImportOpen(true) },
       { key: 'create', label: 'Neue Datendose', icon: <AddIcon />, primary: true, onClick: () => openCreate() },
@@ -282,6 +285,7 @@ export function Outlets() {
 
   return (
     <Box>
+      {bulk.dialog}
       <PageHeader
         title="Datendosen"
         meta={
@@ -370,6 +374,7 @@ export function Outlets() {
                   </caption>
                   <TableHead>
                     <TableRow>
+                      {bulk.header}
                       {OUTLET_SORT_COLUMNS.map((column) => (
                         <TableCell key={column.key} sortDirection={sortKey === column.key ? sortDirection : false}>
                           <TableSortLabel
@@ -428,6 +433,7 @@ export function Outlets() {
                                           sx={{ cursor: 'pointer' }}
                                           onClick={() => navigate(`/outlets/${o.id}`)}
                                         >
+                                          {bulk.cell(o)}
                                           <TableCell>
                                             <EntityLink
                                               to={`/outlets/${o.id}`}

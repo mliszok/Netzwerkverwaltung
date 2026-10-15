@@ -39,7 +39,7 @@ import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { IsIpv4OrEmpty, IsMacOrEmpty } from '../common/validators/network.validator';
 import { PortStatusService } from '../common/port-status/port-status.service';
-import { roomWithChainInclude } from '../locations/location-chain.include';
+import { roomWithChainInclude, roomListSelect } from '../locations/location-chain.include';
 import { outletDeviceSelect } from '../outlets/outlet-device.select';
 
 const NAME_MAX = 100;
@@ -126,35 +126,6 @@ const portSummarySelect = {
   switch: { select: { id: true, hostname: true } },
 } satisfies Prisma.PortSelect;
 
-/**
- * Schlanke Standortkette für die LISTE (Raum -> Etage -> Gebäude -> Standort).
- * Gleiche Verschachtelung wie `roomChainInclude`, aber nur die Felder, die die
- * Oberfläche aus der Liste liest: Namen für Anzeige/Suche, `level` und
- * `sortOrder` für die Gruppensortierung (lib/location.ts), dazu die winzigen
- * Fremdschlüssel, damit die Frontend-Typen Room/Floor/Building stimmen.
- * Bewusst lokal definiert (Geräteliste); die Detailansicht lädt weiter vollständig.
- */
-const roomListSelect = {
-  id: true,
-  name: true,
-  floorId: true,
-  floor: {
-    select: {
-      id: true,
-      name: true,
-      level: true,
-      buildingId: true,
-      building: {
-        select: {
-          id: true,
-          name: true,
-          siteId: true,
-          site: { select: { id: true, name: true, sortOrder: true } },
-        },
-      },
-    },
-  },
-} satisfies Prisma.RoomSelect;
 
 /**
  * Feldset der Geräteliste (GET /devices). Enthält alle Skalare, die Liste,

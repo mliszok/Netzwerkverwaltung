@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BulkDescriptionDto } from '../common/bulk/metadata.dto';
 import {
   BadRequestException,
   Body,
@@ -116,6 +117,16 @@ export class RacksService {
     private tenant: TenantContext,
     private fk: TenantFkService,
   ) {}
+
+  async bulkUpdate(dto: BulkDescriptionDto) {
+    if (dto.data.description === undefined) throw new BadRequestException('Keine Änderung angegeben.');
+    const tenantId = this.tenant.requireTenantId();
+    return this.prisma.$transaction(async tx => {
+      const result = await tx.rack.updateMany({ where: { tenantId, id: { in: dto.ids } }, data: { description: dto.data.description?.trim() || null } });
+      if (result.count !== dto.ids.length) throw new NotFoundException('Mindestens ein Rack wurde nicht gefunden. Es wurde nichts geändert.');
+      return { updated: result.count, ids: dto.ids };
+    });
+  }
 
   findAll(roomId?: number) {
     return this.prisma.rack.findMany({
@@ -390,6 +401,11 @@ export class RacksService {
 @Controller('racks')
 class RacksController {
   constructor(private readonly svc: RacksService) {}
+
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch('bulk')
+  @AuditObject('Racks', { idFrom: ctx => (ctx.result as { ids: number[] }).ids, newValueFrom: ctx => (ctx.req.body as BulkDescriptionDto).data })
+  bulkUpdate(@Body() dto: BulkDescriptionDto) { return this.svc.bulkUpdate(dto); }
 
   @Get() findAll(@Query('roomId', new ParseIntPipe({ optional: true })) roomId?: number) {
     return this.svc.findAll(roomId);

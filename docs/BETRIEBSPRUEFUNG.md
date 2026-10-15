@@ -1,8 +1,9 @@
 # Betriebsprüfungen und Wiederherstellung
 
-Stand: 2026-10-15. Technischer Ablauf für die selbst gehostete Installation.
-Die Zuständigkeiten und Fristen unten sind Vorschläge; ihre namentliche
-Besetzung und verbindliche Freigabe liegen beim Betreiber.
+Stand: 2026-10-16. Technischer Ablauf für die selbst gehostete Installation.
+Der Betreiber hat am 2026-10-16 den NAS-Restore-Nachweis und die organisatorischen
+Freigaben als erledigt bestätigt. Die folgenden Rollen und Fristen beschreiben
+die Vorlage; die konkreten internen Freigabedaten werden beim Betreiber geführt.
 
 ## Wiederholbarer Restore-Test
 
@@ -60,8 +61,8 @@ ersetzt diese Konfiguration nicht. Details: [BACKUP.md](../BACKUP.md).
 Als technische Ausgangswerte gelten 365 Tage Audit-Aufbewahrung, 30 Tage
 Sicherheitsereignisse und die in der Backup-Anleitung beispielhaft verwendeten
 14 Tage Sicherungsrotation. Diese Werte sind keine organisatorisch oder
-rechtlich bestätigten Aufbewahrungsfristen. Die Freigabe und die tatsächliche
-Konfiguration im NAS bleiben nachzutragen. HTTPS ist auf Benutzerwunsch
+rechtlich bestätigten Aufbewahrungsfristen. Die betriebliche Freigabe wurde vom
+Betreiber bestätigt; die konkrete interne Festlegung ist maßgeblich. HTTPS ist auf Benutzerwunsch
 zurückgestellt.
 
 ## Lokaler Nachweis vom 2026-10-15
@@ -85,6 +86,9 @@ verifiziert. Produktionsbuild, Lint und Schema-Abgleich waren erfolgreich.
 Die Browserprüfung umfasst die Filter nach Neuladen, Zurücknavigation und
 in einem anderen Browser sowie Raum-/Listendruck und die dunkle Topologie.
 
-Offen bleiben die Durchführung auf dem NAS, die Prüfung der dort tatsächlich
-gesicherten Konfiguration und die organisatorischen Freigaben. Ein lokaler
-Erfolg ersetzt diese Nachweise nicht.
+## Betreiberbestätigung vom 2026-10-16
+
+Der Betreiber hat die Durchführung auf dem NAS und die organisatorischen
+Freigaben als abgeschlossen bestätigt. Der NAS-Nachweis wird intern geführt
+und ist von den oben dokumentierten lokalen Tests getrennt zu betrachten.
+Der Prüfplan dient weiterhin den regelmäßigen Wiederholungen.

@@ -15,6 +15,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
+import { BulkOutletMetadataDto } from '../common/bulk/metadata.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -31,7 +32,7 @@ import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
-import { roomWithChainInclude } from '../locations/location-chain.include';
+import { roomWithChainInclude, roomListSelect } from '../locations/location-chain.include';
 import { outletDeviceSelect } from './outlet-device.select';
 
 export class CreateOutletDto {
@@ -58,35 +59,6 @@ export class BulkCreateOutletDto {
   @IsOptional() @IsInt() roomId?: number;
 }
 
-/**
- * Schlanke Standortkette für die LISTE (Raum -> Etage -> Gebäude -> Standort).
- * Gleiche Verschachtelung wie `roomChainInclude`, aber nur die Felder, die die
- * Oberfläche aus der Liste liest: Namen für Anzeige/Suche, `level` und
- * `sortOrder` für die Gruppensortierung (lib/location.ts), dazu die winzigen
- * Fremdschlüssel, damit die Frontend-Typen Room/Floor/Building stimmen.
- * Bewusst lokal definiert (Dosenliste); die Detailansicht lädt weiter vollständig.
- */
-const roomListSelect = {
-  id: true,
-  name: true,
-  floorId: true,
-  floor: {
-    select: {
-      id: true,
-      name: true,
-      level: true,
-      buildingId: true,
-      building: {
-        select: {
-          id: true,
-          name: true,
-          siteId: true,
-          site: { select: { id: true, name: true, sortOrder: true } },
-        },
-      },
-    },
-  },
-} satisfies Prisma.RoomSelect;
 
 /**
  * Feldset der Dosenliste (GET /outlets): Stammdaten, schlanke Standortkette,
@@ -148,6 +120,20 @@ export class OutletsService {
     private fk: TenantFkService,
     private portStatus: PortStatusService,
   ) {}
+
+  async bulkUpdate(dto: BulkOutletMetadataDto) {
+    const { description, defective } = dto.data;
+    if (description === undefined && defective === undefined) throw new BadRequestException('Keine Änderung angegeben.');
+    const tenantId = this.tenant.requireTenantId();
+    return this.prisma.$transaction(async tx => {
+      const result = await tx.outlet.updateMany({ where: { tenantId, id: { in: dto.ids } }, data: {
+        ...(description !== undefined ? { description: description?.trim() || null } : {}),
+        ...(defective !== undefined ? { defective } : {}),
+      } });
+      if (result.count !== dto.ids.length) throw new NotFoundException('Mindestens eine Datendose wurde nicht gefunden. Es wurde nichts geändert.');
+      return { updated: result.count, ids: dto.ids };
+    });
+  }
 
   findAll(roomId?: number) {
     return this.prisma.outlet.findMany({
@@ -274,6 +260,11 @@ export class OutletsService {
 @AuditObject('Outlets')
 class OutletsController {
   constructor(private readonly svc: OutletsService) {}
+
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch('bulk')
+  @AuditObject('Outlets', { idFrom: ctx => (ctx.result as { ids: number[] }).ids, newValueFrom: ctx => (ctx.req.body as BulkOutletMetadataDto).data })
+  bulkUpdate(@Body() dto: BulkOutletMetadataDto) { return this.svc.bulkUpdate(dto); }
 
   @Get() findAll(@Query('roomId', new ParseIntPipe({ optional: true })) roomId?: number) {
     return this.svc.findAll(roomId);

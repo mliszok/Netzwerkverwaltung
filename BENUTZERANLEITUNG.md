@@ -376,6 +376,22 @@ Zuordnung; es ist selbst kein Nachweis einer Mehrfachbelegung.
 dann **Farbe** und/oder **Beschreibung** für alle gewählten VLANs in einem
 Schritt ändern. Nicht angehakte Felder bleiben unverändert.
 
+**Datendosen, Racks und Patchfelder** bieten ebenfalls eine Sammelbearbeitung:
+Häkchen neben den Einträgen setzen und **Sammelbearbeitung (Anzahl)** öffnen.
+Das Häkchen im Tabellenkopf wählt alle aktuell gefilterten Einträge, auch in
+eingeklappten Gruppen. Herausgefilterte Einträge werden nicht mitgeändert.
+Der Dialog nennt die Ziele vor dem Anwenden; maximal 500 Einträge je Vorgang.
+
+- Bei **Datendosen** kann der Funktionsstatus auf „Defekt“ oder
+  „Funktionsfähig“ gesetzt werden. „Unverändert“ behält den jeweiligen Status.
+- In allen drei Listen kann **Beschreibung setzen** aktiviert werden.
+  Ein leeres Beschreibungsfeld entfernt die bisherigen Beschreibungen.
+- Nicht gesetzte Felder bleiben erhalten. Gerätezuordnungen, Räume,
+  Rackpositionen und Verkabelungen werden durch diese Sammelaktion nicht geändert.
+- Administratoren und Techniker dürfen die Aktion ausführen; Leser haben
+  keine Auswahlfelder. Jede erfolgreiche Änderung wird je Objekt protokolliert.
+  Fehlt ein Zielobjekt, wird die gesamte Sammeländerung zurückgenommen.
+
 ### 5.6 IP-Adressen (IPAM)
 
 - **Subnetze** mit CIDR, VLAN und Beschreibung; das Aufklappen zeigt die

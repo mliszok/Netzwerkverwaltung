@@ -17,6 +17,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
+import { BulkDescriptionDto } from '../common/bulk/metadata.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -169,6 +170,16 @@ export class PatchPanelsService {
     private portStatus: PortStatusService,
     private audit: AuditService,
   ) {}
+
+  async bulkUpdate(dto: BulkDescriptionDto) {
+    if (dto.data.description === undefined) throw new BadRequestException('Keine Änderung angegeben.');
+    const tenantId = this.tenant.requireTenantId();
+    return this.prisma.$transaction(async tx => {
+      const result = await tx.patchPanel.updateMany({ where: { tenantId, id: { in: dto.ids } }, data: { description: dto.data.description?.trim() || null } });
+      if (result.count !== dto.ids.length) throw new NotFoundException('Mindestens ein Patchfeld wurde nicht gefunden. Es wurde nichts geändert.');
+      return { updated: result.count, ids: dto.ids };
+    });
+  }
 
   findAll(rackId?: number) {
     return this.prisma.patchPanel.findMany({
@@ -860,6 +871,11 @@ export class PatchPanelsService {
 @Controller('patchpanels')
 class PatchPanelsController {
   constructor(private readonly svc: PatchPanelsService) {}
+
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch('bulk')
+  @AuditObject('PatchPanels', { idFrom: ctx => (ctx.result as { ids: number[] }).ids, newValueFrom: ctx => (ctx.req.body as BulkDescriptionDto).data })
+  bulkUpdate(@Body() dto: BulkDescriptionDto) { return this.svc.bulkUpdate(dto); }
 
   @Get() findAll(@Query('rackId', new ParseIntPipe({ optional: true })) rackId?: number) {
     return this.svc.findAll(rackId);

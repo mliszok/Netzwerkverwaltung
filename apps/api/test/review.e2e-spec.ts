@@ -42,6 +42,44 @@ describe('Project review regressions', () => {
     await api('patch', '/patchpanels/ports/' + panelPort + '/link', { outletId: outlet }).expect(200);
   }, 60000);
   afterAll(async () => { if (app) await app.close(); });
+
+  it.each([
+    ['racks', 'name', 'Racks'], ['patchpanels', 'name', 'PatchPanels'], ['outlets', 'label', 'Outlets'],
+  ])('bulk metadata for %s is atomic, tenant-scoped and audited', async (route, nameKey, objectType) => {
+    const first = (await api('post', '/' + route, { [nameKey]: 'Bulk first ' + route, description: 'First' }).expect(201)).body;
+    const second = (await api('post', '/' + route, { [nameKey]: 'Bulk second ' + route, description: 'Second' }).expect(201)).body;
+    const foreign = (await api('post', '/' + route, { [nameKey]: 'Foreign ' + route }, admin, other).expect(201)).body;
+    const ids = [first.id, second.id];
+    await api('patch', '/' + route + '/bulk', { ids, data: { description: '  Shared  ' } }, technician).expect(200).expect(({ body }) => expect(body).toEqual({ updated: 2, ids }));
+    for (const id of ids) expect((await api('get', '/' + route + '/' + id).expect(200)).body.description).toBe('Shared');
+    const logs = await db.auditLog.findMany({ where: { objectType, objectId: { in: ids.map(String) }, action: 'UPDATE' } });
+    expect(logs.map(log => log.objectId).sort()).toEqual(ids.map(String).sort());
+    expect(logs.every(log => (log.newValue as { description?: string }).description === '  Shared  ')).toBe(true);
+    await api('patch', '/' + route + '/bulk', { ids: [first.id, foreign.id], data: { description: 'Must rollback' } }).expect(404);
+    await api('patch', '/' + route + '/bulk', { ids: [first.id, 2147483647], data: { description: 'Must rollback' } }).expect(404);
+    expect((await api('get', '/' + route + '/' + first.id).expect(200)).body.description).toBe('Shared');
+    await api('patch', '/' + route + '/bulk', { ids, data: { description: null } }, reader).expect(403);
+    await request(app.getHttpServer()).patch('/api/' + route + '/bulk').send({ ids, data: { description: null } }).expect(401);
+    for (const payload of [{ ids: [], data: { description: null } }, { ids: [first.id, first.id], data: { description: null } }, { ids, data: {} }, { ids }, { ids, data: null }, { ids, data: { rackId: rack } }, { ids, data: { description: 5 } }, { ids: [0], data: { description: null } }, { ids: Array.from({ length: 501 }, (_, i) => i + 1), data: { description: null } }]) {
+      await api('patch', '/' + route + '/bulk', payload).expect(400);
+    }
+    await api('patch', '/' + route + '/bulk', { ids, data: { description: '' } }).expect(200);
+    for (const id of ids) expect((await api('get', '/' + route + '/' + id).expect(200)).body.description).toBeNull();
+  });
+
+  it('bulk outlet status preserves room, device and patch wiring and omitted descriptions', async () => {
+    const before = await db.outlet.findUniqueOrThrow({ where: { id: outlet }, include: { patchPanelPort: true, devices: true } });
+    await api('patch', '/outlets/bulk', { ids: [outlet], data: { defective: true } }).expect(200);
+    const after = await db.outlet.findUniqueOrThrow({ where: { id: outlet }, include: { patchPanelPort: true, devices: true } });
+    expect(after.defective).toBe(true);
+    expect(after.roomId).toBe(before.roomId); expect(after.description).toBe(before.description);
+    expect(after.patchPanelPort).toEqual(before.patchPanelPort); expect(after.devices).toEqual(before.devices);
+    await api('patch', '/outlets/bulk', { ids: [outlet], data: { defective: null } }).expect(400);
+    await api('patch', '/outlets/bulk', { ids: [outlet], data: { defective: 'false' } }).expect(400);
+    await api('patch', '/outlets/bulk', { ids: [outlet], data: { defective: false } }).expect(200);
+    expect((await db.outlet.findUniqueOrThrow({ where: { id: outlet } })).defective).toBe(false);
+  });
+
   it('distinguishes empty patches, shared devices, remote outlets and direct uplinks', async () => {
     const node = (await api('post', '/switches', { hostname: 'Patched status ' + suffix, rackId: rack, portCount: 2 }).expect(201)).body;
     const pid = node.ports[0].id;

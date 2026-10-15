@@ -25,6 +25,7 @@ import { queryKeys, useOutlets, usePatchPanels, useRacks, useRooms, useSites } f
 import { useRole } from '../lib/useRole';
 import { useCrudDialog } from '../lib/useCrudDialog';
 import { useUrlFilters } from '../lib/useUrlFilters';
+import { useMetadataBulkEdit } from '../components/bulk/useMetadataBulkEdit';
 import { patchPanelMediumLabel } from '../lib/labels';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
@@ -152,7 +153,8 @@ export function PatchPanels() {
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_patchpanels', {
     defaultOpen: shouldStartExpanded(groups.length, filtered.length),
   });
-  const colCount = 8;
+  const bulk = useMetadataBulkEdit('patchpanels', filtered, canWrite);
+  const colCount = 8 + (canWrite ? 1 : 0);
 
   // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
   const activeFilters: ActiveFilter[] = [];
@@ -183,6 +185,7 @@ export function PatchPanels() {
     },
   ];
   if (canWrite) {
+    actionItems.push(...bulk.actions);
     actionItems.push({
       key: 'create',
       label: 'Neues Patchfeld',
@@ -194,6 +197,7 @@ export function PatchPanels() {
 
   return (
     <Box>
+      {bulk.dialog}
       <PageHeader
         title="Patchfelder"
         meta={
@@ -253,6 +257,7 @@ export function PatchPanels() {
                 <ScrollTable scope="patchpanels" size="small" aria-label="Patchfelder">
                   <TableHead>
                     <TableRow>
+                      {bulk.header}
                       <TableCell>Name</TableCell>
                       <TableCell>Beschreibung</TableCell>
                       <TableCell>Typ</TableCell>
@@ -295,6 +300,7 @@ export function PatchPanels() {
                                     sx={{ cursor: 'pointer' }}
                                     onClick={() => navigate(`/patchpanels/${p.id}`)}
                                   >
+                                    {bulk.cell(p)}
                                     <TableCell>
                                       <EntityLink to={`/patchpanels/${p.id}`} fontWeight={600}>
                                         {p.name}

@@ -30,6 +30,7 @@ import { queryKeys, useRacks, useRooms, useSites } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { numberOrNull, numberOrUndefined, useCrudDialog } from '../lib/useCrudDialog';
 import { useUrlFilters } from '../lib/useUrlFilters';
+import { useMetadataBulkEdit } from '../components/bulk/useMetadataBulkEdit';
 import { roomLabel } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
@@ -150,7 +151,8 @@ export function Racks() {
   });
   const filterActive = siteId != null || deferredSearch.trim() !== '' || photoActionOnly;
 
-  const colSpan = 6;
+  const bulk = useMetadataBulkEdit('racks', filtered, canWrite);
+  const colSpan = 6 + (canWrite ? 1 : 0);
 
   // Gesetzte Filter für Zähler und Chips im Seitenkopf (die Suche bleibt ohnehin sichtbar).
   const activeFilters: ActiveFilter[] = [];
@@ -182,6 +184,7 @@ export function Racks() {
     },
   ];
   if (canWrite) {
+    actionItems.push(...bulk.actions);
     actionItems.push({
       key: 'create',
       label: 'Neues Rack',
@@ -193,6 +196,7 @@ export function Racks() {
 
   return (
     <Box>
+      {bulk.dialog}
       <PageHeader
         title="Racks"
         meta={
@@ -254,6 +258,7 @@ export function Racks() {
                 <ScrollTable scope="racks" size="small" aria-label="Racks">
                   <TableHead>
                     <TableRow>
+                      {bulk.header}
                       <TableCell>Name</TableCell>
                       <TableCell>Raum</TableCell>
                       <TableCell align="right">HE</TableCell>
@@ -292,6 +297,7 @@ export function Racks() {
                                     sx={{ cursor: 'pointer' }}
                                     onClick={() => navigate(`/racks/${r.id}`)}
                                   >
+                                    {bulk.cell(r)}
                                     <TableCell>
                                       <EntityLink to={`/racks/${r.id}`} fontWeight={600}>
                                         {r.name}

@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-15 (Projektversion 1.69.0)
+Stand: 2026-10-16 (Projektversion 1.70.0)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -68,15 +68,11 @@ Offen:
 
 ### Betriebsnachweise
 
-- Der isolierte Restore-Test ist lokal durchgeführt. Skript, Prüfplan und
-  Nachweis: [`docs/BETRIEBSPRUEFUNG.md`](docs/BETRIEBSPRUEFUNG.md).
-  Offen bleiben die produktive NAS-Prüfung und die organisatorische Freigabe.
-- Verantwortlichkeiten und Fristen in `docs/DATENSCHUTZ.md` organisatorisch
-  ausfüllen.
-- Regelmäßigen Restore-Test und Zertifikatsablauf in den Betriebsprozess
-  aufnehmen.
-- Aufbewahrungsfristen mit Datenschutzbeauftragten bzw. Verantwortlichen
-  verbindlich bestätigen.
+- Restore-Nachweis auf dem NAS und organisatorische Freigaben wurden am
+  2026-10-16 vom Betreiber als erledigt bestätigt. Skript und Prüfplan:
+  [`docs/BETRIEBSPRUEFUNG.md`](docs/BETRIEBSPRUEFUNG.md).
+- Die wiederkehrenden Betriebsprüfungen nach dem bestätigten internen
+  Prüfplan fortführen. Zertifikatsprüfungen beginnen erst mit Einführung von HTTPS.
 
 ## P2 - Bedienung, Wartbarkeit, Performance
 
@@ -84,7 +80,9 @@ Offen:
 
 - URL-Filter für Endgeräte, Datendosen, Racks, Netzwerkgeräte, Patchfelder,
   Infrastruktur und Patchpläne sowie Topologie-Darkmodus sind ab v1.69 umgesetzt.
-- Sammelbearbeitung für weitere Stammdaten (VLANs seit v1.47 erledigt).
+- Sammelbearbeitung für Datendosen (Funktionsstatus/Beschreibung), Racks und
+  Patchfelder (Beschreibung) ab v1.70; VLANs und Endgeräte bereits vorhanden.
+  Weitere Felder nur bei konkretem Bedarf und geeigneter Konfliktprüfung ergänzen.
 - Raum- und Übersichtsansichten sind ab v1.69 druckoptimiert. Weitere
   Sonderansichten bei konkretem Bedarf ergänzen.
 
@@ -110,8 +108,8 @@ genannten Größen; Begründung in `docs/ENTSCHEIDUNG-2026-09-21.md`.
   die Aufteilung selbst am besten modulweise, wenn ein Modul ohnehin größer
   angefasst wird.
 - Verbleibende `any`-Stellen (Lint-Warnungen) abbauen.
-- `roomListSelect` aus `devices.module.ts` und `outlets.module.ts` nach
-  `locations/location-chain.include.ts` zusammenführen.
+- Die gemeinsame schlanke Standortabfrage für Geräte- und Dosenlisten liegt
+  ab v1.70 in `locations/location-chain.include.ts`.
 
 ### Updates: verbleibende Arbeiten (Prüfung 2026-10-15, v1.67.0)
 
@@ -141,8 +139,9 @@ Offen bleiben ausschließlich die folgenden Entscheidungen oder externen Prüfun
 - **Produktionscontainer (P1):** aktuelle Basen sind bezogen und geprüft:
   Node 24.22.0, nginx 1.31.7 und PostgreSQL 16.15. Die lokale bestehende
   Entwicklungsdatenbank läuft noch auf 16.14 und wurde nicht angefasst.
-  Produktionsstände auf dem NAS separat erfassen, Backup/Restore prüfen
-  und die Container im Wartungsfenster neu erstellen. Ein Image-Pull allein
+  Backup/Restore wurde am 2026-10-16 vom Betreiber bestätigt. Produktionsstände
+  auf dem NAS separat erfassen und ausstehende Containerupdates im
+  Wartungsfenster durchführen. Ein Image-Pull allein
   aktualisiert keinen laufenden Container. PostgreSQL 16 beibehalten;
   ein Major-Sprung auf 18 braucht einen eigenen Migrationsplan.
 - **Updater/NAS (P2):** Alpine-Pakete werden innerhalb der bestehenden Reihe

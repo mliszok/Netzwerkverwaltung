@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.70.0",
+      "date": "2026-10-16",
+      "title": "Sammelbearbeitung für Datendosen, Racks und Patchfelder",
+      "added": [
+        "Datendosen gemeinsam als defekt oder funktionsfähig markieren und Beschreibungen ausgewählter Datendosen, Racks und Patchfelder setzen oder löschen."
+      ],
+      "changed": [
+        "Sammeländerungen berücksichtigen die aktuelle Filterauswahl und zeigen die Ziele vor dem Speichern; nicht gesetzte Felder bleiben unverändert.",
+        "Gemeinsame schlanke Standortabfrage für Geräte- und Dosenlisten."
+      ],
+      "security": [
+        "Sammeländerungen werden mandantengeprüft, atomar ausgeführt und je Objekt protokolliert; Leser dürfen keine Sammeländerungen vornehmen."
+      ]
+    },
+    {
       "version": "1.69.0",
       "date": "2026-10-15",
       "title": "Teilbare Listenfilter und verbesserte Druckansichten",

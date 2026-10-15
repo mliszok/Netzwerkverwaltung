@@ -21,6 +21,18 @@ export const roomChainInclude = {
   floor: { include: floorChainInclude },
 } satisfies Prisma.RoomInclude;
 
+/** Schlanke Standortkette für Geräte- und Dosenlisten, ohne Detail-Nutzdaten. */
+export const roomListSelect = {
+  id: true, name: true, floorId: true,
+  floor: { select: {
+    id: true, name: true, level: true, buildingId: true,
+    building: { select: {
+      id: true, name: true, siteId: true,
+      site: { select: { id: true, name: true, sortOrder: true } },
+    } },
+  } },
+} satisfies Prisma.RoomSelect;
+
 /** `room` inkl. vollständiger Kette – für Objekte mit `roomId` (Gerät, Dose, Rack). */
 export const roomWithChainInclude = {
   room: { include: roomChainInclude },

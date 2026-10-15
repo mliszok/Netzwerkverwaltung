@@ -6,7 +6,11 @@
 > **Datenschutzbeauftragten (DSB)** bzw. der Rechtsabteilung abzustimmen. Mit
 > `<…>` markierte Stellen vor dem Produktivbetrieb ausfuellen.
 
-Stand: 2026-10-15 · App-Version ab 1.69
+Stand: 2026-10-16 · App-Version ab 1.70
+
+Der Betreiber hat die organisatorischen Freigaben am 2026-10-16 bestätigt.
+Die personenbezogenen Angaben dieser Vorlage werden intern geführt; die
+Platzhalter sind keine erneut offenen Entwicklungsaufgaben.
 
 ## 1. Verantwortlichkeit
 
@@ -14,9 +18,9 @@ Stand: 2026-10-15 · App-Version ab 1.69
 - **Datenschutzbeauftragte/r:** `<Name, Kontakt>`
 - **Technischer Betrieb:** `<Team/Person>` (Betrieb auf QNAP Container Station,
   siehe `docker-compose.cs.yml`).
-- Prüfplan, Rollen und noch freizugebende Fristen stehen in
-  [BETRIEBSPRUEFUNG.md](BETRIEBSPRUEFUNG.md). Konkrete Namen und Freigaben
-  müssen vom Betreiber ergänzt werden.
+- Prüfplan und Rollen stehen in [BETRIEBSPRUEFUNG.md](BETRIEBSPRUEFUNG.md).
+  Konkrete Namen, Fristen und Freigaben werden gemäß Betreiberbestätigung
+  intern geführt.
 - **Auftragsverarbeitung (Art. 28):** Die Anwendung laeuft selbst-gehostet (kein
   externer Cloud-Dienst). Werden Backups/Logs an Dritte ausgelagert, ist ein
   **AVV** abzuschliessen. `<ggf. Dienstleister benennen>`
@@ -120,8 +124,8 @@ in Room/Outlet/Switch · Backups (JSON ohne Benutzer/Audit; `pg_dump` inkl.
 ## 8. Offene Punkte / Backlog
 
 - HTTPS in der konkreten Umgebung aktivieren (Zertifikate verteilen).
-- Interne Zuständigkeiten, Reaktionsfristen und Freigabeprozesse verbindlich
-  festlegen.
+- Interne Zuständigkeiten, Fristen und Freigabeprozesse sind laut
+  Betreiberbestätigung vom 2026-10-16 festgelegt; regelmäßig intern überprüfen.
 - MFA/SSO, Sitzungsverwaltung und Anmeldepausen sind umgesetzt. Optional verbleiben
   Passkeys und eine direkte LDAP/AD-Anbindung.
 
