@@ -38,7 +38,7 @@ import { toast } from '../lib/toast';
 import { panelPortPath } from '../lib/chain';
 import { allGroupKeys, groupBySiteThenFloorThenRoom, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
-import { usePersistentState } from '../lib/usePersistentState';
+import { useUrlFilters } from '../lib/useUrlFilters';
 import { ScrollTable } from '../components/ScrollTable';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -81,20 +81,21 @@ export function Outlets() {
   const { data: sites } = useSites();
 
   // Filter bleiben (wie der Standortfilter) über Besuche hinweg erhalten.
-  const [defectiveOnly, setDefectiveOnly] = usePersistentState('nv_defective_outlets', false);
-  const [connectedOnly, setConnectedOnly] = usePersistentState('nv_connected_outlets', false);
-  const [sharedOnly, setSharedOnly] = usePersistentState('nv_shared_outlets', false);
-  const [search, setSearch] = usePersistentState<string>('nv_search_outlets', '');
+  const [filters, updateFilters] = useUrlFilters('nv_list_outlets', { defective: false, connected: false, shared: false, q: '', sort: '', order: '' });
+  const { defective: defectiveOnly, connected: connectedOnly, shared: sharedOnly, q: search, sort: sortBy, order: sortOrder } = filters;
+  const setDefectiveOnly = (defective: boolean) => updateFilters({ defective });
+  const setConnectedOnly = (connected: boolean) => updateFilters({ connected });
+  const setSharedOnly = (shared: boolean) => updateFilters({ shared });
+  const setSearch = (q: string) => updateFilters({ q }, true);
+  const setSortBy = (sort: string) => updateFilters({ sort });
+  const setSortOrder = (order: string) => updateFilters({ order });
   const deferredSearch = useDeferredValue(search);
   const { siteId, setSiteId } = useSiteFilter('nv_filter_outlets');
   // Leere Werte bedeuten die Standardsortierung; ältere gespeicherte Ansichten bleiben kompatibel.
-  const [sortBy, setSortBy] = usePersistentState<string>('nv_sort_outlets', '');
-  const [sortOrder, setSortOrder] = usePersistentState<string>('nv_sort_order_outlets', '');
   const sortKey = outletSortKey(sortBy);
   const sortDirection = sortOrder === 'desc' ? 'desc' : 'asc';
   const handleSort = (key: OutletSortKey) => {
-    setSortBy(key === 'label' ? '' : key);
-    setSortOrder(sortKey === key && sortDirection === 'asc' ? 'desc' : '');
+    updateFilters({ sort: key === 'label' ? '' : key, order: sortKey === key && sortDirection === 'asc' ? 'desc' : '' });
   };
   const [importOpen, setImportOpen] = useState(false);
   // Anlege-Modus: einzeln oder mehrere (Muster-Generator).

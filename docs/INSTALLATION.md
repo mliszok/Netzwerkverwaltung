@@ -149,6 +149,17 @@ Benutzer und Auditdaten und muessen entsprechend geschuetzt werden. Backups
 sollten regelmaessig auf einen getrennten Datentraeger kopiert und durch
 Restore-Tests geprueft werden.
 
+Mit Node und Docker kann eine Sicherung ohne Eingriff in die laufende
+Datenbank in einem isolierten Testcontainer geprueft werden:
+
+```sh
+node scripts/deploy/verify-restore.mjs --dump backups/DATEI.dump --report restore-report.json
+```
+
+Anleitung und Pruefplan: `docs/BETRIEBSPRUEFUNG.md` und `BACKUP.md` im
+Installationspaket. Ein erfolgreicher Datei-Restore ersetzt nicht den
+anschliessenden Anwendungs- und Konfigurationstest auf dem NAS.
+
 ## Update
 
 ### Update ueber die Weboberflaeche

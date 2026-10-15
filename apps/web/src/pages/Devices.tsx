@@ -45,7 +45,7 @@ import { portPath } from '../lib/chain';
 import { DEVICE_STATUSES, deviceStatusLabel, labelDeviceType } from '../lib/labels';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
-import { usePersistentState } from '../lib/usePersistentState';
+import { useUrlFilters } from '../lib/useUrlFilters';
 import { deviceStatusColor } from '../theme';
 import { ScrollTable } from '../components/ScrollTable';
 import { FormDialog } from '../components/FormDialog';
@@ -124,11 +124,15 @@ export function Devices() {
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_devices');
   // Suche und Statusfilter bleiben (wie der Standortfilter) über Besuche hinweg erhalten.
-  const [search, setSearch] = usePersistentState<string>('nv_search_devices', '');
+  const [filters, updateFilters] = useUrlFilters('nv_list_devices', { q: '', type: '', status: '' });
+  const search = filters.q;
+  const setSearch = (q: string) => updateFilters({ q }, true);
   const deferredSearch = useDeferredValue(search);
   const equipmentTypes = useEquipmentTypes();
-  const [typeFilter, setTypeFilter] = usePersistentState('nv_type_devices', '');
-  const [statusFilter, setStatusFilter] = usePersistentState<DeviceStatus | ''>('nv_status_devices', '');
+  const typeFilter = filters.type;
+  const setTypeFilter = (type: string) => updateFilters({ type });
+  const statusFilter = DEVICE_STATUSES.includes(filters.status as DeviceStatus) ? filters.status as DeviceStatus : '';
+  const setStatusFilter = (status: DeviceStatus | '') => updateFilters({ status });
 
   // Geräteformular (eigener Dialog): Anlegen mit Vorbelegung oder Bearbeiten.
   const [formOpen, setFormOpen] = useState(false);

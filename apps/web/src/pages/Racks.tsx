@@ -29,7 +29,7 @@ import DnsIcon from '@mui/icons-material/Dns';
 import { queryKeys, useRacks, useRooms, useSites } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { numberOrNull, numberOrUndefined, useCrudDialog } from '../lib/useCrudDialog';
-import { usePersistentState } from '../lib/usePersistentState';
+import { useUrlFilters } from '../lib/useUrlFilters';
 import { roomLabel } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
@@ -84,9 +84,12 @@ export function Racks() {
   const { data: sites } = useSites();
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_racks');
-  const [search, setSearch] = usePersistentState<string>('nv_search_racks', '');
+  const [filters, updateFilters] = useUrlFilters('nv_list_racks', { q: '', photos: false });
+  const search = filters.q;
+  const setSearch = (q: string) => updateFilters({ q }, true);
   const deferredSearch = useDeferredValue(search);
-  const [photoActionOnly, setPhotoActionOnly] = usePersistentState('nv_filter_rack_photos', false);
+  const photoActionOnly = filters.photos;
+  const setPhotoActionOnly = (photos: boolean) => updateFilters({ photos });
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
 
   const crud = useCrudDialog<Rack, RackForm>({

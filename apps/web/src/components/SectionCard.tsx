@@ -30,6 +30,7 @@ export function SectionCard({
           sx={{
             alignItems: 'center',
             mb: count ? 1 : 0,
+            '@media print': { breakAfter: 'avoid' },
           }}
         >
           {icon}

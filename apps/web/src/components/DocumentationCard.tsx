@@ -20,12 +20,12 @@ export function DocumentationCard({ kind, id }: { kind: 'rack' | 'switch' | 'roo
     {data?.changedSinceCheck && <Alert severity="warning">Die Dokumentation wurde seit der letzten Prüfung geändert.</Alert>}
     <Typography variant="body2">Letzter PDF-Export: {data?.exportedAt ? formatDateTime(data.exportedAt) : 'noch keiner'}</Typography>
     {data?.changedSinceExport && <Alert severity="warning">Die Verkabelung wurde seit dem letzten PDF-Export geändert. Bitte die Schrankdokumentation neu ausdrucken.</Alert>}
-    <Button sx={{ alignSelf: 'flex-start' }} onClick={() => setHistoryOpen(v => !v)}>Prüfverlauf {historyOpen ? 'ausblenden' : 'anzeigen'}</Button>
+    <Button sx={{ alignSelf: 'flex-start', displayPrint: 'none' }} onClick={() => setHistoryOpen(v => !v)}>Prüfverlauf {historyOpen ? 'ausblenden' : 'anzeigen'}</Button>
     {historyOpen && history.isPending && <Typography role="status" variant="body2">Prüfverlauf wird geladen …</Typography>}
     {historyOpen && history.data?.length === 100 && <Typography variant="body2">Die 100 neuesten Prüfungen werden angezeigt. Das Mandanten-Backup enthält den vollständigen Prüfverlauf.</Typography>}
     {historyOpen && history.isError && <Alert severity="error">{errorMessage(history.error)}</Alert>}
     {historyOpen && history.data?.map(event => <Typography key={event.id} variant="body2">{formatDateTime(event.checkedAt)} · {event.checkedByName ?? 'importierte Prüfung'}{event.note ? ' · ' + event.note : ''}</Typography>)}
     {historyOpen && history.data?.length === 0 && <Typography variant="body2">Noch keine historischen Prüfungen.</Typography>}
-    {canWrite && kind !== 'room' && <Button sx={{ alignSelf: 'flex-start' }} disabled={!data} onClick={() => { setNote(''); setFingerprint(data!.fingerprint); setOpen(true); }}>Vor Ort als geprüft bestätigen</Button>}
+    {canWrite && kind !== 'room' && <Button sx={{ alignSelf: 'flex-start', displayPrint: 'none' }} disabled={!data} onClick={() => { setNote(''); setFingerprint(data!.fingerprint); setOpen(true); }}>Vor Ort als geprüft bestätigen</Button>}
   </Stack></CardContent><FormDialog open={open} title="Dokumentation vor Ort geprüft" onCancel={() => setOpen(false)} onSubmit={() => check.mutateAsync().then(() => undefined)} loading={check.isPending} error={check.isError ? errorMessage(check.error) : undefined}><Typography sx={{ mb: 2 }}>Die angezeigten Anschlüsse und Beschriftungen wurden am Objekt geprüft.</Typography><TextField label="Bemerkung (optional)" fullWidth multiline value={note} onChange={(e) => setNote(e.target.value)} slotProps={{ htmlInput: { maxLength: 1000 } }} /></FormDialog></Card>;
 }

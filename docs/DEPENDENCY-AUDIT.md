@@ -1,6 +1,6 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
-Aktueller Prüfstand: 2026-10-10 (v1.56.0). Die Nachträge am Ende enthalten die
+Aktueller Prüfstand: 2026-10-15 (v1.69.0). Die Nachträge am Ende enthalten die
 aktuellen Ergebnisse; ältere Abschnitte dokumentieren frühere Paketstände.
 
 Grundlage: `npm audit --omit=dev` (nur produktive Abhaengigkeiten – Dev-Tools
@@ -372,3 +372,19 @@ Abschlussnachweise für v1.67.0:
 Produktive Container und die bestehende lokale PostgreSQL-16.14-Datenbank
 wurden nicht umgestellt. ARM64, QNAP-Kernel und das tatsächlich ausgerollte
 Produktionssystem bleiben die im Backlog benannten externen Nachweise.
+
+## Erneute Prüfung für v1.69.0 (2026-10-15)
+
+- `npm audit --omit=dev --json`: 0 Befunde.
+- Vollständiger Audit: weiterhin 20 moderate Entwicklungsbefunde, keine hohen
+  oder kritischen Befunde.
+- `npm outdated --json`: keine neueren Pakete innerhalb der freigegebenen
+  Versionsbereiche (`current` entspricht überall `wanted`).
+- Die Registry bestätigt weiter die Kompatibilitätsgrenzen:
+  `eslint-plugin-jsx-a11y` unterstützt ESLint bis einschließlich 9;
+  `typescript-eslint` verlangt TypeScript `<6.1.0`. Die angebotene Prisma-8-
+  Version ist weiterhin ein Release Candidate. Diese Hauptversionswechsel
+  bleiben zurückgestellt. Node-Typen bleiben zur Node-24-Laufzeit passend.
+- Es wurden bei dieser Prüfung keine Pakete geändert und keine Overrides
+  entfernt. Die nächste Prüfung ist bei einem Paketupdate oder einer neuen
+  kompatiblen Upstream-Veröffentlichung nötig.

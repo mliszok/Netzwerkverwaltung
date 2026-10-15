@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useUrlFilters } from '../lib/useUrlFilters';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import { PageHeader } from '../components/PageHeader';
@@ -15,9 +16,11 @@ export function Equipment() {
     types = useEquipmentTypes(),
     { canWrite } = useRole(),
     navigate = useNavigate();
-  const [create, setCreate] = useState(false),
-    [search, setSearch] = useState(''),
-    [typeId, setTypeId] = useState('');
+  const [create, setCreate] = useState(false);
+  const [filters, updateFilters] = useUrlFilters('nv_list_equipment', { q: '', type: '' });
+  const { q: search, type: typeId } = filters;
+  const setSearch = (q: string) => updateFilters({ q }, true);
+  const setTypeId = (type: string) => updateFilters({ type });
   return (
     <Box>
       <PageHeader

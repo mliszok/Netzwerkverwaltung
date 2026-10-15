@@ -424,8 +424,21 @@ export function Layout({ children }: { children: ReactNode }) {
       <GlobalStyles
         styles={{
           '@media print': {
+            '@page': { margin: '12mm' },
             '.MuiAppBar-root, .MuiDrawer-root': { display: 'none !important' },
-            main: { width: '100% !important', padding: '0 !important' },
+            main: { width: '100% !important', maxWidth: 'none !important', margin: '0 !important', padding: '0 !important', overflow: 'visible !important' },
+            'body, #root, main': { background: '#fff !important', color: '#111 !important', height: 'auto !important' },
+            '.MuiToolbar-root, .MuiSnackbar-root, .nv-no-print': { display: 'none !important' },
+            '.MuiCard-root, .MuiPaper-root': { boxShadow: 'none !important', background: '#fff !important', color: '#111 !important' },
+            '.MuiTypography-root, .MuiListItemText-secondary, a': { color: '#111 !important' },
+            '.MuiChip-root': { color: '#111 !important', background: '#fff !important', border: '1px solid #777 !important' },
+            '.MuiSvgIcon-root': { color: '#333 !important' },
+            '.MuiTableContainer-root': { overflow: 'visible !important' },
+            '.MuiTable-root': { minWidth: '0 !important', width: '100% !important', tableLayout: 'auto' },
+            '.MuiTableCell-root': { minWidth: '0 !important', maxWidth: 'none !important', whiteSpace: 'normal !important', overflowWrap: 'anywhere', color: '#111 !important', fontSize: '9pt', padding: '4px !important' },
+            '.MuiTableHead-root': { display: 'table-header-group' },
+            '.MuiTableRow-root, .MuiListItemButton-root': { breakInside: 'avoid' },
+            'h1, h2, h3, h4, h5, h6': { breakAfter: 'avoid' },
             // Statusfarben (Port-Kacheln, Rack-Einbauten, Chips) mitdrucken.
             body: { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' },
           },

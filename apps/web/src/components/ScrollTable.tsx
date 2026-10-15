@@ -26,7 +26,7 @@ export function ScrollTable({ children, scope, ...tableProps }: TableProps & { c
   const visible = order.filter(id => id === identity || !settings.hidden.includes(id) || !names[ids.indexOf(id)] || names[ids.indexOf(id)] === 'Aktionen');
   const orderedCells = (cells: ReactNode[]) => visible.map(id => {
     const cell = cells[ids.indexOf(id)];
-    return isValidElement(cell) ? cloneElement(cell as Element, { key: id, sx: [(cell as Element).props.sx ?? {}, settings.widths[id] ? { minWidth: settings.widths[id], width: settings.widths[id] } : {}] }) : cell;
+    return isValidElement(cell) ? cloneElement(cell as Element, { key: id, sx: [(cell as Element).props.sx ?? {}, settings.widths[id] ? { minWidth: settings.widths[id], width: settings.widths[id] } : {}, id.startsWith('control:') || names[ids.indexOf(id)] === 'Aktionen' ? { displayPrint: 'none' } : {}] }) : cell;
   });
   const transform = (nodes: ReactNode, inBody = false): ReactNode => {
     const arr = Children.toArray(nodes).map(node => {

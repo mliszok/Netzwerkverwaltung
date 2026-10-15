@@ -18,14 +18,15 @@ export function useSiteFilter(storageKey: string) {
   const [stored, setStored] = usePersistentState<number | null>(storageKey, null);
 
   const raw = params.get(PARAM);
-  const fromUrl = raw == null ? undefined : raw === '' || Number.isNaN(Number(raw)) ? null : Number(raw);
+  const fromUrl = raw == null ? (params.has('filters') ? null : undefined) : raw === '' || !Number.isSafeInteger(Number(raw)) || Number(raw) <= 0 ? null : Number(raw);
   const siteId = fromUrl !== undefined ? fromUrl : stored;
 
   // Gespeicherte Vorgabe beim Einstieg ohne Parameter in die URL übernehmen.
   useEffect(() => {
     if (fromUrl === undefined && stored != null) {
       setParams(
-        (p) => {
+        () => {
+          const p = new URLSearchParams(window.location.search);
           p.set(PARAM, String(stored));
           return p;
         },
@@ -39,12 +40,12 @@ export function useSiteFilter(storageKey: string) {
     (v: number | null) => {
       setStored(v);
       setParams(
-        (p) => {
-          if (v == null) p.delete(PARAM);
-          else p.set(PARAM, String(v));
+        () => {
+          const p = new URLSearchParams(window.location.search);
+          p.set(PARAM, v == null ? '' : String(v));
           return p;
         },
-        { replace: true },
+        { replace: false },
       );
     },
     [setStored, setParams],

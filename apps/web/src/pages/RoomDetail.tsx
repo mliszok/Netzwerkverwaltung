@@ -62,7 +62,7 @@ export function RoomDetail() {
             <DocumentationCard kind="room" id={r.id} />
             <RoomWalkthrough room={r} />
 
-            <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
+            <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, '@media print': { display: 'block', '& > section': { mb: 2 } } }}>
               <SectionCard
                 list
                 icon={<DnsIcon color="action" />}

@@ -6,7 +6,7 @@
 > **Datenschutzbeauftragten (DSB)** bzw. der Rechtsabteilung abzustimmen. Mit
 > `<…>` markierte Stellen vor dem Produktivbetrieb ausfuellen.
 
-Stand: 2026-10-13 · App-Version ab 1.58
+Stand: 2026-10-15 · App-Version ab 1.69
 
 ## 1. Verantwortlichkeit
 
@@ -14,6 +14,9 @@ Stand: 2026-10-13 · App-Version ab 1.58
 - **Datenschutzbeauftragte/r:** `<Name, Kontakt>`
 - **Technischer Betrieb:** `<Team/Person>` (Betrieb auf QNAP Container Station,
   siehe `docker-compose.cs.yml`).
+- Prüfplan, Rollen und noch freizugebende Fristen stehen in
+  [BETRIEBSPRUEFUNG.md](BETRIEBSPRUEFUNG.md). Konkrete Namen und Freigaben
+  müssen vom Betreiber ergänzt werden.
 - **Auftragsverarbeitung (Art. 28):** Die Anwendung laeuft selbst-gehostet (kein
   externer Cloud-Dienst). Werden Backups/Logs an Dritte ausgelagert, ist ein
   **AVV** abzuschliessen. `<ggf. Dienstleister benennen>`

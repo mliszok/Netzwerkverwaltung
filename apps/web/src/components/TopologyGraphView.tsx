@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ReactFlow, Background, Controls, MiniMap, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -17,8 +17,14 @@ const EMPTY_POSITIONS: Record<string, { x: number; y: number }> = {};
  */
 export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const [focus, setFocus] = useState(params.get('focus') ?? '');
+  const [params, setParams] = useSearchParams();
+  const requestedFocus = params.get('focus') ?? '';
+  const focus = graph.nodes.some(node => String(node.id) === requestedFocus) ? requestedFocus : '';
+  const setFocus = (value: string) => setParams(current => {
+    const next = new URLSearchParams(current);
+    if (value) next.set('focus', value); else next.delete('focus');
+    return next;
+  });
   const [positions, setPositions] = usePersistentState('nv_topology_positions', EMPTY_POSITIONS);
   const theme = useTheme();
   const dark = theme.palette.mode === 'dark';
@@ -80,7 +86,7 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
   }
 
   return (
-    <><Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', mb: 1 }}><TextField select size="small" label="Knoten und direkte Nachbarn fokussieren" value={focus} onChange={e => setFocus(e.target.value)} sx={{ minWidth: 230, maxWidth: '100%' }}><MenuItem value="">Gesamte Topologie</MenuItem>{graph.nodes.map(s => <MenuItem key={s.id} value={String(s.id)}>{s.hostname}</MenuItem>)}</TextField><Button disabled={!focus} onClick={() => navigate('/switches/' + focus + '?returnTo=' + encodeURIComponent('/topology?view=graph&focus=' + focus))}>Knoten öffnen</Button><Button onClick={() => setPositions({})}>Anordnung zurücksetzen</Button></Stack><Typography variant="caption">Knoten ziehen, Ansicht zoomen. Doppelklick öffnet den Netzwerkgeräte. Positionen bleiben in dieser Sitzung erhalten.</Typography><Box
+    <><Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', mb: 1, displayPrint: 'none' }}><TextField select size="small" label="Knoten und direkte Nachbarn fokussieren" slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }} value={focus} onChange={e => setFocus(e.target.value)} sx={{ minWidth: 230, maxWidth: '100%' }}><MenuItem value="">Gesamte Topologie</MenuItem>{graph.nodes.map(s => <MenuItem key={s.id} value={String(s.id)}>{s.hostname}</MenuItem>)}</TextField><Button disabled={!focus} onClick={() => navigate('/switches/' + focus + '?returnTo=' + encodeURIComponent('/topology?view=graph&focus=' + focus))}>Knoten öffnen</Button><Button onClick={() => setPositions({})}>Anordnung zurücksetzen</Button></Stack><Typography variant="caption" sx={{ displayPrint: 'none' }}>Knoten ziehen, Ansicht zoomen. Doppelklick öffnet das Netzwerkgerät. Positionen bleiben in dieser Sitzung erhalten.</Typography><Box
       role="figure"
       aria-label="Topologie-Graph der Netzwerkgeräte"
       sx={{
@@ -100,9 +106,14 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
         },
         '& .react-flow__minimap': { bgcolor: 'background.paper', borderRadius: 1 },
         '& .react-flow__node-default': { boxShadow: 1 },
+        '& .react-flow__handle': { bgcolor: 'text.primary', borderColor: 'background.paper' },
+        '& .react-flow__node:focus-visible': { outline: `3px solid ${theme.palette.warning.main}`, outlineOffset: 3 },
+        '& .react-flow__edge:focus-visible .react-flow__edge-path': { stroke: theme.palette.warning.main, strokeWidth: 4 },
+        '@media print': { height: '150mm', breakInside: 'avoid', '& .react-flow__controls, & .react-flow__minimap': { display: 'none' } },
       }}
     >
       <ReactFlow
+        colorMode={dark ? 'dark' : 'light'}
         key={focus}
         nodes={nodes}
         edges={edges}
@@ -126,6 +137,7 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
         <Background color={dark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)'} />
         <Controls showInteractive={false} />
         <MiniMap
+          bgColor={theme.palette.background.paper}
           pannable
           zoomable
           nodeColor={colors.node}

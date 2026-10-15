@@ -24,7 +24,7 @@ import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputCompone
 import { queryKeys, useOutlets, usePatchPanels, useRacks, useRooms, useSites } from '../api/queries';
 import { useRole } from '../lib/useRole';
 import { useCrudDialog } from '../lib/useCrudDialog';
-import { usePersistentState } from '../lib/usePersistentState';
+import { useUrlFilters } from '../lib/useUrlFilters';
 import { patchPanelMediumLabel } from '../lib/labels';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
@@ -74,7 +74,9 @@ export function PatchPanels() {
   const { data: sites } = useSites();
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_patchpanels');
-  const [search, setSearch] = usePersistentState<string>('nv_search_patchpanels', '');
+  const [filters, updateFilters] = useUrlFilters('nv_list_patchpanels', { q: '' });
+  const search = filters.q;
+  const setSearch = (q: string) => updateFilters({ q }, true);
   const deferredSearch = useDeferredValue(search);
   const [qr, setQr] = useState<{ title: string; labels: QrLabel[] } | null>(null);
   const [panelOutlets, setPanelOutlets] = useState<PanelOutletInput[]>([]);

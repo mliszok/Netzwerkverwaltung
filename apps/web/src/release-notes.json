@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.69.0",
+      "date": "2026-10-15",
+      "title": "Teilbare Listenfilter und verbesserte Druckansichten",
+      "added": [
+        "Wiederholbare, isolierte PostgreSQL-Wiederherstellungsprüfung mit vollständigem Daten- und Sequenzvergleich."
+      ],
+      "changed": [
+        "Listenfilter für Endgeräte, Datendosen, Racks, Netzwerkgeräte, Patchfelder, Infrastruktur und Patchpläne bleiben über URL, Neuladen und Browsernavigation erhalten.",
+        "Raum- und Übersichtsansichten drucken mit hellem Hintergrund, lesbaren Tabellen und ausgeblendeter Navigation."
+      ],
+      "fixed": [
+        "Topologie berücksichtigt den Dark Mode auch bei Bedienelementen, Miniaturansicht und Anschlusspunkten; der Knotenfokus bleibt in der URL erhalten."
+      ]
+    },
+    {
       "version": "1.68.0",
       "date": "2026-10-15",
       "title": "Sitzungsverwaltung und Kontoschutz",

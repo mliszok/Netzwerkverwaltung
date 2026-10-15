@@ -50,7 +50,7 @@ import { KeyValueRow } from '../components/KeyValueRow';
 import { errorMessage, roomLabel } from '../lib/format';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
-import { usePersistentState } from '../lib/usePersistentState';
+import { useUrlFilters } from '../lib/useUrlFilters';
 import type { ReachabilityResult, SwitchModel } from '../types';
 
 const switchLabel = (sw: SwitchModel): QrLabel => ({
@@ -85,7 +85,9 @@ export function Switches() {
   const { data: sites } = useSites();
   const { siteId, setSiteId } = useSiteFilter('nv_filter_switches');
   // Suchbegriff bleibt (wie der Standortfilter) über Besuche hinweg erhalten.
-  const [search, setSearch] = usePersistentState<string>('nv_search_switches', '');
+  const [filters, updateFilters] = useUrlFilters('nv_list_switches', { q: '' });
+  const search = filters.q;
+  const setSearch = (q: string) => updateFilters({ q }, true);
   const deferredSearch = useDeferredValue(search);
 
   const [editing, setEditing] = useState<{ id?: number } | null>(null);

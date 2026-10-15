@@ -195,10 +195,12 @@ jobs:
           # er bleibt ueber alle Updates derselbe; nur der Archivname traegt die Version.
           root="netzwerkverwaltung"
           archive="netzwerkverwaltung-${version}"
-          mkdir -p "release/${root}/scripts/deploy"
+          mkdir -p "release/${root}/scripts/deploy" "release/${root}/docs"
           cp docker-compose.prod.yml docker-compose.cs.yml docker-compose.updater.yml "release/${root}/"
           cp .env.production.example "release/${root}/"
           cp docs/INSTALLATION.md "release/${root}/"
+          cp BACKUP.md "release/${root}/"
+          cp docs/BETRIEBSPRUEFUNG.md "release/${root}/docs/"
           cp apps/web/src/release-notes.json "release/${root}/"
           cp scripts/deploy/* "release/${root}/scripts/deploy/"
           node -e "const fs=require('fs');const names=['netzwerkverwaltung-api','netzwerkverwaltung-web','netzwerkverwaltung-updater'];const images=Object.fromEntries(names.map(n=>[n,fs.readFileSync('release-digests/'+n+'.digest','utf8').trim()]));fs.writeFileSync('release/image-digests.json',JSON.stringify({version:process.env.RELEASE_TAG.replace(/^v/,''),images},null,2)+'\\n')"

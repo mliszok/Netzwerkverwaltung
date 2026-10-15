@@ -1,4 +1,5 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo } from 'react';
+import { useUrlFilters } from '../lib/useUrlFilters';
 import { useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -47,9 +48,12 @@ export function PatchPlans() {
   const { canWrite, canDelete } = useRole();
   const q = usePatchPlans();
 
-  const [search, setSearch] = useState('');
+  const [filters, updateFilters] = useUrlFilters('nv_list_patchplans', { q: '', status: '' });
+  const search = filters.q;
+  const setSearch = (q: string) => updateFilters({ q }, true);
   const deferredSearch = useDeferredValue(search);
-  const [statusFilter, setStatusFilter] = useState<PatchPlanStatus | ''>('');
+  const statusFilter = STATUS_ORDER.includes(filters.status as PatchPlanStatus) ? filters.status as PatchPlanStatus : '';
+  const setStatusFilter = (status: PatchPlanStatus | '') => updateFilters({ status });
 
   const crud = useCrudDialog<PatchPlan, PlanForm, PatchPlan>({
     endpoint: '/patchplans',

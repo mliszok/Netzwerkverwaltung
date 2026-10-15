@@ -19,6 +19,7 @@ import {
 } from '@mui/material';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import FilterListIcon from '@mui/icons-material/FilterList';
+import PrintIcon from '@mui/icons-material/Print';
 import { Breadcrumbs, type Crumb } from './Breadcrumbs';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { ExportDialog, type ExportContext } from './ExportDialog';
@@ -118,6 +119,9 @@ export function PageHeader({
   const objectMatch = /^\/(devices|outlets|racks|switches|patchpanels)(?:\/(\d+))?$/.exec(location.pathname);
   const exportOptions = exportContext ?? (objectMatch ? { kind: objectMatch[1], objectId: objectMatch[2] ? Number(objectMatch[2]) : undefined } : undefined);
   if (exportOptions) actionItems = [...actionItems, { key: 'inventory-export', label: 'Exportauswahl', onClick: () => setExportOpen(true) }];
+  if ((exportOptions || ['/', '/sites', '/equipment', '/patchplans', '/vlans'].includes(location.pathname)) && !actionItems.some(action => action.key === 'print')) {
+    actionItems = [...actionItems, { key: 'print', label: 'Ansicht drucken', icon: <PrintIcon />, onClick: () => window.print() }];
+  }
 
   const visible = narrow ? actionItems.filter((a) => a.primary || a.keepVisible) : actionItems;
   const inMenu = narrow ? actionItems.filter((a) => !a.primary && !a.keepVisible) : [];
@@ -159,6 +163,9 @@ export function PageHeader({
     <Box component="header" sx={{ mb: 2, displayPrint: hideOnPrint ? 'none' : undefined }}>
       {exportOpen && exportOptions && <ExportDialog context={exportOptions} onClose={() => setExportOpen(false)} />}
       {breadcrumbs && breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
+      <Typography variant="caption" sx={{ display: 'none', displayPrint: 'block', mb: 1 }}>
+        Ausdruck der aktuellen Ansicht{activeFilters.length ? ' · ' + activeFilters.map(filter => filter.label).join(' · ') : ''}. Eingeklappte Gruppen und ausgeblendete Spalten bleiben ausgeblendet.
+      </Typography>
       <Box
         sx={{
           display: 'flex',

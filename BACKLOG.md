@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-15 (Projektversion 1.68.0)
+Stand: 2026-10-15 (Projektversion 1.69.0)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -27,6 +27,7 @@ Refresh-Cookie über HTTPS automatisch mit `Secure` gesetzt.
 
 Offen:
 
+- Auf Benutzerwunsch zurückgestellt; kein Bestandteil der aktuellen Umsetzung.
 - Zertifikat bzw. interne CA für den tatsächlichen Host bereitstellen.
 - HTTPS-Variante in `docker-compose.prod.yml` aktivieren.
 - Zertifikat auf den Clients als vertrauenswürdig verteilen.
@@ -67,6 +68,9 @@ Offen:
 
 ### Betriebsnachweise
 
+- Der isolierte Restore-Test ist lokal durchgeführt. Skript, Prüfplan und
+  Nachweis: [`docs/BETRIEBSPRUEFUNG.md`](docs/BETRIEBSPRUEFUNG.md).
+  Offen bleiben die produktive NAS-Prüfung und die organisatorische Freigabe.
 - Verantwortlichkeiten und Fristen in `docs/DATENSCHUTZ.md` organisatorisch
   ausfüllen.
 - Regelmäßigen Restore-Test und Zertifikatsablauf in den Betriebsprozess
@@ -78,10 +82,11 @@ Offen:
 
 ### Oberfläche (Rest aus Paket 3)
 
-- URL-State für weitere Filter (Status-/Typ-Filter in Listen), reactflow-
-  Dark-Mode-Feinschliff.
+- URL-Filter für Endgeräte, Datendosen, Racks, Netzwerkgeräte, Patchfelder,
+  Infrastruktur und Patchpläne sowie Topologie-Darkmodus sind ab v1.69 umgesetzt.
 - Sammelbearbeitung für weitere Stammdaten (VLANs seit v1.47 erledigt).
-- Druckoptimierte Raum- und Übersichtsansichten weiter vervollständigen.
+- Raum- und Übersichtsansichten sind ab v1.69 druckoptimiert. Weitere
+  Sonderansichten bei konkretem Bedarf ergänzen.
 
 ### Performance bei Wachstum (Analyse 1.3) – bewusst zurückgestellt
 
@@ -207,7 +212,8 @@ Was dazugehört:
 
 ### Dokumentation und Governance
 
-- Attachment-System für Rechnungen, Fotos und Datenblätter.
+- Anhänge sind bereits über das gemeinsame Ressourcen-System vorhanden;
+  zusätzliche Dateitypen oder größere Limits erst bei konkretem Bedarf prüfen.
 - Kommentare und Aufgaben an Ports, Geräten und Patchplänen.
 - Erweiterter Change-Approval-Workflow.
 - Granulare Rollen wie Standort-Admin, Auditor oder Nur-Export.

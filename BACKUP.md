@@ -5,6 +5,9 @@ Zwei sich ergänzende Ebenen:
 1. **Voll-Backup der Datenbank** (Ausfallsicherung, alle Mandanten + Benutzer + Audit) – `pg_dump`.
 2. **Mandanten-Backup in der App** (Export/Import einzelner Mandanten als ZIP-Archiv) – Einstellungen → *Sicherung*.
 
+Ein wiederholbarer, isolierter Restore-Test mit Tabellenprüfsummen steht in
+[Betriebsprüfungen](docs/BETRIEBSPRUEFUNG.md). Er schreibt nie in die Quelldatenbank.
+
 ---
 
 ## 1. Voll-Backup der Datenbank (empfohlen, automatisiert)

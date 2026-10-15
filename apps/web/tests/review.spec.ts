@@ -543,10 +543,10 @@ test('a temporary refresh failure allows retry without losing the browser sessio
   await page.route('**/api/auth/refresh', route => route.fulfill({ status: 503, json: { message: 'Temporary test failure' } }), { times: 1 });
   await page.goto('/devices');
   await expect(page.getByText('Die Sitzung konnte wegen eines Verbindungs- oder Serverfehlers nicht geladen werden.', { exact: false })).toBeVisible();
-  await expect(page).toHaveURL(/\/devices$/);
+  await expect(page).toHaveURL(/\/devices(?:\?|$)/);
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Endgeräte', level: 1, exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/devices$/);
+  await expect(page).toHaveURL(/\/devices(?:\?|$)/);
 });
 
 test('system update labels show version changes and preserve truthful legacy fallbacks', async ({page}) => {
