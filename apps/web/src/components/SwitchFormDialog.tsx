@@ -104,7 +104,7 @@ function toForm(sw: SwitchModel): SwitchForm {
 }
 
 /**
- * Anlegen/Bearbeiten eines Netzwerkknotens (Switch oder Sophos SD-RED).
+ * Anlegen/Bearbeiten eines Netzwerkgerätes (Switch oder Sophos SD-RED).
  * Wiederverwendbar in der Liste und in der Switch-Detailansicht.
  * `value === null` => Anlegen, sonst Bearbeiten.
  *
@@ -226,8 +226,8 @@ export function SwitchFormDialog({
       ]);
       toast.success(
         isEdit
-          ? 'Netzwerkknoten gespeichert.'
-          : `Netzwerkknoten „${saved?.hostname ?? form.hostname.trim()}" angelegt.`,
+          ? 'Netzwerkgerät gespeichert.'
+          : `Netzwerkgerät „${saved?.hostname ?? form.hostname.trim()}" angelegt.`,
       );
       onClose();
     },
@@ -360,7 +360,7 @@ export function SwitchFormDialog({
     <FormDialog
       open={open}
       dirty={JSON.stringify({ ...form, siteId: '' }) !== JSON.stringify({ ...baseline, siteId: '' })}
-      title={isEdit ? `Netzwerkknoten bearbeiten – ${value.hostname}` : 'Neuer Netzwerkknoten'}
+      title={isEdit ? `Netzwerkgerät bearbeiten – ${value.hostname}` : 'Neues Netzwerkgerät'}
       onSubmit={handleSubmit}
       onCancel={onClose}
       loading={saveMutation.isPending}

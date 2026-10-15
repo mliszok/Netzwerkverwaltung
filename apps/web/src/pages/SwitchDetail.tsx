@@ -75,7 +75,7 @@ const EXPORT_FORMATS: { ext: string; label: string }[] = [
   { ext: 'pdf', label: 'PDF' },
 ];
 
-/** Detailseite eines Netzwerkknotens (Switch/SD-RED) mit grafischer Port-Ansicht. */
+/** Detailseite eines Netzwerkgerätes (Switch/SD-RED) mit grafischer Port-Ansicht. */
 export function SwitchDetail() {
   const { id } = useParams();
   const q = useDetail<SwitchModel>(queryKeys.switches.detail(id), `/switches/${id}`);
@@ -84,7 +84,7 @@ export function SwitchDetail() {
     q.data && {
       path: `/switches/${q.data.id}`,
       label: q.data.hostname,
-      type: 'Netzwerkknoten',
+      type: 'Netzwerkgeräte',
       sub:
         [q.data.rack?.name, q.data.rack?.room ? roomLabel(q.data.rack.room) : null].filter(Boolean).join(' · ') ||
         undefined,
@@ -95,8 +95,8 @@ export function SwitchDetail() {
     <QueryState
       query={q}
       backTo="/switches"
-      backLabel="Zurück zu den Netzwerkknoten"
-      notFoundTitle="Netzwerkknoten nicht gefunden"
+      backLabel="Zurück zu den Netzwerkgeräte"
+      notFoundTitle="Netzwerkgeräte nicht gefunden"
     >
       {/* key: Entwurf/Auswahl gehören zu genau einem Knoten – beim Wechsel (z. B. Uplink-Link) neu aufsetzen. */}
       {(sw) => <SwitchDetailView key={sw.id} sw={sw} />}
@@ -275,7 +275,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
   const isRed = sw.kind === 'SD_RED';
   const crumbs: Crumb[] = sw.rack
     ? [...rackCrumbs(sw.rack), { label: sw.hostname }]
-    : [{ label: 'Netzwerkknoten', to: '/switches' }, { label: sw.hostname }];
+    : [{ label: 'Netzwerkgeräte', to: '/switches' }, { label: sw.hostname }];
 
   const modelText = [sw.vendor, sw.model].filter(Boolean).join(' ') || nodeKindLabel[sw.kind ?? 'SWITCH'];
   // Rack ohne Beschriftung „Rack": Racknamen enthalten das Wort meist selbst („Rack OG2-A").
@@ -367,7 +367,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
             disabledReason: portDraft.dirty
               ? 'Erst die ungespeicherten Änderungen der Portliste speichern oder verwerfen.'
               : portCount === 0
-                ? 'Dieser Netzwerkknoten hat noch keine Ports.'
+                ? 'Dieser Netzwerkgeräte hat noch keine Ports.'
                 : undefined,
             variant: 'text',
           } satisfies HeaderAction,
@@ -468,7 +468,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
               color: 'text.secondary',
             }}
           >
-            Dieser Netzwerkknoten hat noch keine Ports. Die Portanzahl lässt sich über „Bearbeiten" setzen.
+            Dieser Netzwerkgeräte hat noch keine Ports. Die Portanzahl lässt sich über „Bearbeiten" setzen.
           </Typography>
         ) : view === 'table' ? (
           <PortTable sw={sw} ports={ordered} vlans={vlans} canEdit={canEdit} draft={portDraft} />

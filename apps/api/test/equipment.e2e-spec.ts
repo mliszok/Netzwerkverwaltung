@@ -253,7 +253,7 @@ describe('Equipment templates and connections', () => {
     const ref = (kvm.values as { kvmComputers: Array<{ computer: { id: number } }> }).kvmComputers[0].computer;
     expect(await db.device.findFirst({ where: { id: ref.id, tenantId: restored.tenantId } })).not.toBeNull();
     expect(ref.id).not.toBe((await call('get', `/equipment/${serverId}`).expect(200)).body.objectId);
-    expect((parsed.doc as { version: number }).version).toBe(3);
+    expect((parsed.doc as { version: number }).version).toBe(4);
   });
   it('checks stale edits, retains removed field values and prevents schema changes in use', async () => {
     const old = (await call('get', `/equipment/${upsId}`).expect(200)).body;
@@ -425,7 +425,11 @@ describe('Equipment templates and connections', () => {
       .expect(409);
   });
   it('links a rack server NIC to a native port, prevents competing assignments and cleans native deletion', async () => {
-    const server = (await create('rack-server', 'Rack server').expect(201)).body;
+    // An already existing legacy rack server remains editable after its duplicate creation preset is retired.
+    const category = await db.rackDeviceCategory.create({ data: { tenantId: tid, name: 'Legacy Server' } });
+    const native = await db.rackDevice.create({ data: { tenantId: tid, name: 'Rack server', categoryId: category.id } });
+    const profile = await db.equipmentProfile.create({ data: { tenantId: tid, rackDeviceId: native.id, typeId: type('rack-server').id, values: { ...defaultsFor(type('rack-server').fields), name: 'Rack server' } } });
+    const server = (await call('get', `/equipment/${profile.id}`).expect(200)).body;
     const endpoint = (
       await call('post', `/equipment/${server.id}/endpoints`, tech)
         .send({
@@ -561,5 +565,97 @@ describe('Equipment templates and connections', () => {
         (e: { id: number }) => e.id === endpoint.id,
       ).connector,
     ).toBe('RJ45');
+  });
+  it('uses custom endpoint types in ordinary creation, bulk editing, export and CSV import', async () => {
+    const definition = (await call('post', '/equipment-types').send({
+      ...typePayload(type('pc')), name: 'Laborterminal',
+      fields: [...type('pc').fields, { key: 'custom_asset', label: 'Anlagenkennung', kind: 'text', section: 'Inventar', required: true }],
+    }).expect(201)).body;
+    await call('post', '/devices', reader).send({ name: 'Forbidden' }).expect(403);
+    await call('post', '/devices', tech).send({ name: 'Missing asset', equipmentTypeId: definition.id }).expect(400);
+    const device = (await call('post', '/devices', tech).send({ name: 'Terminal 1', equipmentTypeId: definition.id, equipmentValues: { custom_asset: 'LAB-001' }, roomId }).expect(201)).body;
+    expect(device.equipmentProfile.type.name).toBe('Laborterminal');
+    expect(device.type).toBe('OTHER');
+    await call('patch', `/devices/${device.id}`, tech).send({ expectedUpdatedAt: device.updatedAt, equipmentValues: { custom_asset: '' } }).expect(400);
+    expect((await call('get', '/devices').expect(200)).body.find((item: { id: number }) => item.id === device.id).equipmentProfile.typeId).toBe(definition.id);
+    const exported = await call('get', `/export/inventory?kind=devices&ids=${device.id}&format=csv`).expect(200);
+    expect(exported.text).toContain('Laborterminal');
+    expect(exported.text).toContain('LAB-001');
+    const peer = (await create('firewall', 'Custom endpoint peer', { portCount: 1 }).expect(201)).body;
+    const port = peer.endpoints.find((endpoint: { category: string }) => endpoint.category === 'NETWORK');
+    await call('patch', `/devices/${device.id}`, tech).send({ expectedUpdatedAt: device.updatedAt, portId: port.portId }).expect(200);
+    expect((await call('get', `/ports/${port.portId}`).expect(200)).body.device.equipmentProfile.type.name).toBe('Laborterminal');
+    const plain = (await call('post', '/devices', tech).send({ name: 'Ordinary PC', type: 'PC' }).expect(201)).body;
+    await call('patch', '/devices/bulk', tech).send({ ids: [plain.id], data: { equipmentTypeId: definition.id } }).expect(400);
+    expect((await db.device.findUniqueOrThrow({ where: { id: plain.id } })).type).toBe('PC');
+    const csv = `name;type;equipmentValues\nImported terminal;${definition.key};"{""custom_asset"":""LAB-002""}"`;
+    const dry = (await call('post', '/import/devices', tech).send({ csv, dryRun: true }).expect(201)).body;
+    expect(dry.errors).toEqual([]); expect(dry.created).toBe(1);
+    expect(await db.device.count({ where: { tenantId: tid, name: 'Imported terminal' } })).toBe(0);
+    const imported = (await call('post', '/import/devices', tech).send({ csv }).expect(201)).body;
+    expect(imported.errors).toEqual([]);
+    expect((await db.device.findFirstOrThrow({ where: { tenantId: tid, name: 'Imported terminal' }, include: { equipmentProfile: true } })).equipmentProfile?.typeId).toBe(definition.id);
+    await call('post', '/devices', admin, other).send({ name: 'Foreign definition', equipmentTypeId: definition.id }).expect(400);
+  });
+  it('places an existing endpoint in a rack without duplicating it or losing its cable and tracks physical changes', async () => {
+    const rack = await db.rack.create({ data: { tenantId: tid, roomId, name: 'Server mounts', heightUnits: 12 } });
+    const secondRack = await db.rack.create({ data: { tenantId: tid, roomId, name: 'Server moved', heightUnits: 12 } });
+    const outlet = await db.outlet.create({ data: { tenantId: tid, roomId, label: 'Server cable' } });
+    const device = (await call('post', '/devices', tech).send({ name: 'Single server', equipmentTypeId: type('server').id, outletId: outlet.id, equipmentValues: { powerInputCount: 2 } }).expect(201)).body;
+    const initial = (await call('get', `/equipment/${device.equipmentProfile.id}`).expect(200)).body;
+    expect(initial.endpoints.filter((endpoint: { sourceField: string }) => endpoint.sourceField === 'powerInputCount')).toHaveLength(2);
+    const place = (profile: { id: number; updatedAt: string; objectUpdatedAt: string }, rid: number, position: number) => call('patch', `/equipment/${profile.id}/placement`, tech).send({ rackId: rid, rackPosition: position, rackUnits: 2, mountMode: 'HE-belegend', expectedUpdatedAt: profile.updatedAt, expectedObjectUpdatedAt: profile.objectUpdatedAt });
+    await place(initial, rack.id, 12).expect(400);
+    const placed = (await place(initial, rack.id, 3).expect(200)).body;
+    expect(placed.objectId).toBe(device.id); expect(placed.device.outletId).toBe(outlet.id);
+    const detail = (await call('get', `/racks/${rack.id}`).expect(200)).body;
+    expect(detail.deviceMounts).toHaveLength(1); expect(detail.deviceMounts[0].deviceId).toBe(device.id);
+    expect(detail.photoRevision).toBeGreaterThan(0);
+    const otherDevice = (await call('post', '/devices', tech).send({ name: 'Overlapping server', roomId, equipmentTypeId: type('server').id }).expect(201)).body;
+    const otherProfile = (await call('get', `/equipment/${otherDevice.equipmentProfile.id}`).expect(200)).body;
+    await place(otherProfile, rack.id, 4).expect(409);
+    await place(initial, secondRack.id, 1).expect(409);
+    const moved = (await place(placed, secondRack.id, 5).expect(200)).body;
+    expect(moved.objectId).toBe(device.id); expect(moved.device.outletId).toBe(outlet.id);
+    expect(await db.device.count({ where: { tenantId: tid, name: 'Single server' } })).toBe(1);
+    await call('patch', `/racks/${secondRack.id}/layout`, tech).send({ items: [{ type: 'device', id: device.id, rackPosition: 8 }] }).expect(200);
+    expect((await db.equipmentProfile.findUniqueOrThrow({ where: { deviceId: device.id } })).rackPosition).toBe(8);
+    const photoRevision = (await db.rack.findUniqueOrThrow({ where: { id: secondRack.id } })).photoRevision;
+    const saved = (await call('get', `/devices/${device.id}`).expect(200)).body;
+    await call('patch', `/devices/${device.id}`, tech).send({ expectedUpdatedAt: saved.updatedAt, serialNumber: 'PHYSICAL-CHANGE' }).expect(200);
+    expect((await db.rack.findUniqueOrThrow({ where: { id: secondRack.id } })).photoRevision).toBeGreaterThan(photoRevision);
+    const archive = readBackupFile((await backup.exportArchive(tid)).data);
+    expect(backup.preview(archive).issues).toEqual([]);
+    const restored = await backup.import(archive);
+    const restoredDevice = await db.device.findFirstOrThrow({ where: { tenantId: restored.tenantId, name: 'Single server' }, include: { equipmentProfile: { include: { rack: true } }, outlet: true } });
+    expect(restoredDevice.equipmentProfile?.rack?.name).toBe('Server moved');
+    expect(restoredDevice.equipmentProfile?.rackPosition).toBe(8);
+    expect(restoredDevice.equipmentProfile?.rackUnits).toBe(2);
+    expect(restoredDevice.equipmentProfile?.rackId).not.toBe(secondRack.id);
+    expect(restoredDevice.outlet?.label).toBe('Server cable');
+    const withoutRoom = await db.rack.create({ data: { tenantId: tid, name: 'Rack without room' } });
+    const located = (await call('patch', `/devices/${otherDevice.id}`, tech).send({ expectedUpdatedAt: otherDevice.updatedAt, rackId: withoutRoom.id, mountMode: 'HE-belegend', rackUnits: 1, rackPosition: 1 }).expect(200)).body;
+    expect(located.roomId).toBeNull(); expect(located.equipmentProfile.roomId).toBeNull();
+  });
+  it('creates mixed-media network ports, SD-RED WAN ports and passive rack accessories from the shared catalog', async () => {
+    await create('firewall', '   ').expect(400);
+    const firewall = (await create('firewall', 'Mixed media', { portCount: 6, sfpPortCount: 2 }).expect(201)).body;
+    const ports = await db.port.findMany({ where: { switchId: firewall.objectId } });
+    expect(ports.filter(port => port.medium === 'SFP')).toHaveLength(2);
+    await create('firewall', 'Invalid SFP', { portCount: 2, sfpPortCount: 3 }).expect(400);
+    const red = (await create('sd-red', 'WAN ports', { portCount: 4, wanPortCount: 2 }).expect(201)).body;
+    expect((await db.port.findMany({ where: { switchId: red.objectId } })).map(port => port.name)).toEqual(expect.arrayContaining(['LAN1', 'LAN4', 'WAN1', 'WAN2']));
+    const shelf = (await create('shelf', 'Fachboden').expect(201)).body;
+    expect(shelf.kind).toBe('rackdevice');
+    expect(type('shelf').fields.some(field => ['hostname', 'managementIp', 'portCount'].includes(field.key))).toBe(false);
+    expect((await call('get', '/equipment-types').expect(200)).body.filter((entry: { key: string; archived: boolean }) => ['rack-server', 'rack-storage'].includes(entry.key)).every((entry: { archived: boolean }) => entry.archived)).toBe(true);
+  });
+  it('accepts an endpoint type with only a name and preserves older objects when a new required field is added', async () => {
+    const minimal = { name: 'Minimal endpoint', target: 'device', icon: 'endpoint', color: '#607d8b', capabilities: type('pc').capabilities, fields: [{ key: 'name', label: 'Name', kind: 'text', section: 'Allgemein', required: true, binding: 'name' }] };
+    const definition = (await call('post', '/equipment-types').send(minimal).expect(201)).body;
+    const device = (await call('post', '/devices', tech).send({ name: 'Minimal device', equipmentTypeId: definition.id, equipmentValues: { name: 'Minimal device' }, mountMode: 'Freistehend', rackUnits: 0 }).expect(201)).body;
+    await call('patch', `/equipment-types/${definition.id}`).send({ ...minimal, expectedUpdatedAt: definition.updatedAt, fields: [...minimal.fields, { key: 'custom_new', label: 'Neue Pflichtangabe', kind: 'text', section: 'Inventar', required: true }] }).expect(200);
+    await call('patch', `/devices/${device.id}`, tech).send({ name: 'Minimal device edited', expectedUpdatedAt: device.updatedAt }).expect(200);
+    await call('post', '/devices', tech).send({ name: 'New incomplete device', equipmentTypeId: definition.id }).expect(400);
   });
 });

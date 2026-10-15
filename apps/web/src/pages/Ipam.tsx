@@ -45,7 +45,7 @@ import type { IpReservation, Subnet, SubnetAddress, SubnetDetail } from '../type
 
 // Beschriftung des Adress-„Besitzers" in der Belegungs-/Konfliktliste.
 const kindLabel: Record<SubnetAddress['kind'], string> = {
-  switch: 'Netzwerkknoten',
+  switch: 'Netzwerkgeräte',
   device: 'Gerät',
   rackdevice: 'Infrastruktur / Rack-Gerät',
   reservation: 'Reservierung',
@@ -444,7 +444,7 @@ export function Ipam() {
                 <EmptyState
                   icon={<SettingsEthernetIcon fontSize="inherit" />}
                   title="Noch keine Subnetze"
-                  description="Subnetze (z. B. 192.168.10.0/24) zeigen die Belegung durch Netzwerkknoten, Geräte und Reservierungen sowie doppelt vergebene Adressen."
+                  description="Subnetze (z. B. 192.168.10.0/24) zeigen die Belegung durch Netzwerkgeräte, Geräte und Reservierungen sowie doppelt vergebene Adressen."
                   action={
                     canWrite && (
                       <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>

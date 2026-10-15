@@ -43,7 +43,7 @@ const METRIC_GROUPS: { title: string; items: { key: string; label: string }[] }[
     title: 'Topologie (SNMP)',
     items: [
       { key: 'snmp_scan', label: 'Topologie-Scans' },
-      { key: 'snmp_scan_error', label: 'Scan-Fehler (Netzwerkknoten)' },
+      { key: 'snmp_scan_error', label: 'Scan-Fehler (Netzwerkgeräte)' },
     ],
   },
   {

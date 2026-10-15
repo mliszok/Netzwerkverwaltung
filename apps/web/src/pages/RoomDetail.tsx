@@ -80,9 +80,9 @@ export function RoomDetail() {
               <SectionCard
                 list
                 icon={<RouterIcon color="primary" />}
-                title="Netzwerkknoten"
+                title="Netzwerkgeräte"
                 count={switches.length}
-                emptyText="Kein Netzwerkknoten in den Racks dieses Raums."
+                emptyText="Kein Netzwerkgerät in den Racks dieses Raums."
               >
                 {switches.map((s) => (
                   <ListItemButton key={s.id} component={RouterLink} to={`/switches/${s.id}`}>
@@ -149,7 +149,7 @@ export function RoomDetail() {
                   <ListItemButton key={d.id} component={RouterLink} to={`/devices/${d.id}`}>
                     <ListItemText
                       primary={d.name}
-                      secondary={[labelDeviceType(d.type), d.ipAddress].filter(Boolean).join(' · ')}
+                      secondary={[labelDeviceType(d), d.ipAddress].filter(Boolean).join(' · ')}
                     />
                   </ListItemButton>
                 ))}

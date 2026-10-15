@@ -198,7 +198,7 @@ function OutletView({ outlet }: { outlet: Outlet }) {
                             </EntityLink>
                           }
                           secondary={
-                            [labelDeviceType(d.type), d.ipAddress, d.macAddress].filter(Boolean).join(' · ') ||
+                            [labelDeviceType(d), d.ipAddress, d.macAddress].filter(Boolean).join(' · ') ||
                             undefined
                           }
                         />

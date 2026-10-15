@@ -36,6 +36,7 @@ import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
 import DevicesIcon from '@mui/icons-material/Devices';
 import HistoryIcon from '@mui/icons-material/History';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
+import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import SearchIcon from '@mui/icons-material/Search';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
@@ -91,11 +92,11 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
   {
     label: 'Netzwerk',
     items: [
-      { label: 'Netzwerkknoten', path: '/switches', icon: <RouterIcon /> },
+      { label: 'Netzwerkgeräte', path: '/switches', icon: <RouterIcon /> },
+      { label: 'Endgeräte', path: '/devices', icon: <DevicesIcon /> },
       { label: 'Topologie', path: '/topology', icon: <HubIcon /> },
       { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
       { label: 'IP-Adressen', path: '/ipam', icon: <SettingsEthernetIcon /> },
-      { label: 'Geräte', path: '/devices', icon: <DevicesIcon /> },
       { label: 'Infrastruktur & Inventar', path: '/equipment', icon: <SettingsEthernetIcon /> },
     ],
   },
@@ -103,7 +104,7 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
     label: 'Betrieb',
     items: [
       { label: 'Konsistenzprüfung', path: '/consistency', icon: <FactCheckIcon /> },
-      { label: 'Dokumentation prüfen', path: '/documentation', icon: <FactCheckIcon /> },
+      { label: 'Dokumentation prüfen', path: '/documentation', icon: <AssignmentTurnedInIcon /> },
       { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
       { label: 'QR-Scan', path: '/scan', icon: <QrCodeScannerIcon /> },
     ],
@@ -491,7 +492,7 @@ export function Layout({ children }: { children: ReactNode }) {
             renderInput={(params) => (
               <TextField
                 {...params}
-                placeholder="Globale Suche: Netzwerkknoten, Port, VLAN, Datendose, IP, MAC …"
+                placeholder="Globale Suche: Netzwerkgeräte, Port, VLAN, Datendose, IP, MAC …"
                 slotProps={{
                   ...params.slotProps,
 

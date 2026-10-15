@@ -121,7 +121,7 @@ function deviceStep(
   device: Pick<Device, 'id' | 'name' | 'type' | 'ipAddress'>,
   opts?: { direct?: boolean; current?: boolean },
 ): ChainStep {
-  const type = labelDeviceType(device.type);
+  const type = labelDeviceType(device);
   return {
     icon: chainIcons.device,
     label: opts?.direct ? 'Endgerät (direkt)' : 'Endgerät',

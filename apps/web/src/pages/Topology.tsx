@@ -75,7 +75,7 @@ function ConfirmUplinkDialog({
   useEffect(() => {
     if (localPortId) return;
     if (link.localPortId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Vorbelegung, sobald die Portliste des Netzwerkknotens geladen ist
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Vorbelegung, sobald die Portliste des Netzwerkgerätes geladen ist
       setLocalPortId(String(link.localPortId));
       return;
     }
@@ -87,7 +87,7 @@ function ConfirmUplinkDialog({
   useEffect(() => {
     if (remotePortId) return;
     const hit = remoteSw?.ports?.find((p) => normName(p.name) === normName(link.remotePortId));
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Vorbelegung, sobald die Portliste des Netzwerkknotens geladen ist
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Vorbelegung, sobald die Portliste des Netzwerkgerätes geladen ist
     if (hit) setRemotePortId(String(hit.id));
   }, [remoteSw, link, remotePortId]);
 
@@ -367,7 +367,7 @@ export function Topology() {
               }}
             >
               Bestätigte Switch-zu-Switch-Uplinks. Animierte Kanten stammen aus LLDP, graue aus manueller Pflege. Knoten
-              anklicken öffnet den Netzwerkknoten.
+              anklicken öffnet den Netzwerkgeräte.
             </Typography>
             <QueryState query={graphQ} inline>
               {(g) => <TopologyGraphView graph={g} />}
@@ -805,7 +805,7 @@ export function Topology() {
                     <EmptyState
                       compact
                       title="Noch keine bestätigten Verbindungen"
-                      description="Uplinks entstehen durch Übernehmen eines Scan-Vorschlags oder manuell im Port-Drawer eines Netzwerkknotens."
+                      description="Uplinks entstehen durch Übernehmen eines Scan-Vorschlags oder manuell im Port-Drawer eines Netzwerkgerätes."
                     />
                   ) : (
                     <ScrollTable size="small" aria-label="Bestätigte Uplinks">

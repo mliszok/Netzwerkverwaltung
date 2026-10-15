@@ -151,7 +151,7 @@ export function BulkPatchDialog({
     dryRun,
   });
   const validate = (): string | null => {
-    if (switchId === '') return 'Bitte einen Netzwerkknoten wählen.';
+    if (switchId === '') return 'Bitte einen Netzwerkgeräte wählen.';
     const a = Number(from),
       b = Number(to);
     if (!Number.isInteger(a) || a < 1 || !Number.isInteger(b) || b < 1)
@@ -205,7 +205,7 @@ export function BulkPatchDialog({
       fullScreen={fullScreen}
       aria-labelledby="bulk-patch-title"
     >
-      <DialogTitle id="bulk-patch-title">Patchfeld-Ports auf Netzwerkknoten patchen</DialogTitle>
+      <DialogTitle id="bulk-patch-title">Patchfeld-Ports auf Netzwerkgeräte patchen</DialogTitle>
       <DialogContent>
         <Typography
           variant="body2"
@@ -224,7 +224,7 @@ export function BulkPatchDialog({
         )}
         <Stack spacing={2}>
           <EntitySelect
-            label="Netzwerkknoten"
+            label="Netzwerkgeräte"
             value={switchId}
             required
             onChange={(id) => {
@@ -238,7 +238,7 @@ export function BulkPatchDialog({
           {siteId != null && (
             <FormControlLabel
               control={<Checkbox size="small" checked={allSites} onChange={(e) => setAllSites(e.target.checked)} />}
-              label={<Typography variant="body2">Netzwerkknoten aller Standorte anzeigen</Typography>}
+              label={<Typography variant="body2">Netzwerkgeräte aller Standorte anzeigen</Typography>}
             />
           )}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>

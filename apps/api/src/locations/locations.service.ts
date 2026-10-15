@@ -285,7 +285,7 @@ export class LocationsService {
           },
         },
         outlets: { orderBy: { label: 'asc' }, include: { devices: { select: outletDeviceSelect } } },
-        devices: { orderBy: { name: 'asc' } },
+        devices: { orderBy: { name: 'asc' }, include: { equipmentProfile: { select: { type: { select: { name: true } } } } } },
       },
     });
     if (!r) throw new NotFoundException('Raum nicht gefunden');

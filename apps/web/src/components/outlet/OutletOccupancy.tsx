@@ -85,7 +85,7 @@ export function OutletOccupancy({
             >
               <ListItemText
                 primary={device.name}
-                secondary={[labelDeviceType(device.type), labelDeviceStatus(device.status)].join(' · ')}
+                secondary={[labelDeviceType(device), labelDeviceStatus(device.status)].join(' · ')}
               />
             </ListItem>
           ))}

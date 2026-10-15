@@ -21,7 +21,7 @@ import { connectionError, endpointErrors } from '../equipment/endpoints';
 // Jetzt: 400 mit Pfadangabe (z.B. `outlets[3].roomId`) und ohne DB-Zugriff.
 
 /** Schema-Version des JSON-Backups. */
-export const SUPPORTED_BACKUP_VERSION = 3;
+export const SUPPORTED_BACKUP_VERSION = 4;
 
 export interface BackupIssue {
   path: string;
@@ -92,7 +92,7 @@ const SPECS: ListSpec[] = [
   { key: 'rackPhotoChecks', label: 'Rack-Fotoprüfung', refs: { photoId: { list: 'rackPhotos', required: true } }, ints: ['revision'], dates: ['checkedAt'], optionalStrings: ['checkedByName', 'note'] },
   { key: 'rackPhotoChanges', label: 'Rack-Fotoänderung', refs: { rackId: { list: 'racks', required: true } }, ints: ['revision', 'objectId'], strings: ['objectType', 'objectName', 'action'], dates: ['createdAt'], enums: { action: ['INSERT', 'UPDATE', 'DELETE'], objectType: ['Rack', 'Switch', 'RackDevice', 'PatchPanel', 'Port', 'PatchPanelPort', 'Device', 'EquipmentConnection'] }, unique: [['rackId', 'revision']] },
   { key: 'equipmentTypes', label: 'Gerätetyp', referenced: true, strings: ['key', 'name', 'icon', 'color', 'target'], unique: [['key']] },
-  { key: 'equipmentProfiles', label: 'Geräteprofil', referenced: true, refs: { typeId: { list: 'equipmentTypes', required: true }, switchId: { list: 'switches' }, rackDeviceId: { list: 'rackDevices' }, deviceId: { list: 'devices' }, roomId: { list: 'rooms' } }, unique: [['switchId'], ['rackDeviceId'], ['deviceId']] },
+  { key: 'equipmentProfiles', label: 'Geräteprofil', referenced: true, optionalInts: ['rackPosition', 'rackUnits'], refs: { typeId: { list: 'equipmentTypes', required: true }, switchId: { list: 'switches' }, rackDeviceId: { list: 'rackDevices' }, deviceId: { list: 'devices' }, roomId: { list: 'rooms' }, rackId: { list: 'racks' } }, unique: [['switchId'], ['rackDeviceId'], ['deviceId']] },
   { key: 'equipmentEndpoints', label: 'Geräteanschluss', referenced: true, strings: ['name', 'category', 'connector', 'direction'], optionalStrings: ['role', 'sourceField'], optionalInts: ['sourceIndex'], refs: { profileId: { list: 'equipmentProfiles', required: true }, portId: { list: 'ports' } }, unique: [['profileId', 'name'], ['portId'], ['profileId', 'sourceField', 'sourceIndex']] },
   { key: 'equipmentConnections', label: 'Geräteverbindung', refs: { aId: { list: 'equipmentEndpoints', required: true }, bId: { list: 'equipmentEndpoints', required: true } }, optionalStrings: ['cableId', 'note'] },
   { key: 'floorPlans', label: 'Etagenplan', referenced: true, strings: ['name', 'fileName', 'contentType', 'content', 'preview'], ints: ['page', 'width', 'height'], dates: ['createdAt'], refs: { floorId: { list: 'floors', required: true } } },
@@ -327,7 +327,7 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
     c.add('sites', 'Ungültige Backup-Datei (keine „sites"-Liste gefunden).');
     return c.issues;
   }
-  if (doc.version !== undefined && ![1, 2, SUPPORTED_BACKUP_VERSION].includes(Number(doc.version))) {
+  if (doc.version !== undefined && ![1, 2, 3, SUPPORTED_BACKUP_VERSION].includes(Number(doc.version))) {
     c.add(
       'version',
       `Nicht unterstützte Backup-Version ${String(doc.version)} (erwartet ${SUPPORTED_BACKUP_VERSION}).`,
@@ -416,6 +416,20 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
         for (const error of definitionErrors(row)) c.add(p('fields'), error);
       }
       if (spec.key === 'equipmentProfiles') {
+        if (row.rackId != null) {
+          const rack = lists.get('racks')?.find(rack => rack.id === row.rackId);
+          const device = lists.get('devices')?.find(device => device.id === row.deviceId);
+          const mode = isRecord(row.values) ? row.values.mountMode : undefined;
+          if (!device || device.roomId !== rack?.roomId || row.roomId !== rack?.roomId) c.add(p('rackId'), 'Rackeinbau und Endgeräteraum passen nicht zusammen.');
+          if (!['HE-belegend', 'Seitlich / 0U'].includes(String(mode))) c.add(p('rackId'), 'Einbauart passt nicht zur Rackzuordnung.');
+          const units = Number(row.rackUnits ?? 1), position = row.rackPosition;
+          if (!Number.isInteger(units) || units < 0 || units > 100 || (mode === 'HE-belegend' ? units < 1 : units !== 0 || position != null)) c.add(p('rackUnits'), 'Ungültige Rackbelegung.');
+          if (position != null && (!Number.isInteger(position) || Number(position) < 1 || Number(position) + units - 1 > Number(rack?.heightUnits ?? 42))) c.add(p('rackPosition'), 'Rackposition liegt außerhalb des Racks.');
+          if (position != null && units > 0) {
+            const peers = [...(lists.get('switches') ?? []), ...(lists.get('patchPanels') ?? []), ...(lists.get('rackDevices') ?? []), ...(lists.get('equipmentProfiles') ?? []).filter(profile => profile.id !== row.id && profile.deviceId != null)];
+            if (peers.some(peer => peer.rackId === row.rackId && peer.rackPosition != null && Number(peer.rackUnits ?? 1) > 0 && Number(position) < Number(peer.rackPosition) + Number(peer.rackUnits ?? 1) && Number(peer.rackPosition) < Number(position) + units)) c.add(p('rackPosition'), 'Rackeinbau überschneidet sich mit einem anderen Objekt.');
+          }
+        } else if (row.rackPosition != null) c.add(p('rackPosition'), 'Rackposition benötigt ein Rack.');
         const targetFields = ['switchId', 'rackDeviceId', 'deviceId'].filter(key => row[key] != null);
         if (targetFields.length !== 1) c.add(p('switchId'), 'Genau ein Inventarobjekt zuordnen.');
         const type = lists.get('equipmentTypes')?.find(type => type.id === row.typeId);

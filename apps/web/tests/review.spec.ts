@@ -13,6 +13,131 @@ let seed: Seed;
 const sessions = new Map<string, Awaited<ReturnType<BrowserContext['cookies']>>>();
 const accounts = new WeakMap<BrowserContext, string>();
 test.beforeAll(() => { seed = JSON.parse(readFileSync('test-results/seed.json', 'utf8')); });
+
+test('dashboard stays compact on wide screens and groups hints without hiding navigation', async ({ page }, testInfo) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/api/dashboard', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), linkUp: 0, linkDown: 0, recentChanges: Array.from({ length: 5 }, (_, index) => ({ id: index + 1, objectType: 'Devices', objectId: String(index + 1), action: 'UPDATE', createdAt: '2026-10-15T09:00:00Z', newValue: { name: `Testgerät ${index + 1}` }, user: { name: 'QA Admin' } })) } });
+  });
+  await page.route('**/api/dashboard/consistency', route => route.fulfill({ json: { count: 6, issues: Array.from({ length: 6 }, (_, index) => ({ type: 'PORT_OHNE_VLAN', message: `Prüfhinweis ${index + 1}`, objectType: 'Port', objectId: index + 1, link: '/switches/' + seed.switchId })) } }));
+  await login(page);
+  for (const width of [2560, 1440, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+    const activity = page.getByRole('list', { name: 'Letzte Änderungen', exact: true });
+    await expect(activity).toBeVisible();
+    expect((await activity.boundingBox())!.width).toBeLessThanOrEqual(730);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`dashboard-${width}.png`), fullPage: true, animations: 'disabled' });
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole('button', { name: 'Verbindungsliste exportieren', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Standort (Export)', exact: true })).toBeVisible();
+  await expect(page.locator('nav').getByRole('link', { name: 'Netzwerkgeräte', exact: true }).last()).toBeVisible();
+  await expect(page.locator('nav').getByRole('link', { name: 'Endgeräte', exact: true }).last()).toBeVisible();
+  await expect(page.getByText('Keine Linkdaten vorhanden.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Port ohne VLAN 6', exact: true }).click();
+  await page.getByRole('link', { name: 'Alle 6 Hinweise dieses Typs', exact: true }).click();
+  await expect(page.getByText(/6 von 6 Hinweisen/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a custom endpoint type is available in ordinary creation and the endpoint filter', async ({ page }, testInfo) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await login(page, undefined, '/devices');
+  const auth = await page.request.post('/api/auth/refresh'); expect(auth.ok()).toBe(true);
+  const headers = { Authorization: 'Bearer ' + (await auth.json()).accessToken, 'X-Tenant-Id': String(seed.tenantId) };
+  const definitions = await (await page.request.get('/api/equipment-types', { headers })).json();
+  const base = definitions.find((type: { key: string }) => type.key === 'pc');
+  const response = await page.request.post('/api/equipment-types', { headers, data: { name: 'QA Laborterminal', target: 'device', icon: base.icon, color: base.color, capabilities: base.capabilities, fields: [base.fields.find((field: { key: string }) => field.key === 'name'), { key: 'custom_lab', label: 'Laborplatz', kind: 'text', section: 'Inventar', required: true }] } });
+  expect(response.status()).toBe(201);
+  await page.reload(); await page.getByRole('button', { name: 'Neues Gerät', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Gerät hinzufügen', exact: true });
+  await form.getByRole('textbox', { name: 'Gerätetyp suchen', exact: true }).fill('Laborterminal');
+  await form.getByRole('button', { name: /^QA Laborterminal Endgeräte$/ }).click();
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Laborgerät');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await expect(form.getByRole('alert')).toContainText('Laborplatz ist erforderlich');
+  await form.getByRole('textbox', { name: 'Laborplatz', exact: true }).fill('   ');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await expect(form.getByRole('alert')).toContainText('Laborplatz ist erforderlich');
+  await form.getByRole('textbox', { name: 'Laborplatz', exact: true }).fill('Labor 2');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 900 });
+  expect(await form.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await page.screenshot({ path: testInfo.outputPath('custom-endpoint-review-390.png'), fullPage: true });
+  await form.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(form).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole('combobox', { name: 'Gerätetyp', exact: true }).click();
+  await page.getByRole('option', { name: 'QA Laborterminal', exact: true }).click();
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'QA Laborgerät', exact: true }) });
+  await expect(row).toContainText('QA Laborterminal');
+  await page.reload(); await expect(row).toBeVisible();
+  expect(errors).toEqual([]);
+});
+test('the rack wizard creates one server, moves its existing object and creates a patch panel', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await login(page, undefined, '/racks/' + seed.rackId);
+  const auth = await page.request.post('/api/auth/refresh'); expect(auth.ok()).toBe(true);
+  const headers = { Authorization: 'Bearer ' + (await auth.json()).accessToken, 'X-Tenant-Id': String(seed.tenantId) };
+  await page.getByRole('button', { name: 'Einbau hinzufügen', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Gerät hinzufügen', exact: true });
+  await form.getByRole('button', { name: /^Server \/ Hypervisor Endgeräte$/ }).click();
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Single Server');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await form.getByRole('spinbutton', { name: 'Höhe (HE)', exact: true }).fill('2');
+  await expect(form.getByRole('combobox', { name: 'Rack', exact: true })).toHaveValue('QA Rack');
+  await expect(form.getByRole('combobox', { name: 'Position (HE)', exact: true })).toHaveText('HE 41');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  const created = page.waitForResponse(response => response.url().endsWith('/api/devices') && response.request().method() === 'POST');
+  await page.screenshot({ path: testInfo.outputPath('rack-server-review.png'), fullPage: true });
+  await form.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const saved = await (await created).json(); expect(saved.equipmentProfile.rackId).toBe(seed.rackId);
+  await expect(form).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Endgerät QA Single Server öffnen', exact: true })).toBeVisible();
+  const target = await page.request.post('/api/racks', { headers, data: { name: 'QA Zielrack', roomId: seed.rooms[1] } }); expect(target.ok()).toBe(true);
+  const targetId = (await target.json()).id;
+  await page.goto('/racks/' + targetId); await page.getByRole('button', { name: 'Einbau hinzufügen', exact: true }).click();
+  await form.getByRole('button', { name: 'Vorhandenes Gerät aus Bestand wählen', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Bestand durchsuchen', exact: true }).fill('QA Single Server');
+  await form.getByRole('button', { name: /^QA Single Server Server \/ Hypervisor/ }).click();
+  const placement = page.getByRole('dialog', { name: 'Vorhandenes Gerät zuordnen', exact: true });
+  await expect(placement).toContainText('bereits einem anderen Rack');
+  await placement.getByRole('combobox', { name: 'Position (HE)', exact: true }).click();
+  await page.getByRole('option', { name: 'HE 2', exact: true }).click();
+  await placement.getByRole('button', { name: 'Zuordnung speichern', exact: true }).click(); await expect(placement).toBeHidden();
+  const devices = await (await page.request.get('/api/devices', { headers })).json();
+  const matches = devices.filter((device: { name: string }) => device.name === 'QA Single Server');
+  expect(matches).toHaveLength(1); expect(matches[0].id).toBe(saved.id); expect(matches[0].equipmentProfile.rackId).toBe(targetId);
+  await page.goto('/devices/' + saved.id); await expect(page.getByRole('link', { name: 'QA Zielrack', exact: true })).toBeVisible();
+  await page.goto('/racks/' + seed.rackId); await page.getByRole('button', { name: 'Einbau hinzufügen', exact: true }).click();
+  await form.getByRole('button', { name: 'Patchfeld · Kupfer / Glasfaser', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Patchfeld hinzufügen', exact: true });
+  await panel.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await panel.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Assistent Panel');
+  await panel.getByRole('spinbutton', { name: 'Port-Anzahl', exact: true }).fill('2');
+  await panel.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await panel.getByRole('combobox', { name: 'Position (HE)', exact: true }).click();
+  await page.getByRole('option', { name: 'HE 1', exact: true }).click();
+  await panel.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await panel.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(panel).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Patchfeld QA Assistent Panel öffnen', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Einbau hinzufügen', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Gerätetyp suchen', exact: true }).fill('PDU');
+  await form.getByRole('button', { name: /^PDU \/ Stromleiste / }).click();
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Bezeichnung', exact: true }).fill('QA PDU Rack draft');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await expect(form.getByRole('combobox', { name: 'Einbauart', exact: true })).toHaveText('Seitlich / 0U');
+  await expect(form.getByRole('combobox', { name: 'Position (HE)', exact: true })).toHaveCount(0);
+  await form.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await page.getByRole('button', { name: 'Verwerfen', exact: true }).click(); await expect(form).toBeHidden();
+});
+
 test('patched ports are yellow and switch unlinking preserves the outlet wiring', async ({ page }) => {
   await login(page, undefined, '/switches');
   const auth = await page.request.post('/api/auth/refresh'); expect(auth.ok()).toBe(true);
@@ -125,7 +250,7 @@ test('rack photos retain versions, warn about physical changes and support mobil
   const changes = page.getByRole('dialog', { name: 'Fotorelevante Rack-Änderungen', exact: true });
   await expect(changes.getByText('Position (HE): 30 → 31', { exact: true })).toBeVisible();
   await changes.getByRole('checkbox', { name: 'Gesamte Rack-Änderungshistorie anzeigen', exact: true }).check();
-  await expect(changes.getByText('Netzwerkknoten „QA Foto Switch“ hinzugefügt', { exact: true })).toBeVisible();
+  await expect(changes.getByText('Netzwerkgerät „QA Foto Switch“ hinzugefügt', { exact: true })).toBeVisible();
   await changes.getByRole('button', { name: 'Schließen', exact: true }).click();
   await page.goto('/racks'); await page.getByRole('searchbox', { name: 'Racks durchsuchen', exact: true }).fill('QA Foto Historie');
   await page.getByRole('switch', { name: 'Fotos aktualisieren / prüfen', exact: true }).check();
@@ -202,10 +327,13 @@ test('login restores a protected link and survives reload', async ({ page }) => 
 test('device creation from an outlet preserves its room and connection', async ({ page }) => {
   await login(page, undefined, '/outlets/' + seed.newOutletId);
   await page.getByRole('link', { name: 'Gerät anlegen', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'Neues Gerät', exact: true });
+  const form = page.getByRole('dialog', { name: 'Gerät hinzufügen', exact: true });
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Dose PC');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
   await expect(form.getByRole('button', { name: 'Datendose', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(form.getByRole('combobox', { name: 'Datendose', exact: true })).toHaveValue('QA freie Dose');
-  await form.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Dose PC');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
   await form.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(form).toBeHidden();
   await page.goto('/outlets/' + seed.newOutletId);
   await expect(page.getByRole('link', { name: 'QA Dose PC', exact: true })).toBeVisible();
@@ -214,7 +342,10 @@ test('device creation from an outlet preserves its room and connection', async (
 test('clearing a wrong outlet through X preserves the room and works across grouping modes', async ({ page }) => {
   await login(page, undefined, '/devices');
   await page.goto('/devices?roomId=' + seed.rooms[0]);
-  const form = page.getByRole('dialog', { name: 'Neues Gerät', exact: true });
+  const form = page.getByRole('dialog', { name: 'Gerät hinzufügen', exact: true });
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Dose Auswahl');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
   await form.getByRole('button', { name: 'Datendose', exact: true }).click();
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -294,8 +425,10 @@ test('external free outlet selection preserves the device room and survives edit
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, undefined, '/devices');
   await page.goto('/devices?roomId=' + seed.rooms[0]);
-  const form = page.getByRole('dialog', { name: 'Neues Gerät', exact: true });
+  const form = page.getByRole('dialog', { name: 'Gerät hinzufügen', exact: true });
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
   await form.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Raumübergreifender PC');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
   await form.getByRole('button', { name: 'Datendose', exact: true }).click();
   const toggle = form.getByRole('switch', { name: 'Freie Datendosen außerhalb des Raums anzeigen', exact: true });
   const select = form.getByRole('combobox', { name: 'Datendose', exact: true });
@@ -314,6 +447,7 @@ test('external free outlet selection preserves the device room and survives edit
   await expect(form.getByText('Das Gerät bleibt im gewählten Raum.', { exact: false })).toBeVisible();
   await toggle.uncheck(); await expect(select).toHaveValue('QA externe freie Dose');
   await page.screenshot({ path: testInfo.outputPath('device-external-outlet-mobile.png'), fullPage: true });
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
   const responsePromise = page.waitForResponse(response => response.url().endsWith('/api/devices') && response.request().method() === 'POST');
   await form.getByRole('button', { name: 'Speichern', exact: true }).click();
   const response = await responsePromise; expect(response.status()).toBe(201);
@@ -352,7 +486,7 @@ test('a temporary refresh failure allows retry without losing the browser sessio
   await expect(page.getByText('Die Sitzung konnte wegen eines Verbindungs- oder Serverfehlers nicht geladen werden.', { exact: false })).toBeVisible();
   await expect(page).toHaveURL(/\/devices$/);
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Geräte', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Endgeräte', level: 1, exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/devices$/);
 });
 
@@ -370,8 +504,8 @@ test('system update labels show version changes and preserve truthful legacy fal
   });
   await page.route('**/api/audit?*',route=>route.fulfill({json:entries}));
   await login(page);
-  await expect(page.getByRole('table',{name:'Letzte Änderungen'})).toContainText('Update von Version 1.60.0 → Version 1.60.1');
-  await expect(page.getByRole('table',{name:'Letzte Änderungen'})).toContainText('Update auf Version 1.59.1');
+  await expect(page.getByRole('list',{name:'Letzte Änderungen'})).toContainText('Update von Version 1.60.0 → Version 1.60.1');
+  await expect(page.getByRole('list',{name:'Letzte Änderungen'})).toContainText('Update auf Version 1.59.1');
   await expect(page.getByText(/SystemUpdate #qa-/)).toHaveCount(0);
   await page.goto('/changes');
   await expect(page.getByText('Update von Version 1.60.0 → Version 1.60.1',{exact:true})).toBeVisible();
@@ -578,7 +712,7 @@ test('room extensions snap nearby edges without bridging gaps or collapsing thin
 
 test('two tabs keep separate tenant headers and lists', async ({ page, context }) => {
   await login(page, undefined, '/devices');
-  const second = await context.newPage(); await second.goto('/devices'); await expect(second.getByRole('heading', { name: 'Geräte', exact: true })).toBeVisible();
+  const second = await context.newPage(); await second.goto('/devices'); await expect(second.getByRole('heading', { name: 'Endgeräte', exact: true })).toBeVisible();
   await second.getByRole('combobox', { name: 'Mandant', exact: true }).click(); await second.getByRole('option', { name: seed.otherTenantName, exact: true }).click();
   await expect(second.getByText('Other tenant device', { exact: true })).toBeVisible();
   await second.reload(); await expect(second.getByText('Other tenant device', { exact: true })).toBeVisible();
@@ -649,8 +783,11 @@ test('technician consumes an IP reservation through the device form', async ({ p
   await reservation.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(reservation).toBeHidden();
   await page.getByRole('button', { name: 'Gerät aus Reservierung 10.97.0.80 anlegen', exact: true }).click();
-  const device = page.getByRole('dialog', { name: 'Neues Gerät', exact: true });
+  const device = page.getByRole('dialog', { name: 'Gerät hinzufügen', exact: true });
+  await device.getByRole('button', { name: 'Weiter', exact: true }).click();
   await device.getByRole('textbox', { name: 'Name', exact: true }).fill('QA Reserved PC');
+  await device.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await device.getByRole('button', { name: 'Weiter', exact: true }).click();
   await device.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(device).toBeHidden();
   await expect(page.getByRole('button', { name: 'Gerät aus Reservierung 10.97.0.80 anlegen', exact: true })).toHaveCount(0);
   await page.goto('/devices'); await page.getByRole('searchbox', { name: 'Geräte durchsuchen', exact: true }).fill('QA Reserved PC');
@@ -661,7 +798,7 @@ test('reader sees detail information and has no editing or import actions', asyn
   await login(page, seed.readerEmail, '/devices/' + seed.deviceId);
   await expect(page.getByRole('button', { name: 'Bearbeiten', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Anhang hinzufügen', exact: true })).toHaveCount(0);
-  await page.goto('/devices'); await expect(page.getByRole('button', { name: 'Neues Gerät', exact: true })).toHaveCount(0);
+  await page.goto('/devices'); await expect(page.getByRole('button', { name: 'Gerät hinzufügen', exact: true })).toHaveCount(0);
   await page.goto('/settings'); await expect(page.getByRole('tab', { name: 'Sicherung', exact: true })).toHaveCount(0);
 });
 
@@ -675,11 +812,13 @@ test('concurrent device edits offer comparison and preserve both users changes',
     const second = await secondContext.newPage(); await login(second, seed.technicianEmail, '/devices/' + seed.deviceId);
     await second.getByRole('button', { name: 'Bearbeiten', exact: true }).first().click();
     const other = second.getByRole('dialog', { name: 'Gerät bearbeiten', exact: true });
+    await other.getByRole('button', { name: 'Lebenszyklus / Inventar', exact: true }).click();
     await other.getByRole('textbox', { name: 'Seriennummer', exact: true }).fill('Saved by colleague');
     await other.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(other).toBeHidden();
     await draft.getByRole('button', { name: 'Speichern', exact: true }).click();
     await expect(draft).toContainText('Saved by colleague');
     await draft.getByRole('button', { name: 'Meine geänderten Felder nach Vergleich übernehmen', exact: true }).click();
+    await draft.getByRole('button', { name: 'Lebenszyklus / Inventar', exact: true }).click();
     await expect(draft.getByRole('textbox', { name: 'Seriennummer', exact: true })).toHaveValue('Saved by colleague');
     await draft.getByRole('button', { name: 'Speichern', exact: true }).click(); await expect(draft).toBeHidden();
     await expect(page.getByRole('heading', { name: 'QA PC updated', level: 1, exact: true })).toBeVisible();
@@ -689,14 +828,18 @@ test('concurrent device edits offer comparison and preserve both users changes',
 test('rack context preselects a free height unit and browser back restores the working position', async ({ page }) => {
   await login(page, undefined, '/racks/' + seed.rackId);
   await page.getByRole('button', { name: 'Einbau hinzufügen', exact: true }).click();
-  await page.getByRole('button', { name: 'Netzwerkknoten / SD-RED', exact: true }).click();
   const form = page.getByRole('dialog');
+  await form.getByRole('button', { name: /^Switch Netzwerkgeräte$/ }).click();
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Bezeichnung', exact: true }).fill('QA rack context draft');
+  await form.getByRole('button', { name: 'Weiter', exact: true }).click();
   await expect(form.getByRole('combobox', { name: 'Rack', exact: true })).toHaveValue('QA Rack');
-  await expect(form.getByRole('combobox', { name: 'Position (HE)', exact: true })).toHaveValue('42');
-  await page.keyboard.press('Escape'); await expect(form).toBeHidden();
+  await expect(form.getByRole('combobox', { name: 'Position (HE)', exact: true })).toHaveText('HE 42');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Verwerfen', exact: true }).click(); await expect(form).toBeHidden();
   await page.evaluate(() => window.scrollTo(0, 700)); await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(650);
-  await page.locator('nav').getByRole('link', { name: 'Geräte', exact: true }).last().click();
-  await expect(page.getByRole('heading', { name: 'Geräte', exact: true })).toBeVisible(); await page.goBack();
+  await page.locator('nav').getByRole('link', { name: 'Endgeräte', exact: true }).last().click();
+  await expect(page.getByRole('heading', { name: 'Endgeräte', exact: true })).toBeVisible(); await page.goBack();
   await expect(page.getByRole('heading', { name: 'QA Rack', exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(650);
 });
@@ -775,11 +918,10 @@ test('equipment forms preserve rack context, measurements and counted power rela
   await page.setViewportSize({width:1440,height:1000});
   await login(page,undefined,'/racks/'+seed.rackId);
   await page.getByRole('button',{name:'Einbau hinzufügen',exact:true}).click();
-  await page.getByRole('button',{name:'Gerät nach Vorlage (USV, KVM, Firewall …)',exact:true}).click();
-  const form = page.getByRole('dialog',{name:'Gerät nach Vorlage anlegen',exact:true});
-  await form.getByRole('combobox',{name:'Gerätetyp',exact:true}).click();
-  await page.getByRole('option',{name:/^QA USV mit Vertrag ·/}).click();
-  await expect(form.getByRole('combobox',{name:'Rack',exact:true})).toHaveValue('QA Rack');
+  const form = page.getByRole('dialog',{name:'Gerät hinzufügen',exact:true});
+  await form.getByRole('button',{name:/^QA USV mit Vertrag /}).click();
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
+  await form.getByRole('button',{name:/^Weitere Angaben · Technik/}).click();
   await expect(form.getByRole('textbox',{name:'Wartungsvertrag',exact:true})).toHaveValue('Service A');
   await form.getByRole('textbox',{name:'Bezeichnung',exact:true}).fill('QA UPS template');
   await form.getByRole('spinbutton',{name:'Nennscheinleistung (VA)',exact:true}).fill('1500');
@@ -789,6 +931,9 @@ test('equipment forms preserve rack context, measurements and counted power rela
   await form.getByRole('spinbutton',{name:'Restlaufzeit (min): Wert',exact:true}).fill('35');
   await form.getByRole('textbox',{name:'Restlaufzeit: Quelle',exact:true}).fill('Frontpanel');
   await form.getByLabel('Restlaufzeit: Zeitpunkt',{exact:true}).fill('2026-10-13T12:00');
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
+  await expect(form.getByRole('combobox',{name:'Rack',exact:true})).toHaveValue('QA Rack');
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
   await form.getByRole('button',{name:'Speichern',exact:true}).click(); await expect(form).toBeHidden();
   await page.goto('/equipment'); await page.getByRole('link',{name:'QA UPS template',exact:true}).click();
   equipmentUpsPath = new URL(page.url()).pathname;
@@ -796,13 +941,17 @@ test('equipment forms preserve rack context, measurements and counted power rela
   await expect(page.getByText('Stromausgang 2',{exact:true})).toBeVisible();
   await expect(page.getByText(/35 min · Frontpanel/)).toBeVisible();
   await page.reload(); await expect(page.getByText('Service A',{exact:true})).toBeVisible();
-  await page.goto('/equipment'); await page.getByRole('button',{name:'Gerät nach Vorlage anlegen',exact:true}).click();
-  await form.getByRole('combobox',{name:'Gerätetyp',exact:true}).click();
-  await page.getByRole('option',{name:/^PDU \/ Stromleiste ·/}).click();
+  await page.goto('/equipment'); await page.getByRole('button',{name:'Gerät hinzufügen',exact:true}).click();
+  await form.getByRole('textbox',{name:'Gerätetyp suchen',exact:true}).fill('PDU');
+  await form.getByRole('button',{name:/^PDU \/ Stromleiste /}).click();
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
+  await form.getByRole('button',{name:/^Weitere Angaben · Technik/}).click();
   await form.getByRole('textbox',{name:'Bezeichnung',exact:true}).fill('QA PDU template');
+  await form.getByRole('spinbutton',{name:'Stromeingänge / Netzteile',exact:true}).fill('1');
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
   await expect(form.getByRole('combobox',{name:'Einbauart',exact:true})).toHaveText('Seitlich / 0U');
   await expect(form.getByRole('spinbutton',{name:'Bauhöhe (HE)',exact:true})).toHaveCount(0);
-  await form.getByRole('spinbutton',{name:'Stromeingänge / Netzteile',exact:true}).fill('1');
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
   await form.getByRole('button',{name:'Speichern',exact:true}).click(); await expect(form).toBeHidden();
   await expect(page.getByRole('heading',{name:'QA PDU template',exact:true})).toBeVisible();
   await page.goto(equipmentUpsPath);
@@ -820,23 +969,31 @@ test('equipment forms preserve rack context, measurements and counted power rela
 test('custom network types generate native ports and virtual devices clear rack placement', async ({ page }) => {
   await page.setViewportSize({width:1440,height:1000});
   await login(page,undefined,'/equipment');
-  await page.getByRole('button',{name:'Gerät nach Vorlage anlegen',exact:true}).click();
-  const form = page.getByRole('dialog',{name:'Gerät nach Vorlage anlegen',exact:true});
-  await form.getByRole('combobox',{name:'Gerätetyp',exact:true}).click(); await page.getByRole('option',{name:/^Firewall ·/}).click();
+  await page.getByRole('button',{name:'Gerät hinzufügen',exact:true}).click();
+  const form = page.getByRole('dialog',{name:'Gerät hinzufügen',exact:true});
+  await form.getByRole('textbox',{name:'Gerätetyp suchen',exact:true}).fill('Firewall');
+  await form.getByRole('button',{name:/^Firewall Netzwerkgeräte$/}).click();
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
   await form.getByRole('textbox',{name:'Bezeichnung',exact:true}).fill('QA Template Firewall');
   await form.getByRole('textbox',{name:'Hostname',exact:true}).fill('QA-FW-01');
   await form.getByRole('spinbutton',{name:'Netzwerkport-Anzahl',exact:true}).fill('3');
   await form.getByRole('textbox',{name:'Port-Namensschema',exact:true}).fill('Port{n}');
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
   await form.getByRole('button',{name:'Speichern',exact:true}).click(); await expect(form).toBeHidden();
   await expect(page.getByRole('heading',{name:'QA Template Firewall',exact:true})).toBeVisible();
   await page.getByRole('link',{name:'Netzwerkports / SNMP öffnen',exact:true}).click();
   await expect(page.getByRole('button',{name:'Port Port1: Frei',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Port Port3: Frei',exact:true})).toBeVisible();
-  await page.goto('/equipment'); await page.getByRole('button',{name:'Gerät nach Vorlage anlegen',exact:true}).click();
-  await form.getByRole('combobox',{name:'Gerätetyp',exact:true}).click(); await page.getByRole('option',{name:/^Virtuelle Maschine \/ Appliance ·/}).click();
-  await form.getByRole('textbox',{name:'Bezeichnung',exact:true}).fill('QA VM template');
+  await page.goto('/equipment'); await page.getByRole('button',{name:'Gerät hinzufügen',exact:true}).click();
+  await form.getByRole('textbox',{name:'Gerätetyp suchen',exact:true}).fill('Virtuelle Maschine');
+  await form.getByRole('button',{name:/^Virtuelle Maschine \/ Appliance Endgeräte$/}).click();
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
+  await form.getByRole('textbox',{name:'Name',exact:true}).fill('QA VM template');
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
   await expect(form.getByRole('combobox',{name:'Rack',exact:true})).toHaveCount(0);
   await expect(form.getByRole('spinbutton',{name:'Bauhöhe (HE)',exact:true})).toHaveCount(0);
+  await form.getByRole('button',{name:'Weiter',exact:true}).click();
   await form.getByRole('button',{name:'Speichern',exact:true}).click(); await expect(form).toBeHidden();
   await expect(page.getByRole('heading',{name:'QA VM template',exact:true})).toBeVisible();
 });
@@ -854,7 +1011,8 @@ test('equipment administration and detail views remain usable across screen widt
   await page.getByRole('button',{name:'Zu Dark Mode wechseln',exact:true}).click();
   await page.setViewportSize({width:375,height:900}); await page.screenshot({path:testInfo.outputPath('equipment-dark-375.png'),fullPage:true});
   await page.getByRole('button',{name:'Bearbeiten',exact:true}).first().click();
-  const form = page.getByRole('dialog',{name:'Gerät nach Vorlage bearbeiten',exact:true});
+  const form = page.getByRole('dialog',{name:'Gerät bearbeiten',exact:true});
+  await form.getByRole('button',{name:/^Weitere Angaben · Technik/}).click();
   await expect(form.getByRole('textbox',{name:'Wartungsvertrag',exact:true})).toHaveValue('Service A');
   expect(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath('equipment-form-dark-375.png'),fullPage:true});
@@ -865,7 +1023,7 @@ test('equipment administration and detail views remain usable across screen widt
 test('readers can inspect infrastructure but cannot manage templates or connections', async ({ page }) => {
   await page.setViewportSize({width:1440,height:1000});
   await login(page,seed.readerEmail,'/equipment');
-  await expect(page.getByRole('button',{name:'Gerät nach Vorlage anlegen',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Gerät hinzufügen',exact:true})).toHaveCount(0);
   await page.goto(equipmentUpsPath);
   await expect(page.getByRole('heading',{name:'QA UPS template',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Bearbeiten',exact:true})).toHaveCount(0);

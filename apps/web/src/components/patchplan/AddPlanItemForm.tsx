@@ -18,7 +18,7 @@ export interface AddPlanItemFormProps {
 
 /** Text zur aktuellen Belegung eines Switch-Ports. */
 function switchPortOccupancy(p: Port): string | undefined {
-  if (p.linkedPort) return `Uplink zu ${p.linkedPort.switch?.hostname ?? 'Netzwerkknoten'} ${p.linkedPort.name}`;
+  if (p.linkedPort) return `Uplink zu ${p.linkedPort.switch?.hostname ?? 'Netzwerkgeräte'} ${p.linkedPort.name}`;
   if (p.patchPanelPort)
     return `verbunden mit ${p.patchPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${p.patchPanelPort.number}`;
   if (p.device) return `direktes Gerät: ${p.device.name}`;
@@ -92,7 +92,7 @@ export function AddPlanItemForm({ planId, items, onAdded }: AddPlanItemFormProps
   });
 
   const canAdd = switchPortId !== '' && (action === 'DISCONNECT' || panelPortId !== '');
-  // Standort des gewählten Netzwerkknotens → Patchfeld-Auswahl darauf einschränken.
+  // Standort des gewählten Netzwerkgerätes → Patchfeld-Auswahl darauf einschränken.
   const switchSiteId = switches?.find((s) => String(s.id) === switchId)?.rack?.room?.floor?.building?.site?.id;
 
   const switchOptions = useMemo<EntityOption[]>(
@@ -161,7 +161,7 @@ export function AddPlanItemForm({ planId, items, onAdded }: AddPlanItemFormProps
           sub = `Strecke zu ${pp.linkedPanelPort.patchPanel?.name ?? 'Patchfeld'} · Port ${pp.linkedPanelPort.number}`;
           disabled = true;
         } else if (sp) {
-          sub = `${outletTxt} – verbunden mit ${sp.switch?.hostname ?? 'Netzwerkknoten'} ${sp.name}${freedByPlan ? ' (wird im Plan getrennt)' : ''}`;
+          sub = `${outletTxt} – verbunden mit ${sp.switch?.hostname ?? 'Netzwerkgeräte'} ${sp.name}${freedByPlan ? ' (wird im Plan getrennt)' : ''}`;
           disabled = !freedByPlan;
         }
         return { id: pp.id, label: `Port ${pp.number}`, sub, disabled };
@@ -199,7 +199,7 @@ export function AddPlanItemForm({ planId, items, onAdded }: AddPlanItemFormProps
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <EntitySelect
-              label="Netzwerkknoten"
+              label="Netzwerkgeräte"
               value={switchId === '' ? '' : Number(switchId)}
               onChange={(id) => {
                 setSwitchId(id === '' ? '' : String(id));

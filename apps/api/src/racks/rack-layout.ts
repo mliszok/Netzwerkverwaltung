@@ -9,12 +9,13 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 /** Prisma-Client oder laufende Transaktion (beide haben dieselben Delegates). */
 export type RackDb = PrismaClient | Prisma.TransactionClient;
 
-export type RackItemType = 'switch' | 'patchpanel' | 'rackdevice';
+export type RackItemType = 'switch' | 'patchpanel' | 'rackdevice' | 'device';
 
 export const RACK_ITEM_LABEL: Record<RackItemType, string> = {
   switch: 'Switch',
   patchpanel: 'Patchfeld',
   rackdevice: 'Rack-Gerät',
+  device: 'Endgerät',
 };
 
 /** Ein im Rack montiertes Objekt mit Position (unterste HE) und Bauhöhe. */
@@ -52,6 +53,7 @@ export async function loadRackOccupancy(db: RackDb, rackId: number): Promise<Rac
       switches: { select: { id: true, hostname: true, rackPosition: true, rackUnits: true } },
       patchPanels: { select: { id: true, name: true, rackPosition: true, rackUnits: true } },
       rackDevices: { select: { id: true, name: true, rackPosition: true, rackUnits: true } },
+      deviceMounts: { where: { deviceId: { not: null } }, select: { deviceId: true, rackPosition: true, rackUnits: true, device: { select: { name: true } } } },
     },
   });
   if (!rack) return null;
@@ -67,6 +69,9 @@ export async function loadRackOccupancy(db: RackDb, rackId: number): Promise<Rac
   for (const d of rack.rackDevices) {
     if (d.rackPosition != null)
       items.push({ type: 'rackdevice', id: d.id, name: d.name, position: d.rackPosition, units: d.rackUnits });
+  }
+  for (const mount of rack.deviceMounts ?? []) {
+    if (mount.rackPosition != null && mount.deviceId != null && mount.device) items.push({ type: 'device', id: mount.deviceId, name: mount.device.name, position: mount.rackPosition, units: mount.rackUnits });
   }
   return { rackId: rack.id, heightUnits: rack.heightUnits, items };
 }

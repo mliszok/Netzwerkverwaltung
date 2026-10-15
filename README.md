@@ -11,7 +11,7 @@ Switch-Port → Patchfeld-Port → Datendose → Endgerät
 inklusive grafischer Port- und Rack-Ansicht, IPAM, globaler Suche, Dashboard
 mit Konsistenzprüfung, Patchplanung, automatischer Topologieerkennung (LLDP via
 SNMP), Erreichbarkeitsprüfung, Backup und rollenbasierter Authentifizierung
-(JWT + RBAC). Begriffe der Oberfläche (Netzwerkknoten, Datendose, Rack-Gerät …)
+(JWT + RBAC). Begriffe der Oberfläche (Netzwerkgerät, Datendose, Rack-Gerät …)
 erklärt das Glossar in der [Benutzeranleitung](BENUTZERANLEITUNG.md#17-begriffe-glossar).
 
 > 📘 **Entwicklung:** [INSTALL.md](INSTALL.md) ·
@@ -34,7 +34,13 @@ Version 1.60 ergänzt konfigurierbare Gerätetypen mit 25 Standardvorlagen,
 einer Feldsammlung und Formularvorschau. Der gemeinsame Bestand umfasst
 Netzwerk, Stromversorgung, KVM, Konsole, Telefonie und weitere Infrastruktur.
 [Gerätetypen und Vorlagen](docs/GERAETETYPEN-UND-VORLAGEN.md) beschreibt
-Erfassung, Anschlüsse, Umwandlung und Sicherungsformat 2.
+Erfassung, Anschlüsse, Umwandlung und Sicherungsformat.
+
+Version 1.66 ergänzt das kompakte Dashboard und den gemeinsamen Assistenten
+für Netzwerkgeräte, Endgeräte, Infrastruktur, Rackzubehör und Patchfelder.
+Eigene Endgerätetypen stehen auch in der normalen Geräteanlage und den Filtern
+bereit. Server und NAS können ohne zweites Inventarobjekt in einem Rack stehen.
+Neue Mandantensicherungen verwenden Format 4 und erhalten diese Rackzuordnung.
 
 Die dauerhafte Browserprüfung läuft mit `npm run test:browser`. Sie baut die
 Anwendung und nutzt ausschließlich eine Datenbank namens

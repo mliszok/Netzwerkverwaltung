@@ -214,9 +214,9 @@ export default function SnmpDefaultTab() {
               mb: 2,
             }}
           >
-            Zugangsdaten, die alle Netzwerkknoten dieses Mandanten standardmäßig für die Topologieerkennung (LLDP via
-            SNMP) verwenden. Einzelne Netzwerkknoten können auf ihrer Detailseite eigene Daten hinterlegen. Die
-            Management-IP wird je Netzwerkknoten gepflegt. Read-only; Secrets werden verschlüsselt gespeichert.
+            Zugangsdaten, die alle Netzwerkgeräte dieses Mandanten standardmäßig für die Topologieerkennung (LLDP via
+            SNMP) verwenden. Einzelne Netzwerkgeräte können auf ihrer Detailseite eigene Daten hinterlegen. Die
+            Management-IP wird je Netzwerkgeräte gepflegt. Read-only; Secrets werden verschlüsselt gespeichert.
           </Typography>
           {error && (
             <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(undefined)} role="alert">

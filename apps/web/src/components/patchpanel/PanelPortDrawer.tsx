@@ -248,7 +248,7 @@ function SwitchPortSection({
 
   const connect = useMutation({
     mutationFn: async (targetPortId: number) => {
-      if (!switchOptions.some(s => s.id === switchId) || !portOptions.some(p => p.id === targetPortId && !p.disabled)) throw new Error('Bitte einen freien Port eines Netzwerkknotens aus demselben Rack wählen.');
+      if (!switchOptions.some(s => s.id === switchId) || !portOptions.some(p => p.id === targetPortId && !p.disabled)) throw new Error('Bitte einen freien Port eines Netzwerkgerätes aus demselben Rack wählen.');
       return (await api.patch(`/ports/${targetPortId}`, { patchPanelPortId: port.id })).data;
     },
     onSuccess: () => {
@@ -308,11 +308,11 @@ function SwitchPortSection({
               setSwitchId(id);
               setPortId('');
             }}
-            placeholder="Netzwerkknoten suchen …"
+            placeholder="Netzwerkgeräte suchen …"
             options={switchOptions}
             disabled={rackId == null}
           />
-          <Typography variant="body2" color="text.secondary">{rackId == null ? 'Zuerst das Patchfeld einem Rack zuordnen.' : switchOptions.length ? 'Angezeigt werden nur Netzwerkknoten aus demselben Rack.' : 'In diesem Rack sind keine Netzwerkknoten vorhanden.'}</Typography>
+          <Typography variant="body2" color="text.secondary">{rackId == null ? 'Zuerst das Patchfeld einem Rack zuordnen.' : switchOptions.length ? 'Angezeigt werden nur Netzwerkgeräte aus demselben Rack.' : 'In diesem Rack sind keine Netzwerkgeräte vorhanden.'}</Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box sx={{ flex: 1 }}>
               <EntitySelect

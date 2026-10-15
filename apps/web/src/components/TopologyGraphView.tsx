@@ -11,7 +11,7 @@ const EMPTY_POSITIONS: Record<string, { x: number; y: number }> = {};
 /**
  * Grafische Switch<->Switch-Topologie. Knoten = Switche, Kanten = bestätigte
  * Uplinks (aus `/topology/links`). Layout: einfacher Kreis, da i.d.R. wenige
- * Netzwerkknoten – der Graph erlaubt anschließend freies Verschieben/Zoomen.
+ * Netzwerkgeräte – der Graph erlaubt anschließend freies Verschieben/Zoomen.
  * Farben kommen aus dem Theme; Controls/MiniMap werden per CSS-Override an den
  * Dark-Mode angepasst.
  */
@@ -74,15 +74,15 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
           color: 'text.secondary',
         }}
       >
-        Keine Netzwerkknoten vorhanden.
+        Keine Netzwerkgeräte vorhanden.
       </Typography>
     );
   }
 
   return (
-    <><Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', mb: 1 }}><TextField select size="small" label="Knoten und direkte Nachbarn fokussieren" value={focus} onChange={e => setFocus(e.target.value)} sx={{ minWidth: 230, maxWidth: '100%' }}><MenuItem value="">Gesamte Topologie</MenuItem>{graph.nodes.map(s => <MenuItem key={s.id} value={String(s.id)}>{s.hostname}</MenuItem>)}</TextField><Button disabled={!focus} onClick={() => navigate('/switches/' + focus + '?returnTo=' + encodeURIComponent('/topology?view=graph&focus=' + focus))}>Knoten öffnen</Button><Button onClick={() => setPositions({})}>Anordnung zurücksetzen</Button></Stack><Typography variant="caption">Knoten ziehen, Ansicht zoomen. Doppelklick öffnet den Netzwerkknoten. Positionen bleiben in dieser Sitzung erhalten.</Typography><Box
+    <><Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', mb: 1 }}><TextField select size="small" label="Knoten und direkte Nachbarn fokussieren" value={focus} onChange={e => setFocus(e.target.value)} sx={{ minWidth: 230, maxWidth: '100%' }}><MenuItem value="">Gesamte Topologie</MenuItem>{graph.nodes.map(s => <MenuItem key={s.id} value={String(s.id)}>{s.hostname}</MenuItem>)}</TextField><Button disabled={!focus} onClick={() => navigate('/switches/' + focus + '?returnTo=' + encodeURIComponent('/topology?view=graph&focus=' + focus))}>Knoten öffnen</Button><Button onClick={() => setPositions({})}>Anordnung zurücksetzen</Button></Stack><Typography variant="caption">Knoten ziehen, Ansicht zoomen. Doppelklick öffnet den Netzwerkgeräte. Positionen bleiben in dieser Sitzung erhalten.</Typography><Box
       role="figure"
-      aria-label="Topologie-Graph der Netzwerkknoten"
+      aria-label="Topologie-Graph der Netzwerkgeräte"
       sx={{
         height: 560,
         border: '1px solid',

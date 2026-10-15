@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- Formular-/Hilfsfunktionen gehören fachlich zur Komponente; Fast Refresh lädt diese Datei dann vollständig neu. */
 import { useMemo } from 'react';
-import { Alert, Divider, MenuItem, Stack, TextField } from '@mui/material';
+import { Alert, Box, Divider, MenuItem, Stack, TextField } from '@mui/material';
 import { useSites } from '../../api/queries';
 import { numberOrNull, numberOrUndefined } from '../../lib/useCrudDialog';
 import { matchesSite } from '../../lib/location';
@@ -96,6 +96,7 @@ export function PatchPanelFormFields({
   outlets,
   canWrite,
   onOutletsChange,
+  section,
 }: {
   form: PanelForm;
   patch: (fields: Partial<PanelForm>) => void;
@@ -105,6 +106,7 @@ export function PatchPanelFormFields({
   outlets: Outlet[];
   canWrite: boolean;
   onOutletsChange: (outlets: PanelOutletInput[]) => void;
+  section?: 'details' | 'placement';
 }) {
   const { data: sites } = useSites();
   const siteId = form.siteId === '' ? null : Number(form.siteId);
@@ -125,118 +127,125 @@ export function PatchPanelFormFields({
 
   return (
     <Stack spacing={2} sx={{ mt: 1 }}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+      <Box sx={{ display: section === 'placement' ? 'none' : 'contents' }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+          <TextField
+            label="Name"
+            value={form.name}
+            required
+            fullWidth
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
+            autoFocus={!section}
+            onChange={(e) => patch({ name: e.target.value })}
+          />
+          <TextField
+            select
+            label="Typ"
+            value={form.medium}
+            sx={{ minWidth: { sm: 150 } }}
+            onChange={(e) => patch({ medium: e.target.value as PatchPanelMedium })}
+          >
+            <MenuItem value="COPPER">Kupfer</MenuItem>
+            <MenuItem value="FIBER">Glasfaser</MenuItem>
+          </TextField>
+        </Stack>
         <TextField
-          label="Name"
-          value={form.name}
-          required
+          label="Beschreibung"
+          value={form.description}
+          multiline
+          minRows={2}
           fullWidth
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Fokus ins erste Feld des gerade geöffneten Dialogs
-          autoFocus
-          onChange={(e) => patch({ name: e.target.value })}
+          onChange={(e) => patch({ description: e.target.value })}
         />
+      </Box>
+      <Box sx={{ display: section === 'details' ? 'none' : 'contents' }}>
+        <Divider textAlign="left">Einbau</Divider>
+        {mounted && (
+          <Alert severity="info">
+            Das Patchfeld ist im Rack „{editing?.rack?.name}" auf Position {editing?.rackPosition} verbaut. Zum Wechseln
+            des Racks zuerst „Aus Rack entfernen" verwenden; die Position im selben Rack kann hier geändert werden.
+          </Alert>
+        )}
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+          <TextField
+            select
+            label="Standort"
+            value={form.siteId}
+            fullWidth
+            disabled={mounted}
+            helperText="Filtert Racks, Räume und Datendosen"
+            onChange={(e) => patch({ siteId: e.target.value, rackId: '', rackPosition: '' })}
+          >
+            <MenuItem value="">Alle Standorte</MenuItem>
+            {sites?.map((s) => (
+              <MenuItem key={s.id} value={String(s.id)}>
+                {s.name}
+              </MenuItem>
+            ))}
+          </TextField>
+          <EntitySelect
+            label="Rack"
+            size="medium"
+            value={rackId ?? ''}
+            disabled={mounted}
+            onChange={(id) => patch({ rackId: id === '' ? '' : String(id), rackPosition: '' })}
+            options={rackOptions}
+            placeholder="Rack suchen …"
+          />
+        </Stack>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+          <TextField
+            label="Höhe (HE)"
+            type="number"
+            value={form.rackUnits}
+            fullWidth
+            onChange={(e) => patch({ rackUnits: e.target.value })}
+            slotProps={{
+              htmlInput: { min: 1 },
+            }}
+          />
+          <RackPositionField
+            suggest={section === 'placement' && !editing}
+            rackId={rackId}
+            units={Number(form.rackUnits) || 1}
+            value={form.rackPosition}
+            onChange={(rackPosition) => patch({ rackPosition })}
+            currentPosition={editing?.rackId === rackId ? editing?.rackPosition : null}
+          />
+        </Stack>
+      </Box>
+      <Box sx={{ display: section === 'placement' ? 'none' : 'contents' }}>
+        <Divider textAlign="left">Ports</Divider>
         <TextField
-          select
-          label="Typ"
-          value={form.medium}
-          sx={{ minWidth: { sm: 150 } }}
-          onChange={(e) => patch({ medium: e.target.value as PatchPanelMedium })}
-        >
-          <MenuItem value="COPPER">Kupfer</MenuItem>
-          <MenuItem value="FIBER">Glasfaser</MenuItem>
-        </TextField>
-      </Stack>
-      <TextField
-        label="Beschreibung"
-        value={form.description}
-        multiline
-        minRows={2}
-        fullWidth
-        onChange={(e) => patch({ description: e.target.value })}
-      />
-
-      <Divider textAlign="left">Einbau</Divider>
-      {mounted && (
-        <Alert severity="info">
-          Das Patchfeld ist im Rack „{editing?.rack?.name}" auf Position {editing?.rackPosition} verbaut. Zum Wechseln
-          des Racks zuerst „Aus Rack entfernen" verwenden; die Position im selben Rack kann hier geändert werden.
-        </Alert>
-      )}
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-        <TextField
-          select
-          label="Standort"
-          value={form.siteId}
-          fullWidth
-          disabled={mounted}
-          helperText="Filtert Racks, Räume und Datendosen"
-          onChange={(e) => patch({ siteId: e.target.value, rackId: '', rackPosition: '' })}
-        >
-          <MenuItem value="">Alle Standorte</MenuItem>
-          {sites?.map((s) => (
-            <MenuItem key={s.id} value={String(s.id)}>
-              {s.name}
-            </MenuItem>
-          ))}
-        </TextField>
-        <EntitySelect
-          label="Rack"
-          size="medium"
-          value={rackId ?? ''}
-          disabled={mounted}
-          onChange={(id) => patch({ rackId: id === '' ? '' : String(id), rackPosition: '' })}
-          options={rackOptions}
-          placeholder="Rack suchen …"
-        />
-      </Stack>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-        <TextField
-          label="Höhe (HE)"
+          label="Port-Anzahl"
           type="number"
-          value={form.rackUnits}
+          value={form.portCount}
           fullWidth
-          onChange={(e) => patch({ rackUnits: e.target.value })}
+          required
+          helperText={
+            editing
+              ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
+              : 'Legt die Ports beim Anlegen an'
+          }
+          onChange={(e) => patch({ portCount: e.target.value })}
           slotProps={{
-            htmlInput: { min: 1 },
+            htmlInput: { min: 1, max: 512 },
           }}
         />
-        <RackPositionField
-          rackId={rackId}
-          units={Number(form.rackUnits) || 1}
-          value={form.rackPosition}
-          onChange={(rackPosition) => patch({ rackPosition })}
-          currentPosition={editing?.rackId === rackId ? editing?.rackPosition : null}
-        />
-      </Stack>
-
-      <Divider textAlign="left">Ports</Divider>
-      <TextField
-        label="Port-Anzahl"
-        type="number"
-        value={form.portCount}
-        fullWidth
-        required
-        helperText={
-          editing
-            ? 'Erhöhen legt neue Ports an, Verringern entfernt nur freie Ports am Ende'
-            : 'Legt die Ports beim Anlegen an'
-        }
-        onChange={(e) => patch({ portCount: e.target.value })}
-        slotProps={{
-          htmlInput: { min: 1, max: 512 },
-        }}
-      />
+      </Box>
       {!editing && (
-        <>
-          <Divider textAlign="left">Datendosen</Divider>
-          <PanelOutletFields
-            portCount={Number(form.portCount) || 0}
-            rooms={dialogRooms}
-            outlets={dialogOutlets}
-            allowCreateRoom={canWrite}
-            onChange={onOutletsChange}
-          />
-        </>
+        <Box sx={{ display: section === 'details' ? 'none' : 'contents' }}>
+          <>
+            <Divider textAlign="left">Datendosen</Divider>
+            <PanelOutletFields
+              portCount={Number(form.portCount) || 0}
+              rooms={dialogRooms}
+              outlets={dialogOutlets}
+              allowCreateRoom={canWrite}
+              onChange={onOutletsChange}
+            />
+          </>
+        </Box>
       )}
     </Stack>
   );

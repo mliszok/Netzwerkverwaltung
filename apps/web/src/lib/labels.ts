@@ -33,8 +33,10 @@ export const deviceTypeLabel: Record<DeviceType, string> = Object.fromEntries(
 ) as Record<DeviceType, string>;
 
 /** Beschriftung eines Gerätetyps; unbekannte Werte werden unverändert angezeigt. */
-export const labelDeviceType = (t: string | null | undefined): string =>
-  (t && (deviceTypeLabel as Record<string, string>)[t]) || (t ?? '');
+export const labelDeviceType = (value: string | { type?: string; equipmentProfile?: { type?: { name?: string } } | null } | null | undefined): string => {
+  if (value && typeof value === 'object') return value.equipmentProfile?.type?.name || labelDeviceType(value.type);
+  return (value && (deviceTypeLabel as Record<string, string>)[value]) || (value ?? '');
+};
 
 /** Benutzerrollen („Administrator / Techniker / Leser"). */
 export const ROLES: { value: Role; label: string }[] = [
@@ -58,7 +60,7 @@ export const labelPortStatus = (s: PortStatus | string | null | undefined): stri
 
 export const portModeLabel: Record<PortMode, string> = { ACCESS: 'Access', TRUNK: 'Trunk' };
 
-export const nodeKindLabel: Record<NodeKind, string> = { SWITCH: 'Switch', SD_RED: 'SD-RED', CUSTOM: 'Netzwerkknoten' };
+export const nodeKindLabel: Record<NodeKind, string> = { SWITCH: 'Switch', SD_RED: 'SD-RED', CUSTOM: 'Netzwerkgerät' };
 
 export const patchPanelMediumLabel: Record<PatchPanelMedium, string> = { COPPER: 'Kupfer', FIBER: 'Glasfaser' };
 
@@ -90,7 +92,7 @@ export const auditObjectTypeLabel: Record<string, string> = {
   Racks: 'Rack',
   RackDevices: 'Rack-Gerät',
   RackDeviceCategories: 'Rack-Gerätekategorie',
-  Switches: 'Netzwerkknoten',
+  Switches: 'Netzwerkgerät',
   Ports: 'Port',
   PatchPanels: 'Patchfeld',
   PatchPanelPorts: 'Patchfeld-Port',

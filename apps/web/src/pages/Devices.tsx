@@ -35,12 +35,14 @@ import DevicesIcon from '@mui/icons-material/Devices';
 import CableIcon from '@mui/icons-material/Cable';
 import { api } from '../api/client';
 import { queryKeys, useDevices, useRooms, useSites } from '../api/queries';
+import { useEquipmentTypes } from '../components/equipment/queries';
+import { endpointTypeKeys } from '../components/equipment/catalog';
 import { useRole } from '../lib/useRole';
 import { useCrudDialog } from '../lib/useCrudDialog';
 import { toast } from '../lib/toast';
 import { errorMessage } from '../lib/format';
 import { portPath } from '../lib/chain';
-import { DEVICE_STATUSES, DEVICE_TYPES, deviceStatusLabel, labelDeviceType } from '../lib/labels';
+import { DEVICE_STATUSES, deviceStatusLabel, labelDeviceType } from '../lib/labels';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
 import { usePersistentState } from '../lib/usePersistentState';
@@ -62,12 +64,12 @@ import { EntityLink } from '../components/EntityLink';
 import { OutletOccupancy } from '../components/outlet/OutletOccupancy';
 import { StatusChip } from '../components/StatusChip';
 import { DeviceFormDialog, type DeviceFormValues } from '../components/device/DeviceFormDialog';
-import type { BulkUpdateResult, Device, DeviceStatus, DeviceType } from '../types';
+import type { BulkUpdateResult, Device, DeviceStatus } from '../types';
 
 const deviceLabel = (d: Device): QrLabel => ({
   id: d.id,
   title: d.name,
-  sub: [labelDeviceType(d.type), d.ipAddress].filter(Boolean).join(' · '),
+  sub: [labelDeviceType(d), d.ipAddress].filter(Boolean).join(' · '),
   path: `/devices/${d.id}`,
 });
 
@@ -75,7 +77,7 @@ const deviceLabel = (d: Device): QrLabel => ({
 function ConnectionCell({ d }: { d: Device }) {
   if (d.port) {
     const sw = d.port.switch;
-    const label = `${sw?.hostname ?? 'Netzwerkknoten'} · ${d.port.name}`;
+    const label = `${sw?.hostname ?? 'Netzwerkgeräte'} · ${d.port.name}`;
     return sw ? (
       <EntityLink to={portPath(sw.id, d.port.id)} title="Direkt am Switch-Port">
         {label}
@@ -111,7 +113,7 @@ type ImportKind = 'devices' | 'connections' | null;
 
 export function Devices() {
   const navigate = useNavigate();
-  const { canWrite, canDelete } = useRole();
+  const { canWrite, canDelete, isAdmin } = useRole();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
 
@@ -124,6 +126,8 @@ export function Devices() {
   // Suche und Statusfilter bleiben (wie der Standortfilter) über Besuche hinweg erhalten.
   const [search, setSearch] = usePersistentState<string>('nv_search_devices', '');
   const deferredSearch = useDeferredValue(search);
+  const equipmentTypes = useEquipmentTypes();
+  const [typeFilter, setTypeFilter] = usePersistentState('nv_type_devices', '');
   const [statusFilter, setStatusFilter] = usePersistentState<DeviceStatus | ''>('nv_status_devices', '');
 
   // Geräteformular (eigener Dialog): Anlegen mit Vorbelegung oder Bearbeiten.
@@ -187,7 +191,7 @@ export function Devices() {
   // Sammelbearbeitung: Auswahl per Checkbox, gemeinsame Felder in einem Rutsch setzen.
   const [bulkIds, setBulkIds] = useState<Set<number>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
-  const [bulkForm, setBulkForm] = useState<{ status: DeviceStatus | ''; type: DeviceType | ''; roomId: string }>({
+  const [bulkForm, setBulkForm] = useState<{ status: DeviceStatus | ''; type: string; roomId: string }>({
     status: '',
     type: '',
     roomId: '',
@@ -199,6 +203,7 @@ export function Devices() {
       (q.data ?? [])
         .filter((d) => matchesSite(d.room, siteId))
         .filter((d) => statusFilter === '' || d.status === statusFilter)
+        .filter(d => !typeFilter || String(d.equipmentProfile?.typeId ?? equipmentTypes.data?.find(type => type.key === endpointTypeKeys[d.type])?.id) === typeFilter)
         .filter((d) =>
           matchesSearch(deferredSearch, [
             d.name,
@@ -209,10 +214,10 @@ export function Devices() {
             d.outlet?.label,
             d.port?.switch?.hostname,
             d.port?.name,
-            labelDeviceType(d.type),
+            labelDeviceType(d),
           ]),
         ),
-    [q.data, siteId, statusFilter, deferredSearch],
+    [q.data, siteId, statusFilter, typeFilter, equipmentTypes.data, deferredSearch],
   );
   const groups = useMemo(() => groupBySiteThenFloor(filtered, (d) => d.room), [filtered]);
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
@@ -220,10 +225,11 @@ export function Devices() {
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_devices', {
     defaultOpen: shouldStartExpanded(groups.length, filtered.length),
   });
-  const filterActive = siteId != null || statusFilter !== '' || deferredSearch.trim() !== '';
+  const filterActive = siteId != null || typeFilter !== '' || statusFilter !== '' || deferredSearch.trim() !== '';
   const resetFilters = () => {
     setSiteId(null);
     setStatusFilter('');
+    setTypeFilter('');
     setSearch('');
   };
 
@@ -246,7 +252,7 @@ export function Devices() {
     mutationFn: async () => {
       const data: Record<string, unknown> = {};
       if (bulkForm.status !== '') data.status = bulkForm.status;
-      if (bulkForm.type !== '') data.type = bulkForm.type;
+      if (bulkForm.type !== '') data.equipmentTypeId = Number(bulkForm.type);
       // Raumwechsel löst die Datendose (sie gehört zum alten Raum).
       if (bulkForm.roomId !== '') {
         data.roomId = Number(bulkForm.roomId);
@@ -287,6 +293,7 @@ export function Devices() {
       onClear: () => setSiteId(null),
     });
   }
+  if (typeFilter) activeFilters.push({ key: 'type', label: `Typ: ${equipmentTypes.data?.find(type => String(type.id) === typeFilter)?.name ?? typeFilter}`, onClear: () => setTypeFilter('') });
   if (statusFilter !== '') {
     activeFilters.push({
       key: 'status',
@@ -340,12 +347,13 @@ export function Devices() {
       { key: 'create', label: 'Neues Gerät', icon: <AddIcon />, primary: true, onClick: () => openCreate() },
     );
   }
+  if (isAdmin) actionItems.push({ key: 'types', label: 'Endgerätetypen verwalten', onClick: () => navigate('/settings?tab=equipment-types&target=device') });
 
   return (
     <Box>
       <Box ref={setHeaderEl}>
         <PageHeader
-          title="Geräte"
+          title="Endgeräte"
           meta={
             q.data && (
               <Typography variant="body2" sx={{ color: 'text.secondary' }}>
@@ -379,11 +387,13 @@ export function Devices() {
                   </MenuItem>
                 ))}
               </TextField>
+              <TextField select size="small" label="Gerätetyp" value={typeFilter} onChange={e => setTypeFilter(e.target.value)} sx={{ minWidth: 170 }}><MenuItem value="">Alle Gerätetypen</MenuItem>{(equipmentTypes.data ?? []).filter(type => type.target === 'device').map(type => <MenuItem key={type.id} value={String(type.id)}>{type.name}{type.archived ? ' (deaktiviert)' : ''}</MenuItem>)}</TextField>
               <SavedViews
                 scope="devices"
                 fields={{
                   site: viewId(siteId, setSiteId),
                   search: viewText(search, setSearch),
+                  type: viewText(typeFilter, setTypeFilter),
                   status: viewText(statusFilter, (v) => setStatusFilter(v as DeviceStatus | '')),
                 }}
               />
@@ -527,7 +537,7 @@ export function Devices() {
                                       </EntityLink>
                                     </TableCell>
                                     <TableCell>
-                                      <Chip size="small" label={labelDeviceType(d.type)} />
+                                      <Chip size="small" label={labelDeviceType(d)} />
                                     </TableCell>
                                     <TableCell>
                                       <StatusChip
@@ -669,16 +679,12 @@ export function Devices() {
             label="Typ"
             fullWidth
             value={bulkForm.type}
-            onChange={(e) => setBulkForm((f) => ({ ...f, type: e.target.value as DeviceType | '' }))}
+            onChange={(e) => setBulkForm((f) => ({ ...f, type: e.target.value }))}
           >
             <MenuItem value="">
               <em>unverändert</em>
             </MenuItem>
-            {DEVICE_TYPES.map((t) => (
-              <MenuItem key={t.value} value={t.value}>
-                {t.label}
-              </MenuItem>
-            ))}
+            {(equipmentTypes.data ?? []).filter(type => type.target === 'device' && !type.archived).map(type => <MenuItem key={type.id} value={String(type.id)}>{type.name}</MenuItem>)}
           </TextField>
           <RoomPicker
             rooms={rooms ?? []}

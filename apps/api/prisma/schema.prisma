@@ -201,6 +201,7 @@ model Rack {
   switches    Switch[]
   patchPanels PatchPanel[]
   rackDevices RackDevice[]
+  deviceMounts EquipmentProfile[]
   photoRevision Int @default(0)
   activePhotoId Int? @unique
   photo RackPhoto? @relation("ActiveRackPhoto", fields: [activePhotoId], references: [id], onDelete: SetNull)
@@ -1012,12 +1013,18 @@ model EquipmentProfile {
   device Device? @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   roomId Int?
   room Room? @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  // Endgeräte behalten beim Rackeinbau ihre Geräte-ID und ihre Anschlüsse.
+  rackId Int?
+  rack Rack? @relation(fields: [rackId], references: [id], onDelete: SetNull)
+  rackPosition Int?
+  rackUnits Int @default(1)
   values Json
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   endpoints EquipmentEndpoint[]
   @@index([tenantId, typeId])
   @@index([roomId])
+  @@index([rackId])
 }
 
 model EquipmentEndpoint {

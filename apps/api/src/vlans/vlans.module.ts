@@ -117,7 +117,7 @@ export class VlansService {
         ports: {
           include: {
             switch: { select: { id: true, hostname: true } },
-            device: { select: { id: true, name: true, type: true, ipAddress: true } },
+            device: { select: { id: true, name: true, type: true, ipAddress: true, equipmentProfile: { select: { type: { select: { name: true } } } } } },
           },
           orderBy: [{ switchId: 'asc' }, { name: 'asc' }],
         },

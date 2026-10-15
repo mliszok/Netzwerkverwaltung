@@ -1,16 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
-  Alert,
   Box,
   Card,
   CardActionArea,
   CardContent,
   Chip,
-  Divider,
   Grid,
   LinearProgress,
-  Link,
   List,
   ListItemButton,
   ListItemIcon,
@@ -18,12 +15,6 @@ import {
   MenuItem,
   Skeleton,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Typography,
 } from '@mui/material';
@@ -31,37 +22,18 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import HistoryIcon from '@mui/icons-material/History';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
-import { useConsistency, useDashboardStats, useFloors, useRooms } from '../api/queries';
+import { useDashboardStats, useFloors, useRooms } from '../api/queries';
 import { useCurrentTenant } from '../store/tenant';
 import { ExportMenu } from '../components/ExportMenu';
 import { LocationFilter } from '../components/LocationFilter';
 import { PageHeader } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
-import { EmptyState } from '../components/EmptyState';
 import { useRecentlyOpenedList } from '../lib/useRecentlyOpened';
-import { errorMessage, formatDateTime } from '../lib/format';
-import { auditActionColor, auditActionLabel, labelAuditObjectType, labelConsistencyType } from '../lib/labels';
 import { statusColors } from '../theme';
-import { systemUpdateLabel } from '../lib/auditText';
+import { Accordion, AccordionSummary, AccordionDetails } from '@mui/material';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import { ConsistencyCard, RecentChangesCard, PortOverviewCard } from '../components/dashboard/DashboardCards';
 import type { DashboardStats } from '../types';
-
-function StatRow({ label, value, color }: { label: string; value: number; color?: string }) {
-  return (
-    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-      <Typography
-        variant="body2"
-        sx={{
-          color: 'text.secondary',
-        }}
-      >
-        {label}
-      </Typography>
-      <Typography variant="body1" sx={{ fontWeight: 700, color }}>
-        {value}
-      </Typography>
-    </Box>
-  );
-}
 
 /**
  * Kompakte Kennzahl-Kachel mit Deep-Link. `children` erlaubt eine Zusatzzeile
@@ -100,7 +72,7 @@ function GettingStarted({ stats, roomCount }: { stats: DashboardStats; roomCount
     { label: 'Raum anlegen', done: (roomCount ?? 0) > 0, to: '/sites', hint: 'Räume liegen unter Standorte › Etage' },
     { label: 'Rack anlegen', done: stats.racks > 0, to: '/racks', hint: 'Verteilerschrank im Raum' },
     {
-      label: 'Netzwerkknoten anlegen',
+      label: 'Netzwerkgerät anlegen',
       done: stats.switches + stats.sdReds + (stats.customNodes ?? 0) > 0,
       to: '/switches',
       hint: 'Switch oder SD-RED mit Ports',
@@ -113,7 +85,8 @@ function GettingStarted({ stats, roomCount }: { stats: DashboardStats; roomCount
     },
     { label: 'VLAN anlegen', done: stats.vlans > 0, to: '/vlans', hint: 'Für die Port-Zuordnung' },
   ];
-  const open = steps.filter((s) => !s.done).length;
+  const pendingSteps = steps.filter((s) => !s.done);
+  const open = pendingSteps.length;
   if (open === 0) return null;
   return (
     <Card sx={{ mb: 2, borderColor: 'primary.main' }}>
@@ -124,6 +97,7 @@ function GettingStarted({ stats, roomCount }: { stats: DashboardStats; roomCount
           sx={{
             alignItems: 'center',
             mb: 0.5,
+            flexWrap: 'wrap',
           }}
         >
           <RocketLaunchIcon color="primary" />
@@ -144,7 +118,7 @@ function GettingStarted({ stats, roomCount }: { stats: DashboardStats; roomCount
           disablePadding
           sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, columnGap: 2 }}
         >
-          {steps.map((s) => (
+          {pendingSteps.map((s) => (
             <ListItemButton
               key={s.label}
               component={RouterLink}
@@ -269,7 +243,7 @@ function ConnectionExportCard() {
 function RecentlyOpenedCard() {
   const recent = useRecentlyOpenedList();
   return (
-    <Card sx={{ height: '100%' }}>
+    <Card>
       <CardContent>
         <Stack
           direction="row"
@@ -289,7 +263,7 @@ function RecentlyOpenedCard() {
               color: 'text.secondary',
             }}
           >
-            Detailseiten (Racks, Netzwerkknoten, Räume …), die Sie öffnen, erscheinen hier.
+            Detailseiten (Racks, Netzwerkgeräte, Räume …), die Sie öffnen, erscheinen hier.
           </Typography>
         ) : (
           <List dense disablePadding>
@@ -299,8 +273,8 @@ function RecentlyOpenedCard() {
                   primary={r.label}
                   secondary={[r.type, r.sub].filter(Boolean).join(' · ')}
                   slotProps={{
-                    primary: { sx: { fontWeight: 600 }, noWrap: true },
-                    secondary: { noWrap: true },
+                    primary: { sx: { fontWeight: 600, overflowWrap: 'anywhere' } },
+                    secondary: { sx: { overflowWrap: 'anywhere' } },
                   }}
                 />
               </ListItemButton>
@@ -314,16 +288,12 @@ function RecentlyOpenedCard() {
 
 export function Dashboard() {
   const statsQ = useDashboardStats();
-  const consistencyQ = useConsistency();
   const tenant = useCurrentTenant();
-  // Raumzahl für die Checkliste: aus den Mandanten-Zählern, sonst aus der Raumliste.
   const roomsQ = useRooms({ enabled: statsQ.isSuccess && tenant?._count == null });
   const roomCount = tenant?._count?.rooms ?? roomsQ.data?.length;
-
   return (
-    <Box>
+    <Box sx={{ maxWidth: 1460, mx: 'auto' }}>
       <PageHeader title="Dashboard" subtitle={tenant ? `Mandant ${tenant.name}` : undefined} />
-
       <QueryState
         query={statsQ}
         skeleton={
@@ -341,8 +311,6 @@ export function Dashboard() {
           return (
             <>
               <GettingStarted stats={stats} roomCount={roomCount} />
-
-              {/* Eine Reihe mit vier Kennzahlen; auf dem Smartphone zwei Zeilen à zwei Kacheln. */}
               <Grid container spacing={2}>
                 <Grid size={{ xs: 6, md: 3 }}>
                   <Kpi label="Standorte" value={stats.sites} to="/sites" />
@@ -351,18 +319,21 @@ export function Dashboard() {
                   <Kpi label="Racks" value={stats.racks} to="/racks" />
                 </Grid>
                 <Grid size={{ xs: 6, md: 3 }}>
-                  <Kpi label="Netzwerkknoten" value={stats.switches + stats.sdReds + (stats.customNodes ?? 0)} to="/switches" />
+                  <Kpi
+                    label="Netzwerkgeräte"
+                    value={stats.switches + stats.sdReds + (stats.customNodes ?? 0)}
+                    to="/switches"
+                  />
                 </Grid>
                 <Grid size={{ xs: 6, md: 3 }}>
-                  <Kpi label="Ports" value={stats.ports} to="/switches">
-                    {/* Auslastung direkt in der Port-Kachel statt als eigene Karte. */}
+                  <Kpi label="Ports insgesamt" value={stats.ports} to="/switches">
                     <LinearProgress
                       variant="determinate"
                       value={usage}
                       sx={{ height: 6, borderRadius: 3, mt: 1, mb: 0.5 }}
                       aria-label={`Portauslastung ${usage} Prozent`}
                     />
-                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                       <Box component="span" sx={{ color: statusColors.kpi.used, fontWeight: 600 }}>
                         {stats.usedPorts} belegt
                       </Box>
@@ -371,159 +342,40 @@ export function Dashboard() {
                   </Kpi>
                 </Grid>
               </Grid>
-
-              {/* Zuerst die Karten, die Handlung auslösen (Konsistenz, Änderungen), dann Übersicht/Export. */}
-              <Grid container spacing={2} sx={{ mt: 2 }}>
-                <Grid size={{ xs: 12, lg: 4 }}>
-                  <Card sx={{ height: '100%' }}>
-                    <CardContent>
-                      <Stack
-                        direction="row"
-                        sx={{
-                          alignItems: 'baseline',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <Typography variant="h6" gutterBottom>
-                          Konsistenzprüfung
-                        </Typography>
-                        <Link component={RouterLink} to="/consistency" variant="body2">
-                          Alle anzeigen
-                        </Link>
-                      </Stack>
-                      {consistencyQ.isLoading ? (
-                        <Skeleton variant="rounded" height={48} />
-                      ) : consistencyQ.isError ? (
-                        <Alert severity="error">{errorMessage(consistencyQ.error)}</Alert>
-                      ) : !consistencyQ.data || consistencyQ.data.count === 0 ? (
-                        <Alert severity="success">Keine Dokumentationsfehler gefunden.</Alert>
-                      ) : (
-                        <Stack spacing={1}>
-                          <Alert severity="warning">{consistencyQ.data.count} Hinweise gefunden</Alert>
-                          {consistencyQ.data.issues.slice(0, 4).map((issue, index) => (
-                            <Box key={index} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-                              <Chip
-                                size="small"
-                                label={labelConsistencyType(issue.type)}
-                                color="warning"
-                                variant="outlined"
-                              />
-                              <Typography variant="body2">
-                                {issue.link ? (
-                                  <Link component={RouterLink} to={issue.link} color="inherit">
-                                    {issue.message}
-                                  </Link>
-                                ) : (
-                                  issue.message
-                                )}
-                              </Typography>
-                            </Box>
-                          ))}
-                        </Stack>
-                      )}
-                    </CardContent>
-                  </Card>
-                </Grid>
-
-                <Grid size={{ xs: 12, lg: 8 }}>
-                  <Card sx={{ height: '100%' }}>
-                    <CardContent>
-                      <Stack
-                        direction="row"
-                        sx={{
-                          alignItems: 'baseline',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <Typography variant="h6" gutterBottom>
-                          Letzte Änderungen
-                        </Typography>
-                        <Link component={RouterLink} to="/changes" variant="body2">
-                          Alle anzeigen
-                        </Link>
-                      </Stack>
-                      {stats.recentChanges.length === 0 ? (
-                        <EmptyState
-                          compact
-                          title="Noch keine Änderungen"
-                          description="Anlegen, Bearbeiten und Löschen werden hier protokolliert."
-                        />
-                      ) : (
-                        <TableContainer>
-                          <Table size="small" aria-label="Letzte Änderungen">
-                            <TableHead>
-                              <TableRow>
-                                <TableCell>Zeitpunkt</TableCell>
-                                <TableCell>Benutzer</TableCell>
-                                <TableCell>Objekt</TableCell>
-                                <TableCell>Änderung</TableCell>
-                              </TableRow>
-                            </TableHead>
-                            <TableBody>
-                              {stats.recentChanges.slice(0, 6).map((change) => (
-                                <TableRow key={change.id} hover>
-                                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                                    {formatDateTime(change.createdAt)}
-                                  </TableCell>
-                                  <TableCell>{change.user?.name ?? 'System'}</TableCell>
-                                  <TableCell>
-                                    {systemUpdateLabel(change) ?? `${labelAuditObjectType(change.objectType)} #${change.objectId}`}
-                                  </TableCell>
-                                  <TableCell>
-                                    <Chip
-                                      size="small"
-                                      color={auditActionColor[change.action] ?? 'default'}
-                                      label={auditActionLabel[change.action] ?? change.action}
-                                    />
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </TableContainer>
-                      )}
-                    </CardContent>
-                  </Card>
-                </Grid>
-
-                <Grid size={{ xs: 12, lg: 4 }}>
-                  <Card sx={{ height: '100%' }}>
-                    <CardContent>
-                      <Typography variant="h6" gutterBottom>
-                        Verkabelung & Link-Status
-                      </Typography>
-                      <Stack spacing={0.75}>
-                        <StatRow label="Kupfer-Ports" value={stats.copperPorts} />
-                        <StatRow label="SFP-/Glasfaser-Ports" value={stats.sfpPorts} />
-                        <Divider sx={{ my: 0.5 }} />
-                        <StatRow label="Link aktiv (SNMP)" value={stats.linkUp} color={statusColors.link.up} />
-                        <StatRow
-                          label="kein Link"
-                          value={stats.linkDown}
-                          color={stats.linkDown ? statusColors.link.down : undefined}
-                        />
-                      </Stack>
-                      <Typography
-                        variant="caption"
-                        sx={{
-                          color: 'text.secondary',
-                          display: 'block',
-                          mt: 1,
-                        }}
-                      >
-                        Link-Status je Switch über „Link-Status abrufen" aktualisieren.
-                      </Typography>
-                    </CardContent>
-                  </Card>
-                </Grid>
-
-                <Grid size={{ xs: 12, lg: 4 }}>
-                  <RecentlyOpenedCard />
-                </Grid>
-                <Grid size={{ xs: 12, lg: 4 }}>
-                  <ConnectionExportCard />
-                </Grid>
-              </Grid>
+              <Box
+                sx={{
+                  mt: 2,
+                  display: 'grid',
+                  gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' },
+                  gap: 2,
+                  alignItems: 'start',
+                }}
+              >
+                <Stack spacing={{ xs: 0, md: 2 }} sx={{ minWidth: 0, display: { xs: 'contents', md: 'flex' } }}>
+                  <Box sx={{ minWidth: 0, order: { xs: 1, md: 0 } }}>
+                    <ConsistencyCard />
+                  </Box>
+                  <Box sx={{ minWidth: 0, order: { xs: 4, md: 0 } }}>
+                    <PortOverviewCard stats={stats} />
+                  </Box>
+                  <Accordion disableGutters sx={{ order: { xs: 5, md: 0 }, minWidth: 0 }}>
+                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                      <Typography>Verbindungsliste exportieren</Typography>
+                    </AccordionSummary>
+                    <AccordionDetails sx={{ p: 0 }}>
+                      <ConnectionExportCard />
+                    </AccordionDetails>
+                  </Accordion>
+                </Stack>
+                <Stack spacing={{ xs: 0, md: 2 }} sx={{ minWidth: 0, display: { xs: 'contents', md: 'flex' } }}>
+                  <Box sx={{ minWidth: 0, order: { xs: 2, md: 0 } }}>
+                    <RecentChangesCard stats={stats} />
+                  </Box>
+                  <Box sx={{ minWidth: 0, order: { xs: 3, md: 0 } }}>
+                    <RecentlyOpenedCard />
+                  </Box>
+                </Stack>
+              </Box>
             </>
           );
         }}

@@ -38,7 +38,7 @@ export function DeviceDetail() {
       path: `/devices/${device.id}`,
       label: device.name,
       type: 'Gerät',
-      sub: [labelDeviceType(device.type), device.room?.name].filter(Boolean).join(' · ') || undefined,
+      sub: [labelDeviceType(device), device.room?.name].filter(Boolean).join(' · ') || undefined,
     },
   );
 
@@ -51,7 +51,7 @@ export function DeviceDetail() {
             icon={<DevicesIcon />}
             breadcrumbs={[...roomCrumbs(d.room), { label: d.name }]}
             meta={<StatusChip label={deviceStatusLabel[d.status]} color={deviceStatusColor[d.status]} />}
-            subtitle={[labelDeviceType(d.type), d.ipAddress, d.macAddress].filter(Boolean).join(' · ')}
+            subtitle={[labelDeviceType(d), d.ipAddress, d.macAddress].filter(Boolean).join(' · ')}
             actionItems={canWrite ? [{ key: 'move', label: 'Gerät umziehen', onClick: () => setMoveOpen(true) }, { key: 'replace', label: 'Gerät ersetzen', onClick: () => setReplaceOpen(true), disabled: !!d.replacedById }] : []}
             actions={
               canWrite && (
@@ -71,7 +71,12 @@ export function DeviceDetail() {
                     <Typography variant="h6" gutterBottom>
                       Stammdaten
                     </Typography>
-                    <KeyValueRow label="Typ" value={labelDeviceType(d.type)} />
+                    <KeyValueRow label="Typ" value={labelDeviceType(d)} />
+                    {d.equipmentProfile && <KeyValueRow label="Aufstellung" value={String(d.equipmentProfile.values.mountMode ?? 'Freistehend')} />}
+                    {d.equipmentProfile?.rackId && <>
+                      <KeyValueRow label="Rack" value={<EntityLink to={`/racks/${d.equipmentProfile.rackId}`}>{d.equipmentProfile.rack?.name ?? `Rack #${d.equipmentProfile.rackId}`}</EntityLink>} />
+                      <KeyValueRow label="Rackeinbau" value={d.equipmentProfile.rackUnits === 0 ? 'Seitlich / 0U' : `${d.equipmentProfile.rackUnits} HE · ${d.equipmentProfile.rackPosition ? `unterste HE ${d.equipmentProfile.rackPosition}` : 'Position noch offen'}`} />
+                    </>}
                     <KeyValueRow
                       label="Status"
                       value={<StatusChip label={deviceStatusLabel[d.status]} color={deviceStatusColor[d.status]} />}

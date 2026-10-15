@@ -25,7 +25,7 @@ export function Equipment() {
         subtitle="Ein gemeinsamer Bestand für Netzwerk, Stromversorgung, KVM, Konsole und weitere Geräte"
         actionItems={[
           ...(canWrite
-            ? [{ key: 'create', label: 'Gerät nach Vorlage anlegen', primary: true, onClick: () => setCreate(true) }]
+            ? [{ key: 'create', label: 'Gerät hinzufügen', primary: true, onClick: () => setCreate(true) }]
             : []),
           ...['csv', 'xlsx'].map((format) => ({
             key: 'export-' + format,

@@ -35,7 +35,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PrismaService } from '../prisma/prisma.service';
-import { outletDeviceSelect } from '../outlets/outlet-device.select';
+import { deviceTypeInclude, outletDeviceSelect } from '../outlets/outlet-device.select';
 import { AuditService } from '../audit/audit.module';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
@@ -149,7 +149,7 @@ export interface AssignOutletRow {
 
 const panelPortInclude = {
   switchPort: { include: { switch: { select: { id: true, hostname: true } }, vlan: true } },
-  outlet: { include: { room: true, devices: true } },
+  outlet: { include: { room: true, devices: { include: deviceTypeInclude } } },
   // Gegenstelle der physischen Patchfeld<->Patchfeld-Strecke (z.B. LWL).
   linkedPanelPort: {
     include: {

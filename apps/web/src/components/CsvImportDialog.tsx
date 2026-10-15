@@ -91,7 +91,7 @@ export function CsvImportDialog({
   const [columnMap, setColumnMap] = useState<Record<string, string>>({});
   const [updateExisting, setUpdateExisting] = useState(false);
   const [allowMissingRoom, setAllowMissingRoom] = useState(false);
-  const fields = postTo.endsWith('/devices') ? ['id', 'name', 'type', 'ipaddress', 'macaddress', 'serialnumber', 'site', 'building', 'floor', 'room', 'roomid'] : postTo.endsWith('/outlets') ? ['label', 'raum', 'beschreibung'] : ['switch', 'port', 'patchfeld', 'panelport', 'dose', 'raum'];
+  const fields = postTo.endsWith('/devices') ? ['id', 'name', 'type', 'typekey', 'equipmentvalues', 'ipaddress', 'macaddress', 'serialnumber', 'site', 'building', 'floor', 'room', 'roomid'] : postTo.endsWith('/outlets') ? ['label', 'raum', 'beschreibung'] : ['switch', 'port', 'patchfeld', 'panelport', 'dose', 'raum'];
   const headerOf = (csv: string) => {
     const delimiter = csv.split('\n')[0].includes(';') ? ';' : ',';
     const cells: string[] = []; let cell = ''; let quoted = false;

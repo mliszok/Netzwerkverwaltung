@@ -29,6 +29,7 @@ import { patchPanelMediumLabel } from '../lib/labels';
 import { allGroupKeys, groupBySiteThenFloor, matchesSite } from '../lib/location';
 import { shouldStartExpanded, useCollapse } from '../lib/useCollapse';
 import { ScrollTable } from '../components/ScrollTable';
+import { EquipmentCreateDialog } from '../components/equipment/EquipmentCreateDialog';
 import { FormDialog } from '../components/FormDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { QrLabelsDialog, type QrLabel } from '../components/QrLabelsDialog';
@@ -60,6 +61,7 @@ const panelLabel = (p: PatchPanel): QrLabel => ({
 
 export function PatchPanels() {
   const navigate = useNavigate();
+  const [create, setCreate] = useState<Partial<PanelForm>>();
   const { canWrite, canDelete } = useRole();
   const [params, setParams] = useSearchParams();
 
@@ -99,9 +101,9 @@ export function PatchPanels() {
   const openCreate = useCallback(
     (initial?: Partial<PanelForm>) => {
       setPanelOutlets([]);
-      crud.open({ siteId: siteId != null ? String(siteId) : '', ...initial });
+      setCreate({ siteId: siteId != null ? String(siteId) : '', ...initial });
     },
-    [crud, siteId],
+    [siteId],
   );
 
   // Deep-Link aus der Rack-Ansicht: /patchpanels?rackId=12 öffnet den Dialog mit vorbelegtem Rack.
@@ -382,6 +384,7 @@ export function PatchPanels() {
         </CardContent>
       </Card>
 
+      {create && <EquipmentCreateDialog target="patchpanel" initial={{ rackId: create.rackId ? Number(create.rackId) : undefined }} onClose={() => setCreate(undefined)} />}
       <FormDialog {...crud.dialogProps} title={crud.isEdit ? 'Patchfeld bearbeiten' : 'Neues Patchfeld'} maxWidth="md">
         <PatchPanelFormFields
           form={form}

@@ -8,11 +8,11 @@ Mit **Gerätetyp anlegen** entweder mit einer vorhandenen Vorlage beginnen oder 
 
 | Bereich | Verwendung |
 | --- | --- |
-| Netzwerkknoten | Switch, Firewall, Router und weitere Knoten mit tatsächlichen Netzwerkports, Patchzuordnungen und optionalen VLAN-/SNMP-/LLDP-Funktionen |
-| Infrastruktur / Rack-Gerät | USV, PDU, KVM, Rack-Server, Sensor und weitere Infrastruktur, auch ohne Rack oder seitlich mit 0U |
-| Endgerät | Server, AP, virtuelle Maschine und weitere Geräte mit der bestehenden Raum-, Datendosen- und Direktportzuordnung |
+| Netzwerkgerät | Switch, Firewall, Router und weitere Geräte mit Netzwerkports, Patchzuordnungen und optionalen VLAN-/SNMP-/LLDP-Funktionen |
+| Infrastruktur / Rack-Gerät | USV, PDU, KVM, Fachboden, Blende, Kabelführung und weitere Infrastruktur, auch ohne Rack oder seitlich mit 0U |
+| Endgerät | PC, Notebook, Drucker, Telefon, Kamera, IoT, Server, NAS, AP, virtuelle Maschine und eigene Typen mit Raum-, Datendosen- und Direktportzuordnung; Server und NAS auch mit Rackeinbau |
 
-Die Sammlung enthält 25 Vorlagen: Switch, PoE-Switch, SD-RED, Firewall, Router/VPN-Gateway, Modem/ONT/LTE, Access Point, WLAN-Controller, Telefonanlage, VoIP-Gateway/SBC, USV, Batteriemodul, PDU, ATS, KVM, KVM-Konsole/Extender, serieller Konsolenserver, Server/Hypervisor, Rack-Server, virtuelle Maschine, Speicher/NAS, Rack-Speicher, Medienkonverter/PoE-Injektor, Sensor sowie sonstige Infrastruktur.
+Die Sammlung enthält Vorlagen für Netzwerk, Stromversorgung, KVM, Konsole, Telefonie, Endgeräte und passives Rackzubehör. Server/Hypervisor und NAS/Storage werden jeweils einmal erfasst; die Aufstellung bestimmt den Rackeinbau. Die bisherigen separaten Rack-Server- und Rack-Storage-Standardtypen sind für Neuanlagen deaktiviert. Vorhandene Objekte bleiben erhalten und bearbeitbar.
 
 Felder aus der Sammlung hinzufügen oder eigene Felder konfigurieren: Beschriftung, Abschnitt, Einheit, Pflichtangabe, Standardwert, Reihenfolge und Anzeigebedingung. Unterstützt werden Text, Zahl, Ja/Nein, Datum, Auswahl, Webadresse, IP-Adresse, Objektzuordnung, wiederholbare Listen und Messwerte mit Quelle und Zeitpunkt. Die **Formularvorschau** zeigt das spätere Erfassungsformular. Objektzuordnungen werden am einzelnen Gerät gewählt.
 
@@ -20,9 +20,13 @@ Für USV stehen unter anderem VA/W, Spannung, Phasen, Bypass, Batteriedaten, Wec
 
 ## Geräte erfassen und wiederfinden
 
-**Infrastruktur & Inventar → Gerät nach Vorlage anlegen** öffnet die gemeinsame Erfassung. Auch aus dem Rack (**Einbau hinzufügen → Gerät nach Vorlage**) und der Netzwerkknotenliste ist sie erreichbar. Der Rack-Kontext übernimmt Rack und Raum. Rackauswahl und Raumzuordnung bleiben miteinander konsistent.
+**Gerät hinzufügen** beziehungsweise **Neues Gerät** öffnet denselben Assistenten wie **Rack → Einbau hinzufügen**. Die Schritte sind **Typ → Angaben → Standort & Anschluss → Prüfen**. Der durchsuchbare Katalog ist nach Netzwerkgeräten, Endgeräten, Infrastruktur und Rackzubehör gegliedert. Im Rack werden passende Typen und das Patchfeld angeboten; Rack und Raum sind vorbelegt. Zusätzliche Technik-, Inventar- und Lebenszyklusfelder bleiben aufklappbar.
 
-HE-belegende Geräte können eine Position erhalten; belegte Höheneinheiten werden geprüft. Seitliche/0U-Geräte gehören zum Rack, belegen aber keine HE. Virtuelle Geräte erhalten keinen Rackeinbau. Für physische Server mit Rackbelegung die Rack-Server-Vorlage verwenden.
+HE-belegende Geräte erhalten beim neuen Einbau einen Vorschlag für eine passende freie Startposition; Überschneidungen und Rackgrenzen werden auch serverseitig geprüft. Seitliche/0U-Geräte gehören zum Rack, belegen aber keine HE. Virtuelle Geräte erhalten keinen Rackeinbau und keinen physischen Datendosen- oder Switch-Port-Anschluss.
+
+**Vorhandenes Gerät aus Bestand wählen** ordnet ein bestehendes Objekt zu. Es wird kein zweiter Server angelegt; Geräte-ID, Verkabelung, Zusatzdaten und Historie bleiben erhalten. Beim Rackwechsel wird der Geräteraum aus dem Rack übernommen. Der Einbau ist in Rackansicht, Geräteübersicht, Schrankdokumentation und Fotohinweisen enthalten.
+
+Eigene Endgerätetypen werden unter **Einstellungen → Gerätetypen** im Bereich **Endgerät** angelegt. Die Endgeräteliste bietet den Einstieg **Endgerätetypen verwalten**. Der Katalog erlaubt auch **Eigenen Typ anlegen**. Eigene Typen erscheinen in der normalen Geräteanlage, Typanzeige, Suche, Filtern und Sammelbearbeitung. Der CSV-Import akzeptiert Typname oder Typkennung; optionale Zusatzwerte können über die JSON-Spalte `equipmentValues` zugeordnet werden. Pflichtangaben werden vor dem Schreiben geprüft.
 
 Vorhandene Netzwerkknoten, Rack-Geräte und Endgeräte erscheinen im gemeinsamen Bestand mit einem Geräteprofil. Es wird kein zweites Inventarobjekt angelegt. Geräteansichten und Raumübersichten verlinken die vollständigen Angaben. Die globale Suche berücksichtigt Zusatzfelder; im gemeinsamen Bestand sind Suche und Typfilter verfügbar. CSV/XLSX-Exporte enthalten Feldkennungen, Beschriftungen, Werte und Einheiten, einschließlich archivierter Angaben.
 
@@ -44,4 +48,4 @@ Ein Wechsel innerhalb desselben Erfassungsbereichs erfolgt beim Bearbeiten. **Er
 
 Veraltete gleichzeitige Bearbeitungen werden als Konflikt abgewiesen. Nach dem Löschen eines Inventarobjekts werden zugehörige Objektverweise bereinigt; Netzwerkports werden beim Löschen ihrer Infrastruktur-Gegenstelle freigegeben.
 
-Mandantensicherungen enthalten Typen, Profile, Anschlüsse und Beziehungen. Das Sicherungsformat ist jetzt **Version 2**; Version-1-Sicherungen bleiben importierbar. Version 2 mit Anwendung 1.60.0 oder neuer wiederherstellen. Ältere Anwendungen dürfen die neuen Daten nicht stillschweigend übergehen. Bei der Wiederherstellung werden Objekt- und Anschluss-IDs einschließlich verschachtelter Zuordnungen auf den neuen Mandanten übertragen.
+Mandantensicherungen enthalten Typen, Profile, Anschlüsse, Beziehungen, Fotohistorie und Rackeinbauten von Endgeräten. Das Sicherungsformat ist **Version 4**; Formate 1 bis 3 bleiben importierbar. Version 4 mit Anwendung 1.66.0 oder neuer wiederherstellen. Bei der Wiederherstellung werden Objekt-, Rack- und Anschluss-IDs einschließlich verschachtelter Zuordnungen auf den neuen Mandanten übertragen.

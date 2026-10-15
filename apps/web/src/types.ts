@@ -180,6 +180,7 @@ export interface Rack {
   switches?: SwitchModel[];
   patchPanels?: PatchPanel[];
   rackDevices?: RackDevice[];
+  deviceMounts?: { id: number; deviceId: number; device: Device; type: { name: string; color: string }; rackPosition: number | null; rackUnits: number }[];
   // Nur Metadaten (Bilddaten werden separat über /racks/:id/photo geladen).
   photoRevision?: number;
   photoChanges?: { createdAt: string }[];
@@ -451,6 +452,7 @@ export interface DeviceRef {
   status: DeviceStatus;
 }
 export interface Device {
+  equipmentProfile?: { id: number; typeId: number; type: import('./components/equipment/types').EquipmentType; values: Record<string, unknown>; updatedAt: string; rackId: number | null; rackPosition: number | null; rackUnits: number; rack?: Pick<Rack, 'id' | 'name'> | null } | null;
   updatedAt?: string;
   id: number;
   name: string;

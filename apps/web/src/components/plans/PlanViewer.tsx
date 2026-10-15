@@ -623,7 +623,7 @@ export function PlanViewer({
                 Raumübersicht öffnen
               </Button>
               <Typography variant="body2" color="text.secondary">
-                Racks, Netzwerkknoten, Patchfelder, Datendosen, Geräte und Begehung
+                Racks, Netzwerkgeräte, Patchfelder, Datendosen, Geräte und Begehung
               </Typography>
             </Stack>
           ) : (

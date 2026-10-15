@@ -251,7 +251,7 @@ function FieldEditor({
     </Stack>
   );
 }
-export function TypeBuilder({ value, onClose }: { value: EquipmentType | null; onClose: () => void }) {
+export function TypeBuilder({ value, onClose, initialTarget }: { value: EquipmentType | null; onClose: () => void; initialTarget?: EquipmentType['target'] }) {
   const catalog = useEquipmentCatalog(),
     refs = useEquipmentReferences(),
     qc = useQueryClient();
@@ -261,7 +261,7 @@ export function TypeBuilder({ value, onClose }: { value: EquipmentType | null; o
     name: '',
     icon: 'equipment',
     color: '#607d8b',
-    target: 'rackdevice',
+    target: initialTarget ?? 'rackdevice',
     fields: [
       { key: 'name', label: 'Bezeichnung', kind: 'text', section: 'Allgemein', required: true, binding: 'name' },
     ],

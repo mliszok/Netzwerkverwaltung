@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- Formular-/Hilfsfunktionen gehören fachlich zur Komponente; Fast Refresh lädt diese Datei dann vollständig neu. */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { MenuItem, TextField } from '@mui/material';
 import { api } from '../../api/client';
@@ -28,6 +28,7 @@ export function RackPositionField({
   currentPosition,
   disabled = false,
   label = 'Position (HE)',
+  suggest = false,
 }: {
   rackId: number | null;
   /** Höhe des Objekts in HE (bestimmt die passenden Startpositionen). */
@@ -38,6 +39,8 @@ export function RackPositionField({
   currentPosition?: number | null;
   disabled?: boolean;
   label?: string;
+  /** Beim neuen Einbau einmal je Rack/Bauhöhe die höchste freie Startposition vorschlagen. */
+  suggest?: boolean;
 }) {
   const safeUnits = Number.isInteger(units) && units > 0 ? units : 1;
   const q = useQuery({
@@ -55,6 +58,13 @@ export function RackPositionField({
     if (currentPosition != null) set.add(currentPosition);
     return [...set].sort((a, b) => a - b);
   }, [q.data, safeUnits, currentPosition]);
+  const suggested = useRef('');
+  useEffect(() => {
+    const key = `${rackId}:${safeUnits}`;
+    if (!suggest || !q.isSuccess || suggested.current === key) return;
+    suggested.current = key;
+    if (!value && positions.length) onChange(String(positions[positions.length - 1]));
+  }, [suggest, q.isSuccess, rackId, safeUnits, value, positions, onChange]);
 
   if (rackId == null) {
     return <TextField label={label} value="" fullWidth disabled helperText="Zuerst ein Rack wählen" />;

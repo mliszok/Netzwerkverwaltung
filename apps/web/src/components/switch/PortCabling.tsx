@@ -121,7 +121,7 @@ function LazyField({
  *
  * Verben: Patchfeld/Datendose/Uplink „Verbinden"/„Trennen", Endgerät „Anschließen"/„Trennen".
  *
- * Die vier Volllisten (Patchfelder, Datendosen, Geräte, Netzwerkknoten) werden NICHT
+ * Die vier Volllisten (Patchfelder, Datendosen, Geräte, Netzwerkgeräte) werden NICHT
  * beim Öffnen des Ports geladen, sondern erst, wenn der jeweilige Abschnitt ein
  * Auswahlfeld zeigt UND der Benutzer es ansteuert (Zeigen/Fokus, siehe LazyField).
  */
@@ -287,7 +287,7 @@ export function PortCabling({ port, sw }: PortCablingProps) {
   const freePanelPorts = (panel?.ports ?? []).filter((p) => !p.switchPort && !p.linkedPanelPortId);
   const directTargetSwitches = (switches ?? [])
     .filter((s) => s.id !== sw.id)
-    // Nur Netzwerkknoten am Standort des aktuellen Ports anbieten (sofern bekannt).
+    // Nur Netzwerkgeräte am Standort des aktuellen Ports anbieten (sofern bekannt).
     .filter((s) => siteId == null || s.rack?.room?.floor?.building?.site?.id === siteId)
     .map((s) => ({ id: s.id, label: s.hostname, sub: s.kind === 'SD_RED' ? 'SD-RED' : 'Switch' }));
   const directTargetPorts = (targetSwitch?.ports ?? [])
@@ -436,7 +436,7 @@ export function PortCabling({ port, sw }: PortCablingProps) {
         <Alert severity="info" icon={false} sx={{ py: 0.5 }}>
           {panelBlockedBy === 'Endgerät'
             ? 'An diesem Port ist ein Endgerät direkt angeschlossen. Eine Patchfeld-Verbindung ist erst möglich, wenn das Endgerät getrennt ist (Patchfeld und direktes Endgerät schließen sich aus).'
-            : 'Dieser Port ist direkt mit einem anderen Netzwerkknoten verbunden. Für eine Patchfeld-Verbindung zuerst den Uplink trennen.'}
+            : 'Dieser Port ist direkt mit einem anderen Netzwerkgeräte verbunden. Für eine Patchfeld-Verbindung zuerst den Uplink trennen.'}
         </Alert>
       ) : (
         <>
@@ -680,7 +680,7 @@ export function PortCabling({ port, sw }: PortCablingProps) {
         <>
           <LazyField list="switches" onActivate={activate}>
             <EntitySelect
-              label="Netzwerkknoten"
+              label="Netzwerkgeräte"
               value={targetSwitchId}
               onChange={(sid) => {
                 setTargetSwitchId(sid);

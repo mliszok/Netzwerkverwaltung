@@ -1,4 +1,7 @@
-import { BadRequestException, Body, Controller, Get, Injectable, Module, Post } from '@nestjs/common';
+import { deviceTypeForKey, writeDeviceProfile } from '../equipment/device-profiles';
+import { defaultsFor, isRecord, referenceValues, valueErrors, type Values } from '../equipment/validation';
+import type { EquipmentField } from '../equipment/catalog';
+import { BadRequestException, ConflictException, Body, Controller, Get, Injectable, Module, Post } from '@nestjs/common';
 import { DeviceType, Prisma, Role } from '@prisma/client';
 import { IsBoolean, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -71,6 +74,7 @@ function col(rec: Record<string, string>, ...names: string[]): string {
 
 /** Datenbankfehler nie roh (e.message) an den Client durchreichen. */
 function dbErrorMessage(e: unknown): string {
+  if (e instanceof BadRequestException || e instanceof ConflictException) return e.message;
   if (e instanceof Prisma.PrismaClientKnownRequestError) {
     if (e.code === 'P2002') return 'Datensatz existiert bereits (eindeutiger Schlüssel verletzt).';
     if (e.code === 'P2003') return 'Verknüpfter Datensatz fehlt.';
@@ -105,7 +109,7 @@ export class ImportService {
   private parse(dto: ImportCsvDto): Record<string, string>[] {
     let records = csvToRecords(dto.csv ?? '');
     if (dto.columnMap) {
-      const allowed = new Set('id name type ipaddress macaddress serialnumber room roomid site building floor label raum beschreibung switch port patchfeld panelport dose'.split(' '));
+      const allowed = new Set('id name type typekey equipmentvalues ipaddress macaddress serialnumber room roomid site building floor label raum beschreibung switch port patchfeld panelport dose'.split(' '));
       if (Object.entries(dto.columnMap).some(([key, value]) => !allowed.has(key) || typeof value !== 'string' || value.length > 100)) throw new BadRequestException('Ungültige Spaltenzuordnung.');
       records = records.map((rec) => Object.fromEntries([...Object.entries(rec), ...Object.entries(dto.columnMap!).map(([key, source]) => [key, rec[lower(source)] ?? ''])]));
     }
@@ -150,6 +154,7 @@ export class ImportService {
     const result = this.newResult(records.length, dryRun);
     const findRoom = await this.roomLookup(tenantId);
     const simulated = dryRun ? await this.prisma.device.findMany({ where: { tenantId } }) : [];
+    const definitions = await this.prisma.equipmentTypeDefinition.findMany({ where: { tenantId, target: 'device' } });
 
     for (let i = 0; i < records.length; i++) {
       const rec = records[i];
@@ -166,15 +171,24 @@ export class ImportService {
         continue;
       }
 
-      // Typ optional; leer => OTHER, ungültig => Fehler.
       let type: DeviceType = DeviceType.OTHER;
-      const rawType = col(rec, 'type', 'typ').toUpperCase();
-      if (rawType) {
-        if (!DEVICE_TYPES.has(rawType)) {
-          fail(`Ungültiger Typ „${rawType}". Erlaubt: ${[...DEVICE_TYPES].join(', ')}.`);
-          continue;
-        }
-        type = rawType as DeviceType;
+      const rawType = col(rec, 'typekey', 'type', 'typ');
+      const matches = definitions.filter(definition => lower(definition.key) === lower(rawType) || lower(definition.name) === lower(rawType));
+      const definition = matches.find(definition => lower(definition.key) === lower(rawType)) ?? (matches.length === 1 ? matches[0] : undefined);
+      if (rawType && !definition && !DEVICE_TYPES.has(rawType.toUpperCase())) {
+        fail('Unbekannter oder mehrdeutiger Endgerätetyp. Typkennung oder eindeutigen Namen eines aktiven Typs verwenden.');
+        continue;
+      }
+      if (definition) type = deviceTypeForKey(definition.key);
+      else if (rawType) type = rawType.toUpperCase() as DeviceType;
+      let equipmentValues: Values | undefined;
+      const rawValues = col(rec, 'equipmentvalues');
+      if (rawValues) {
+        try {
+          const parsed: unknown = JSON.parse(rawValues);
+          if (!isRecord(parsed) || rawValues.length > 100_000) throw new Error('Invalid values');
+          equipmentValues = parsed;
+        } catch { fail('equipmentValues muss ein JSON-Objekt mit maximal 100000 Zeichen enthalten.'); continue; }
       }
 
       // IP/MAC wie in den Geräte-DTOs prüfen (bisher ungeprüft übernommen, Analyse 1.4).
@@ -216,8 +230,25 @@ export class ImportService {
           if (previous && !dto.updateExisting) { result.skipped = (result.skipped ?? 0) + 1; return; }
           const data = { name, ...(rawType || !previous ? { type } : {}), ...(col(rec, 'ipaddress', 'ip') || !previous ? { ipAddress: ipAddress || null } : {}), ...(macAddress || !previous ? { macAddress: macAddress || null } : {}), ...(serialNumber ? { serialNumber } : {}), ...(roomId != null ? { roomId } : {}) };
           if (previous && previous.outletId && roomId != null && roomId !== previous.roomId) { fail('Raum eines angeschlossenen Gerätes wird aus der Dose abgeleitet. Bitte die Verkabelung bearbeiten.'); return; }
+          const oldProfile = previous ? await tx.equipmentProfile.findUnique({ where: { deviceId: previous.id }, include: { type: true } }) : null;
+          const selectedDefinition = definition ?? (!rawType ? oldProfile?.type : undefined);
+          if (definition?.archived && definition.id !== oldProfile?.typeId) { fail('Endgerätetyp ist deaktiviert.'); return; }
+          if (selectedDefinition) {
+            const fields = selectedDefinition.fields as unknown as EquipmentField[];
+            const stored = isRecord(oldProfile?.values) ? oldProfile.values : {};
+            const values = { ...defaultsFor(fields), ...stored, ...equipmentValues, name, ...(ipAddress ? { managementIp: ipAddress } : {}), ...(macAddress ? { macAddress } : {}), ...(serialNumber ? { serialNumber } : {}) };
+            const errors = valueErrors(fields, values, stored, !previous || selectedDefinition.id !== oldProfile?.typeId, '', !previous || selectedDefinition.id !== oldProfile?.typeId);
+            if (errors.length) { fail(errors.join(' ')); return; }
+            for (const ref of referenceValues(fields, values)) {
+              const where = { id: Number(ref.id), tenantId };
+              const found = ref.kind === 'device' ? await tx.device.findFirst({ where }) : ref.kind === 'switch' ? await tx.switch.findFirst({ where }) : ref.kind === 'rackdevice' ? await tx.rackDevice.findFirst({ where }) : ref.kind === 'room' ? await tx.room.findFirst({ where }) : ref.kind === 'rack' ? await tx.rack.findFirst({ where }) : null;
+              if (!found) { fail('Eine Objektzuordnung ist nicht mehr verfügbar.'); return; }
+            }
+          }
+          if (oldProfile?.rackId && roomId != null && roomId !== previous?.roomId) { fail('Gerät ist in einem Rack eingebaut. Raum über die Rackzuordnung ändern.'); return; }
           if (!dryRun) {
             const saved = previous ? await tx.device.update({ where: { id: previous.id }, data }) : await tx.device.create({ data: { ...data, tenantId } });
+            await writeDeviceProfile(tx, saved, { equipmentTypeId: definition?.id, equipmentValues, ...(rawType ? { type } : {}) }, !previous, previous?.type);
             result.auditIds.push('device:' + saved.id);
           }
           if (dryRun) {

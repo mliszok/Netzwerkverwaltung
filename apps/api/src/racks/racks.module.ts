@@ -96,7 +96,7 @@ export class UpdateRackDto {
 }
 
 class LayoutItemDto {
-  @IsIn(['switch', 'patchpanel', 'rackdevice']) type!: RackItemType;
+  @IsIn(['switch', 'patchpanel', 'rackdevice', 'device']) type!: RackItemType;
   @IsInt() id!: number;
   // null = aus dem Rack entfernen (keine Position); sonst unterste belegte HE.
   @IsOptional() @IsInt() @Min(1) rackPosition?: number | null;
@@ -138,6 +138,7 @@ export class RacksService {
         switches: { orderBy: { rackPosition: 'asc' } },
         patchPanels: { orderBy: { rackPosition: 'asc' } },
         rackDevices: { orderBy: { rackPosition: 'asc' }, include: { category: true, equipmentProfile: { select: { id: true } } } },
+        deviceMounts: { where: { deviceId: { not: null } }, orderBy: { rackPosition: 'asc' }, include: { device: true, type: true } },
         // Nur Metadaten (keine Bilddaten) – signalisiert dem Frontend, ob ein Foto da ist.
         photo: { select: rackPhotoMetadata },
         photoChanges: { orderBy: { revision: 'desc' }, take: 1, select: { createdAt: true } },
@@ -174,19 +175,30 @@ export class RacksService {
       const occupancy = await loadRackOccupancy(this.prisma, id);
       if (occupancy) assertNoOverlap(dto.heightUnits, occupancy.items);
     }
-    return this.prisma.rack.update({
+    return this.prisma.$transaction(async tx => {
+      const updated = await tx.rack.update({
       where: { id },
       data: {
         ...dto,
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
         ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
       },
+      });
+      if (dto.roomId !== undefined && dto.roomId !== rack.roomId) {
+        const mounts = await tx.equipmentProfile.findMany({ where: { rackId: id, deviceId: { not: null } }, select: { deviceId: true } });
+        await tx.device.updateMany({ where: { id: { in: mounts.map(mount => mount.deviceId!) } }, data: { roomId: dto.roomId } });
+        await tx.equipmentProfile.updateMany({ where: { rackId: id, deviceId: { not: null } }, data: { roomId: dto.roomId } });
+      }
+      return updated;
     });
   }
 
   async remove(id: number) {
     await this.own(id);
-    return this.prisma.rack.delete({ where: { id } });
+    return this.prisma.$transaction(async tx => {
+      await tx.equipmentProfile.updateMany({ where: { rackId: id }, data: { rackId: null, rackPosition: null } });
+      return tx.rack.delete({ where: { id } });
+    });
   }
 
   /**
@@ -322,6 +334,7 @@ export class RacksService {
         position: d.rackPosition,
         units: d.rackUnits,
       });
+    for (const mount of rack.deviceMounts) if (mount.deviceId && mount.device) items.set(rackItemKey('device', mount.deviceId), { type: 'device', id: mount.deviceId, name: mount.device.name, position: mount.rackPosition, units: mount.rackUnits });
 
     // Gewünschte Positionen: Start mit dem Ist-Zustand, dann Eingaben anwenden.
     const desired = new Map<string, number | null>();
@@ -360,6 +373,11 @@ export class RacksService {
       if ((d.rackPosition ?? null) !== next) {
         ops.push(this.prisma.rackDevice.update({ where: { id: d.id }, data: { rackPosition: next } }));
       }
+    }
+    for (const mount of rack.deviceMounts) {
+      if (!mount.deviceId) continue;
+      const next = desired.get(rackItemKey('device', mount.deviceId)) ?? null;
+      if (mount.rackPosition !== next) ops.push(this.prisma.equipmentProfile.update({ where: { id: mount.id }, data: { rackPosition: next } }));
     }
     if (ops.length) await this.prisma.$transaction(ops);
 

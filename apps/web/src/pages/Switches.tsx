@@ -73,7 +73,7 @@ function ReachChip({ r }: { r?: ReachabilityResult }) {
   );
 }
 
-/** Liste der Netzwerkknoten (Switches und SD-REDs), gruppiert nach Standort/Etage. */
+/** Liste der Netzwerkgeräte (Switches und SD-REDs), gruppiert nach Standort/Etage. */
 export function Switches() {
   const [templateOpen, setTemplateOpen] = useState(false);
   const navigate = useNavigate();
@@ -153,7 +153,7 @@ export function Switches() {
 
   const editingSwitch = editing?.id != null ? ((q.data ?? []).find((s) => s.id === editing.id) ?? null) : null;
   const preview = previewId != null ? ((q.data ?? []).find((s) => s.id === previewId) ?? null) : null;
-  const openCreate = () => setEditing({});
+  const openCreate = () => setTemplateOpen(true);
   const openEdit = (sw: SwitchModel) => setEditing({ id: sw.id });
 
   const colSpan = 8;
@@ -186,8 +186,8 @@ export function Switches() {
       icon: <NetworkPingIcon />,
       disabled: total === 0 || checkReach.isPending,
       disabledReason: checkReach.isPending
-        ? `${total} Netzwerkknoten werden per TCP geprüft …`
-        : 'Keine Netzwerkknoten vorhanden',
+        ? `${total} Netzwerkgeräte werden per TCP geprüft …`
+        : 'Keine Netzwerkgeräte vorhanden',
       onClick: () => checkReach.mutate(),
     },
     {
@@ -195,15 +195,14 @@ export function Switches() {
       label: 'Etiketten drucken',
       icon: <QrCode2Icon />,
       disabled: !filtered.length,
-      disabledReason: 'Keine Netzwerkknoten in der Liste',
-      onClick: () => setQr({ title: 'QR-Etiketten – Netzwerkknoten', labels: filtered.map(switchLabel) }),
+      disabledReason: 'Keine Netzwerkgeräte in der Liste',
+      onClick: () => setQr({ title: 'QR-Etiketten – Netzwerkgeräte', labels: filtered.map(switchLabel) }),
     },
   ];
   if (canWrite) {
-    actionItems.push({ key: 'template', label: 'Nach Gerätetyp-Vorlage anlegen', onClick: () => setTemplateOpen(true) });
     actionItems.push({
       key: 'create',
-      label: 'Neuer Netzwerkknoten',
+      label: 'Neues Netzwerkgerät',
       icon: <AddIcon />,
       primary: true,
       onClick: openCreate,
@@ -213,7 +212,7 @@ export function Switches() {
   return (
     <Box>
       <PageHeader
-        title="Netzwerkknoten"
+        title="Netzwerkgeräte"
         meta={
           q.data && (
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
@@ -226,7 +225,7 @@ export function Switches() {
             value={search}
             onChange={setSearch}
             placeholder="Hostname, IP, Modell, Rack …"
-            label="Netzwerkknoten durchsuchen"
+            label="Netzwerkgeräte durchsuchen"
           />
         }
         filters={
@@ -250,12 +249,12 @@ export function Switches() {
               switches.length === 0 ? (
                 <EmptyState
                   icon={<RouterIcon fontSize="inherit" />}
-                  title="Noch keine Netzwerkknoten"
-                  description="Ein Netzwerkknoten ist ein Switch oder eine SD-RED mit seinen Ports. Nach dem Anlegen lassen sich Ports mit Patchfeldern, Datendosen und Endgeräten verbinden."
+                  title="Noch keine Netzwerkgeräte"
+                  description="Ein Netzwerkgerät ist ein Switch oder eine SD-RED mit seinen Ports. Nach dem Anlegen lassen sich Ports mit Patchfeldern, Datendosen und Endgeräten verbinden."
                   action={
                     canWrite && (
                       <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-                        Neuer Netzwerkknoten
+                        Neues Netzwerkgerät
                       </Button>
                     )
                   }
@@ -269,7 +268,7 @@ export function Switches() {
                   }}
                 />
               ) : (
-                <ScrollTable scope="switches" size="small" aria-label="Netzwerkknoten">
+                <ScrollTable scope="switches" size="small" aria-label="Netzwerkgeräte">
                   <TableHead>
                     <TableRow>
                       <TableCell>Status</TableCell>
@@ -536,10 +535,10 @@ export function Switches() {
 
       <ConfirmDialog
         open={toDelete !== null}
-        title="Netzwerkknoten löschen"
+        title="Netzwerkgerät löschen"
         message={
           toDelete
-            ? `Netzwerkknoten „${toDelete.hostname}" mit ${toDelete._count?.ports ?? toDelete.portCount} Ports wirklich löschen? ` +
+            ? `Netzwerkgerät „${toDelete.hostname}" mit ${toDelete._count?.ports ?? toDelete.portCount} Ports wirklich löschen? ` +
               'Alle Ports und deren Verbindungen werden mit entfernt.'
             : ''
         }

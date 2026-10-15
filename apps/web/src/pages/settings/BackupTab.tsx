@@ -51,7 +51,7 @@ const COUNT_LABELS: Record<string, string> = {
   vlans: 'VLANs',
   subnets: 'Subnetze',
   ipReservations: 'IP-Reservierungen',
-  switches: 'Netzwerkknoten',
+  switches: 'Netzwerkgeräte',
   ports: 'Ports',
   patchPanels: 'Patchfelder',
   patchPanelPorts: 'Patchfeld-Ports',

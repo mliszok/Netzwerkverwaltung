@@ -685,7 +685,7 @@ export class BackupService {
       const definition = list('equipmentTypes').find(t => t.id === p.typeId);
       const values = structuredClone(p.values);
       for (const ref of referenceValues(definition!.fields as EquipmentField[], values)) ref.id = targets[String(ref.kind)][Number(ref.id)];
-      const created = await tx.equipmentProfile.create({ data: { tenantId: tid, typeId: equipmentType[p.typeId], switchId: p.switchId != null ? sw[p.switchId] : null, rackDeviceId: p.rackDeviceId != null ? rackDevice[p.rackDeviceId] : null, deviceId: p.deviceId != null ? device[p.deviceId] : null, roomId: p.roomId != null ? room[p.roomId] : null, values } });
+      const created = await tx.equipmentProfile.create({ data: { tenantId: tid, typeId: equipmentType[p.typeId], switchId: p.switchId != null ? sw[p.switchId] : null, rackDeviceId: p.rackDeviceId != null ? rackDevice[p.rackDeviceId] : null, deviceId: p.deviceId != null ? device[p.deviceId] : null, rackId: p.rackId != null ? rack[p.rackId] : null, rackPosition: p.rackPosition ?? null, rackUnits: p.rackUnits ?? 1, roomId: p.roomId != null ? room[p.roomId] : null, values } });
       equipmentProfile[p.id] = created.id;
     }
     for (const e of list('equipmentEndpoints')) {

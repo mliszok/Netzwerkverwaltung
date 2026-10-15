@@ -42,12 +42,13 @@ import type { PatchPanel, Rack, RackDevice, SwitchModel } from '../types';
 
 const ROW_H = 26; // Pixel pro Höheneinheit (HE)
 const RACK_BORDER = 3;
-type ItemType = 'switch' | 'patchpanel' | 'rackdevice';
+type ItemType = 'switch' | 'patchpanel' | 'rackdevice' | 'device';
 
 const TYPE_LABEL: Record<ItemType, string> = {
-  switch: 'Netzwerkknoten',
+  switch: 'Netzwerkgeräte',
   patchpanel: 'Patchfeld',
   rackdevice: 'Rack-Gerät',
+  device: 'Endgerät',
 };
 
 interface RackItem {
@@ -96,7 +97,8 @@ function collectItems(rack: Rack): RackItem[] {
     rackPosition: d.rackPosition ?? null,
     color: d.category?.color ?? statusColors.rackItem.device,
   }));
-  return [...switches, ...panels, ...devices];
+  const endpoints = (rack.deviceMounts ?? []).map<RackItem>(mount => ({ key: `device:${mount.deviceId}`, type: 'device', id: mount.deviceId, label: mount.device.name, sub: mount.type.name, rackUnits: mount.rackUnits, rackPosition: mount.rackPosition, color: mount.type.color ?? statusColors.rackItem.device, to: `/devices/${mount.deviceId}` }));
+  return [...switches, ...panels, ...devices, ...endpoints];
 }
 
 const iconFor = (t: ItemType) =>

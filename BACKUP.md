@@ -65,19 +65,21 @@ einspielen. Die Prisma-Migrationen sind im Dump enthalten; ein erneutes
 
 ## 2. Mandanten-Backup in der App (ZIP)
 
-Ab Anwendung **1.60.0** verwendet der Mandantenexport Sicherungsformat **2**.
-Es enthält außerdem Gerätetypen, Zusatzprofile, Anschlüsse und Beziehungen
-der Infrastrukturverwaltung. Version-1-Sicherungen bleiben importierbar;
-Version 2 muss mit 1.60.0 oder neuer wiederhergestellt werden. Verschachtelte
-Objektverweise und Verbindungen werden auf die neuen IDs übertragen.
+Ab Anwendung **1.66.0** verwendet der Mandantenexport Sicherungsformat **4**.
+Es enthält Gerätetypen, Zusatzprofile, Anschlüsse, Beziehungen, Fotohistorie
+und die Rackzuordnung von Endgeräten einschließlich Position und Bauhöhe.
+Sicherungen der Formate 1 bis 3 bleiben importierbar. Format 4 muss mit
+Anwendung 1.66.0 oder neuer wiederhergestellt werden; ältere Anwendungen
+weisen es zurück. Verschachtelte Objektverweise und Verbindungen werden
+auf die neuen IDs übertragen.
 
 **Einstellungen → Sicherung** (nur Administrator).
 
 **Format:** ZIP-Archiv `backup-<mandant>-<datum>.zip` mit
 
 ```
-backup.json                 alle Datensätze des Mandanten (Schema-Version 1)
-photos/rack-<rackId>.<ext>  je ein Rack-Foto, Endung aus dem gespeicherten Bildtyp
+backup.json                 alle Datensätze des Mandanten (Schema-Version 4)
+photos/rack-<rackId>-photo-<fotoId>.<ext>  Rack-Fotos einschließlich Fotohistorie
 plans/plan-<id>-original.bin  Originaldatei eines Etagenplans (PDF/PNG/JPG)
 plans/plan-<id>-preview.bin   PNG-Vorschau der gewählten Planseite
 ```

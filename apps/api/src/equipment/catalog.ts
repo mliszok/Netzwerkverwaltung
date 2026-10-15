@@ -121,6 +121,18 @@ export const FIELD_CATALOG: EquipmentField[] = [
     defaultValue: 0,
     binding: 'portCount',
   }),
+  n('sfpPortCount', 'Davon SFP-Ports', undefined, 'Anschlüsse', {
+    integer: true,
+    max: 512,
+    defaultValue: 0,
+    binding: 'sfpPortCount',
+  }),
+  n('wanPortCount', 'WAN-Ports (SD-RED)', undefined, 'Anschlüsse', {
+    integer: true,
+    max: 16,
+    defaultValue: 1,
+    binding: 'wanPortCount',
+  }),
   f('portNamePattern', 'Port-Namensschema', 'text', 'Anschlüsse', {
     binding: 'portNamePattern',
     defaultValue: 'Port{n}',
@@ -392,12 +404,20 @@ const preset = (
       ...(key === 'vm' ? [] : ['powerInputCount', 'powerInputConnector']),
       ...(['ups', 'pdu', 'ats'].includes(key) ? ['powerOutputCount', 'powerOutputConnector'] : []),
     ]),
-  ].map((key) => ({
-    ...FIELD_CATALOG.find((field) => field.key === key)!,
-    ...(key in defaults ? { defaultValue: defaults[key] } : {}),
+  ].map((fieldKey) => ({
+    ...FIELD_CATALOG.find((field) => field.key === fieldKey)!,
+    ...(fieldKey === 'mountMode' && target === 'device'
+      ? {
+          defaultValue: 'Freistehend',
+          ...(!['server', 'storage'].includes(key)
+            ? { options: key === 'vm' ? ['Virtuell'] : ['Freistehend', 'Wandmontage'] }
+            : {}),
+        }
+      : {}),
+    ...(fieldKey in defaults ? { defaultValue: defaults[fieldKey] } : {}),
   })),
 });
-const NET = ['portCount', 'portNamePattern', 'networkInterfaces'];
+const NET = ['portCount', 'sfpPortCount', 'portNamePattern', 'networkInterfaces'];
 export const EQUIPMENT_PRESETS: EquipmentPreset[] = [
   preset(
     'switch',
@@ -419,7 +439,7 @@ export const EQUIPMENT_PRESETS: EquipmentPreset[] = [
     'sd-red',
     'SD-RED',
     'switch',
-    [...NET, 'wanLinks', 'vpnTunnels', 'provider', 'contractId'],
+    [...NET, 'wanPortCount', 'wanLinks', 'vpnTunnels', 'provider', 'contractId'],
     { networkPorts: true },
     { portCount: 4, portNamePattern: 'LAN{n}', vendor: 'Sophos' },
   ),
@@ -611,4 +631,24 @@ export const EQUIPMENT_PRESETS: EquipmentPreset[] = [
     { mountMode: 'Wandmontage' },
   ),
   preset('other', 'Sonstiges Infrastrukturgerät', 'rackdevice', []),
+  ...[
+    ['pc', 'PC'],
+    ['notebook', 'Notebook'],
+    ['printer', 'Drucker'],
+    ['phone', 'Telefon'],
+    ['camera', 'Kamera'],
+    ['iot', 'IoT-Gerät'],
+    ['endpoint', 'Sonstiges Endgerät'],
+  ].map(([key, name]) => preset(key, name, 'device', [])),
+  ...[
+    ['shelf', 'Fachboden'],
+    ['blank-panel', 'Blende'],
+    ['cable-management', 'Kabelführung'],
+    ['lacing-panel', 'Rangierpanel'],
+  ].map(([key, name]) => ({
+    ...preset(key, name, 'rackdevice', []),
+    fields: ['name', 'description', 'vendor', 'model', 'serialNumber', 'mountMode', 'rackUnits'].map((field) => ({
+      ...FIELD_CATALOG.find((f) => f.key === field)!,
+    })),
+  })),
 ];

@@ -189,7 +189,7 @@ export function VlanDetail() {
                             {d.name}
                           </EntityLink>
                         </TableCell>
-                        <TableCell>{labelDeviceType(d.type)}</TableCell>
+                        <TableCell>{labelDeviceType(d)}</TableCell>
                         <TableCell>{d.ipAddress ?? '–'}</TableCell>
                         <TableCell>
                           {d.switch ? (

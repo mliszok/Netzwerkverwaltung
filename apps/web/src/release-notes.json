@@ -2,6 +2,22 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.66.0",
+      "date": "2026-10-15",
+      "title": "Kompaktes Dashboard und gemeinsame Geräteanlage",
+      "added": [
+        "Ein gemeinsamer Assistent führt über Typ, Angaben, Standort und Anschluss bis zur abschließenden Prüfung. Rackzubehör, Netzwerkgeräte, Endgeräte und Patchfelder sind aus demselben Katalog erreichbar.",
+        "Eigene Endgerätetypen mit konfigurierbaren Feldern sind in der normalen Geräteanlage, den Übersichten, Filtern, Sammeländerungen und im Import/Export verfügbar.",
+        "Server und NAS lassen sich als bestehendes Endgerät im Rack einbauen und verschieben. Geräte-ID, Anschlüsse, Zusatzdaten und Historie bleiben erhalten; freie Höheneinheiten, Rack-Dokumentation und Fotohinweise berücksichtigen den Einbau."
+      ],
+      "changed": [
+        "Das Dashboard begrenzt seine Breite, bündelt Konsistenzhinweise nach Typ und zeigt letzte Änderungen als kompakte Liste. Exportoptionen sind aufklappbar; fehlende SNMP-Linkdaten werden ausdrücklich gekennzeichnet.",
+        "Die Navigation unterscheidet Netzwerkgeräte und Endgeräte. Doppelte Neuanlagewege und separate neue Rack-Server-/Rack-NAS-Typen entfallen; vorhandene Bestandsobjekte bleiben erhalten.",
+        "Fachböden, Blenden, Kabelführung und Rangierpanels besitzen schlanke Vorlagen. Bei einem neuen HE-Einbau wird eine passende freie Startposition vorgeschlagen.",
+        "Neue Mandantensicherungen verwenden Format 4, damit ältere Anwendungen Rackzuordnungen von Endgeräten nicht unbemerkt verlieren. Sicherungen der Formate 1 bis 3 bleiben importierbar."
+      ]
+    },
+    {
       "version": "1.65.0",
       "date": "2026-10-14",
       "title": "Gepatchte Ports erkennen und Auswahl auf Touch-Geräten verbessern",

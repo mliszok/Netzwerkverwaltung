@@ -229,7 +229,7 @@ export function Racks() {
                 <EmptyState
                   icon={<DnsIcon fontSize="inherit" />}
                   title="Noch keine Racks"
-                  description="Ein Rack ist der Verteilerschrank in einem Raum; darin werden Netzwerkknoten, Patchfelder und weitere Geräte positioniert."
+                  description="Ein Rack ist der Verteilerschrank in einem Raum; darin werden Netzwerkgeräte, Patchfelder und weitere Geräte positioniert."
                   action={
                     canWrite && (
                       <Button variant="contained" startIcon={<AddIcon />} onClick={() => crud.open()}>
@@ -254,7 +254,7 @@ export function Racks() {
                       <TableCell>Name</TableCell>
                       <TableCell>Raum</TableCell>
                       <TableCell align="right">HE</TableCell>
-                      <TableCell align="right">Netzwerkknoten</TableCell>
+                      <TableCell align="right">Netzwerkgeräte</TableCell>
                       <TableCell align="right">Patchfelder</TableCell>
                       <TableCell align="right">Aktionen</TableCell>
                     </TableRow>
@@ -425,7 +425,7 @@ export function Racks() {
           crud.toDelete
             ? `Rack „${crud.toDelete.name}" wirklich löschen?` +
               (crud.toDelete._count?.switches || crud.toDelete._count?.patchPanels
-                ? ` Enthält ${crud.toDelete._count?.switches ?? 0} Netzwerkknoten und ${crud.toDelete._count?.patchPanels ?? 0} Patchfeld(er) — deren Rack-Zuordnung wird entfernt.`
+                ? ` Enthält ${crud.toDelete._count?.switches ?? 0} Netzwerkgeräte und ${crud.toDelete._count?.patchPanels ?? 0} Patchfeld(er) — deren Rack-Zuordnung wird entfernt.`
                 : '')
             : ''
         }

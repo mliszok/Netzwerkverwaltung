@@ -139,7 +139,7 @@ export function QrScan() {
                   color: 'text.secondary',
                 }}
               >
-                Ein in der App gedrucktes QR-Etikett (Gerät, Netzwerkknoten, Datendose …) vor die Kamera halten – die
+                Ein in der App gedrucktes QR-Etikett (Gerät, Netzwerkgeräte, Datendose …) vor die Kamera halten – die
                 passende Detailseite öffnet sich automatisch.
               </Typography>
 

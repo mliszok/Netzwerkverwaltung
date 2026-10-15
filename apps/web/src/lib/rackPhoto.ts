@@ -14,7 +14,7 @@ const fields: Record<string, string> = {
   outletId: 'Datendose', linkedPanelPortId: 'Gegenport am Patchfeld', portId: 'Direkter Switch-Port', aId: 'Anschluss A', bId: 'Anschluss B',
 };
 export function rackPhotoChangeText(change: RackPhotoChange): string {
-  const kind = ({ Switch: 'Netzwerkknoten', PatchPanel: 'Patchfeld', RackDevice: 'Rack-Gerät', Rack: 'Rack', Port: 'Switch-Port', PatchPanelPort: 'Patchfeld-Port', Device: 'Geräteanschluss', EquipmentConnection: 'Geräteverbindung' } as Record<string, string>)[change.objectType] ?? change.objectType;
+  const kind = ({ Switch: 'Netzwerkgerät', PatchPanel: 'Patchfeld', RackDevice: 'Rack-Gerät', Rack: 'Rack', Port: 'Switch-Port', PatchPanelPort: 'Patchfeld-Port', Device: 'Geräteanschluss', EquipmentConnection: 'Geräteverbindung' } as Record<string, string>)[change.objectType] ?? change.objectType;
   if (change.action === 'INSERT') return `${kind} „${change.objectName}“ hinzugefügt`;
   if (change.action === 'DELETE') return `${kind} „${change.objectName}“ entfernt`;
   return `${kind} „${change.objectName}“ geändert`;

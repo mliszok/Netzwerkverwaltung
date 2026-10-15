@@ -1,4 +1,4 @@
-import { outletDeviceSelect } from '../outlets/outlet-device.select';
+import { deviceTypeInclude, outletDeviceSelect } from '../outlets/outlet-device.select';
 
 // Vollständige Verbindungskette eines Switch-Ports für Detailansichten
 // (Port -> Patchfeld-Port -> Dose -> Raum/Standort -> Geräte). Wird von den
@@ -15,7 +15,7 @@ export const portChainInclude = {
   switch: { select: { id: true, hostname: true } },
   vlan: true,
   taggedVlans: { include: { vlan: true } },
-  device: true,
+  device: { include: deviceTypeInclude },
   // Switch<->Switch-Uplink (Topologie): Gegen-Port inkl. dessen Switch.
   linkedPort: { include: { switch: { select: { id: true, hostname: true } } } },
   patchPanelPort: {
@@ -24,7 +24,7 @@ export const portChainInclude = {
       outlet: {
         include: {
           room: { include: { floor: { include: { building: { include: { site: true } } } } } },
-          devices: true,
+          devices: { include: deviceTypeInclude },
         },
       },
       // Physische Strecke (z.B. LWL) zum Gegen-Patchfeld, damit gebäudeübergreifende

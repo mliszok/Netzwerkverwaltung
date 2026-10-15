@@ -25,11 +25,13 @@ import {
   IsDateString,
   IsEnum,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import { endpointType, withoutProfileInput, writeDeviceProfile, type DeviceProfileInput } from '../equipment/device-profiles';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
@@ -51,7 +53,15 @@ class ReplaceDeviceDto {
   @IsInt() replacementId!: number;
   @IsOptional() @IsBoolean() transferIp?: boolean;
 }
-class CreateDeviceDto {
+class CreateDeviceDto implements DeviceProfileInput {
+  @IsOptional() @IsInt() equipmentTypeId?: number;
+  @IsOptional() @IsObject() equipmentValues?: Record<string, unknown>;
+  @IsOptional() @IsDateString() expectedProfileUpdatedAt?: string;
+  @IsOptional() @IsInt() rackId?: number | null;
+  @IsOptional() @IsInt() rackPosition?: number | null;
+  @IsOptional() @IsInt() rackUnits?: number;
+  @IsOptional() @IsString() mountMode?: string;
+
   @IsOptional() @IsInt() reservationId?: number;
   @IsString() @MaxLength(NAME_MAX) name!: string;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
@@ -70,7 +80,15 @@ class CreateDeviceDto {
   @IsOptional() @IsDateString() warrantyUntil?: string | null;
   @IsOptional() @IsInt() replacedById?: number | null;
 }
-class UpdateDeviceDto {
+class UpdateDeviceDto implements DeviceProfileInput {
+  @IsOptional() @IsInt() equipmentTypeId?: number;
+  @IsOptional() @IsObject() equipmentValues?: Record<string, unknown>;
+  @IsOptional() @IsDateString() expectedProfileUpdatedAt?: string;
+  @IsOptional() @IsInt() rackId?: number | null;
+  @IsOptional() @IsInt() rackPosition?: number | null;
+  @IsOptional() @IsInt() rackUnits?: number;
+  @IsOptional() @IsString() mountMode?: string;
+
   @IsOptional() @IsDateString() expectedUpdatedAt?: string;
   @IsOptional() @IsString() @MaxLength(NAME_MAX) name?: string;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
@@ -90,6 +108,7 @@ class UpdateDeviceDto {
 
 /** Felder, die per Massenänderung auf mehrere Geräte gleichzeitig gesetzt werden können. */
 class BulkDeviceDataDto {
+  @IsOptional() @IsInt() equipmentTypeId?: number;
   @IsOptional() @IsEnum(DeviceStatus) status?: DeviceStatus;
   @IsOptional() @IsEnum(DeviceType) type?: DeviceType;
   @IsOptional() @IsInt() roomId?: number | null;
@@ -144,6 +163,7 @@ const roomListSelect = {
  * noch Mandant noch vollständige Nachbar-Datensätze.
  */
 const deviceListSelect = {
+  equipmentProfile: { select: { id: true, typeId: true, type: true, values: true, updatedAt: true, rackId: true, rackPosition: true, rackUnits: true } },
   id: true,
   updatedAt: true,
   name: true,
@@ -167,6 +187,7 @@ const deviceListSelect = {
 
 // Vollständige Verbindungskette ausgehend vom Endgerät.
 const deviceChainInclude = {
+  equipmentProfile: { include: { type: true, rack: true } },
   ...roomWithChainInclude,
   outlet: {
     include: {
@@ -353,7 +374,7 @@ export class DevicesService {
     await this.assertPortFree(dto.portId, tenantId);
     await this.loadUsableOutlet(dto.outletId, tenantId);
     await this.assertReplacedBy(dto.replacedById, undefined, tenantId);
-    const { reservationId, keepRoom, ...values } = dto;
+    const { reservationId, keepRoom, ...values } = withoutProfileInput(dto);
     const device = await this.prisma.$transaction(
       async (tx) => {
         const outlet = await this.loadUsableOutlet(dto.outletId, tenantId, tx);
@@ -377,17 +398,18 @@ export class DevicesService {
             tenantId,
           },
         });
+        await writeDeviceProfile(tx, created, dto, true);
         if (reservation) await tx.ipReservation.delete({ where: { id: reservation.id } });
         return created;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
     await this.refreshPorts(device);
-    return device;
+    return this.findOne(device.id);
   }
 
   async update(id: number, dto: UpdateDeviceDto) {
-    const { expectedUpdatedAt, keepRoom: requestedKeepRoom, ...values } = dto;
+    const { expectedUpdatedAt, keepRoom: requestedKeepRoom, ...values } = withoutProfileInput(dto);
     const before = await this.findOne(id);
     const tenantId = this.tenant.requireTenantId();
     // Effektive Anschlusswerte nach dem Update gegen Doppelanschluss prüfen.
@@ -415,17 +437,19 @@ export class DevicesService {
         await assertPortAssignment(tx, effPort, tenantId, 'DEVICE', id);
         const current = await tx.device.findFirst({ where: { id, tenantId }, select: { updatedAt: true } });
         if (!current || current.updatedAt.toISOString() !== (expectedUpdatedAt ?? before.updatedAt.toISOString())) throw new ConflictException('Das Gerät wurde inzwischen geändert. Bitte den aktuellen Stand laden und die Änderungen vergleichen.');
-        return tx.device.update({
+        const saved = await tx.device.update({
           where: { id },
           data: { ...this.toDeviceData(values), ...(outlet && !keepRoom ? { roomId: outlet.roomId } : {}) },
         });
+        await writeDeviceProfile(tx, saved, dto, false, before.type);
+        return saved;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
     // alte und neue Anschlussstellen aktualisieren
     await this.refreshPorts(before);
     await this.refreshPorts(updated);
-    return updated;
+    return this.findOne(updated.id);
   }
 
   /**
@@ -436,8 +460,8 @@ export class DevicesService {
   async bulkUpdate(dto: BulkUpdateDevicesDto) {
     const tenantId = this.tenant.requireTenantId();
     const ids = [...new Set(dto.ids)];
-    const { status, type, roomId, outletId } = dto.data;
-    if (status === undefined && type === undefined && roomId === undefined && outletId === undefined) {
+    const { status, type, roomId, outletId, equipmentTypeId } = dto.data;
+    if (status === undefined && type === undefined && equipmentTypeId === undefined && roomId === undefined && outletId === undefined) {
       throw new BadRequestException('Keine Änderung angegeben.');
     }
 
@@ -485,7 +509,11 @@ export class DevicesService {
       }
       const selectedOutlet = await this.loadUsableOutlet(outletId, tenantId, tx);
       if (selectedOutlet) data.roomId = selectedOutlet.roomId;
-      return tx.device.updateMany({ where: { id: { in: ids }, tenantId }, data });
+      if (equipmentTypeId !== undefined) await endpointType(tx, tenantId, DeviceType.OTHER, equipmentTypeId);
+      const result = await tx.device.updateMany({ where: { id: { in: ids }, tenantId }, data });
+      const saved = await tx.device.findMany({ where: { id: { in: ids }, tenantId } });
+      for (const item of saved) await writeDeviceProfile(tx, item, { type, equipmentTypeId });
+      return result;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     // Port-Status hinter alten und neuer Dose neu ableiten.

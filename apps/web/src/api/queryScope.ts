@@ -17,7 +17,7 @@ export const queryScope = {
     ['rack-photo-history', 'rack-photo-changes'].forEach(key => derived.add(key));
     const connected = new Set(['device', 'devices', 'outlet', 'outlets', 'ports', 'switch', 'switches', 'patchpanel', 'patchpanels', 'rack', 'racks', 'room', 'rooms', 'floor-plans', 'subnet', 'subnets', 'ip-reservations', 'ipam-lookup', 'vlan', 'vlans', 'patchplan', 'patchplans', 'topology-links', 'topology-drift']);
     const topology = new Set(['topology-scans', 'topology-scan', 'switch-snmp', 'snmp-default']);
-    ['equipment', 'equipment-types', 'equipment-references', 'equipment-endpoints'].forEach(key => connected.add(key));
+    ['equipment', 'equipment-types', 'equipment-references', 'equipment-endpoints', 'rack-free-slots'].forEach(key => connected.add(key));
     // Eine Abhängigkeitsmatrix für alle Schreibwege, auch ohne useMutation.
     void client?.invalidateQueries({ predicate: (query) => {
       const key = String(query.queryKey[0]);

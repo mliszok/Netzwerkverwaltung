@@ -3,7 +3,7 @@ import type { SearchResult, SearchResultType } from '../types';
 /** Anzeigename je Treffertyp der globalen Suche. */
 export const searchResultTypeLabel: Record<SearchResultType, string> = {
   equipment: 'Infrastruktur',
-  switch: 'Netzwerkknoten',
+  switch: 'Netzwerkgerät',
   port: 'Port',
   vlan: 'VLAN',
   room: 'Raum',

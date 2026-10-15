@@ -117,7 +117,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   CONSOLE: 'Serielle Konsole',
   TELEPHONY: 'Telefonie',
 };
-export const TARGET_LABELS = { switch: 'Netzwerkknoten', rackdevice: 'Infrastruktur-/Rack-Gerät', device: 'Endgerät' };
+export const TARGET_LABELS = { switch: 'Netzwerkgerät', rackdevice: 'Infrastruktur-/Rack-Gerät', device: 'Endgerät' };
 export const defaultsFor = (fields: EquipmentField[]): Values =>
   Object.fromEntries(
     fields.filter((f) => !f.archived && f.defaultValue !== undefined).map((f) => [f.key, f.defaultValue]),

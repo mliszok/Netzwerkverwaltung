@@ -3,13 +3,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { errorMessage } from '../../lib/format';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import { useSearchParams } from 'react-router-dom';
 import { QueryState } from '../../components/QueryState';
 import { TypeBuilder } from '../../components/equipment/TypeBuilder';
 import { EquipmentIcon } from '../../components/equipment/EquipmentIcon';
 import { useEquipmentTypes } from '../../components/equipment/queries';
 import { TARGET_LABELS, type EquipmentType } from '../../components/equipment/types';
 export default function EquipmentTypesTab() {
+  const [params] = useSearchParams();
+  const [target, setTarget] = useState<EquipmentType['target'] | ''>(['device', 'switch', 'rackdevice'].includes(params.get('target') ?? '') ? params.get('target') as EquipmentType['target'] : '');
   const q = useEquipmentTypes(),
     [edit, setEdit] = useState<EquipmentType | null | undefined>(),
     [search, setSearch] = useState('');
@@ -28,7 +31,7 @@ export default function EquipmentTypesTab() {
         <Box>
           <Typography variant="h6">Gerätetypen & Vorlagen</Typography>
           <Typography color="text.secondary">
-            Netzwerk, Stromversorgung, KVM, Konsole und weitere Infrastruktur · aktueller Mandant
+            Netzwerkgeräte, Endgeräte und Rackzubehör · aktueller Mandant
           </Typography>
         </Box>
         <Button variant="contained" onClick={() => setEdit(null)}>
@@ -40,11 +43,12 @@ export default function EquipmentTypesTab() {
         Anschlüsse und Zuordnungen.
       </Alert>
       <TextField label="Gerätetypen durchsuchen" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <TextField select label="Erfassungsbereich" value={target} onChange={event => setTarget(event.target.value as EquipmentType['target'] | '')}><MenuItem value="">Alle Bereiche</MenuItem>{Object.entries(TARGET_LABELS).map(([key, label]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}</TextField>
       <QueryState query={q}>
         {(types) => (
           <Stack spacing={1}>
             {types
-              .filter((t) => t.name.toLowerCase().includes(search.toLowerCase()))
+              .filter((t) => (!target || t.target === target) && t.name.toLowerCase().includes(search.toLowerCase()))
               .map((t) => (
                 <Paper key={t.id} variant="outlined" sx={{ p: 2 }}>
                   <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
@@ -70,7 +74,7 @@ export default function EquipmentTypesTab() {
           </Stack>
         )}
       </QueryState>
-      {edit !== undefined && <TypeBuilder value={edit} onClose={() => setEdit(undefined)} />}
+      {edit !== undefined && <TypeBuilder value={edit} initialTarget={target || undefined} onClose={() => setEdit(undefined)} />}
       <ConfirmDialog
         open={!!remove}
         title="Gerätetyp löschen?"

@@ -31,7 +31,7 @@ export interface PortRenameDialogProps {
 }
 
 /**
- * Alle Daten-Ports eines Netzwerkknotens nach einem Namensschema umbenennen
+ * Alle Daten-Ports eines Netzwerkgerätes nach einem Namensschema umbenennen
  * (WAN-Ports der SD-RED bleiben unverändert). Vorlagen + freies Muster mit {n},
  * Startnummer, Vorschau der ersten Namen; 409 (doppelte Namen) wird inline gezeigt.
  */
@@ -102,7 +102,7 @@ export function PortRenameDialog({ open, onClose, sw }: PortRenameDialogProps) {
       return;
     }
     if (dataPorts.length === 0) {
-      setError('Dieser Netzwerkknoten hat keine Daten-Ports.');
+      setError('Dieser Netzwerkgeräte hat keine Daten-Ports.');
       return;
     }
     try {

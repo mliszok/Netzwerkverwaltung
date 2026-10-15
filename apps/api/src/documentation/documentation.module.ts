@@ -74,6 +74,7 @@ export class DocumentationService {
           switches: { orderBy: { hostname: 'asc' }, select: cabinetSwitchSelect },
           patchPanels: { orderBy: { id: 'asc' } },
           rackDevices: { orderBy: { id: 'asc' } },
+          deviceMounts: { where: { deviceId: { not: null } }, include: { device: true, type: true } },
           room: { include: { floor: { include: { building: { include: { site: true } } } } } },
         },
       });
@@ -91,6 +92,7 @@ export class DocumentationService {
           ...rack.switches.map((s) => ({ name: s.hostname, kind: 'Netzwerkknoten', rackPosition: s.rackPosition, rackUnits: s.rackUnits })),
           ...rack.patchPanels.map(p => ({ ...p, kind: 'Patchfeld' })),
           ...rack.rackDevices.map(d => ({ ...d, kind: 'Rack-Gerät' })),
+          ...(rack.deviceMounts ?? []).filter(m => m.device).map(m => ({ name: m.device!.name, kind: m.type.name, rackPosition: m.rackPosition, rackUnits: m.rackUnits })),
         ]
           .sort((a, b) => (b.rackPosition ?? -1) - (a.rackPosition ?? -1))
           .map(

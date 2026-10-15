@@ -1,3 +1,5 @@
+import { syncEndpointGroups } from './endpoint-groups';
+import { isDeepStrictEqual } from 'node:util';
 import {
   BadRequestException,
   Body,
@@ -15,7 +17,7 @@ import {
   Res,
   Query,
 } from '@nestjs/common';
-import { DeviceStatus, DeviceType, NodeKind, PortMedium, PortMode, PortStatus, Prisma, Role } from '@prisma/client';
+import { DeviceStatus, NodeKind, PortMedium, PortMode, PortStatus, Prisma, Role } from '@prisma/client';
 import {
   IsArray,
   IsBoolean,
@@ -55,6 +57,7 @@ import {
   type Values,
 } from './validation';
 import { connectionError, endpointErrors } from './endpoints';
+import { DEVICE_TYPE_KEYS, deviceTypeForKey, writeDeviceProfile } from './device-profiles';
 import { equipmentTransactionError } from './transaction-conflict';
 
 class TypeDto {
@@ -75,6 +78,15 @@ class EquipmentDto {
   @IsOptional() @IsInt() rackPosition?: number | null;
   @IsOptional() @IsDateString() expectedUpdatedAt?: string;
   @IsOptional() @IsDateString() expectedObjectUpdatedAt?: string;
+}
+class PlacementDto {
+  @IsOptional() @IsInt() rackId?: number | null;
+  @IsOptional() @IsInt() roomId?: number | null;
+  @IsOptional() @IsInt() rackPosition?: number | null;
+  @IsInt() rackUnits!: number;
+  @IsString() @IsIn(['HE-belegend', 'Seitlich / 0U', 'Wandmontage', 'Freistehend', 'Virtuell']) mountMode!: string;
+  @IsDateString() expectedUpdatedAt!: string;
+  @IsDateString() expectedObjectUpdatedAt!: string;
 }
 class EndpointDto {
   @IsString() @MaxLength(100) name!: string;
@@ -102,9 +114,12 @@ const connectionAuditIds = ({ result }: AuditIdContext) =>
 const roomInclude = { floor: { include: { building: { include: { site: true } } } } } as const;
 const includes = {
   type: true,
-  switch: { include: { rack: { include: { room: { include: roomInclude } } } } },
+  switch: {
+    include: { rack: { include: { room: { include: roomInclude } } }, ports: { select: { medium: true, name: true } } },
+  },
   rackDevice: { include: { rack: { include: { room: { include: roomInclude } } }, category: true } },
   device: { include: { room: { include: roomInclude } } },
+  rack: { include: { room: { include: roomInclude } } },
   room: { include: { floor: { include: { building: { include: { site: true } } } } } },
 } satisfies Prisma.EquipmentProfileInclude;
 type Profile = Prisma.EquipmentProfileGetPayload<{ include: typeof includes }>;
@@ -131,6 +146,7 @@ export class EquipmentService {
         fields: json(p.fields),
         capabilities: json(p.capabilities),
         builtin: true,
+        archived: ['rack-server', 'rack-storage'].includes(p.key),
       })),
       skipDuplicates: true,
     });
@@ -169,15 +185,7 @@ export class EquipmentService {
       })),
       ...devices.map((d) => ({
         tenantId,
-        typeId: typeId(
-          d.type === 'ACCESS_POINT'
-            ? 'access-point'
-            : d.type === 'SERVER'
-              ? 'server'
-              : d.type === 'NAS'
-                ? 'storage'
-                : 'other',
-        ),
+        typeId: typeId(DEVICE_TYPE_KEYS[d.type]),
         deviceId: d.id,
         roomId: d.roomId,
         values: { mountMode: 'Freistehend' },
@@ -194,6 +202,7 @@ export class EquipmentService {
         icon: 'equipment',
         color: '#607d8b',
         builtin: true,
+        archived: true,
         fields: json(EQUIPMENT_PRESETS.find((p) => p.key === 'other')!.fields),
         capabilities: json(EMPTY_CAPABILITIES),
       },
@@ -202,6 +211,30 @@ export class EquipmentService {
     for (const row of data)
       if (row.deviceId && types.find((t) => t.id === row.typeId)?.target !== 'device') row.typeId = legacyDeviceType.id;
     if (data.length) await this.db.equipmentProfile.createMany({ data, skipDuplicates: true });
+    // Den bisherigen Sammeltyp nur dort präzisieren, wo der feste Standardtyp bekannt ist.
+    if (!legacyDeviceType.archived)
+      await this.db.equipmentTypeDefinition.updateMany({
+        where: { id: legacyDeviceType.id, archived: false },
+        data: { archived: true },
+      });
+    if (
+      legacyDeviceType.name === 'Endgerät' &&
+      isDeepStrictEqual(
+        legacyDeviceType.fields,
+        JSON.parse(JSON.stringify(EQUIPMENT_PRESETS.find((preset) => preset.key === 'other')!.fields)),
+      )
+    ) {
+      const legacy = await this.db.equipmentProfile.findMany({
+        where: { tenantId, typeId: legacyDeviceType.id, deviceId: { not: null } },
+        select: { id: true, device: { select: { type: true } } },
+      });
+      for (const entry of legacy)
+        if (entry.device)
+          await this.db.equipmentProfile.updateMany({
+            where: { id: entry.id, typeId: legacyDeviceType.id },
+            data: { typeId: typeId(DEVICE_TYPE_KEYS[entry.device.type]) },
+          });
+    }
   }
   async types() {
     await this.initialize();
@@ -307,8 +340,18 @@ export class EquipmentService {
       ...common,
       name: p.switch ? p.switch.displayName || p.switch.hostname : (p.rackDevice?.name ?? p.device!.name),
       managementIp: p.switch?.managementIp ?? p.rackDevice?.managementIp ?? p.device?.ipAddress ?? '',
-      rackUnits: p.switch?.rackUnits ?? p.rackDevice?.rackUnits ?? stored.rackUnits ?? 1,
+      rackUnits:
+        p.switch?.rackUnits ?? p.rackDevice?.rackUnits ?? (p.device ? p.rackUnits : undefined) ?? stored.rackUnits ?? 1,
       portCount: p.switch?.portCount ?? 0,
+      ...(p.switch
+        ? {
+            sfpPortCount: p.switch.ports.filter(
+              (port) => port.medium === 'SFP' && !(p.switch!.kind === 'SD_RED' && port.name.startsWith('WAN')),
+            ).length,
+            wanPortCount:
+              p.switch.kind === 'SD_RED' ? p.switch.ports.filter((port) => port.name.startsWith('WAN')).length : 0,
+          }
+        : {}),
       description: p.switch?.description ?? p.rackDevice?.description ?? stored.description ?? '',
     };
     const kind = p.switch ? 'switch' : p.rackDevice ? 'rackdevice' : 'device';
@@ -342,8 +385,8 @@ export class EquipmentService {
       objectId: object.id,
       objectUpdatedAt: object.updatedAt,
       name: String(values.name),
-      rackId: p.switch?.rackId ?? p.rackDevice?.rackId ?? null,
-      rackPosition: p.switch?.rackPosition ?? p.rackDevice?.rackPosition ?? null,
+      rackId: p.switch?.rackId ?? p.rackDevice?.rackId ?? p.rackId ?? null,
+      rackPosition: p.switch?.rackPosition ?? p.rackDevice?.rackPosition ?? p.rackPosition ?? null,
       objectUrl:
         kind === 'switch'
           ? `/switches/${object.id}`
@@ -436,8 +479,17 @@ export class EquipmentService {
       const fields = type.fields as unknown as EquipmentField[];
       const before = previous ? this.view(previous).values : {};
       const values = { ...defaultsFor(fields), ...before, ...dto.values };
-      const errors = valueErrors(fields, values, before);
+      const errors = valueErrors(fields, values, before, true, '', !previous || previous.typeId !== type.id);
       if (errors.length) throw new BadRequestException(errors.join(' '));
+      if (
+        previous?.switchId &&
+        ['sfpPortCount', 'wanPortCount'].some(
+          (key) => dto.values[key] !== undefined && Number(dto.values[key]) !== Number(before[key]),
+        )
+      )
+        throw new BadRequestException(
+          'Bestehende Portmedien und WAN-Ports am Netzwerkgerät bearbeiten. Die Anzahl hier gilt für die Neuanlage.',
+        );
       if (
         String(values.name ?? '').trim().length > 100 ||
         String(values.hostname ?? '').length > 100 ||
@@ -492,7 +544,7 @@ export class EquipmentService {
         throw new BadRequestException('Rack und Raum passen nicht zusammen.');
       if (roomId && !(await tx.room.findFirst({ where: { id: roomId, tenantId: this.tid } })))
         throw new BadRequestException('Raum nicht verfügbar.');
-      const mode = String(values.mountMode ?? 'HE-belegend');
+      const mode = String(values.mountMode ?? (rack ? 'HE-belegend' : 'Freistehend'));
       const rackUnits = mode === 'HE-belegend' ? Number(values.rackUnits ?? 1) : 0;
       const position = rack && mode === 'HE-belegend' ? (dto.rackPosition ?? null) : null;
       if (
@@ -505,14 +557,16 @@ export class EquipmentService {
         throw new BadRequestException('Ungültige Rackbelegung.');
       if (mode === 'Virtuell' && (rackId || dto.rackPosition))
         throw new BadRequestException('Virtuelle Geräte belegen keinen Rackeinbau.');
-      if (kind === 'device' && (rackId || position))
-        throw new BadRequestException(
-          'Endgeräte werden ihrem Raum zugeordnet; Rackeinbau über Infrastruktur-/Rack-Gerät erfassen.',
-        );
+      if (rackId && !['HE-belegend', 'Seitlich / 0U'].includes(mode))
+        throw new BadRequestException('Diese Aufstellung ist keinem Rack zugeordnet.');
+      values.mountMode = mode;
+      values.rackUnits = rackUnits;
+      if (mode === 'Virtuell' && (previous?.device?.portId || previous?.device?.outletId))
+        throw new ConflictException('Physische Anschlüsse zuerst trennen, bevor das Gerät virtuell aufgestellt wird.');
       if (rack && position)
         await assertRackPositionFree(tx, rack.id, {
-          type: kind === 'switch' ? 'switch' : 'rackdevice',
-          id: converting ? 0 : (previous?.switchId ?? previous?.rackDeviceId ?? 0),
+          type: kind === 'switch' ? 'switch' : kind === 'device' ? 'device' : 'rackdevice',
+          id: converting ? 0 : (previous?.switchId ?? previous?.rackDeviceId ?? previous?.deviceId ?? 0),
           name: String(values.name),
           position,
           units: rackUnits,
@@ -571,6 +625,26 @@ export class EquipmentService {
             });
         switchId = node.id;
         await this.adjustPorts(tx, node.id, count, pattern, previous?.switch?.kind ?? node.kind);
+        if (!previous) {
+          const sfp = Number(values.sfpPortCount ?? 0);
+          if (!Number.isInteger(sfp) || sfp < 0 || sfp > count)
+            throw new BadRequestException('SFP-Portanzahl muss zwischen 0 und der Gesamtzahl liegen.');
+          const ordered = await tx.port.findMany({ where: { switchId: node.id }, orderBy: { id: 'asc' } });
+          if (sfp)
+            await tx.port.updateMany({
+              where: { id: { in: ordered.slice(-sfp).map((p) => p.id) } },
+              data: { medium: PortMedium.SFP },
+            });
+          if (node.kind === NodeKind.SD_RED) {
+            const wan = Number(values.wanPortCount ?? 1);
+            if (!Number.isInteger(wan) || wan < 0 || wan > 16)
+              throw new BadRequestException('Ungültige WAN-Portanzahl.');
+            if (wan)
+              await tx.port.createMany({
+                data: Array.from({ length: wan }, (_, i) => ({ switchId: node.id, name: `WAN${i + 1}` })),
+              });
+          }
+        }
       } else if (kind === 'rackdevice') {
         let category = await tx.rackDeviceCategory.findFirst({ where: { tenantId: this.tid, name: type.name } });
         if (!category)
@@ -607,6 +681,7 @@ export class EquipmentService {
         const data = {
           ...common,
           macAddress: text('macAddress'),
+          type: deviceTypeForKey(type.key),
           name: String(values.name).trim(),
           ipAddress: text('managementIp'),
           roomId,
@@ -620,19 +695,19 @@ export class EquipmentService {
               data: {
                 ...data,
                 tenantId: this.tid,
-                type:
-                  type.key === 'access-point'
-                    ? DeviceType.ACCESS_POINT
-                    : type.key === 'server'
-                      ? DeviceType.SERVER
-                      : type.key === 'storage'
-                        ? DeviceType.NAS
-                        : DeviceType.OTHER,
+                type: deviceTypeForKey(type.key),
               },
             });
         deviceId = obj.id;
       }
-      const data = { typeId: type.id, values: json(values), roomId };
+      const data = {
+        typeId: type.id,
+        values: json(values),
+        roomId,
+        rackId: kind === 'device' ? rackId : null,
+        rackPosition: kind === 'device' ? position : null,
+        rackUnits: kind === 'device' ? rackUnits : 1,
+      };
       const profile = previous
         ? await tx.equipmentProfile.update({
             where: { id: previous.id },
@@ -646,7 +721,7 @@ export class EquipmentService {
           })
         : await tx.equipmentProfile.create({ data: { ...data, tenantId: this.tid, switchId, rackDeviceId, deviceId } });
       if (switchId) await this.syncNetworkEndpoints(tx, profile.id, switchId);
-      await this.syncEndpointGroups(tx, profile.id, fields, values);
+      await syncEndpointGroups(tx, this.tid, profile.id, fields, values);
       if (converting && previous) {
         const from = this.view(previous);
         const toId = switchId ?? rackDeviceId ?? deviceId!;
@@ -675,6 +750,69 @@ export class EquipmentService {
       return profile.id;
     });
     return this.detail(result);
+  }
+  async place(id: number, dto: PlacementDto) {
+    await this.transaction(async (tx) => {
+      const before = await this.own(id, tx);
+      const object = before.switch ?? before.rackDevice ?? before.device!;
+      if (
+        before.updatedAt.toISOString() !== dto.expectedUpdatedAt ||
+        object.updatedAt.toISOString() !== dto.expectedObjectUpdatedAt
+      )
+        throw new ConflictException('Das Gerät wurde inzwischen geändert. Bitte neu laden.');
+      const mount = (before.type.fields as unknown as EquipmentField[]).find(
+        (field) => field.key === 'mountMode' && !field.archived,
+      );
+      if (mount?.options && !mount.options.includes(dto.mountMode))
+        throw new BadRequestException('Diese Aufstellung ist für den Gerätetyp nicht vorgesehen.');
+      const physical = ['HE-belegend', 'Seitlich / 0U'].includes(dto.mountMode);
+      const rackId = physical ? (dto.rackId ?? null) : null;
+      const rack = rackId ? await tx.rack.findFirst({ where: { id: rackId, tenantId: this.tid } }) : null;
+      if (rackId && !rack) throw new BadRequestException('Rack nicht verfügbar.');
+      const roomId = rack ? rack.roomId : (dto.roomId ?? before.roomId);
+      if (roomId && !(await tx.room.findFirst({ where: { id: roomId, tenantId: this.tid } })))
+        throw new BadRequestException('Raum nicht verfügbar.');
+      const units = dto.mountMode === 'HE-belegend' ? dto.rackUnits : 0;
+      const position = rack && dto.mountMode === 'HE-belegend' ? (dto.rackPosition ?? null) : null;
+      if (!Number.isInteger(units) || units < 0 || units > 100 || (dto.mountMode === 'HE-belegend' && units < 1))
+        throw new BadRequestException('Ungültige Bauhöhe.');
+      const type = before.switchId ? 'switch' : before.rackDeviceId ? 'rackdevice' : 'device';
+      if (rack && position !== null)
+        await assertRackPositionFree(tx, rack.id, {
+          type,
+          id: object.id,
+          name: this.view(before).name,
+          position,
+          units,
+        });
+      if (before.device) {
+        const device = await tx.device.update({ where: { id: before.deviceId! }, data: { roomId } });
+        await writeDeviceProfile(tx, device, {
+          rackId,
+          rackPosition: position,
+          rackUnits: units,
+          mountMode: dto.mountMode,
+          roomId,
+          keepRoom: true,
+        });
+      } else {
+        if (before.switchId)
+          await tx.switch.update({
+            where: { id: before.switchId },
+            data: { rackId, rackPosition: position, rackUnits: units },
+          });
+        else
+          await tx.rackDevice.update({
+            where: { id: before.rackDeviceId! },
+            data: { rackId, rackPosition: position, rackUnits: units },
+          });
+        await tx.equipmentProfile.update({
+          where: { id },
+          data: { roomId, values: json({ ...asValues(before.values), mountMode: dto.mountMode, rackUnits: units }) },
+        });
+      }
+    });
+    return this.detail(id);
   }
   private async adjustPorts(tx: Tx, id: number, count: number, pattern: string, kind: NodeKind) {
     const ports = await tx.port.findMany({
@@ -755,74 +893,7 @@ export class EquipmentService {
         skipDuplicates: true,
       });
   }
-  private async syncEndpointGroups(tx: Tx, profileId: number, fields: EquipmentField[], values: Values) {
-    const groups = [
-      {
-        field: 'powerInputCount',
-        category: 'POWER',
-        connector: String(values.powerInputConnector || 'C14'),
-        direction: 'INPUT',
-        prefix: 'Stromeingang ',
-        role: 'Einspeisung',
-      },
-      {
-        field: 'powerOutputCount',
-        category: 'POWER',
-        connector: String(values.powerOutputConnector || 'C13'),
-        direction: 'OUTPUT',
-        prefix: 'Stromausgang ',
-        role: 'Versorgung',
-      },
-      {
-        field: 'kvmChannels',
-        category: 'KVM',
-        connector: 'Kombiniert',
-        direction: 'OUTPUT',
-        prefix: 'KVM-Kanal ',
-        role: 'Computerkanal',
-      },
-      {
-        field: 'consolePorts',
-        category: 'CONSOLE',
-        connector: 'RJ45 (seriell)',
-        direction: 'OUTPUT',
-        prefix: 'Konsole ',
-        role: 'Serielle Konsole',
-      },
-    ];
-    for (const group of groups) {
-      if (!fields.some((f) => f.key === group.field && !f.archived) || values[group.field] == null) continue;
-      const count = Number(values[group.field]);
-      if (!Number.isInteger(count) || count < 0 || count > 512)
-        throw new BadRequestException('Anschlussanzahl muss zwischen 0 und 512 liegen.');
-      const existing = await tx.equipmentEndpoint.findMany({
-        where: { profileId, sourceField: group.field },
-        include: { connectionsA: true, connectionsB: true },
-      });
-      const removing = existing.filter((e) => (e.sourceIndex ?? 0) > count);
-      if (removing.some((e) => e.connectionsA.length || e.connectionsB.length))
-        throw new ConflictException(
-          'Verbundene Anschlüsse können nicht über die Anzahl entfernt werden. Zuerst trennen.',
-        );
-      if (removing.length) await tx.equipmentEndpoint.deleteMany({ where: { id: { in: removing.map((e) => e.id) } } });
-      const missing: Prisma.EquipmentEndpointCreateManyInput[] = [];
-      for (let i = 1; i <= count; i++)
-        if (!existing.some((e) => e.sourceIndex === i))
-          missing.push({
-            tenantId: this.tid,
-            profileId,
-            sourceField: group.field,
-            sourceIndex: i,
-            name: group.prefix + i,
-            category: group.category,
-            connector: group.connector,
-            direction: group.direction,
-            role: group.role,
-            attributes: {},
-          });
-      if (missing.length) await tx.equipmentEndpoint.createMany({ data: missing });
-    }
-  }
+
   async endpoints(id: number) {
     const p = await this.own(id);
     if (p.switchId) await this.transaction((tx) => this.syncNetworkEndpoints(tx, id, p.switchId!));
@@ -1114,7 +1185,7 @@ class EquipmentTypesController {
   @Get('catalog') catalog() {
     return {
       fields: FIELD_CATALOG,
-      presets: EQUIPMENT_PRESETS,
+      presets: EQUIPMENT_PRESETS.filter((preset) => !['rack-server', 'rack-storage'].includes(preset.key)),
       capabilities: Object.keys(EMPTY_CAPABILITIES),
       connectors: CONNECTORS,
     };
@@ -1158,6 +1229,11 @@ class EquipmentController {
   }
   @Get('object/:kind/:id') object(@Param('kind') kind: string, @Param('id', ParseIntPipe) id: number) {
     return this.svc.forObject(kind, id);
+  }
+  @Roles(Role.ADMIN, Role.TECHNICIAN)
+  @Patch(':id/placement')
+  placement(@Param('id', ParseIntPipe) id: number, @Body() dto: PlacementDto) {
+    return this.svc.place(id, dto);
   }
   @Get(':id') detail(@Param('id', ParseIntPipe) id: number) {
     return this.svc.detail(id);

@@ -53,7 +53,7 @@ export function SearchPage() {
     <Box>
       <PageHeader
         title="Suche"
-        subtitle="Netzwerkknoten, Ports, VLANs, Standorte (Gebäude, Etagen, Räume), Racks und Rack-Geräte, Datendosen, Patchfelder, Geräte, Subnetze, IP-Reservierungen, IP-/MAC-Adressen und Seriennummern"
+        subtitle="Netzwerkgeräte, Ports, VLANs, Standorte (Gebäude, Etagen, Räume), Racks und Rack-Geräte, Datendosen, Patchfelder, Geräte, Subnetze, IP-Reservierungen, IP-/MAC-Adressen und Seriennummern"
       />
       <TableSearch
         value={q}
@@ -61,7 +61,7 @@ export function SearchPage() {
         // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Suchseite, das Suchfeld ist ihr einziger Zweck
         autoFocus
         label="Suchbegriff"
-        placeholder="Netzwerkknoten, Port, VLAN, Raum, Rack, Datendose, Patchfeld, Subnetz, IP, MAC, Seriennummer …"
+        placeholder="Netzwerkgeräte, Port, VLAN, Raum, Rack, Datendose, Patchfeld, Subnetz, IP, MAC, Seriennummer …"
         sx={{ width: '100%', maxWidth: 720, mb: 2 }}
       />
       {query.isFetching && <LinearProgress sx={{ mb: 2, maxWidth: 720 }} aria-label="Suche läuft" />}

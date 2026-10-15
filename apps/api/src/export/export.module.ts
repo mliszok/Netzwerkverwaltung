@@ -251,6 +251,7 @@ class ExportController {
   }
   @Get('inventory') async inventory(@Res() res: Response, @Query('kind') kind: string, @Query('ids') ids?: string, @Query('siteId') siteId?: string, @Query('format') format?: string) {
     const report = await this.svc.inventory(kind, ids, siteId);
+    if (format === 'pdf') report.columns = report.columns.filter(column => !['typeKey', 'equipmentValues'].includes(column.key));
     await this.send(res, report, this.parseFormat(format), 'inventar');
   }
 

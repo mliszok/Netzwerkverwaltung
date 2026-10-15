@@ -146,6 +146,7 @@ export function valueErrors(
   previous: Values = {},
   requireAll = true,
   prefix = '',
+  forceRequired = false,
 ): string[] {
   const errors: string[] = [];
   for (const key of Object.keys(values))
@@ -159,13 +160,13 @@ export function valueErrors(
         errors.push(`${path}: archiviertes Feld kann nicht geändert werden.`);
       continue;
     }
-    const empty = value === undefined || value === null || value === '';
+    const empty = value === undefined || value === null || (typeof value === 'string' && !value.trim());
     if (empty) {
       if (
         requireAll &&
         fieldVisible(f, values) &&
         f.required &&
-        (f.key === 'name' || previous[f.key] !== undefined || !Object.keys(previous).length)
+        (forceRequired || f.key === 'name' || previous[f.key] !== undefined || !Object.keys(previous).length)
       )
         errors.push(`${path}: erforderlich.`);
       continue;
@@ -204,6 +205,7 @@ export function valueErrors(
                 : {},
               requireAll,
               `${path}[${i + 1}].`,
+              forceRequired,
             ),
           );
     } else if (f.kind === 'measurement') {

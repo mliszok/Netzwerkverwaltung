@@ -62,7 +62,7 @@ function panelPortCurrent(it: PatchPlanItem): string {
   const pp = it.patchPanelPort;
   if (!pp) return '';
   const sp = pp.switchPort;
-  if (sp) return `aktuell: ${sp.switch?.hostname ?? 'Netzwerkknoten'} ${sp.name}`;
+  if (sp) return `aktuell: ${sp.switch?.hostname ?? 'Netzwerkgeräte'} ${sp.name}`;
   return 'aktuell: frei';
 }
 
