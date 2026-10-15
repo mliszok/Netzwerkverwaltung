@@ -244,3 +244,48 @@ geeigneten kompatiblen Upstream-Fix ist der Lockfile-Stand erneut zu prüfen.
 Build, Lint sowie Unit- und API-Integrationstests wurden nach den kompatiblen
 Abhängigkeitskorrekturen ausgeführt. Der produktive Audit bleibt in der CI
 sichtbar und nicht blockierend; die genannten Meldungen bleiben offen.
+
+## Nachtrag 2026-10-15: Prisma-Unterabhängigkeiten korrigiert
+
+Die vier hohen produktiven Meldungen werden durch zwei temporäre Overrides
+im Root-`package.json` behoben; Prisma, Client und PostgreSQL-Adapter bleiben
+auf 7.10.0. `npm audit fix --force` wird nicht verwendet, weil der angebotene
+Wechsel auf Prisma 6 nicht zur bestehenden Prisma-7-Konfiguration passt.
+
+| Unterabhängigkeit | Vorher | Korrigierter Stand | Meldung |
+|---|---|---|---|
+| `deepmerge-ts` über `@prisma/config` | 7.1.5 | 8.0.2 | [Rekursive Objektgraphen](https://github.com/advisories/GHSA-ggr8-5vv4-36mx) |
+| `mysql2` über `prisma` | 3.15.3 | 3.24.6 | [Auth-Downgrade](https://github.com/advisories/GHSA-3f6p-5ww8-9rcr), [Dekompressionsbombe](https://github.com/advisories/GHSA-rgwj-5xj2-c3m3) |
+
+Die Overrides betreffen ausschließlich diese beiden Paketnamen, die im
+aktuellen Baum nur zur Prisma-CLI gehören. Die gewählten Versionen und ihre
+Integritätswerte stehen im Lockfile. Beim nächsten Prisma-Update prüfen,
+ob die Overrides entfallen können; sie sollen keine dauerhafte Abweichung
+von den Upstream-Abhängigkeiten werden.
+
+`deepmerge-ts` 8 verändert unter anderem das Zusammenführen von Map-Werten
+und das Verhalten von `deepmergeInto`. Prisma verwendet hier `deepmerge`
+zum Laden der eigenen Konfiguration mit gewöhnlichen Objekten; die
+Anwendung verwendet keine eigenen Aufrufe dieser Bibliothek. Deshalb
+gehören das tatsächliche Laden von `prisma.config.ts`, Client-Generierung
+und Migrationen ausdrücklich zur Kompatibilitätsprüfung.
+
+Geprüft am 2026-10-15:
+
+- Frische Installation mit `npm ci --ignore-scripts` in einer separaten
+  Kopie der Workspace-Manifeste und des Lockfiles; beide korrigierten
+  Versionen werden auch aus dem Prisma-Kontext aufgelöst.
+- `npm audit --omit=dev --audit-level=high`: **0 Schwachstellen**, Exit 0,
+  sowohl im Projekt als auch nach der frischen Installation.
+- Vollständiger Audit: **20 moderate, 0 hohe, 0 kritische Befunde**; die
+  verbleibenden Entwicklungs-/Testwerkzeuge bleiben im Backlog.
+- Prisma-Konfiguration laden, Schema validieren und Client generieren:
+  erfolgreich; 45 Migrationen auf einer isolierten PostgreSQL-Datenbank
+  angewendet, anschließend kein Schema-Drift.
+- 228 Unit-Tests sowie Produktions-Build von API und Web erfolgreich.
+
+Die bestehenden npm-11-Workspace-Lockfiles wurden beim bloßen Hinzufügen
+der Overrides nicht zuverlässig neu aufgelöst. Deshalb stammen die neuen
+Paketmetadaten aus einer separaten Prisma-Auflösung mit Overrides; die
+anschließende frische Workspace-Installation prüft die Reproduzierbarkeit.
+Der bestehende CI-Audit wird weder ausgeblendet noch abgeschwächt.

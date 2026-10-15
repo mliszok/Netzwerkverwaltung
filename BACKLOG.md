@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-14 (Projektversion 1.65.0)
+Stand: 2026-10-15 (Projektversion 1.66.0)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -34,20 +34,20 @@ Offen:
 
 ### Verbleibende Dependency-Findings beobachten
 
-Die Prüfung vom 2026-10-14 meldet bei `npm audit --omit=dev` vier hohe
-Paketbefunde, bei `npm audit` insgesamt vier hohe und 20 moderate Befunde;
-kritische Meldungen gibt es im npm-Bericht nicht. Die hohen Meldungen betreffen
-die Prisma-CLI-Kette (`mysql2`, `deepmerge-ts`, `@prisma/config`, `prisma`),
-die moderaten Meldungen Entwicklungs- und Testwerkzeuge über `sprintf-js`.
+Die Prisma-CLI-Kette wird seit 2026-10-15 durch gezielte Overrides für
+`deepmerge-ts` 8.0.2 und `mysql2` 3.24.6 abgesichert. Prisma bleibt auf 7.10.0.
+Die zuvor vier hohen produktiven Paketbefunde sind damit behoben. Offen
+bleiben 20 moderate Meldungen für Entwicklungs- und Testwerkzeuge über
+`sprintf-js`.
 Begründung und betroffene Einsatzwege stehen in
 [`docs/DEPENDENCY-AUDIT.md`](docs/DEPENDENCY-AUDIT.md).
 
 Offen:
 
-- Auf kompatible Upstream-Fixes für die Prisma-CLI-Kette und die
-  Entwicklungs-/Testwerkzeuge warten. PostgreSQL statt MySQL und die eigene
-  Prisma-Konfiguration begrenzen die betroffenen Einsatzwege, beseitigen die
-  Befunde aber nicht.
+- Die temporären Overrides entfernen, sobald Prisma selbst korrigierte
+  Versionen der beiden Pakete mitbringt; danach Audit, Konfigurationsladen
+  und Migrationen erneut prüfen.
+- Auf kompatible Upstream-Fixes für die Entwicklungs-/Testwerkzeuge warten.
 - Audit-Bericht und dokumentierte Ausnahmen nach jedem Paketupdate abgleichen.
   Kein `npm audit fix --force`: aktuell angebotene Lösungen enthalten
   inkompatible Downgrades auf Prisma 6, Jest 25 bzw. ts-jest 27.
