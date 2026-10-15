@@ -347,3 +347,78 @@ muss der tatsächliche Name des PostgreSQL-Volumes ermittelt und unverändert
 
 Weitere Hinweise zu Architektur, Funktionsumfang und API findest du in der
 [README](README.md).
+
+## Sitzungen und Kontoschutz (ab 1.68)
+
+Unter **Einstellungen → Mein Konto** werden die Anmeldesitzungen des eigenen
+Kontos über alle Mandanten angezeigt. Eine Sitzung, alle anderen Sitzungen oder
+alle Sitzungen lassen sich beenden. Mehrere Tabs einer Anmeldung gehören zusammen.
+Nach einem Widerruf werden Access- und Refresh-Tokens bei der nächsten Anfrage
+abgewiesen. Bereits laufende Anfragen können nicht zurückgeholt werden. Andere
+Tabs prüfen nach einer Benachrichtigung, spätestens bei ihrer nächsten
+Serveranfrage bzw. der regelmäßigen Prüfung. Bei Netz-/Serverfehlern wird eine
+Sitzung nicht als widerrufen behandelt.
+
+Standardwerte:
+
+| Einstellung | Standard | Bedeutung |
+| --- | --- | --- |
+| `JWT_ACCESS_TTL` | `15m` | Kurzlebiger Zugriffstoken |
+| `JWT_REFRESH_TTL` | `7d` | Rotierender Refresh-Token |
+| `AUTH_SESSION_MAX_DAYS` | `30` | Absolute Grenze einer neuen Sitzung, 1–365 Tage |
+| `AUTH_SECURITY_RETENTION_DAYS` | `30` | Automatische Löschung älterer Sicherheitsereignisse, 1–365 Tage |
+| `TRUST_PROXY_HOPS` | `1` | Vertrauenswürdige Proxy-Hops vor der API, 0–5 |
+
+Es gibt keinen zusätzlichen kurzen Inaktivitäts-Timeout. Bei neuen Sitzungen
+gilt die absolute Grenze auch bei regelmäßiger Verlängerung. Vor dem Ablauf
+erscheint ein Hinweis. Bestehende Sitzungen bekommen bei der Migration mindestens
+sieben Tage Übergangszeit; fehlende alte Browserangaben werden als unbekannt
+angezeigt. „Zuletzt verwendet“ bezeichnet eine ungefähre Servernutzung und kann
+auch durch Hintergrundabfragen entstehen. IP und Browserangaben sind keine
+sichere Geräteidentifikation. SSO-Abmeldung beendet die lokale Anwendungssitzung,
+nicht die zentrale Sitzung beim Identitätsanbieter.
+
+Nach fünf Fehlversuchen in einem 15-Minuten-Fenster gilt eine Pause von 30 Sekunden,
+nach dem sechsten eine Minute, nach dem siebten zwei Minuten, ab dem achten fünf
+Minuten. Während einer Pause verändern weitere Versuche weder Zähler noch
+Ablaufzeit. Falsche MFA-Codes zählen mit, die Aufforderung zur MFA-Eingabe nicht.
+Erst eine vollständige erfolgreiche Passwort-/MFA-Anmeldung setzt den Zähler
+zurück. SSO-Passwortfehler behandelt der Identitätsanbieter. Bestehende Sitzungen
+bleiben durch Fehlversuche erhalten. Das zusätzliche IP-Limit bleibt aktiv.
+
+Administratoren finden unter **Einstellungen → Benutzer → Sitzungen/Kontoschutz**
+die Anmeldepause und können sie zurücksetzen oder Sitzungen beenden. Weitreichende
+Aktionen verlangen eine Identitätsbestätigung, die höchstens fünf Minuten alt
+ist. Für SSO wird eine neue Anmeldung mit `prompt=login`/`max_age=0` verlangt;
+der Anbieter muss eine aktuelle `auth_time` und gegebenenfalls den konfigurierten
+MFA-Nachweis liefern. Nach der Rückkehr die gewünschte Aktion erneut auswählen.
+Bei verknüpften SSO-Konten wird die SSO-Bestätigung auch alternativ zur
+Passworteingabe angeboten, damit ältere Sitzungen ohne Verfahrensmetadaten
+weiter verwaltet werden können.
+
+**Wiederherstellung für das einzige Administratorkonto:** Bei einer Anmeldepause
+kann ein bereits autorisierter NAS-/Docker-Administrator in der Container-Konsole
+folgendes ausführen (Containername und E-Mail anpassen):
+
+```sh
+docker exec nv-api node dist/src/maintenance/unlock-account.js admin@example.com --confirm
+```
+
+Dies setzt ausschließlich die Anmeldepause eines Administratorkontos zurück und
+protokolliert die Aktion. Passwort und MFA bleiben erforderlich. Es existiert
+kein öffentlicher Entsperr-Endpunkt. Nicht mit einem Passwort- oder MFA-Reset
+verwechseln.
+
+Bei der normalen Compose-Installation ist die API nur im internen Docker-Netz
+erreichbar; davor steht nginx. `TRUST_PROXY_HOPS=1` passt dazu. Zusätzliche
+NAS-/Reverse-Proxys nur mitzählen, wenn alle betreffenden Pfade tatsächlich über
+diese vertrauenswürdige Kette laufen und Weiterleitungsheader korrekt gesetzt
+werden. Die API nicht daneben direkt veröffentlichen. HTTPS bleibt eine separate
+Konfigurationsentscheidung.
+
+Sicherheitsereignisse enthalten Zeit, Ereignisart, gegebenenfalls Konto/auslösende
+Benutzer-ID und Client-IP. Unbekannte Anmeldeadressen werden für die Begrenzung
+nur als HMAC gespeichert; veraltete Zähler werden automatisch bereinigt. Keine
+Passwörter, MFA-Codes oder Tokens werden protokolliert. Eigene Sitzungsmetadaten
+und Sicherheitsereignisse sind im Personendatenexport enthalten; Anonymisierung
+entfernt diese Kontodaten und den Personenbezug als auslösender Benutzer.

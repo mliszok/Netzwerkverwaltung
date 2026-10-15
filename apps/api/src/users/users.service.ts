@@ -117,8 +117,7 @@ export class UsersService {
     if (dto.defaultTenantId !== undefined) data.defaultTenantId = dto.defaultTenantId;
     // Sicherheitskritische Aenderungen (Passwort/Rolle/E-Mail) machen bestehende
     // Sitzungen ungültig: Legacy-Hash löschen und Sitzungsrevision erhöhen ->
-    // erzwingt einen neuen Login. Der bereits ausgegebene Access-Token läuft regulär nach
-    // JWT_ACCESS_TTL (Default 15min) ab. Greift fuer Admin- wie Selbst-Update
+    // erzwingt einen neuen Login, auch mit schon ausgestellten Access-Tokens. Greift fuer Admin- wie Selbst-Update
     // (beide laufen ueber diese Methode).
     const securityChange =
       !!dto.password ||
@@ -200,7 +199,7 @@ export class UsersService {
       },
     });
     if (!user) throw new NotFoundException('Benutzer nicht gefunden');
-    const [auditLogs, patchPlans] = await Promise.all([
+    const [auditLogs, patchPlans, sessions, securityEvents] = await Promise.all([
       this.prisma.auditLog.findMany({
         where: { userId: id },
         orderBy: { createdAt: 'desc' },
@@ -220,6 +219,8 @@ export class UsersService {
         orderBy: { createdAt: 'desc' },
         select: { id: true, title: true, status: true, tenantId: true, createdAt: true, updatedAt: true },
       }),
+      this.prisma.authSession.findMany({ where: { userId: id }, select: { createdAt: true, lastSeenAt: true, expiresAt: true, absoluteExpiresAt: true, userAgent: true, ipAddress: true, loginMethod: true } }),
+      this.prisma.securityEvent.findMany({ where: { userId: id }, select: { kind: true, createdAt: true, ipAddress: true, actorUserId: true }, orderBy: { createdAt: 'desc' } }),
     ]);
     return {
       generatedAt: new Date().toISOString(),
@@ -229,6 +230,7 @@ export class UsersService {
         'Session-Token sind bewusst nicht enthalten.',
       account: shape(user),
       activity: { auditLogCount: auditLogs.length, patchPlanCount: patchPlans.length, auditLogs, patchPlans },
+      security: { sessions, events: securityEvents },
     };
   }
 
@@ -254,6 +256,10 @@ export class UsersService {
     // Niemandem bekanntes Zufallspasswort -> Login dauerhaft unmöglich.
     const passwordHash = await bcrypt.hash(randomUUID(), 10);
     await this.prisma.$transaction([
+      this.prisma.authSession.deleteMany({ where: { userId: id } }),
+      this.prisma.loginProtection.deleteMany({ where: { key: `user:${id}` } }),
+      this.prisma.securityEvent.deleteMany({ where: { userId: id } }),
+      this.prisma.securityEvent.updateMany({ where: { actorUserId: id }, data: { actorUserId: null } }),
       this.prisma.userTenant.deleteMany({ where: { userId: id } }),
       this.prisma.user.update({
         where: { id },

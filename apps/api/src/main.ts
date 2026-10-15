@@ -48,7 +48,7 @@ async function bootstrap() {
   // Hinter dem nginx-Reverse-Proxy steht die echte Client-IP in
   // X-Forwarded-For; ohne trust proxy wuerde das Rate-Limit alle Nutzer als
   // eine IP zaehlen.
-  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  app.getHttpAdapter().getInstance().set('trust proxy', Number(process.env.TRUST_PROXY_HOPS?.trim() || '1'));
 
   app.setGlobalPrefix('api');
   app.useGlobalPipes(

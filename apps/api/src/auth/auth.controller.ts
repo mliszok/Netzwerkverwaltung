@@ -8,6 +8,7 @@ import { MfaService } from './mfa.service';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
+import { loginContext } from './account-security.service';
 
 const REFRESH_COOKIE = 'nv_refresh';
 const REFRESH_COOKIE_PATH = '/api/auth';
@@ -50,7 +51,7 @@ export class AuthController {
   }
 
   private setRefreshCookie(req: Request, res: Response, refreshToken: string): void {
-    res.cookie(REFRESH_COOKIE, refreshToken, this.cookieOptions(req));
+    res.cookie(REFRESH_COOKIE, refreshToken, { ...this.cookieOptions(req), maxAge: this.auth.refreshMaxAge(refreshToken) });
   }
 
   private clearRefreshCookie(req: Request, res: Response): void {
@@ -100,7 +101,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Post('login')
   login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.respondWithSession(this.auth.login(dto), req, res);
+    return this.respondWithSession(this.auth.login(dto, loginContext(req)), req, res);
   }
 
   // Ob noch nie ein Login stattfand – steuert die Demo-Hinweise auf der Login-Seite.
@@ -114,7 +115,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Post('refresh')
   refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.respondWithSession(this.auth.refresh(this.refreshToken(req)), req, res);
+    return this.respondWithSession(this.auth.refresh(this.refreshToken(req), loginContext(req)), req, res);
   }
 
   @HttpCode(HttpStatus.OK)
@@ -128,7 +129,15 @@ export class AuthController {
   @Throttle({ default: { ttl: 60_000, limit: 5 } })
   @Post('mfa/setup') mfaSetup(@CurrentUser() user: JwtUser, @Body() dto: MfaPasswordDto) { return this.mfa.setup(user.id, dto.password); }
   @Throttle({ default: { ttl: 60_000, limit: 5 } })
-  @Post('mfa/confirm') mfaConfirm(@CurrentUser() user: JwtUser, @Body() dto: MfaCodeDto) { return this.mfa.confirm(user.id, dto.otpCode); }
+  @Post('mfa/confirm') async mfaConfirm(@CurrentUser() user: JwtUser, @Body() dto: MfaCodeDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const { authVersion, ...result } = await this.mfa.confirm(user.id, dto.otpCode);
+    const session = await this.respondWithSession(this.auth.afterMfaChange(user.id, authVersion, loginContext(req), true), req, res);
+    return { ...session, ...result };
+  }
   @Throttle({ default: { ttl: 60_000, limit: 5 } })
-  @Post('mfa/disable') mfaDisable(@CurrentUser() user: JwtUser, @Body() dto: MfaPasswordDto) { return this.mfa.disable(user.id, dto.password, dto.otpCode ?? ''); }
+  @Post('mfa/disable') async mfaDisable(@CurrentUser() user: JwtUser, @Body() dto: MfaPasswordDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const { authVersion, ...result } = await this.mfa.disable(user.id, dto.password, dto.otpCode ?? '');
+    const session = await this.respondWithSession(this.auth.afterMfaChange(user.id, authVersion, loginContext(req), false), req, res);
+    return { ...session, ...result };
+  }
 }

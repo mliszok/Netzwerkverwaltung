@@ -517,6 +517,7 @@ export function DeviceEditorDialog({
   return (
     <>
       <FormDialog
+        hosted={!!creation}
         open={open}
         dirty={JSON.stringify(form) !== JSON.stringify(baseline)}
         title={purpose === 'move' ? 'Gerät umziehen' : isEdit ? 'Gerät bearbeiten' : 'Gerät hinzufügen'}

@@ -53,6 +53,7 @@ import { useTenant, useCurrentTenant } from '../store/tenant';
 import { api } from '../api/client';
 import { requestLeave } from '../lib/unsavedChanges';
 import { NavigationContext } from './NavigationContext';
+import { SessionNotice } from './SessionNotice';
 import { ContextResources } from './ContextResources';
 import { Notifications } from './Notifications';
 import { APP_VERSION_LABEL } from '../version';
@@ -605,6 +606,7 @@ export function Layout({ children }: { children: ReactNode }) {
         }}
       >
         <Toolbar />
+        <SessionNotice />
         <NavigationContext />{children}<ContextResources />
       </Box>
     </Box>

@@ -38,6 +38,14 @@ describe('assertSecureEnv', () => {
   });
 
   describe('Typ-/Bereichsprüfungen (alle Umgebungen)', () => {
+    it('begrenzt Sitzungsdauer, Sicherheitsaufbewahrung und vertrauenswürdige Proxy-Hops', () => {
+      for (const name of ['AUTH_SESSION_MAX_DAYS', 'AUTH_SECURITY_RETENTION_DAYS']) {
+        for (const bad of ['0', '-1', '1.5', '366', 'abc']) expect(() => assertSecureEnv({ ...baseDev, [name]: bad })).toThrow(name);
+        expect(() => assertSecureEnv({ ...baseDev, [name]: '30' })).not.toThrow();
+      }
+      for (const bad of ['-1', '6', '1.5', 'true']) expect(() => assertSecureEnv({ ...baseDev, TRUST_PROXY_HOPS: bad })).toThrow('TRUST_PROXY_HOPS');
+      expect(() => assertSecureEnv({ ...baseDev, TRUST_PROXY_HOPS: '0' })).not.toThrow();
+    });
     it('akzeptiert JWT-TTLs mit Pflicht-Einheit', () => {
       for (const ttl of ['15m', '7d', '900s', '12h', '2w', '500ms', '15 m', '15M']) {
         expect(() => assertSecureEnv({ ...baseDev, JWT_ACCESS_TTL: ttl, JWT_REFRESH_TTL: ttl })).not.toThrow();

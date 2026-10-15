@@ -23,7 +23,9 @@ Stand: 2026-10-13 · App-Version ab 1.58
 | Verarbeitung | Zweck | Datenarten | Betroffene | Rechtsgrundlage | Aufbewahrung |
 |--------------|-------|-----------|-----------|-----------------|--------------|
 | Benutzerkonten | Authentifizierung, Rollen/Zugriff | E-Mail, Name, `passwordHash` (bcrypt), Rolle, `refreshToken` (gehasht), `lastLoginAt` | Beschäftigte (Admins/Technik) | Art. 6 (1) b/f; § 26 BDSG | bis Kontolöschung |
-| Browsersitzungen | Sitzungsverlängerung, getrennte Logins und parallele Tabs | Benutzer-ID, Sitzungs-ID, Token-Hashes, AES-GCM-verschlüsselter Nachfolger, Ablaufzeit und Sitzungsrevision | Beschäftigte (Admins/Technik) | wie Benutzerkonten | bis Abmeldung oder Ablauf; abgelaufene Einträge werden täglich bereinigt |
+| Browsersitzungen | Sitzungsverlängerung, getrennte Logins und parallele Tabs | Benutzer-ID, Sitzungs-ID, Token-Hashes, AES-GCM-verschlüsselter Nachfolger, Ablaufzeit, absolute Grenze, Sitzungsrevision, Browserangabe, IP bei Anmeldung und ungefähre letzte Servernutzung | Beschäftigte (Admins/Technik) | wie Benutzerkonten | bis Abmeldung oder Ablauf; neue Sitzungen standardmäßig maximal 30 Tage; abgelaufene Einträge werden täglich bereinigt |
+| Anmeldepausen | Schutz vor wiederholten Fehlversuchen | Kontobezogener Zähler oder HMAC einer unbekannten Anmeldeadresse, Beobachtungsfenster und Ende der Pause | Benutzer/Anmeldeversuche | wie Benutzerkonten | veraltete Zähler werden nach Ablauf des 15-Minuten-Fensters und einer etwaigen Pause bereinigt; Prüfung alle 30 Minuten |
+| Sicherheitsereignisse | Erkennen und Nachvollziehen von Anmeldeproblemen und Sitzungswiderrufen | Zeitpunkt, Ereignisart, gegebenenfalls Konto-/auslösende Benutzer-ID und Client-IP; keine Passwörter, MFA-Codes oder Tokens | Benutzer/Anmeldeversuche | wie Benutzerkonten | standardmäßig 30 Tage; konfigurierbar von 1 bis 365 Tagen |
 | Änderungsprotokoll (Audit) | Nachvollziehbarkeit von Änderungen, IT-Sicherheit | Akteur (User), Zeitstempel, Objekt, alte/neue Werte (Secrets maskiert) | Beschäftigte | Art. 6 (1) f (IT-Sicherheit) | `AUDIT_RETENTION_DAYS` (empf. 365 Tage) |
 | Netzdokumentation | Betrieb/Doku des Netzwerks | Gerätenamen, IP, MAC, Standort, Beschreibungen | ggf. mittelbar Personen (Gerätezuordnung) | Art. 6 (1) f | bis Ausserbetriebnahme |
 | SNMP-Topologie | Automatische Verkabelungserkennung | SNMP-Zugangsdaten (verschlüsselt), Nachbarschaftsdaten | – (technische Daten) | Art. 6 (1) f | bis Löschung des Geräts |
@@ -74,7 +76,10 @@ Prozesse für Auskunft, Berichtigung, Löschung, Einschränkung:
   rotierendes Refresh-Token als `HttpOnly`, `SameSite=Strict` und über HTTPS
   `Secure` markiertes Cookie, zusätzlich als vollständiger SHA-256-Fingerabdruck
   in der DB. Sicherheitskritische
-  Änderungen (Passwort/Rolle/E-Mail) invalidieren bestehende Refresh-Token.
+  Änderungen (Passwort/Rolle/E-Mail) und Sitzungswiderrufe sperren auch bereits
+  ausgestellte Zugriffstokens bei der nächsten Anfrage. Bei einer bestätigten
+  MFA-Änderung wird nur die bestätigte Sitzung erneuert, damit Wiederherstellungscodes
+  übernommen werden können; andere Anmeldesitzungen werden ungültig.
 - **SNMP-Zugangsdaten** ruhend AES-256-GCM-verschlüsselt (`NV_SECRET_KEY`); in
   Auditlog/Backup maskiert bzw. ausgeschlossen.
 - **Zugriffskontrolle:** globale JWT-Pflicht, RBAC, Mandanten-Guard.
@@ -114,7 +119,8 @@ in Room/Outlet/Switch · Backups (JSON ohne Benutzer/Audit; `pg_dump` inkl.
 - HTTPS in der konkreten Umgebung aktivieren (Zertifikate verteilen).
 - Interne Zuständigkeiten, Reaktionsfristen und Freigabeprozesse verbindlich
   festlegen.
-- Optional MFA/SSO und eine Verwaltung mehrerer paralleler Sitzungen ergänzen.
+- MFA/SSO, Sitzungsverwaltung und Anmeldepausen sind umgesetzt. Optional verbleiben
+  Passkeys und eine direkte LDAP/AD-Anbindung.
 
 Verweise: [BACKUP.md](../BACKUP.md), [DEPENDENCY-AUDIT.md](DEPENDENCY-AUDIT.md),
 [BACKLOG.md](../BACKLOG.md).

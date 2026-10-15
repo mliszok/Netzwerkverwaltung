@@ -8,20 +8,25 @@ import type { Request, Response } from 'express';
 import type * as Oidc from 'openid-client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
-import { durationMs } from './auth.controller';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { decryptSecret, encryptSecret } from '../common/crypto/secret-crypto';
+import { CurrentUser, type JwtUser } from '../common/decorators/current-user.decorator';
+import { NoAudit } from '../common/decorators/no-audit.decorator';
+import { AccountSecurityService, loginContext } from './account-security.service';
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 class LinkDto {
   @IsEmail() email!: string;
   @IsString() @MaxLength(255) subject!: string;
 }
+class SsoReauthDto {
+  @IsString() @MaxLength(100) returnTo!: string;
+}
 @Controller('auth/sso')
 export class SsoController {
   private discovery?: Promise<Oidc.Configuration>;
-  constructor(private config: ConfigService, private prisma: PrismaService, private auth: AuthService) {}
+  constructor(private config: ConfigService, private prisma: PrismaService, private auth: AuthService, private security: AccountSecurityService) {}
   @Public() @Get('status') status() { return { enabled: !!this.config.get('OIDC_ISSUER') && !!this.config.get('OIDC_CLIENT_ID') && !!this.config.get('OIDC_REDIRECT_URI') }; }
   private async client() {
     if (!this.status().enabled) throw new BadRequestException('SSO ist nicht konfiguriert.');
@@ -35,17 +40,27 @@ export class SsoController {
   }
   @Public() @Throttle({ default: { ttl: 60_000, limit: 10 } }) @Get('start')
   async start(@Req() req: Request, @Res() res: Response) {
+    res.redirect(await this.begin(req, res));
+  }
+  @NoAudit() @Post('reauth') @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  async reauth(@CurrentUser() actor: JwtUser, @Body() dto: SsoReauthDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    await this.security.current(actor.id, actor.sessionId);
+    if (!['/settings?tab=account', '/settings?tab=users'].includes(dto.returnTo)) throw new BadRequestException('Rücksprungziel ungültig.');
+    return { url: await this.begin(req, res, actor.sessionId, dto.returnTo) };
+  }
+  private async begin(req: Request, res: Response, reauthSessionId?: string, returnTo?: string) {
     const client = await this.client();
     const oidc = await import('openid-client');
     const state = oidc.randomState(), nonce = oidc.randomNonce(), verifier = oidc.randomPKCECodeVerifier();
     const browser = randomBytes(32).toString('hex');
     await this.prisma.ssoLoginState.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-    await this.prisma.ssoLoginState.create({ data: { stateHash: hash(state), verifierEnc: encryptSecret(verifier), nonce, browserHash: hash(browser), expiresAt: new Date(Date.now() + 10 * 60_000) } });
+    await this.prisma.ssoLoginState.create({ data: { stateHash: hash(state), verifierEnc: encryptSecret(verifier), nonce, browserHash: hash(browser), expiresAt: new Date(Date.now() + 10 * 60_000), reauthSessionId, returnTo } });
     res.cookie('nv_sso', browser, { httpOnly: true, secure: req.secure, sameSite: 'lax', path: '/api/auth/sso', maxAge: 600_000 });
     const parameters: Record<string, string> = { redirect_uri: this.config.getOrThrow('OIDC_REDIRECT_URI'), scope: 'openid email profile', state, nonce, code_challenge_method: 'S256', code_challenge: await oidc.calculatePKCECodeChallenge(verifier) };
     const acr = this.config.get<string>('OIDC_MFA_ACR');
     if (acr) parameters.acr_values = acr;
-    res.redirect(oidc.buildAuthorizationUrl(client, parameters).href);
+    if (reauthSessionId) { parameters.prompt = 'login'; parameters.max_age = '0'; }
+    return oidc.buildAuthorizationUrl(client, parameters).href;
   }
   @Public() @Throttle({ default: { ttl: 60_000, limit: 10 } }) @Get('callback')
   async callback(@Query('state') state: string, @Req() req: Request, @Res() res: Response) {
@@ -68,9 +83,16 @@ export class SsoController {
     if (!user) throw new UnauthorizedException('Diese SSO-Identität ist keinem Konto zugeordnet. Administrator kontaktieren.');
     const requiredAcr = this.config.get<string>('OIDC_MFA_ACR');
     if (user.mfaSecretEnc && (!requiredAcr || claims.acr !== requiredAcr)) throw new UnauthorizedException('Dieses Konto benötigt MFA. Mit Passwort und Authenticator anmelden oder den SSO-MFA-Nachweis konfigurieren.');
-    const session = await this.auth.issueTokens(user, true);
-    res.cookie('nv_refresh', session.refreshToken, { httpOnly: true, secure: req.secure, sameSite: 'strict', path: '/api/auth', maxAge: durationMs(this.config.get<string>('JWT_REFRESH_TTL', '7d')) });
     const origin = this.config.get<string>('WEB_ORIGIN', '').split(',')[0].trim() || callbackUrl.origin;
+    if (stored.reauthSessionId) {
+      if (typeof claims.auth_time !== 'number' || claims.auth_time * 1000 < stored.createdAt.getTime() - 30_000 || claims.auth_time * 1000 > Date.now() + 30_000)
+        throw new UnauthorizedException('Der SSO-Anbieter hat keine aktuelle Identitätsbestätigung geliefert.');
+      await this.security.confirm(user.id, stored.reauthSessionId, loginContext(req));
+      res.redirect(new URL(stored.returnTo ?? '/settings?tab=account', origin).href);
+      return;
+    }
+    const session = await this.auth.issueTokens(user, true, undefined, { ...loginContext(req), loginMethod: 'sso' });
+    res.cookie('nv_refresh', session.refreshToken, { httpOnly: true, secure: req.secure, sameSite: 'strict', path: '/api/auth', maxAge: this.auth.refreshMaxAge(session.refreshToken) });
     res.redirect(new URL('/', origin).href);
   }
   @Roles(Role.ADMIN) @AuditObject('SsoBinding') @Post('link')

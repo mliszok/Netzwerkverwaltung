@@ -25,7 +25,7 @@ services:
       retries: 10
 
   api:
-    image: ghcr.io/mliszok/netzwerkverwaltung-api:1.67.0   # <-- VERSION
+    image: ghcr.io/mliszok/netzwerkverwaltung-api:1.68.0   # <-- VERSION
     container_name: nv-api
     restart: unless-stopped
     depends_on:
@@ -33,7 +33,7 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
-      APP_VERSION: "1.67.0"
+      APP_VERSION: "1.68.0"
       API_PORT: 3000
       # Gleiches Passwort wie oben bei POSTGRES_PASSWORD:
       DATABASE_URL: postgresql://netadmin:CHANGE_ME_DB_PASSWORT@db:5432/netzwerkverwaltung?schema=public   # <-- AENDERN
@@ -41,6 +41,9 @@ services:
       JWT_REFRESH_SECRET: CHANGE_ME_LANGER_ZUFALLSWERT_2   # <-- AENDERN (anderer langer Zufallswert)
       JWT_ACCESS_TTL: 15m
       JWT_REFRESH_TTL: 7d
+      AUTH_SESSION_MAX_DAYS: "30"
+      AUTH_SECURITY_RETENTION_DAYS: "30"
+      TRUST_PROXY_HOPS: "1"
       NV_SECRET_KEY: CHANGE_ME_LANGER_ZUFALLSWERT_3        # <-- AENDERN (Schluessel fuer SNMP-Secrets)
       # Same-Origin via nginx; leer lassen. Bei getrenntem Frontend eine konkrete
       # Origin eintragen, niemals "*" im Produktivbetrieb.
@@ -67,7 +70,7 @@ services:
       start_period: 30s
 
   web:
-    image: ghcr.io/mliszok/netzwerkverwaltung-web:1.67.0   # <-- VERSION
+    image: ghcr.io/mliszok/netzwerkverwaltung-web:1.68.0   # <-- VERSION
     container_name: nv-web
     restart: unless-stopped
     depends_on:

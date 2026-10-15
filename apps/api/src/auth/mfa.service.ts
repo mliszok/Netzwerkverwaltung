@@ -9,7 +9,7 @@ const digest = (value: string) => createHash('sha256').update(value.replace(/\s/
 export class MfaService {
   constructor(private prisma: PrismaService) {}
   private user(id: number) {
-    return this.prisma.user.findUniqueOrThrow({ where: { id }, select: { id: true, email: true, passwordHash: true, mfaSecretEnc: true, mfaPendingEnc: true, mfaLastCounter: true, mfaRecoveryHashes: true } });
+    return this.prisma.user.findUniqueOrThrow({ where: { id }, select: { id: true, email: true, passwordHash: true, authVersion: true, mfaSecretEnc: true, mfaPendingEnc: true, mfaLastCounter: true, mfaRecoveryHashes: true } });
   }
   async status(id: number) {
     const user = await this.user(id);
@@ -31,7 +31,7 @@ export class MfaService {
     const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(12).toString('hex').toUpperCase());
     const changed = await this.prisma.user.updateMany({ where: { id, mfaPendingEnc: user.mfaPendingEnc, mfaSecretEnc: null }, data: { mfaSecretEnc: user.mfaPendingEnc, mfaPendingEnc: null, mfaLastCounter: counter, mfaRecoveryHashes: recoveryCodes.map(digest), refreshToken: null, authVersion: { increment: 1 } } });
     if (changed.count !== 1) throw new ConflictException('Die Einrichtung wurde parallel geändert.');
-    return { recoveryCodes };
+    return { recoveryCodes, authVersion: user.authVersion + 1 };
   }
   async verify(id: number, code?: string) {
     const user = await this.user(id);
@@ -52,6 +52,6 @@ export class MfaService {
     if (!await bcrypt.compare(password, user.passwordHash)) throw new UnauthorizedException('Passwort nicht korrekt.');
     await this.verify(id, code);
     await this.prisma.user.update({ where: { id }, data: { mfaSecretEnc: null, mfaPendingEnc: null, mfaRecoveryHashes: [], mfaLastCounter: null, refreshToken: null, authVersion: { increment: 1 } } });
-    return { enabled: false };
+    return { enabled: false, authVersion: user.authVersion + 1 };
   }
 }

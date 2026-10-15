@@ -76,7 +76,10 @@ export const buildTheme = (mode: PaletteMode) =>
   createTheme({
     palette: {
       mode,
-      primary: { main: '#1976d2' },
+      // Auch auf den aufgehellten Dialogflächen im Dark Mode gut lesbar.
+      primary: mode === 'dark'
+        ? { main: '#90caf9', contrastText: '#0e1116' }
+        : { main: '#1976d2' },
       secondary: { main: '#00897b' },
       ...(mode === 'dark'
         ? { background: { default: '#0e1116', paper: '#161b22' } }

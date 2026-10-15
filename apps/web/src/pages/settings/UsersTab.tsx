@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Box,
@@ -34,6 +34,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ScrollTable } from '../../components/ScrollTable';
 import { QueryState } from '../../components/QueryState';
 import { EmptyState } from '../../components/EmptyState';
+import { AccountSecurity } from '../../components/AccountSecurity';
 import { PASSWORD_RULE_TEXT, downloadJson, passwordRuleError, today } from './password';
 import type { Role, User } from '../../types';
 
@@ -58,6 +59,8 @@ export default function UsersTab() {
   const { data: tenants } = useTenants();
   const tenantName = (id: number) => tenants?.find((t) => t.id === id)?.name ?? `#${id}`;
   const [rowError, setRowError] = useState<string>();
+  const [securityUser, setSecurityUser] = useState<User>();
+  const security = useQuery({ queryKey: ['account-security', 'users'], queryFn: async () => (await api.get<{ userId: number; sessions: number; blockedUntil: string | null }[]>('/auth/security/users')).data, refetchInterval: 30_000 });
   const [toAnon, setToAnon] = useState<User | null>(null);
   const [anonError, setAnonError] = useState<string>();
 
@@ -149,6 +152,7 @@ export default function UsersTab() {
                       <TableCell>E-Mail</TableCell>
                       <TableCell>Rolle</TableCell>
                       <TableCell>Mandanten</TableCell>
+                      <TableCell>Kontosicherheit</TableCell>
                       <TableCell align="right">Aktionen</TableCell>
                     </TableRow>
                   </TableHead>
@@ -184,6 +188,14 @@ export default function UsersTab() {
                                 —
                               </Typography>
                             )}
+                          </TableCell>
+                          <TableCell>
+                            <Stack sx={{ gap: .5, alignItems: 'start' }}>
+                              <Button size="small" onClick={() => setSecurityUser(u)} aria-label={`Sitzungen und Kontoschutz für ${u.name}`}>
+                                {security.isError ? 'Sitzungen prüfen' : `${security.data?.find(s => s.userId === u.id)?.sessions ?? '…'} Sitzungen`}
+                              </Button>
+                              {security.data?.some(s => s.userId === u.id && s.blockedUntil && new Date(s.blockedUntil) > new Date()) && <Chip size="small" color="warning" label="Anmeldepause" />}
+                            </Stack>
                           </TableCell>
                           <TableCell align="right">
                             <Tooltip title="Bearbeiten">
@@ -251,6 +263,9 @@ export default function UsersTab() {
         </CardContent>
       </Card>
 
+      {securityUser && <FormDialog open hideSubmit maxWidth="md" title={`Kontosicherheit – ${securityUser.name}`} onCancel={() => setSecurityUser(undefined)} onSubmit={() => undefined}>
+        <AccountSecurity userId={securityUser.id} />
+      </FormDialog>}
       <FormDialog {...crud.dialogProps} title={crud.isEdit ? 'Benutzer bearbeiten' : 'Neuer Benutzer'}>
         <Stack spacing={2} sx={{ mt: 1 }}>
           <TextField

@@ -15,7 +15,9 @@ export function EquipmentPlacementDialog({
   initial,
   onClose,
   onSaved,
+  hosted,
 }: {
+  hosted?: boolean;
   value: Equipment;
   initial?: { rackId?: number; roomId?: number };
   onClose: () => void;
@@ -74,6 +76,7 @@ export function EquipmentPlacementDialog({
   });
   return (
     <FormDialog
+      hosted={hosted}
       open
       title="Vorhandenes Gerät zuordnen"
       onCancel={onClose}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
 import { QRCodeSVG } from 'qrcode.react';
-import { api } from '../api/client';
+import { api, notifySessionChange, tokenStore } from '../api/client';
 import { errorMessage } from '../lib/format';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
 export function MfaSettings() {
@@ -11,7 +11,7 @@ export function MfaSettings() {
   const [setup, setSetup] = useState<{ secret: string; uri: string }>();
   const [recovery, setRecovery] = useState<string[]>();
   const action = useMutation({ mutationFn: async (path: 'setup' | 'confirm' | 'disable') => (await api.post(`/auth/mfa/${path}`, { ...(path !== 'confirm' ? { password } : {}), ...(otpCode ? { otpCode } : {}) })).data,
-    onSuccess: (data, path) => { if (path === 'setup') setSetup(data); else { setRecovery(data.recoveryCodes); setSetup(undefined); setPassword(''); setCode(''); void query.refetch(); } } });
+    onSuccess: (data, path) => { if (path === 'setup') setSetup(data); else { if (data.accessToken) { tokenStore.set(data.accessToken); notifySessionChange(); } setRecovery(data.recoveryCodes); setSetup(undefined); setPassword(''); setCode(''); void query.refetch(); } } });
   useUnsavedChanges(!!setup || !!password || !!otpCode || !!recovery, 'MFA-Einrichtung und Wiederherstellungscodes');
   return <Stack spacing={2} sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}>
     <Typography variant="h6">Zwei-Faktor-Anmeldung</Typography>

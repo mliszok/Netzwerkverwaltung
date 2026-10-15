@@ -14,6 +14,65 @@ const sessions = new Map<string, Awaited<ReturnType<BrowserContext['cookies']>>>
 const accounts = new WeakMap<BrowserContext, string>();
 test.beforeAll(() => { seed = JSON.parse(readFileSync('test-results/seed.json', 'utf8')); });
 
+test('creation keeps its dialog mounted when switching types and uses readable dark mode cards', async ({ page }, testInfo) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await login(page, undefined, '/devices');
+  if (await page.getByRole('button', { name: 'Zu Dark Mode wechseln', exact: true }).isVisible())
+    await page.getByRole('button', { name: 'Zu Dark Mode wechseln', exact: true }).click();
+  for (const [path, button, types] of [
+    ['/devices', 'Neues Gerät', [/^Notebook Endgeräte$/, /^Telefon Endgeräte$/, /^PC Endgeräte$/]],
+    ['/switches', 'Neues Netzwerkgerät', [/^Firewall Netzwerkgeräte$/, /^Switch Netzwerkgeräte$/]],
+    ['/equipment', 'Gerät hinzufügen', [/^USV Strom, KVM & Infrastruktur$/, /^Server \/ Hypervisor Endgeräte$/, /^Switch Netzwerkgeräte$/]],
+  ] as const) {
+    await page.goto(path);
+    await page.getByRole('button', { name: button, exact: true }).click();
+    const form = page.getByRole('dialog', { name: 'Gerät hinzufügen', exact: true });
+    await expect(form.getByRole('textbox', { name: 'Gerätetyp suchen', exact: true })).toBeVisible();
+    const original = await form.elementHandle();
+    for (const type of types) {
+      const card = form.getByRole('button', { name: type });
+      await card.click();
+      await expect(card).toHaveClass(/MuiButton-contained/);
+      expect(await original!.evaluate(element => element.isConnected)).toBe(true);
+      await expect(form).toHaveCSS('opacity', '1');
+    }
+    await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+    await expect(form.getByRole('textbox', { name: path === '/devices' ? 'Name' : 'Hostname', exact: true })).toBeVisible();
+    if (path === '/devices') {
+      await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Entwurf vor Typwechsel');
+      await form.getByRole('button', { name: 'Zurück', exact: true }).click();
+      await form.getByRole('button', { name: /^Notebook Endgeräte$/ }).click();
+      const warning = page.getByRole('dialog', { name: 'Ungespeicherte Änderungen', exact: true });
+      await expect(warning).toContainText('Gerät hinzufügen');
+      await warning.getByRole('button', { name: 'Weiterbearbeiten', exact: true }).click();
+      await form.getByRole('button', { name: /^Notebook Endgeräte$/ }).click();
+      await warning.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+      expect(await original!.evaluate(element => element.isConnected)).toBe(true);
+      await form.getByRole('button', { name: 'Weiter', exact: true }).click();
+      await expect(form.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('');
+    }
+    await form.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+    await expect(form).toBeHidden();
+  }
+  await page.goto('/devices');
+  await page.getByRole('button', { name: 'Neues Gerät', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Gerät hinzufügen', exact: true });
+  await form.getByRole('button', { name: 'Vorhandenes Gerät aus Bestand wählen', exact: true }).click();
+  const card = form.getByRole('button', { name: /^QA PC / });
+  await expect(card).toBeVisible();
+  // The card label must use the readable foreground, rather than a low-contrast accent.
+  await expect(card.locator('.MuiTypography-root').first()).toHaveCSS('color', 'rgb(255, 255, 255)');
+  const accent = await form.getByRole('button', { name: 'Neues Objekt erfassen', exact: true }).evaluate(element => getComputedStyle(element).color);
+  expect(accent).toBe('rgb(144, 202, 249)');
+  await page.screenshot({ path: testInfo.outputPath('readable-dark-inventory.png'), fullPage: true });
+  await form.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await page.getByRole('button', { name: 'Zu Light Mode wechseln', exact: true }).click();
+  await page.getByRole('button', { name: 'Neues Gerät', exact: true }).click();
+  await expect(form.getByRole('button', { name: /^PC Endgeräte$/ })).toHaveCSS('background-color', 'rgb(25, 118, 210)');
+  await form.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  expect(errors).toEqual([]);
+});
+
 test('dashboard stays compact on wide screens and groups hints without hiding navigation', async ({ page }, testInfo) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.route('**/api/dashboard', async route => {

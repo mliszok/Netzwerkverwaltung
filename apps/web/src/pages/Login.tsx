@@ -6,6 +6,7 @@ import { queryKeys } from '../api/queries';
 import { useAuth } from '../store/auth';
 import { APP_VERSION_LABEL } from '../version';
 import { errorMessage } from '../lib/format';
+import { isAxiosError } from 'axios';
 
 export function Login() {
   const login = useAuth((s) => s.login);
@@ -23,6 +24,15 @@ export function Login() {
   const [otpCode, setOtpCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sessionEnded] = useState(() => new URLSearchParams(window.location.search).get('reason') === 'session-ended');
+  const [pauseUntil, setPauseUntil] = useState<number>();
+  const [now, setNow] = useState(Date.now);
+  const remaining = pauseUntil ? Math.max(0, Math.ceil((pauseUntil - now) / 1000)) : 0;
+  useEffect(() => {
+    if (!pauseUntil) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [pauseUntil]);
 
   // Vorbefüllen, sobald „erster Login" bekannt ist – aber Eingaben nicht überschreiben.
   useEffect(() => {
@@ -41,6 +51,12 @@ export function Login() {
       await login(email, password, otpCode);
     } catch (e) {
       setError(errorMessage(e));
+      if (isAxiosError(e) && e.response?.status === 429) {
+        const retryAt = Date.parse(e.response.data?.retryAt ?? '');
+        const seconds = Number(e.response.data?.retryAfterSeconds ?? e.response.headers['retry-after'] ?? 60);
+        setNow(Date.now());
+        setPauseUntil(Number.isFinite(retryAt) ? retryAt : Date.now() + (Number.isFinite(seconds) ? seconds : 60) * 1000);
+      }
     } finally {
       setBusy(false);
     }
@@ -79,12 +95,13 @@ export function Login() {
                 {error}
               </Alert>
             )}
+            {sessionEnded && <Alert severity="info">Ihre Sitzung wurde beendet oder ist abgelaufen. Bitte melden Sie sich erneut an.</Alert>}
             <TextField
               id="login-email"
               label="E-Mail"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => { setEmail(e.target.value); setPauseUntil(undefined); setError(''); }}
               autoComplete="username"
               // eslint-disable-next-line jsx-a11y/no-autofocus -- gewollt: Anmeldeformular, erstes Feld
               autoFocus
@@ -102,7 +119,8 @@ export function Login() {
               fullWidth
             />
             <TextField label="MFA-Code (falls aktiviert)" value={otpCode} onChange={e => setOtpCode(e.target.value)} autoComplete="one-time-code" helperText="Authenticator-Code oder einmaliger Wiederherstellungscode" fullWidth />
-            <Button type="submit" variant="contained" size="large" disabled={busy}>
+            {remaining > 0 && <Alert severity="warning" role="status">Erneuter Anmeldeversuch in {remaining} Sekunden möglich. Bestehende Sitzungen bleiben angemeldet.</Alert>}
+            <Button type="submit" variant="contained" size="large" disabled={busy || remaining > 0}>
               {busy ? 'Anmelden ...' : 'Anmelden'}
             </Button>
             {sso.data?.enabled && <Button href="/api/auth/sso/start" variant="outlined">Mit Unternehmenskonto anmelden</Button>}

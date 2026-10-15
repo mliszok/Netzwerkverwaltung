@@ -7,7 +7,7 @@ import { useRole } from '../../lib/useRole';
 import { requestLeave } from '../../lib/unsavedChanges';
 import { errorMessage, roomLabel } from '../../lib/format';
 import { toast } from '../../lib/toast';
-import { FormDialog } from '../FormDialog';
+import { FormDialog, FormDialogHost } from '../FormDialog';
 import { DeviceEditorDialog, type DeviceFormDialogProps } from '../device/DeviceFormDialog';
 import { EquipmentForm } from './EquipmentForm';
 import { EquipmentPlacementDialog } from './EquipmentPlacementDialog';
@@ -176,8 +176,8 @@ export function EquipmentCreateDialog({
                 onClick={() => setExistingId(item.id)}
               >
                 <Stack sx={{ textAlign: 'left' }}>
-                  <Typography>{item.name}</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography sx={{ color: 'text.primary' }}>{item.name}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {item.type.name} · {item.room?.name ?? 'Ohne Raum'}
                     {item.rackId ? ' · bereits einem Rack zugeordnet' : ''}
                   </Typography>
@@ -300,99 +300,111 @@ export function EquipmentCreateDialog({
   };
   return (
     <>
-      {activeExisting ? (
-        <EquipmentPlacementDialog key={activeExisting.id} value={activeExisting} initial={initial} onClose={onClose} />
-      ) : existing || (!selected && !patchPanel) ? (
-        <FormDialog
-          open
-          title="Gerät hinzufügen"
-          onCancel={onClose}
-          onSubmit={() => undefined}
-          hideSubmit
-          maxWidth="md"
-        >
-          <CreationSteps step={0} context={context} />
-          {catalog}
-        </FormDialog>
-      ) : patchPanel ? (
-        <FormDialog
-          open
-          title="Patchfeld hinzufügen"
-          onCancel={onClose}
-          onSubmit={submitPanel}
-          loading={panelSaving}
-          error={panelError}
-          maxWidth="md"
-          submitLabel={panelStep === 3 ? 'Speichern' : 'Weiter'}
-          secondaryActions={panelStep > 0 && <Button onClick={() => setPanelStep((step) => step - 1)}>Zurück</Button>}
-        >
-          <CreationSteps step={panelStep} context={context} />
-          {panelStep === 0 && catalog}
-          <Box sx={{ display: panelStep === 1 || panelStep === 2 ? 'block' : 'none' }}>
-            <PatchPanelFormFields
-              form={panelForm}
-              patch={(patch) => setPanelForm((form) => ({ ...form, ...patch }))}
-              editing={null}
-              racks={racks.data ?? []}
-              rooms={rooms.data ?? []}
-              outlets={outlets.data ?? []}
-              canWrite
-              onOutletsChange={setPanelOutlets}
-              section={panelStep === 1 ? 'details' : 'placement'}
-            />
-          </Box>
-          {panelStep === 3 && (
-            <Stack spacing={1}>
-              <Typography>
-                {panelForm.name} · {panelForm.portCount} Ports
-              </Typography>
-              <Typography>
-                {racks.data?.find((rack) => String(rack.id) === panelForm.rackId)?.name ?? 'Ohne Rack'} ·{' '}
-                {panelForm.rackUnits} HE ·{' '}
-                {panelForm.rackPosition ? `unterste HE ${panelForm.rackPosition}` : 'nicht montiert'}
-              </Typography>
-              <Typography>{panelOutlets.length} Datendosenzuordnungen</Typography>
-            </Stack>
-          )}
-        </FormDialog>
-      ) : selected?.target === 'device' ? (
-        <DeviceEditorDialog
-          key={selected.id}
-          {...deviceProps}
-          open
-          onClose={onClose}
-          creation={{ catalog, context }}
-          creationType={selected}
-          initial={{
-            ...deviceProps?.initial,
-            roomId: String(initial.roomId ?? deviceProps?.initial?.roomId ?? ''),
-            rackId: String(initial.rackId ?? ''),
-            rackPosition: String(initial.rackPosition ?? ''),
-            equipmentTypeId: String(selected.id),
-          }}
-          onSaved={(device, info) => {
-            deviceProps?.onSaved?.(device, info);
-            if (onSaved && device.equipmentProfile)
-              void api
-                .get<Equipment>(`/equipment/${device.equipmentProfile.id}`)
-                .then((result) => savedEquipment(result.data))
-                .catch((error) =>
-                  toast.error(
-                    `Gerät wurde angelegt; die Detailansicht konnte nicht geladen werden: ${errorMessage(error)}`,
-                  ),
-                );
-          }}
-        />
-      ) : (
-        <EquipmentForm
-          key={selected?.id}
-          value={null}
-          onClose={onClose}
-          onSaved={savedEquipment}
-          initial={{ ...initial, typeId: selected?.id }}
-          creation={{ catalog, context }}
-        />
-      )}
+      <FormDialogHost>
+        {activeExisting ? (
+          <EquipmentPlacementDialog
+            hosted
+            key={activeExisting.id}
+            value={activeExisting}
+            initial={initial}
+            onClose={onClose}
+          />
+        ) : existing || (!selected && !patchPanel) ? (
+          <FormDialog
+            key="catalog"
+            hosted
+            open
+            title="Gerät hinzufügen"
+            onCancel={onClose}
+            onSubmit={() => undefined}
+            hideSubmit
+            maxWidth="md"
+          >
+            <CreationSteps step={0} context={context} />
+            {catalog}
+          </FormDialog>
+        ) : patchPanel ? (
+          <FormDialog
+            key="patchpanel"
+            hosted
+            open
+            title="Patchfeld hinzufügen"
+            onCancel={onClose}
+            onSubmit={submitPanel}
+            loading={panelSaving}
+            error={panelError}
+            maxWidth="md"
+            submitLabel={panelStep === 3 ? 'Speichern' : 'Weiter'}
+            secondaryActions={panelStep > 0 && <Button onClick={() => setPanelStep((step) => step - 1)}>Zurück</Button>}
+          >
+            <CreationSteps step={panelStep} context={context} />
+            {panelStep === 0 && catalog}
+            <Box sx={{ display: panelStep === 1 || panelStep === 2 ? 'block' : 'none' }}>
+              <PatchPanelFormFields
+                form={panelForm}
+                patch={(patch) => setPanelForm((form) => ({ ...form, ...patch }))}
+                editing={null}
+                racks={racks.data ?? []}
+                rooms={rooms.data ?? []}
+                outlets={outlets.data ?? []}
+                canWrite
+                onOutletsChange={setPanelOutlets}
+                section={panelStep === 1 ? 'details' : 'placement'}
+              />
+            </Box>
+            {panelStep === 3 && (
+              <Stack spacing={1}>
+                <Typography>
+                  {panelForm.name} · {panelForm.portCount} Ports
+                </Typography>
+                <Typography>
+                  {racks.data?.find((rack) => String(rack.id) === panelForm.rackId)?.name ?? 'Ohne Rack'} ·{' '}
+                  {panelForm.rackUnits} HE ·{' '}
+                  {panelForm.rackPosition ? `unterste HE ${panelForm.rackPosition}` : 'nicht montiert'}
+                </Typography>
+                <Typography>{panelOutlets.length} Datendosenzuordnungen</Typography>
+              </Stack>
+            )}
+          </FormDialog>
+        ) : selected?.target === 'device' ? (
+          <DeviceEditorDialog
+            key={selected.id}
+            {...deviceProps}
+            open
+            onClose={onClose}
+            creation={{ catalog, context }}
+            creationType={selected}
+            initial={{
+              ...deviceProps?.initial,
+              roomId: String(initial.roomId ?? deviceProps?.initial?.roomId ?? ''),
+              rackId: String(initial.rackId ?? ''),
+              rackPosition: String(initial.rackPosition ?? ''),
+              equipmentTypeId: String(selected.id),
+            }}
+            onSaved={(device, info) => {
+              deviceProps?.onSaved?.(device, info);
+              if (onSaved && device.equipmentProfile)
+                void api
+                  .get<Equipment>(`/equipment/${device.equipmentProfile.id}`)
+                  .then((result) => savedEquipment(result.data))
+                  .catch((error) =>
+                    toast.error(
+                      `Gerät wurde angelegt; die Detailansicht konnte nicht geladen werden: ${errorMessage(error)}`,
+                    ),
+                  );
+            }}
+          />
+        ) : (
+          <EquipmentForm
+            key={selected?.id}
+            value={null}
+            onClose={onClose}
+            onSaved={savedEquipment}
+            initial={{ ...initial, typeId: selected?.id }}
+            creation={{ catalog, context }}
+          />
+        )}
+      </FormDialogHost>
       {builder && (
         <TypeBuilder
           value={null}

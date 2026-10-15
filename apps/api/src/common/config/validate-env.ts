@@ -108,6 +108,11 @@ export function assertSecureEnv(env: NodeJS.ProcessEnv = process.env): void {
     }
   }
   const retention = env.AUDIT_RETENTION_DAYS?.trim();
+  for (const [name, min, max] of [['AUTH_SESSION_MAX_DAYS', 1, 365], ['AUTH_SECURITY_RETENTION_DAYS', 1, 365], ['TRUST_PROXY_HOPS', 0, 5]] as const) {
+    const value = env[name]?.trim();
+    if (value && (!Number.isInteger(Number(value)) || Number(value) < min || Number(value) > max))
+      problems.push(`${name} muss eine ganze Zahl zwischen ${min} und ${max} sein.`);
+  }
   if (retention) {
     const days = Number(retention);
     if (!Number.isInteger(days) || days < 0) {

@@ -3,12 +3,14 @@ import { IsStrongPassword } from '../../common/validators/strong-password.valida
 
 export class LoginDto {
   @IsEmail()
+  @MaxLength(254)
   email!: string;
 
   // Login prueft nur Bestandsdaten – hier KEINE Policy erzwingen (sonst koennten
   // sich Konten mit aelteren/kuerzeren Passwoertern nicht mehr anmelden).
   @IsString()
   @MinLength(6)
+  @MaxLength(512)
   password!: string;
   @IsOptional() @IsString() @MaxLength(64) otpCode?: string;
 }

@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-15 (Projektversion 1.67.0)
+Stand: 2026-10-15 (Projektversion 1.68.0)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -58,10 +58,12 @@ Offen:
 
 ### Erweiterte Kontosicherheit
 
-- Optionaler Account-Lockout oder progressive Verzögerung nach Fehlversuchen.
-- Optional MFA, Passkeys oder LDAP/AD/SSO.
-- Optional eine Sitzungsliste mit "alle Sitzungen abmelden". Das aktuelle
-  Datenmodell verwaltet bewusst genau ein rotierendes Refresh-Token je Benutzer.
+- Sitzungsverwaltung, sofortiger Token-Widerruf, zunehmende Anmeldepausen,
+  Admin-Entsperrung und Sicherheitsereignisse sind ab v1.68 umgesetzt.
+  MFA und OIDC/SSO sind bereits vorhanden.
+- Optional verbleiben Passkeys und eine direkte LDAP/AD-Anbindung.
+- Die neuen Sicherheitsereignisse und Anmeldepausen im laufenden Betrieb
+  regelmäßig prüfen; Aufbewahrung und Proxy-Konfiguration sind in INSTALL.md beschrieben.
 
 ### Betriebsnachweise
 

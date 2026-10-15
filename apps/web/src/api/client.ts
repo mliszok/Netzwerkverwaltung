@@ -1,8 +1,15 @@
 import axios, { CanceledError } from 'axios';
 import { queryScope } from './queryScope';
 import { toast } from '../lib/toast';
+import { clearOfflineRooms } from '../lib/offlineWalkthrough';
 
 const baseURL = (import.meta.env.VITE_API_URL ?? '') + '/api';
+let sessionChannel: BroadcastChannel | undefined;
+try {
+  sessionChannel = new BroadcastChannel('nv-session-events');
+  sessionChannel.onmessage = (event) => { if (event.data === 'check-session') window.dispatchEvent(new Event('nv-session-check')); };
+} catch { /* Ohne BroadcastChannel prüft jeder Tab seine Sitzung regelmäßig selbst. */ }
+export function notifySessionChange() { sessionChannel?.postMessage('check-session'); }
 
 export const api = axios.create({ baseURL, withCredentials: true });
 
@@ -76,7 +83,7 @@ export function refreshAccessToken(): Promise<string | null> {
 
 function redirectToLogin() {
   if (!window.location.pathname.endsWith('/login')) {
-    window.location.assign('/login?returnTo=' + encodeURIComponent(window.location.pathname + window.location.search));
+    window.location.assign('/login?reason=session-ended&returnTo=' + encodeURIComponent(window.location.pathname + window.location.search));
   }
 }
 
@@ -93,7 +100,7 @@ api.interceptors.response.use(
     const url: string = original.url ?? '';
     // Auth-Aufrufe (Login/Refresh) behandeln ihre Fehler selbst (inline) – hier
     // keine globalen Toasts/Redirects auslösen.
-    const isAuthCall = url.includes('/auth/');
+    const isAuthCall = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/security/reauth', '/auth/mfa/'].some(path => url.includes(path));
 
     if (status === 401 && !original._retry && !isAuthCall) {
       original._retry = true;
@@ -110,7 +117,8 @@ api.interceptors.response.use(
       }
       // Refresh endgültig fehlgeschlagen -> Sitzung abgelaufen.
       if (!isAuthCall) {
-        toast.error('Sitzung abgelaufen – bitte neu anmelden.');
+        clearOfflineRooms();
+        toast.error('Sitzung beendet oder abgelaufen – bitte neu anmelden.');
         redirectToLogin();
       }
       return Promise.reject(error);

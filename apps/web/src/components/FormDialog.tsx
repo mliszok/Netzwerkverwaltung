@@ -1,4 +1,15 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { requestLeave, useUnsavedChanges } from '../lib/unsavedChanges';
 import {
   Dialog,
@@ -16,6 +27,8 @@ import {
 } from '@mui/material';
 
 interface FormDialogProps {
+  /** Inhalt in den gemeinsamen Dialog eines Anlageassistenten einsetzen. */
+  hosted?: boolean;
   open: boolean;
   title: string;
   onSubmit: () => Promise<void> | void;
@@ -34,6 +47,38 @@ interface FormDialogProps {
   hideSubmit?: boolean;
 }
 
+const DialogHostContext = createContext<((props: FormDialogProps & { resetKey: string }) => void) | null>(null);
+
+/** Behält Dialog, Fokusfalle und Animation beim Wechsel des Formulars bei. */
+export function FormDialogHost({ children }: { children: ReactNode }) {
+  const [dialog, setDialog] = useState<FormDialogProps & { resetKey: string }>();
+  return (
+    <DialogHostContext.Provider value={setDialog}>
+      {children}
+      {/* Unterdialoge im Formular behalten ihren eigenen Dialog und ihre eigene Abbruchwarnung. */}
+      <DialogHostContext.Provider value={null}>{dialog && <FormDialogFrame {...dialog} />}</DialogHostContext.Provider>
+    </DialogHostContext.Provider>
+  );
+}
+
+function HostedFormDialog({
+  publish,
+  ...props
+}: FormDialogProps & {
+  publish: (props: FormDialogProps & { resetKey: string }) => void;
+}) {
+  const resetKey = useId();
+  useLayoutEffect(() => {
+    publish({ ...props, resetKey });
+  }, [publish, props, resetKey]);
+  return null;
+}
+
+export function FormDialog(props: FormDialogProps) {
+  const host = useContext(DialogHostContext);
+  return props.hosted && host ? <HostedFormDialog {...props} publish={host} /> : <FormDialogFrame {...props} />;
+}
+
 /**
  * Formular-Dialog: rendert ein echtes `<form>`, d. h. Enter in einem Textfeld
  * sendet ab (mehrzeilige Felder ausgenommen), der Speichern-Button ist
@@ -43,7 +88,7 @@ interface FormDialogProps {
  * `type="button"` und lösen kein Absenden aus. Verschachtelte FormDialogs
  * (z. B. „+ Raum anlegen" im RoomPicker) stoppen die Ereignis-Weitergabe selbst.
  */
-export function FormDialog({
+function FormDialogFrame({
   open,
   title,
   onSubmit,
@@ -57,30 +102,45 @@ export function FormDialog({
   maxWidth = 'sm',
   secondaryActions,
   hideSubmit = false,
-}: FormDialogProps) {
-  const [changed, setChanged] = useState(false);
+  resetKey,
+}: FormDialogProps & { resetKey?: string }) {
+  const [changes, setChanges] = useState({ key: resetKey, changed: false });
+  const changed = changes.key === resetKey && changes.changed;
+  const setChanged = useCallback((next: boolean) => setChanges({ key: resetKey, changed: next }), [resetKey]);
   const paperRef = useRef<HTMLFormElement>(null);
   const baseline = useRef('');
   const initialized = useRef(false);
   const titleId = useId();
-  const snapshot = useCallback(() =>
-    JSON.stringify(
-      Array.from(paperRef.current?.querySelectorAll<HTMLInputElement>('input, textarea, select') ?? []).map((el) => [
-        el.name,
-        el.value,
-        el.checked,
-      ]),
-    ), []);
+  const snapshot = useCallback(
+    () =>
+      JSON.stringify(
+        Array.from(paperRef.current?.querySelectorAll<HTMLInputElement>('input, textarea, select') ?? []).map((el) => [
+          el.name,
+          el.value,
+          el.checked,
+        ]),
+      ),
+    [],
+  );
   const owner = useUnsavedChanges(open && !hideSubmit && (dirty ?? changed), title, onSubmit);
   const cancel = () => requestLeave(onCancel, owner);
   useLayoutEffect(() => {
-    if (!open) { initialized.current = false; return; }
+    if (resetKey !== undefined) {
+      baseline.current = snapshot();
+      initialized.current = true;
+    }
+  }, [resetKey, snapshot]);
+  useLayoutEffect(() => {
+    if (!open) {
+      initialized.current = false;
+      return;
+    }
     if (initialized.current && dirty === undefined) {
       // Auch programmatische Vorbelegungen lösen einen neuen Render aus.
       const next = snapshot() !== baseline.current;
       if (next !== changed) setChanged(next);
     }
-  }, [open, dirty, changed, children, snapshot]);
+  }, [open, dirty, changed, children, snapshot, setChanged]);
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
 
@@ -93,7 +153,11 @@ export function FormDialog({
     // React reicht Submit-Events durch Portale an äußere Formulare weiter – hier stoppen.
     e.stopPropagation();
     if (!loading) {
-      try { await onSubmit(); } catch { /* Aufrufer zeigt den Formular-/Mutationsfehler. */ }
+      try {
+        await onSubmit();
+      } catch {
+        /* Aufrufer zeigt den Formular-/Mutationsfehler. */
+      }
     }
   };
 
@@ -135,7 +199,8 @@ export function FormDialog({
             {error}
           </Alert>
         )}
-        {children}
+        {/* Typabhängige Feldgruppen behalten keine internen Werte oder Aufklappzustände des vorherigen Typs. */}
+        <Fragment key={resetKey}>{children}</Fragment>
       </DialogContent>
       <DialogActions sx={{ gap: 1, px: 3, pb: 2 }}>
         {secondaryActions}

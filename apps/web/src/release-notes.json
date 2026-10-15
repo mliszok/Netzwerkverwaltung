@@ -2,6 +2,27 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.68.0",
+      "date": "2026-10-15",
+      "title": "Sitzungsverwaltung und Kontoschutz",
+      "added": [
+        "Eigene Anmeldesitzungen mit Browserangaben, letzter Nutzung und gezieltem oder gemeinsamem Abmelden.",
+        "Administratoren können Sitzungen verwalten und vorübergehende Anmeldepausen zurücksetzen."
+      ],
+      "changed": [
+        "Sitzungen erhalten eine konfigurierbare absolute Laufzeit von standardmäßig 30 Tagen; kein zusätzlicher kurzer Inaktivitäts-Timeout."
+      ],
+      "fixed": [
+        "Der Anlageassistent bleibt beim Wechsel des Gerätetyps ohne Flackern geöffnet.",
+        "Helleres Blau und lesbare Bestandskarten im Dark Mode."
+      ],
+      "security": [
+        "Sitzungswiderruf gilt auch für bereits ausgestellte Zugriffstokens.",
+        "Dauerhafte, zunehmende Anmeldepausen schützen Passwort- und MFA-Anmeldungen.",
+        "Sicherheitsereignisse werden begrenzt aufbewahrt; weitreichende Aktionen benötigen eine aktuelle Identitätsbestätigung, auch bei SSO."
+      ]
+    },
+    {
       "version": "1.67.0",
       "date": "2026-10-15",
       "title": "Aktualisierte Pakete und Wartungswerkzeuge",

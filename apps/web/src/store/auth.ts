@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { queryScope } from '../api/queryScope';
-import { api, refreshAccessToken, tokenStore } from '../api/client';
+import { api, refreshAccessToken, tokenStore, notifySessionChange } from '../api/client';
 import { clearSessionFilters } from '../lib/usePersistentState';
 import type { User } from '../types';
 import { clearOfflineRooms } from '../lib/offlineWalkthrough';
@@ -12,12 +12,13 @@ interface AuthState {
   error: string | null;
   login: (email: string, password: string, otpCode?: string) => Promise<void>;
   logout: () => Promise<void>;
+  endSession: () => void;
   loadMe: () => Promise<void>;
 }
 
 let restoring: Promise<void> | null = null;
 
-export const useAuth = create<AuthState>((set) => ({
+export const useAuth = create<AuthState>((set, get) => ({
   user: null,
   loading: true,
   error: null,
@@ -31,15 +32,16 @@ export const useAuth = create<AuthState>((set) => ({
     set({ user: data.user, loading: false, error: null });
   },
   async logout() {
-    clearOfflineRooms();
     try {
       await api.post('/auth/logout');
     } catch {
       /* ignore */
     }
-    tokenStore.clear();
-    queryScope.user(null);
-    set({ user: null, loading: false, error: null });
+    get().endSession();
+  },
+  endSession() {
+    clearOfflineRooms(); tokenStore.clear(); queryScope.user(null);
+    set({ user: null, loading: false, error: null }); notifySessionChange();
   },
   async loadMe() {
     if (restoring) return restoring;

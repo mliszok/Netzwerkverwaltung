@@ -10,6 +10,7 @@ import { toast } from '../../lib/toast';
 import { useUnsavedChanges } from '../../lib/unsavedChanges';
 import { PASSWORD_RULE_TEXT, downloadJson, passwordRuleError, today } from './password';
 import { MfaSettings } from '../../components/MfaSettings';
+import { AccountSecurity } from '../../components/AccountSecurity';
 
 /** Tab „Mein Konto" – eigene Zugangsdaten, Standard-Mandant, DSGVO-Selbstauskunft. */
 export default function AccountTab() {
@@ -90,7 +91,7 @@ export default function AccountTab() {
     });
 
   return (
-    <Card sx={{ maxWidth: 520 }}>
+    <Card sx={{ maxWidth: 760 }}>
       <CardContent>
         <Typography variant="h6" gutterBottom>
           Mein Konto
@@ -213,6 +214,7 @@ export default function AccountTab() {
           </Box>
         </Stack>
         <MfaSettings />
+        <AccountSecurity />
       </CardContent>
     </Card>
   );

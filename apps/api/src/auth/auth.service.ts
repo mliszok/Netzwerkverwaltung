@@ -10,6 +10,8 @@ import { MetricsService } from '../common/metrics/metrics.service';
 import { LoginDto, RegisterDto } from './dto/auth.dto';
 import { MfaService } from './mfa.service';
 import { decryptSecret, encryptSecret } from '../common/crypto/secret-crypto';
+import { AccountSecurityService, type LoginContext } from './account-security.service';
+import { isAnonymizedEmail } from '../common/auth/anonymized-user';
 
 // Dummy-Hash fuer einen zeitkonstanten Login: Wird verglichen, wenn zur E-Mail
 // kein Konto existiert, damit die Antwortzeit (bcrypt ~100 ms vs. sofort) nicht
@@ -24,11 +26,12 @@ export class AuthService {
     private config: ConfigService,
     private metrics: MetricsService,
     private mfa: MfaService,
+    private security: AccountSecurityService,
   ) {}
 
   @Cron('0 4 * * *')
   async purgeExpiredSessions() {
-    await this.prisma.authSession.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+    await this.prisma.authSession.deleteMany({ where: { OR: [{ expiresAt: { lt: new Date() } }, { absoluteExpiresAt: { lt: new Date() } }] } });
   }
 
   async register(dto: RegisterDto) {
@@ -55,17 +58,48 @@ export class AuthService {
     return this.issueTokens(user);
   }
 
-  async login(dto: LoginDto) {
+  private async credentials(dto: LoginDto, context: LoginContext) {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    const key = this.security.key(dto.email, user?.id);
+    await this.security.checkPause(key);
     // Immer einen bcrypt-Vergleich ausfuehren (auch ohne Treffer) – s. DUMMY_PASSWORD_HASH.
     const passwordOk = await bcrypt.compare(dto.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
-    if (!user || !passwordOk) {
+    if (!user || !passwordOk || isAnonymizedEmail(user.email)) {
       this.metrics.inc('login_failure');
+      await this.security.failed(key, user?.id, context);
       throw new UnauthorizedException('Ungültige Anmeldedaten');
     }
-    await this.mfa.verify(user.id, dto.otpCode);
+    try { await this.mfa.verify(user.id, dto.otpCode); }
+    catch (error) {
+      const response = error instanceof UnauthorizedException ? error.getResponse() : null;
+      // Ein fehlender zweiter Faktor ist zunächst eine Aufforderung, kein falscher Code.
+      if (error instanceof UnauthorizedException && !(response && typeof response === 'object' && 'mfaRequired' in response)) {
+        this.metrics.inc('login_failure');
+        await this.security.failed(key, user.id, context);
+      }
+      throw error;
+    }
+    await this.security.succeeded(key);
+    return user;
+  }
+
+  async login(dto: LoginDto, context: LoginContext = {}) {
+    const user = await this.credentials(dto, context);
     this.metrics.inc('login_success');
-    return this.issueTokens(user, true);
+    return this.issueTokens(user, true, undefined, { ...context, loginMethod: dto.otpCode ? 'password_mfa' : 'password' });
+  }
+
+  async reauthenticate(userId: number, sessionId: string, dto: { password: string; otpCode?: string }, context: LoginContext) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+    await this.credentials({ email: user.email, ...dto }, context);
+    return this.security.confirm(userId, sessionId, context);
+  }
+
+  async afterMfaChange(userId: number, expectedVersion: number, context: LoginContext, enabled: boolean) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (user.authVersion !== expectedVersion) throw new UnauthorizedException('Kontodaten wurden zwischenzeitlich geändert. Bitte erneut anmelden.');
+    await this.security.event(enabled ? 'mfa_enabled' : 'mfa_disabled', userId, context, userId);
+    return this.issueTokens(user, true, undefined, { ...context, loginMethod: enabled ? 'password_mfa' : 'password' });
   }
 
   /** True, solange sich noch kein Benutzer jemals erfolgreich angemeldet hat. */
@@ -74,7 +108,7 @@ export class AuthService {
     return { firstLogin: count === 0 };
   }
 
-  async refresh(refreshToken: string) {
+  async refresh(refreshToken: string, context: LoginContext = {}) {
     let payload: { sub: number; sid?: string };
     try {
       payload = await this.jwt.verifyAsync(refreshToken, {
@@ -89,7 +123,7 @@ export class AuthService {
       const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
       if (user?.refreshToken && this.matchesRefreshToken(refreshToken, user.refreshToken)) {
         try {
-          return await this.issueTokens(user, false, user.refreshToken);
+          return await this.issueTokens(user, false, user.refreshToken, context);
         } catch (e) {
           if (!(e instanceof UnauthorizedException)) throw e;
         }
@@ -103,7 +137,7 @@ export class AuthService {
         include: { user: true },
       });
       this.assertSession(migrated, payload.sub);
-      return this.tokens(migrated.user, migrated.id, decryptSecret(migrated.refreshTokenEnc));
+      return this.tokens(migrated.user, migrated.id, decryptSecret(migrated.refreshTokenEnc), migrated.absoluteExpiresAt);
     }
     const session = await this.prisma.authSession.findUnique({ where: { id: payload.sid }, include: { user: true } });
     this.assertSession(session, payload.sub);
@@ -114,11 +148,11 @@ export class AuthService {
       (this.matchesRefreshToken(refreshToken, session.refreshHash) ||
         (session.previousHash && this.matchesRefreshToken(refreshToken, session.previousHash)))
     ) {
-      return this.tokens(session.user, session.id, decryptSecret(session.refreshTokenEnc));
+      return this.tokens(session.user, session.id, decryptSecret(session.refreshTokenEnc), session.absoluteExpiresAt);
     }
     if (!this.matchesRefreshToken(refreshToken, session.refreshHash))
       throw new UnauthorizedException('Refresh-Token ungültig');
-    const next = await this.tokens(session.user, session.id);
+    const next = await this.tokens(session.user, session.id, undefined, session.absoluteExpiresAt);
     const rotated = await this.prisma.authSession.updateMany({
       where: { id: session.id, refreshHash: session.refreshHash },
       data: {
@@ -139,13 +173,14 @@ export class AuthService {
       current.previousValidUntil &&
       current.previousValidUntil.getTime() > Date.now()
     )
-      return this.tokens(current.user, current.id, decryptSecret(current.refreshTokenEnc));
+      return this.tokens(current.user, current.id, decryptSecret(current.refreshTokenEnc), current.absoluteExpiresAt);
     throw new UnauthorizedException('Refresh-Token ungültig');
   }
 
   async logout(userId: number, sessionId?: string) {
     if (sessionId) await this.prisma.authSession.deleteMany({ where: { id: sessionId, userId } });
     else await this.prisma.user.update({ where: { id: userId }, data: { refreshToken: null } });
+    await this.security.event('logout', userId, {}, userId);
     return { success: true };
   }
 
@@ -170,6 +205,7 @@ export class AuthService {
       !session ||
       session.userId !== userId ||
       session.expiresAt.getTime() <= Date.now() ||
+      session.absoluteExpiresAt.getTime() <= Date.now() ||
       session.authVersion !== session.user.authVersion
     )
       throw new UnauthorizedException('Refresh-Token ungültig');
@@ -180,13 +216,12 @@ export class AuthService {
     return new Date(payload.exp * 1000);
   }
 
-  async issueTokens(user: User, markLogin = false, legacyHash?: string) {
+  async issueTokens(user: User, markLogin = false, legacyHash?: string, context: LoginContext = {}) {
+    const absoluteExpiresAt = new Date(Date.now() + this.security.sessionMaxDays() * 86400_000);
     const id = randomUUID(),
-      tokens = await this.tokens(user, id);
+      tokens = await this.tokens(user, id, undefined, absoluteExpiresAt);
     await this.prisma.$transaction(async (tx) => {
-      await tx.authSession.deleteMany({
-        where: { userId: user.id, OR: [{ expiresAt: { lt: new Date() } }, { authVersion: { not: user.authVersion } }] },
-      });
+      // Wie beim globalen Widerruf zuerst den Benutzer sperren, danach Sitzungen ändern.
       const changed = await tx.user.updateMany({
         where: { id: user.id, authVersion: user.authVersion, ...(legacyHash ? { refreshToken: legacyHash } : {}) },
         data: {
@@ -195,6 +230,9 @@ export class AuthService {
         },
       });
       if (!changed.count) throw new UnauthorizedException('Kontodaten wurden geändert. Bitte erneut anmelden.');
+      await tx.authSession.deleteMany({
+        where: { userId: user.id, OR: [{ expiresAt: { lt: new Date() } }, { absoluteExpiresAt: { lt: new Date() } }, { authVersion: { not: user.authVersion } }] },
+      });
       await tx.authSession.create({
         data: {
           id,
@@ -203,20 +241,35 @@ export class AuthService {
           refreshHash: this.refreshTokenHash(tokens.refreshToken),
           refreshTokenEnc: encryptSecret(tokens.refreshToken),
           expiresAt: this.tokenExpiry(tokens.refreshToken),
+          absoluteExpiresAt,
+          lastSeenAt: new Date(),
+          ipAddress: context.ipAddress,
+          userAgent: context.userAgent,
+          loginMethod: context.loginMethod ?? 'password',
+          reauthenticatedAt: markLogin ? new Date() : null,
           ...(legacyHash ? { previousHash: legacyHash, previousValidUntil: new Date(Date.now() + 30000) } : {}),
         },
       });
     });
+    if (markLogin) await this.security.event('login_success', user.id, context, user.id);
     return tokens;
   }
 
-  private async tokens(user: User, sessionId: string, existingRefresh?: string) {
+  refreshMaxAge(refreshToken: string) { return Math.max(0, this.tokenExpiry(refreshToken).getTime() - Date.now()); }
+
+  private async tokens(user: User, sessionId: string, existingRefresh?: string, absoluteExpiresAt?: Date) {
     const payload = { sub: user.id, email: user.email, role: user.role, sid: sessionId };
     // jsonwebtoken (ueber @nestjs/jwt v11) typt expiresIn streng als
     // number | ms.StringValue; unsere Werte kommen als string aus der Config –
     // zur Laufzeit akzeptiert jsonwebtoken Dauer-Strings ("15m"/"7d") weiterhin.
-    const accessTtl = this.config.get<string>('JWT_ACCESS_TTL', '15m') as JwtSignOptions['expiresIn'];
-    const refreshTtl = this.config.get<string>('JWT_REFRESH_TTL', '7d') as JwtSignOptions['expiresIn'];
+    const cappedTtl = (ttl: string): JwtSignOptions['expiresIn'] => {
+      const match = /^(\d+)\s*(ms|s|m|h|d|w)$/i.exec(ttl)!;
+      const factors: Record<string, number> = { ms: .001, s: 1, m: 60, h: 3600, d: 86400, w: 604800 };
+      const seconds = Number(match[1]) * factors[match[2].toLowerCase()];
+      return absoluteExpiresAt ? Math.max(1, Math.min(seconds, Math.floor((absoluteExpiresAt.getTime() - Date.now()) / 1000))) : ttl as JwtSignOptions['expiresIn'];
+    };
+    const accessTtl = cappedTtl(this.config.get<string>('JWT_ACCESS_TTL', '15m'));
+    const refreshTtl = cappedTtl(this.config.get<string>('JWT_REFRESH_TTL', '7d'));
     const accessToken = await this.jwt.signAsync(payload, {
       secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
       expiresIn: accessTtl,

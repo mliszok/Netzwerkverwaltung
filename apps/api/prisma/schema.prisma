@@ -29,6 +29,7 @@ model User {
   refreshToken       String? // gehashter aktueller Refresh-Token
   authVersion        Int             @default(0)
   sessions           AuthSession[]
+  securityEvents     SecurityEvent[]
   mfaSecretEnc       String?
   mfaPendingEnc      String?
   mfaRecoveryHashes String[] @default([])
@@ -954,6 +955,9 @@ model SsoLoginState {
   nonce String
   browserHash String
   expiresAt DateTime
+  reauthSessionId String?
+  returnTo String?
+  createdAt DateTime @default(now())
 }
 
 // Jeder Upload ist ein eigener Planstand. Original und PNG-Vorschau bleiben
@@ -1093,7 +1097,35 @@ model AuthSession {
   previousHash String?
   previousValidUntil DateTime?
   expiresAt DateTime
+  absoluteExpiresAt DateTime @default(dbgenerated("(now() + '30 days'::interval)"))
+  lastSeenAt DateTime @default(now())
+  ipAddress String?
+  userAgent String?
+  loginMethod String @default("password")
+  reauthenticatedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([userId, expiresAt])
+}
+
+// Begrenzte, neustartfeste Anmeldepausen. Unbekannte Adressen werden nur als HMAC gespeichert.
+model LoginProtection {
+  key String @id
+  failedCount Int @default(0)
+  windowStartedAt DateTime @default(now())
+  blockedUntil DateTime?
+  updatedAt DateTime @default(now())
+  @@index([updatedAt])
+}
+
+model SecurityEvent {
+  id Int @id @default(autoincrement())
+  userId Int?
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actorUserId Int?
+  kind String
+  ipAddress String?
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }

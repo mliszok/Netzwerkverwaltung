@@ -167,6 +167,7 @@ function EquipmentEditor({
   const optionalFields = generalFields.filter((field) => !field.required && !priority.has(field.key));
   return (
     <FormDialog
+      hosted={!!creation}
       open
       title={
         convert ? 'Gerät in anderen Erfassungsbereich umwandeln' : creation ? 'Gerät hinzufügen' : 'Gerät bearbeiten'

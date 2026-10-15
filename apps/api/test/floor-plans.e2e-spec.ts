@@ -1,7 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { JwtService } from '@nestjs/jwt';
+import { AuthService } from '../src/auth/auth.service';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { TenantContext } from '../src/common/tenant/tenant-context.service';
@@ -63,9 +63,7 @@ describe('Floor plans', () => {
           tenants: { create: { tenantId: tid } },
         },
       });
-      const token = module
-        .get(JwtService)
-        .sign({ sub: user.id, role, email: user.email }, { secret: process.env.JWT_ACCESS_SECRET });
+      const token = (await module.get(AuthService).issueTokens(user)).accessToken;
       if (role === 'ADMIN') admin = token;
       else if (role === 'TECHNICIAN') tech = token;
       else reader = token;
