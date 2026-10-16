@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-16 (Projektversion 1.73.0)
+Stand: 2026-10-16 (Projektversion 1.74.0)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -102,13 +102,19 @@ genannten Größen; Begründung in `docs/ENTSCHEIDUNG-2026-09-21.md`.
 
 ### Wartbarkeit (Analyse 1.4)
 
+- **Audit-Zuordnung von Patchfeld-Ports prüfen:** Einzelaktionen wie
+  `ports/:portId/link` liefern einen Port zurück, erben aber den Objekttyp
+  `PatchPanels`. Dadurch können Port-IDs im Verlauf eines gleich nummerierten
+  Patchfelds auftauchen. Korrekte Objekt-/Elternzuordnung und gegebenenfalls
+  den Umgang mit historischen Einträgen gesondert absichern.
 - **Nest-Standardlayout der großen Module**: Netzwerkgeräte (`switches`) und
   Patchfelder sind ab v1.72 in Controller, Service und DTOs aufgeteilt. Routen,
   Validierung, Rollen und Audit-Objekttypen bleiben erhalten; drei zusätzliche
   API-Regressionstests sichern verschachtelte Eingaben und Bulk-Auditierung ab.
   Topologie ist bei der CDP-Erweiterung ab v1.73 ebenfalls aufgeteilt.
-  Weitere große Module, etwa Import, bei der nächsten fachlichen Änderung
-  aufteilen. Kleine Module benötigen keinen rein formalen Umbau.
+  Import ist mit dem Konfigurationsimport ab v1.74 ebenfalls aufgeteilt.
+  Weitere große Module bei fachlichen Änderungen prüfen; kleine Module
+  benötigen keinen rein formalen Umbau.
 - API-Lint ist aktuell ohne Fehler und Warnungen. Die ausdrücklich begründete
   `any`-Grenze beim Einlesen generischer Backup-Zeilen bleibt bestehen; neue
   untypisierte Stellen vermeiden und bei fachlichen Änderungen gezielt prüfen.
@@ -212,7 +218,12 @@ Was dazugehört:
   bei Teilfehlern. Protokollauswertung und Abläufe sind mit Testdaten geprüft;
   die Funktionsprüfung an realen Geräten im eigenen Netz bleibt ein Betriebsnachweis.
 - SSH-Konfigurationsimport für Cisco, Aruba, UniFi und weitere Hersteller.
-- Port- und VLAN-Import aus Switch-Konfigurationen.
+- Offline-Port-/VLAN-Import ab v1.74: Cisco IOS/IOS-XE, Aruba AOS-S/HP und
+  AOS-CX, LANCOM-Switches (LCOS SX), Sophos-CS-Switches sowie SFOS-VLANs
+  aus XG/XGS-Exports. Mit Vorschau, ausdrücklicher Portzuordnung und atomarer
+  Übernahme. Grenzen: [Konfigurationsimport](docs/KONFIGURATIONSIMPORT.md).
+  Offen bleibt der Betriebsnachweis mit realen Exporten der eingesetzten
+  Modell-/Firmwarestände; weitere Syntax nur anhand konkreter Beispiele ergänzen.
 - Monitoring-Anbindungen für PRTG, Zabbix, Checkmk oder LibreNMS.
 - DHCP-/DNS-Import und -Export.
 

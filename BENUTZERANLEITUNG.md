@@ -538,6 +538,17 @@ die Schnellansicht), um die **grafische Portansicht** zu öffnen:
 
 ---
 
+### Konfigurationen importieren (ab 1.74.0)
+
+Auf der Detailseite eines Netzwerkgeräts **Konfiguration importieren** wählen.
+Unterstützt werden Cisco IOS/IOS-XE, Aruba AOS-S/HP und AOS-CX,
+LANCOM-Switches mit LCOS SX, Sophos-CS-Switches sowie VLANs aus Sophos-SFOS
+`Entities.xml` (XG/XGS). Text oder Datei auswählen, Vorschau prüfen, Zielports
+bei Bedarf zuordnen und erst danach übernehmen. Standardmäßig werden
+getaggte VLANs ergänzt und vorhandene VLAN-Namen beibehalten. Verkabelungen
+und Portnamen bleiben erhalten. Anleitung, Grenzen und Beispiele:
+[Konfigurationsimport](docs/KONFIGURATIONSIMPORT.md).
+
 ## 8. Rack-Editor
 
 Im Bereich **Racks** ein Rack öffnen, um den **grafischen Rack-Editor** zu

@@ -168,9 +168,10 @@ describe('Project review regressions', () => {
     const second = (await api('post', '/' + route, { [nameKey]: 'Bulk second ' + route, description: 'Second' }).expect(201)).body;
     const foreign = (await api('post', '/' + route, { [nameKey]: 'Foreign ' + route }, admin, other).expect(201)).body;
     const ids = [first.id, second.id];
+    const previousLogIds = (await db.auditLog.findMany({ where: { tenantId: tenant, objectType, objectId: { in: ids.map(String) }, action: 'UPDATE' }, select: { id: true } })).map(log => log.id);
     await api('patch', '/' + route + '/bulk', { ids, data: { description: '  Shared  ' } }, technician).expect(200).expect(({ body }) => expect(body).toEqual({ updated: 2, ids }));
     for (const id of ids) expect((await api('get', '/' + route + '/' + id).expect(200)).body.description).toBe('Shared');
-    const logs = await db.auditLog.findMany({ where: { objectType, objectId: { in: ids.map(String) }, action: 'UPDATE' } });
+    const logs = await db.auditLog.findMany({ where: { tenantId: tenant, objectType, objectId: { in: ids.map(String) }, action: 'UPDATE', id: { notIn: previousLogIds } } });
     expect(logs.map(log => log.objectId).sort()).toEqual(ids.map(String).sort());
     expect(logs.every(log => (log.newValue as { description?: string }).description === '  Shared  ')).toBe(true);
     await api('patch', '/' + route + '/bulk', { ids: [first.id, foreign.id], data: { description: 'Must rollback' } }).expect(404);

@@ -38,6 +38,7 @@ interface FormDialogProps {
   error?: string;
   children: ReactNode;
   submitLabel?: string;
+  submitDisabled?: boolean;
   cancelLabel?: string;
   /** Dialogbreite (Standard `sm`). */
   maxWidth?: Breakpoint;
@@ -98,6 +99,7 @@ function FormDialogFrame({
   error,
   children,
   submitLabel = 'Speichern',
+  submitDisabled = false,
   cancelLabel = 'Abbrechen',
   maxWidth = 'sm',
   secondaryActions,
@@ -152,7 +154,7 @@ function FormDialogFrame({
     e.preventDefault();
     // React reicht Submit-Events durch Portale an äußere Formulare weiter – hier stoppen.
     e.stopPropagation();
-    if (!loading) {
+    if (!loading && !submitDisabled) {
       try {
         await onSubmit();
       } catch {
@@ -210,7 +212,7 @@ function FormDialogFrame({
         </Button>
         {!hideSubmit && (
           <Box sx={{ position: 'relative', display: 'inline-block' }}>
-            <Button type="submit" variant="contained" disabled={loading}>
+            <Button type="submit" variant="contained" disabled={loading || submitDisabled}>
               {submitLabel}
             </Button>
             {loading && (

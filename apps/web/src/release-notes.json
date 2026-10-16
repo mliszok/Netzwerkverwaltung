@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.74.0",
+      "date": "2026-10-16",
+      "title": "Ports und VLANs aus Konfigurationsdateien importieren",
+      "added": [
+        "Konfigurationsimport am Netzwerkgerät für Cisco IOS/IOS-XE, Aruba AOS-S/HP und AOS-CX, LANCOM-Switches (LCOS SX) sowie Sophos-CS-Switches.",
+        "Sophos-XG/XGS-Exporte: VLAN-Stammdaten und getaggte Mitgliedschaften an physischen Elternports aus Entities.xml übernehmen.",
+        "Vorschau mit Vorher-/Nachher-Werten, Portzuordnung, ausdrücklichem Überspringen und optionalen Vorschlägen anhand eindeutiger Portnummern."
+      ],
+      "changed": [
+        "VLANs werden standardmäßig ergänzt; vorhandene Namen bleiben erhalten. Umbenennen und Ersetzen getaggter Listen sind ausdrücklich wählbar.",
+        "Übernahme erfolgt gemeinsam und nur bei unveränderter Vorschau. Verkabelungen und Portnamen bleiben erhalten; die Quelldatei wird nicht gespeichert.",
+        "Importverwaltung in Controller, Geschäftslogik und Eingabevalidierung aufgeteilt. Bisherige CSV-Importe bleiben erhalten."
+      ]
+    },
+    {
       "version": "1.73.0",
       "date": "2026-10-16",
       "title": "CDP-Nachbarn in der Topologie erkennen",

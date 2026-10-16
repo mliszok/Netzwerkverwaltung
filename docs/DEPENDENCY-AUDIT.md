@@ -1,5 +1,12 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
+Nachtrag 2026-10-16, v1.74.0: Für den SFOS-Konfigurationsimport wurde
+`saxes` 6.0.0 mit `xmlchars` 2.2.0 aufgenommen. XML-DTDs und zusätzliche
+Verarbeitungsanweisungen werden im Import ausdrücklich abgewiesen; Größen-,
+Knoten- und Tiefenlimits begrenzen die Verarbeitung. Der erneute Lauf von
+`npm audit --omit=dev --audit-level=high` meldet **0 Befunde** im produktiven
+Paketbaum. Die zuvor dokumentierten Entwicklungsbefunde bleiben unverändert.
+
 Aktueller Prüfstand: 2026-10-15 (v1.69.0). Die Nachträge am Ende enthalten die
 aktuellen Ergebnisse; ältere Abschnitte dokumentieren frühere Paketstände.
 

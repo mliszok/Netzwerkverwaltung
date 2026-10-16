@@ -28,6 +28,7 @@ import DoneAllIcon from '@mui/icons-material/DoneAll';
 import PrintIcon from '@mui/icons-material/Print';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import DownloadIcon from '@mui/icons-material/Download';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
 import RouterIcon from '@mui/icons-material/Router';
 import GridViewIcon from '@mui/icons-material/GridView';
@@ -56,6 +57,7 @@ import { PortDrawer } from '../components/switch/PortDrawer';
 import { PortSelectionBar } from '../components/switch/PortSelectionBar';
 import { BulkPortDialog } from '../components/switch/BulkPortDialog';
 import { PortRenameDialog } from '../components/switch/PortRenameDialog';
+import { ConfigImportDialog } from '../components/switch/ConfigImportDialog';
 import { PortTable } from '../components/switch/PortTable';
 import { usePortDraft } from '../components/switch/portDraft';
 import { portsInDisplayOrder } from '../components/switch/portUtils';
@@ -157,6 +159,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
   const [editOpen, setEditOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [configImportOpen, setConfigImportOpen] = useState(false);
   const [cabinetBusy, setCabinetBusy] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   // Mehrfachauswahl für Sammelaktionen (VLAN/Modus/… auf mehrere Ports anwenden).
@@ -359,6 +362,11 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
     ...(canEdit
       ? [
           {
+            key: 'configuration-import', label: 'Konfiguration importieren', icon: <UploadFileIcon />,
+            onClick: () => setConfigImportOpen(true), disabled: portDraft.dirty,
+            disabledReason: portDraft.dirty ? 'Erst die Änderungen der Portliste speichern oder verwerfen.' : undefined,
+          } satisfies HeaderAction,
+          {
             key: 'rename',
             label: 'Ports umbenennen',
             icon: <DriveFileRenameOutlineIcon />,
@@ -511,6 +519,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
 
       {editOpen && sw.kind === 'CUSTOM' && sw.equipmentProfile ? <EquipmentEditBridge id={sw.equipmentProfile.id} onClose={() => setEditOpen(false)} /> : <SwitchFormDialog open={editOpen} value={sw} onClose={() => setEditOpen(false)} />}
       {canEdit && <PortRenameDialog open={renameOpen} onClose={() => setRenameOpen(false)} sw={sw} />}
+      {canEdit && configImportOpen && <ConfigImportDialog sw={sw} onClose={() => setConfigImportOpen(false)} />}
       <PortListExportDialog open={exportOpen} onClose={() => setExportOpen(false)} sw={sw} />
 
       {sections}
