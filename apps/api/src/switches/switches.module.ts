@@ -52,6 +52,7 @@ import { fetchIfStatus } from '../topology/snmp-lldp';
 import { SnmpConfigDto } from '../topology/snmp.dto';
 import { effectiveSnmpRecord, normPortName } from '../topology/snmp-helpers';
 import { portChainInclude } from '../ports/port-chain.include';
+import { portConnectionSelect, summarizeConnections, withPortConnection } from '../common/port-status/connection-status';
 import { assertRackPositionFree } from '../racks/rack-layout';
 import {
   applyPortPattern,
@@ -215,11 +216,11 @@ export class SwitchesService {
         ...rackLocationInclude,
         _count: { select: { ports: true } },
         // Nur die SFP-Port-IDs (für die Vorbelegung des SFP-Felds im Bearbeiten-Dialog).
-        ports: { where: { medium: PortMedium.SFP }, select: { id: true } },
+        ports: { select: { ...portConnectionSelect, medium: true } },
       },
     });
     // ports-Array nicht mit ausliefern – nur die abgeleitete Anzahl.
-    return switches.map(({ ports, ...sw }) => ({ ...sw, sfpPortCount: ports.length }));
+    return switches.map(({ ports, ...sw }) => ({ ...sw, sfpPortCount: ports.filter(port => port.medium === PortMedium.SFP).length, connectionSummary: summarizeConnections(ports) }));
   }
 
   async findOne(id: number) {
@@ -232,7 +233,7 @@ export class SwitchesService {
       },
     });
     if (!sw) throw new NotFoundException('Switch nicht gefunden');
-    return sw;
+    return { ...sw, ports: sw.ports.map(withPortConnection), connectionSummary: summarizeConnections(sw.ports) };
   }
 
   async create(dto: CreateSwitchDto) {

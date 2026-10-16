@@ -9,11 +9,11 @@ import { PageHeader } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
 import { SectionCard } from '../components/SectionCard';
 import { EntityLink } from '../components/EntityLink';
-import { StatusChip } from '../components/StatusChip';
+import { ConnectionStatusChip } from '../components/ConnectionStatus';
+import { portConnection } from '../lib/connectionStatus';
 import { portPath } from '../lib/chain';
-import { labelDeviceType, labelPortStatus } from '../lib/labels';
+import { labelDeviceType } from '../lib/labels';
 import { useRecentlyOpened } from '../lib/useRecentlyOpened';
-import { portStatusColor } from '../theme';
 import type { VlanDetail as VlanDetailData } from '../types';
 
 export function VlanDetail() {
@@ -88,7 +88,7 @@ export function VlanDetail() {
                           )}
                         </TableCell>
                         <TableCell>
-                          <StatusChip label={labelPortStatus(p.status)} color={portStatusColor[p.status]} />
+                          <ConnectionStatusChip status={portConnection(p)} />
                         </TableCell>
                         <TableCell>
                           {p.device ? <EntityLink to={`/devices/${p.device.id}`}>{p.device.name}</EntityLink> : '–'}
@@ -133,7 +133,7 @@ export function VlanDetail() {
                           )}
                         </TableCell>
                         <TableCell>
-                          <StatusChip label={labelPortStatus(port.status)} color={portStatusColor[port.status]} />
+                          <ConnectionStatusChip status={portConnection(port)} />
                         </TableCell>
                       </TableRow>
                     ))}

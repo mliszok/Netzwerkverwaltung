@@ -30,6 +30,7 @@ import {
   IsString,
   MaxLength,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 import { endpointType, withoutProfileInput, writeDeviceProfile, type DeviceProfileInput } from '../equipment/device-profiles';
 import { PrismaService } from '../prisma/prisma.service';
@@ -41,6 +42,7 @@ import { IsIpv4OrEmpty, IsMacOrEmpty } from '../common/validators/network.valida
 import { PortStatusService } from '../common/port-status/port-status.service';
 import { roomWithChainInclude, roomListSelect } from '../locations/location-chain.include';
 import { outletDeviceSelect } from '../outlets/outlet-device.select';
+import { deviceNetworkEndpointsSelect, deviceOutletConnectionSelect, withDeviceConnection } from '../common/port-status/connection-status';
 
 const NAME_MAX = 100;
 const TEXT_MAX = 200;
@@ -54,6 +56,7 @@ class ReplaceDeviceDto {
   @IsOptional() @IsBoolean() transferIp?: boolean;
 }
 class CreateDeviceDto implements DeviceProfileInput {
+  @ValidateIf((_, value) => value !== undefined) @IsBoolean() wiredConnectionExpected?: boolean;
   @IsOptional() @IsInt() equipmentTypeId?: number;
   @IsOptional() @IsObject() equipmentValues?: Record<string, unknown>;
   @IsOptional() @IsDateString() expectedProfileUpdatedAt?: string;
@@ -81,6 +84,7 @@ class CreateDeviceDto implements DeviceProfileInput {
   @IsOptional() @IsInt() replacedById?: number | null;
 }
 class UpdateDeviceDto implements DeviceProfileInput {
+  @ValidateIf((_, value) => value !== undefined) @IsBoolean() wiredConnectionExpected?: boolean;
   @IsOptional() @IsInt() equipmentTypeId?: number;
   @IsOptional() @IsObject() equipmentValues?: Record<string, unknown>;
   @IsOptional() @IsDateString() expectedProfileUpdatedAt?: string;
@@ -123,6 +127,7 @@ class BulkUpdateDevicesDto {
 const portSummarySelect = {
   id: true,
   name: true,
+  switchId: true, linkActive: true, linkStatusAt: true,
   switch: { select: { id: true, hostname: true } },
 } satisfies Prisma.PortSelect;
 
@@ -134,12 +139,13 @@ const portSummarySelect = {
  * noch Mandant noch vollständige Nachbar-Datensätze.
  */
 const deviceListSelect = {
-  equipmentProfile: { select: { id: true, typeId: true, type: true, values: true, updatedAt: true, rackId: true, rackPosition: true, rackUnits: true } },
+  equipmentProfile: { select: { id: true, typeId: true, type: true, values: true, updatedAt: true, rackId: true, rackPosition: true, rackUnits: true, endpoints: deviceNetworkEndpointsSelect } },
   id: true,
   updatedAt: true,
   name: true,
   type: true,
   status: true,
+  wiredConnectionExpected: true,
   ipAddress: true,
   macAddress: true,
   roomId: true,
@@ -151,14 +157,14 @@ const deviceListSelect = {
   warrantyUntil: true,
   replacedById: true,
   room: { select: roomListSelect },
-  outlet: { select: { id: true, label: true, defective: true, roomId: true, devices: { select: outletDeviceSelect } } },
+  outlet: { select: { id: true, label: true, defective: true, roomId: true, devices: { select: outletDeviceSelect }, ...deviceOutletConnectionSelect } },
   // Direkter Switch-Port, damit direkt gepatchte Geräte in der Liste nicht „unverbunden" wirken.
   port: { select: portSummarySelect },
 } satisfies Prisma.DeviceSelect;
 
 // Vollständige Verbindungskette ausgehend vom Endgerät.
 const deviceChainInclude = {
-  equipmentProfile: { include: { type: true, rack: true } },
+  equipmentProfile: { include: { type: true, rack: true, endpoints: deviceNetworkEndpointsSelect } },
   ...roomWithChainInclude,
   outlet: {
     include: {
@@ -166,6 +172,8 @@ const deviceChainInclude = {
       patchPanelPort: {
         include: {
           patchPanel: true,
+          linkedPanelPort: { include: { patchPanel: true, switchPort: { include: { switch: { select: { id: true, hostname: true } }, vlan: true, taggedVlans: { include: { vlan: true } } } } } },
+          linkedFromPanelPort: { include: { patchPanel: true, switchPort: { include: { switch: { select: { id: true, hostname: true } }, vlan: true, taggedVlans: { include: { vlan: true } } } } } },
           switchPort: {
             include: {
               switch: { select: { id: true, hostname: true } },
@@ -219,8 +227,8 @@ export class DevicesService {
     await this.portStatus.recomputeForOutlet(d.outletId);
   }
 
-  findAll(roomId?: number, type?: DeviceType, status?: DeviceStatus) {
-    return this.prisma.device.findMany({
+  async findAll(roomId?: number, type?: DeviceType, status?: DeviceStatus) {
+    const devices = await this.prisma.device.findMany({
       where: {
         tenantId: this.tenant.requireTenantId(),
         roomId: roomId ?? undefined,
@@ -230,6 +238,7 @@ export class DevicesService {
       orderBy: { name: 'asc' },
       select: deviceListSelect,
     });
+    return devices.map(withDeviceConnection);
   }
 
   async findOne(id: number) {
@@ -238,7 +247,7 @@ export class DevicesService {
       include: deviceChainInclude,
     });
     if (!device) throw new NotFoundException('Gerät nicht gefunden');
-    return device;
+    return withDeviceConnection(device);
   }
 
   /**

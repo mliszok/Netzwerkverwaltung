@@ -1,19 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { PortMode, PortStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { portConnectionSelect } from './connection-status';
 
 export const portStatusSelect = {
-  id: true, mode: true, status: true, linkedPortId: true, linkedFrom: { select: { id: true } },
-  device: { select: { id: true } },
-  equipmentEndpoint: { select: { connectionsA: { select: { id: true } }, connectionsB: { select: { id: true } } } },
-  patchPanelPort: { select: {
-    outlet: { select: { _count: { select: { devices: true } } } },
-    linkedPanelPort: { select: { outlet: { select: { _count: { select: { devices: true } } } } } },
-    linkedFromPanelPort: { select: { outlet: { select: { _count: { select: { devices: true } } } } } },
-  } },
+  id: true, status: true, ...portConnectionSelect,
 } satisfies Prisma.PortSelect;
 
 export function derivePortStatus(port: Prisma.PortGetPayload<{ select: typeof portStatusSelect }>): PortStatus {
+  // Der bestehende DB-Wert ist ein Belegungscache für Statistiken/Alt-Exporte.
+  // Warnungen werden beim Lesen mit assessPort berechnet: Eine Defektmarkierung
+  // darf weder einen belegten Port freigeben noch einen veralteten ERROR speichern.
   if (port.mode === PortMode.TRUNK || port.linkedPortId != null || port.linkedFrom) return PortStatus.UPLINK;
   const panel = port.patchPanelPort;
   const hasDevice = !!port.device || [panel?.outlet, panel?.linkedPanelPort?.outlet, panel?.linkedFromPanelPort?.outlet].some(outlet => (outlet?._count.devices ?? 0) > 0) || !!port.equipmentEndpoint?.connectionsA.length || !!port.equipmentEndpoint?.connectionsB.length;

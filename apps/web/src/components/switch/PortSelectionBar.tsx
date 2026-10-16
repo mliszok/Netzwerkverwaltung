@@ -3,6 +3,7 @@ import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import type { Port } from '../../types';
 import { isSfpPort, parsePortRange, portNumber } from './portUtils';
+import { portConnection } from '../../lib/connectionStatus';
 
 export interface PortSelectionBarProps {
   /** Ports in Anzeige-Reihenfolge. */
@@ -122,22 +123,22 @@ export function PortSelectionBar({ ports, selected, onChange, onBulk, disabled =
         </Typography>
         <Button
           size="small"
-          disabled={disabled || !has((p) => p.status === 'FREE')}
-          onClick={() => selectWhere((p) => p.status === 'FREE')}
+          disabled={disabled || !has((p) => portConnection(p).state === 'FREE')}
+          onClick={() => selectWhere((p) => portConnection(p).state === 'FREE')}
         >
           Alle freien
         </Button>
         <Button
           size="small"
-          disabled={disabled || !has((p) => p.status === 'ACTIVE')}
-          onClick={() => selectWhere((p) => p.status === 'ACTIVE')}
+          disabled={disabled || !has((p) => portConnection(p).state === 'CONNECTED')}
+          onClick={() => selectWhere((p) => portConnection(p).state === 'CONNECTED')}
         >
-          Alle aktiven
+          Alle mit Endgerät
         </Button>
         <Button
           size="small"
-          disabled={disabled || !has((p) => p.status === 'UPLINK')}
-          onClick={() => selectWhere((p) => p.status === 'UPLINK')}
+          disabled={disabled || !has((p) => portConnection(p).state === 'UPLINK')}
+          onClick={() => selectWhere((p) => portConnection(p).state === 'UPLINK')}
         >
           Alle Trunk/Uplink
         </Button>

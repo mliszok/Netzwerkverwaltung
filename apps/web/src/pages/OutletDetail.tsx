@@ -33,6 +33,7 @@ import { labelDeviceStatus, labelDeviceType, patchPanelMediumLabel } from '../li
 import { deviceStatusColor } from '../theme';
 import { toast } from '../lib/toast';
 import { ConnectionChain } from '../components/ConnectionChain';
+import { ConnectionStatusChip } from '../components/ConnectionStatus';
 import { EntitySelect } from '../components/EntitySelect';
 import { EntityLink } from '../components/EntityLink';
 import { OutletOccupancy } from '../components/outlet/OutletOccupancy';
@@ -109,6 +110,7 @@ function OutletView({ outlet }: { outlet: Outlet }) {
         meta={<Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
           {outlet.defective && <Chip color="error" size="small" icon={<ReportProblemIcon />} label="Defekt" />}
           <OutletOccupancy outlet={outlet} onlyShared />
+          {outlet.connectionStatus && <ConnectionStatusChip status={outlet.connectionStatus} />}
         </Stack>}
         subtitle={
           outlet.room ? (

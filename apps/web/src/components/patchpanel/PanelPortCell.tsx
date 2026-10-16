@@ -4,6 +4,7 @@ import { contrastText, statusColors } from '../../theme';
 import type { PatchPanelPort } from '../../types';
 import { SharedOutletCount } from '../outlet/OutletOccupancy';
 import { outletAtPanelPort } from '../../lib/outletOccupancy';
+import { connectionColors, connectionLabels, connectionSymbols } from '../../lib/connectionStatus';
 
 /** Standard-Markierungsfarbe für Fremdnutzung ohne eigene Farbe. */
 export const FOREIGN_DEFAULT_COLOR = '#d32f2f';
@@ -17,6 +18,7 @@ export const FOREIGN_STRIPES = 'repeating-linear-gradient(45deg, rgba(110,110,11
  * `statusColors.patchPort` (Logik und Legende teilen sich dieselben Werte).
  */
 export function panelPortColor(p: PatchPanelPort): string {
+  if (p.connectionStatus) return connectionColors[p.connectionStatus.state];
   const front = !!p.switchPort;
   const back = !!p.outlet || !!p.linkedPanelPort;
   if (front && back) return statusColors.patchPort.connected;
@@ -27,14 +29,17 @@ export function panelPortColor(p: PatchPanelPort): string {
 /** Kurzbeschreibung der Belegung (für Tooltip, aria-label und Tabellen). */
 export function panelPortSummary(p: PatchPanelPort): string {
   const parts: string[] = [];
+  const peer = p.linkedPanelPort ?? p.linkedFromPanelPort;
+  const source = p.switchPort ?? peer?.switchPort;
+  if (p.connectionStatus) parts.push(connectionLabels[p.connectionStatus.state], p.connectionStatus.reason);
   if (p.foreignUse) parts.push('Fremdnutzung');
   parts.push(
-    p.switchPort
-      ? `Switch-Port ${p.switchPort.switch?.hostname ?? ''} ${p.switchPort.name}`.trim()
+    source
+      ? `Switch-Port ${source.switch?.hostname ?? ''} ${source.name}`.trim()
       : 'kein Switch-Port',
   );
-  if (p.linkedPanelPort) {
-    parts.push(`Strecke zu ${p.linkedPanelPort.patchPanel?.name ?? 'Patchfeld'} Port ${p.linkedPanelPort.number}`);
+  if (peer) {
+    parts.push(`Strecke zu ${peer.patchPanel?.name ?? 'Patchfeld'} Port ${peer.number}`);
   }
   const outlet = outletAtPanelPort(p);
   parts.push(outlet ? `Datendose ${outlet.label}` : 'keine Datendose');
@@ -64,9 +69,12 @@ export function PanelPortCell({
   const foreignColor = port.color || FOREIGN_DEFAULT_COLOR;
   const bg = foreign ? foreignColor : panelPortColor(port);
   const outlet = outletAtPanelPort(port);
+  const peer = port.linkedPanelPort ?? port.linkedFromPanelPort;
+  const source = port.switchPort ?? peer?.switchPort;
   const tooltip = (
     <Box sx={{ p: 0.5 }}>
       <Typography variant="subtitle2">Port {port.number}</Typography>
+      {port.connectionStatus && <Typography variant="caption" sx={{ display: 'block' }}>{port.connectionStatus.reason}</Typography>}
       {foreign && (
         <Typography
           variant="caption"
@@ -83,7 +91,7 @@ export function PanelPortCell({
           display: 'block',
         }}
       >
-        Switch-Port: {port.switchPort ? `${port.switchPort.switch?.hostname ?? ''} ${port.switchPort.name}` : '–'}
+        Switch-Port: {source ? `${source.switch?.hostname ?? ''} ${source.name}` : '–'}
       </Typography>
       <Typography
         variant="caption"
@@ -96,14 +104,14 @@ export function PanelPortCell({
       {(outlet?.devices?.length ?? 0) > 1 && <Typography variant="caption" sx={{ display: 'block' }}>
         {outlet!.devices!.length} Geräte · geteilt: {outlet!.devices!.map((device) => device.name).join(', ')}
       </Typography>}
-      {port.linkedPanelPort && (
+      {peer && (
         <Typography
           variant="caption"
           sx={{
             display: 'block',
           }}
         >
-          Strecke: {port.linkedPanelPort.patchPanel?.name ?? '?'} · Port {port.linkedPanelPort.number}
+          Strecke: {peer.patchPanel?.name ?? '?'} · Port {peer.number}
         </Typography>
       )}
       {port.note && (
@@ -150,6 +158,7 @@ export function PanelPortCell({
         })}
       >
         {port.number}
+        {port.connectionStatus && <Box component="span" aria-hidden sx={{ position: 'absolute', right: 2, bottom: 0, fontSize: 10 }}>{connectionSymbols[port.connectionStatus.state]}</Box>}
         <SharedOutletCount outlet={outlet} />
         {/* Notiz-Indikator (ohne dass die Belegungsfarbe verloren geht). */}
         {port.note && (
@@ -210,9 +219,7 @@ export function PanelPortLegend() {
       aria-label="Legende"
       sx={{ mt: 2, flexWrap: 'wrap', rowGap: 1, listStyle: 'none', m: 0, p: 0, pt: 2 }}
     >
-      <LegendChip color={statusColors.patchPort.connected} label="durchgehend verbunden" />
-      <LegendChip color={statusColors.patchPort.half} label="nur eine Seite" />
-      <LegendChip color={statusColors.patchPort.free} label="frei" />
+      {(['CONNECTED', 'PATCHED', 'INCOMPLETE', 'ERROR', 'FREE', 'UPLINK'] as const).map(state => <LegendChip key={state} color={connectionColors[state]} label={`${connectionSymbols[state]} ${connectionLabels[state]}`} />)}
       <LegendChip color={FOREIGN_DEFAULT_COLOR} label="farbiger Ring = Markierung" ring />
       <LegendChip color={FOREIGN_DEFAULT_COLOR} label="schraffiert = Fremdnutzung" stripes />
     </Stack>

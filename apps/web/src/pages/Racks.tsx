@@ -44,6 +44,7 @@ import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
+import { ConnectionCounts } from '../components/ConnectionStatus';
 import { RoomPicker } from '../components/RoomPicker';
 import { TableSearch, matchesSearch } from '../components/TableSearch';
 import { SavedViews, viewFlag, viewId, viewText } from '../components/SavedViews';
@@ -302,6 +303,7 @@ export function Racks() {
                                       <EntityLink to={`/racks/${r.id}`} fontWeight={600}>
                                         {r.name}
                                       </EntityLink>
+                                      <Box sx={{ mt: 0.75, maxWidth: 350 }}><ConnectionCounts counts={r.connectionSummary} compact /></Box>
                                       <Box sx={{ mt: 0.5 }}>
                                         {rackPhotoStatus(r) === 'stale' && <Chip size="small" color="warning" label="Foto aktualisieren" />}
                                         {rackPhotoStatus(r) === 'unverified' && <Chip size="small" color="info" label="Foto ungeprüft" />}

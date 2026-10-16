@@ -9,6 +9,8 @@ import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { RackPhotoCard } from '../components/RackPhotoCard';
+import { EntityLink } from '../components/EntityLink';
+import { ConnectionCounts } from '../components/ConnectionStatus';
 import PrintIcon from '@mui/icons-material/Print';
 import {
   DndContext,
@@ -235,6 +237,15 @@ export function RackDetail() {
               </Box>
             </Box>
           </DndContext>
+
+          {(r.switches?.length ?? 0) > 0 && <Card sx={{ mt: 2, maxWidth: 1000 }}><CardContent>
+            <Typography variant="h6" component="h2" gutterBottom>Dokumentierte Portbelegung</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Zuordnungen der Verkabelung, keine Live-Erreichbarkeit. Die Farben der Rack-Einbauten kennzeichnen weiterhin deren Typ.</Typography>
+            <Stack spacing={2}>{r.switches!.map(sw => <Box key={sw.id}>
+              <EntityLink to={`/switches/${sw.id}`} fontWeight={600}>{sw.hostname}</EntityLink>
+              <ConnectionCounts counts={sw.connectionSummary} />
+            </Box>)}</Stack>
+          </CardContent></Card>}
 
           <Card sx={{ mt: 3, maxWidth: 600, displayPrint: 'none' }}>
             <CardContent>

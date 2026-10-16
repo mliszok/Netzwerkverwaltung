@@ -34,6 +34,7 @@ import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
 import { roomWithChainInclude, roomListSelect } from '../locations/location-chain.include';
 import { outletDeviceSelect } from './outlet-device.select';
+import { withOutletConnection } from '../common/port-status/connection-status';
 
 export class CreateOutletDto {
   @IsString() @MaxLength(100) label!: string;
@@ -108,6 +109,10 @@ const outletInclude = {
           switchPort: { select: { id: true, name: true, switch: { select: { id: true, hostname: true } } } },
         },
       },
+      linkedFromPanelPort: { include: {
+        patchPanel: { select: { id: true, name: true, medium: true } },
+        switchPort: { include: { switch: { select: { id: true, hostname: true } }, vlan: true, taggedVlans: { include: { vlan: true } } } },
+      } },
     },
   },
 };
@@ -150,7 +155,7 @@ export class OutletsService {
       include: outletInclude,
     });
     if (!outlet) throw new NotFoundException('Datendose nicht gefunden');
-    return outlet;
+    return withOutletConnection(outlet);
   }
 
   /** Verhindert doppelte Bezeichnungen im selben Raum (Doppelanlage) -> 409. */

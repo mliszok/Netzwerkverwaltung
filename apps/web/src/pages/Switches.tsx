@@ -45,6 +45,7 @@ import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
+import { ConnectionCounts } from '../components/ConnectionStatus';
 import { ScrollTable } from '../components/ScrollTable';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { errorMessage, roomLabel } from '../lib/format';
@@ -334,6 +335,7 @@ export function Switches() {
                                           {sw.hostname}
                                         </EntityLink>
                                       </Stack>
+                                      <Box sx={{ mt: 0.75, maxWidth: 350 }}><ConnectionCounts counts={sw.connectionSummary} compact /></Box>
                                     </TableCell>
                                     <TableCell>{sw.managementIp ?? '–'}</TableCell>
                                     <TableCell>{[sw.vendor, sw.model].filter(Boolean).join(' ') || '–'}</TableCell>

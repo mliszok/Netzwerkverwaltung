@@ -5,7 +5,7 @@ import DevicesIcon from '@mui/icons-material/Devices';
 import SettingsInputComponentIcon from '@mui/icons-material/SettingsInputComponent';
 import SettingsInputHdmiIcon from '@mui/icons-material/SettingsInputHdmi';
 import CableIcon from '@mui/icons-material/Cable';
-import { portStatusColor, portStatusLabel } from '../theme';
+import { connectionColors, connectionLabels, portConnection } from './connectionStatus';
 import { vlanText } from './format';
 import { labelDeviceType } from './labels';
 import type { Device, Outlet, PatchPanelPort, Port } from '../types';
@@ -60,7 +60,7 @@ export const portPath = (switchId: number, portId: number) => `/switches/${switc
 export const panelPortPath = (panelId: number, portNumber: number) => `/patchpanels/${panelId}?port=${portNumber}`;
 
 function portStep(
-  port: Pick<Port, 'id' | 'name' | 'status' | 'vlan' | 'taggedVlans' | 'switchId'>,
+  port: Pick<Port, 'id' | 'name' | 'status' | 'vlan' | 'taggedVlans' | 'switchId' | 'connectionStatus'>,
   sw: SwitchRef,
   opts?: { direct?: boolean; current?: boolean },
 ): ChainStep {
@@ -70,8 +70,8 @@ function portStep(
     icon: chainIcons.port,
     label: opts?.direct ? 'Switch-Port (direkt)' : 'Switch-Port',
     value: `${sw?.hostname ?? 'Switch'} ${port.name}`,
-    sub: `${portStatusLabel[port.status] ?? port.status}${vlanTxt ? ` · VLAN ${vlanTxt}` : ''}`,
-    color: portStatusColor[port.status],
+    sub: `${connectionLabels[portConnection(port).state]}${vlanTxt ? ` · VLAN ${vlanTxt}` : ''}`,
+    color: connectionColors[portConnection(port).state],
     to: switchId != null ? portPath(switchId, port.id) : undefined,
     current: opts?.current,
   };
@@ -146,7 +146,7 @@ function deviceSteps(outlet: Outlet, currentDeviceId?: number): ChainStep[] {
 /** Panel-Port → (Strecke) → Dose → Geräte (Richtung „zum Raum"). */
 function downstreamFromPanelPort(pp: PatchPanelPort, panel?: PanelRef, current?: boolean): ChainStep[] {
   const steps: ChainStep[] = [panelStep(pp, panel, current)];
-  const lp = pp.linkedPanelPort;
+  const lp = pp.linkedPanelPort ?? pp.linkedFromPanelPort;
   if (lp) steps.push(linkStep(lp));
   // Die Dose hängt entweder direkt am Port oder am fernen Ende der Strecke.
   const outlet = pp.outlet ?? lp?.outlet;
@@ -160,7 +160,7 @@ function downstreamFromPanelPort(pp: PatchPanelPort, panel?: PanelRef, current?:
 /** Panel-Port → (Strecke) → Switch-Port (Richtung „zum Switch"). */
 function upstreamFromPanelPort(pp: PatchPanelPort, panel?: PanelRef, current?: boolean): ChainStep[] {
   const steps: ChainStep[] = [panelStep(pp, panel, current)];
-  const lp = pp.linkedPanelPort;
+  const lp = pp.linkedPanelPort ?? pp.linkedFromPanelPort;
   if (lp) steps.push(linkStep(lp));
   const sp = pp.switchPort ?? lp?.switchPort;
   if (sp) steps.push(portStep(sp, sp.switch));
@@ -171,8 +171,8 @@ function upstreamFromPanelPort(pp: PatchPanelPort, panel?: PanelRef, current?: b
 export function chainFromPort(port: Port, sw: SwitchRef): ChainStep[] {
   const steps: ChainStep[] = [portStep(port, sw ?? port.switch, { current: true })];
 
-  if (port.linkedPort) {
-    const peer = port.linkedPort;
+  if (port.linkedPort || port.linkedFrom) {
+    const peer = (port.linkedPort ?? port.linkedFrom)!;
     steps.push({
       icon: chainIcons.uplink,
       label: port.linkDiscoverySource === 'LLDP' ? 'Uplink (LLDP)' : 'Uplink',
@@ -216,7 +216,7 @@ export function chainFromPanelPort(pp: PatchPanelPort, panel?: PanelRef): ChainS
   if (sp) steps.push(portStep(sp, sp.switch));
   steps.push(...downstreamFromPanelPort(pp, panel, true));
   // Strecke ohne Dose am nahen Ende, aber Switch am fernen Ende: dort weitergehen.
-  const lp = pp.linkedPanelPort;
+  const lp = pp.linkedPanelPort ?? pp.linkedFromPanelPort;
   if (!sp && lp?.switchPort) steps.unshift(portStep(lp.switchPort, lp.switchPort.switch));
   return steps;
 }

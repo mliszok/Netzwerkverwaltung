@@ -386,6 +386,7 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
     rows.forEach((row, i) => {
       if (c.full) return;
       const p = (field: string) => `${spec.key}[${i}].${field}`;
+      if (spec.key === 'devices' && row.wiredConnectionExpected !== undefined && typeof row.wiredConnectionExpected !== 'boolean') c.add(p('wiredConnectionExpected'), 'Muss ein Wahrheitswert sein.');
       for (const f of spec.strings ?? []) {
         if (!isNonEmptyString(row[f])) c.add(p(f), 'Pflichtfeld fehlt oder ist kein Text.');
       }

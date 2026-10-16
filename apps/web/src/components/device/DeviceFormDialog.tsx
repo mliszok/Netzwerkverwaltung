@@ -65,6 +65,7 @@ export interface DeviceFormValues {
   macAddress: string;
   roomId: string;
   connection: DeviceConnectionMode;
+  wiredConnectionExpected: boolean;
   outletId: string;
   /** Netzwerkgeräte für die Port-Auswahl (nur UI, nicht Teil des Payloads). */
   switchId: string;
@@ -92,6 +93,7 @@ export const EMPTY_DEVICE_FORM: DeviceFormValues = {
   macAddress: '',
   roomId: '',
   connection: 'none',
+  wiredConnectionExpected: true,
   outletId: '',
   switchId: '',
   portId: '',
@@ -123,6 +125,7 @@ export function deviceToForm(d: Device): DeviceFormValues {
     macAddress: d.macAddress ?? '',
     roomId: d.roomId != null ? String(d.roomId) : '',
     connection: d.portId != null ? 'port' : d.outletId != null ? 'outlet' : 'none',
+    wiredConnectionExpected: d.wiredConnectionExpected ?? true,
     outletId: d.outletId != null ? String(d.outletId) : '',
     switchId:
       d.port?.switch?.id != null ? String(d.port.switch.id) : d.port?.switchId != null ? String(d.port.switchId) : '',
@@ -390,6 +393,7 @@ export function DeviceEditorDialog({
         mountMode: form.mountMode,
         type: selectedType ? legacyDeviceType(selectedType.key) : form.type,
         status: form.status,
+        wiredConnectionExpected: form.wiredConnectionExpected,
         ipAddress: emptyToNull(form.ipAddress),
         macAddress: emptyToNull(form.macAddress),
         roomId: numberOrNull(form.roomId),
@@ -665,7 +669,7 @@ export function DeviceEditorDialog({
               </TextField>
               <TextField
                 select
-                label="Status"
+                label="Betriebsstatus"
                 value={form.status}
                 fullWidth
                 onChange={(e) => patch({ status: e.target.value as DeviceStatus })}
@@ -815,6 +819,9 @@ export function DeviceEditorDialog({
                 Anschluss
               </Typography>
             </Divider>
+            <FormControlLabel control={<Switch checked={form.mountMode !== 'Virtuell' && form.wiredConnectionExpected} onChange={(_, checked) => patch({ wiredConnectionExpected: checked })} disabled={form.mountMode === 'Virtuell'} />}
+              label="Kabelanschluss vorgesehen" />
+            <Typography variant="caption" color="text.secondary">Bei WLAN-Geräten ohne Kabelanschluss ausschalten. Vorhandene Zuordnungen bleiben erhalten; virtuelle Geräte benötigen keinen Kabelanschluss.</Typography>
             <ToggleButtonGroup
               disabled={form.mountMode === 'Virtuell'}
               exclusive

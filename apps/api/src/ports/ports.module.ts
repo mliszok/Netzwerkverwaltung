@@ -38,6 +38,7 @@ import { TenantFkService } from '../common/tenant/tenant-fk.service';
 import { PortStatusService } from '../common/port-status/port-status.service';
 import { IsMacOrEmpty } from '../common/validators/network.validator';
 import { portChainInclude } from './port-chain.include';
+import { withPortConnection } from '../common/port-status/connection-status';
 import { assertVlanCapability } from '../equipment/capability-guards';
 
 // Der Status (FREE/ACTIVE/UPLINK) wird automatisch abgeleitet und ist hier
@@ -91,8 +92,8 @@ export class PortsService {
     private portStatus: PortStatusService,
   ) {}
 
-  findAll(switchId?: number, vlanId?: number) {
-    return this.prisma.port.findMany({
+  async findAll(switchId?: number, vlanId?: number) {
+    const ports = await this.prisma.port.findMany({
       where: {
         switchId: switchId ?? undefined,
         vlanId: vlanId ?? undefined,
@@ -101,6 +102,7 @@ export class PortsService {
       orderBy: { id: 'asc' },
       include: portChainInclude,
     });
+    return ports.map(withPortConnection);
   }
 
   async findOne(id: number) {
@@ -109,7 +111,7 @@ export class PortsService {
       include: portChainInclude,
     });
     if (!port) throw new NotFoundException('Port nicht gefunden');
-    return port;
+    return withPortConnection(port);
   }
 
   /** Getaggte VLAN-IDs muessen alle zum Mandanten gehoeren; liefert die deduplizierte Liste. */

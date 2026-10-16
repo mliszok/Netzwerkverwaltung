@@ -65,6 +65,7 @@ import { OutletOccupancy } from '../components/outlet/OutletOccupancy';
 import { StatusChip } from '../components/StatusChip';
 import { DeviceFormDialog, type DeviceFormValues } from '../components/device/DeviceFormDialog';
 import type { BulkUpdateResult, Device, DeviceStatus } from '../types';
+import { DeviceConnection } from '../components/ConnectionStatus';
 
 const deviceLabel = (d: Device): QrLabel => ({
   id: d.id,
@@ -124,7 +125,8 @@ export function Devices() {
 
   const { siteId, setSiteId } = useSiteFilter('nv_filter_devices');
   // Suche und Statusfilter bleiben (wie der Standortfilter) über Besuche hinweg erhalten.
-  const [filters, updateFilters] = useUrlFilters('nv_list_devices', { q: '', type: '', status: '' });
+  const [filters, updateFilters] = useUrlFilters('nv_list_devices', { q: '', type: '', status: '', connection: '' });
+  const connectionFilter = filters.connection;
   const search = filters.q;
   const setSearch = (q: string) => updateFilters({ q }, true);
   const deferredSearch = useDeferredValue(search);
@@ -207,6 +209,9 @@ export function Devices() {
       (q.data ?? [])
         .filter((d) => matchesSite(d.room, siteId))
         .filter((d) => statusFilter === '' || d.status === statusFilter)
+        .filter(d => !connectionFilter || (connectionFilter === 'NO_SWITCH'
+          ? (d.connectionPorts?.length ?? 0) === 0 && d.connectionStatus?.state !== 'NOT_REQUIRED'
+          : d.connectionStatus?.state === connectionFilter))
         .filter(d => !typeFilter || String(d.equipmentProfile?.typeId ?? equipmentTypes.data?.find(type => type.key === endpointTypeKeys[d.type])?.id) === typeFilter)
         .filter((d) =>
           matchesSearch(deferredSearch, [
@@ -221,7 +226,7 @@ export function Devices() {
             labelDeviceType(d),
           ]),
         ),
-    [q.data, siteId, statusFilter, typeFilter, equipmentTypes.data, deferredSearch],
+    [q.data, siteId, statusFilter, typeFilter, equipmentTypes.data, deferredSearch, connectionFilter],
   );
   const groups = useMemo(() => groupBySiteThenFloor(filtered, (d) => d.room), [filtered]);
   const groupKeys = useMemo(() => allGroupKeys(groups), [groups]);
@@ -229,12 +234,13 @@ export function Devices() {
   const { isOpen, toggle, allOpen, toggleAll } = useCollapse('nv_collapse_devices', {
     defaultOpen: shouldStartExpanded(groups.length, filtered.length),
   });
-  const filterActive = siteId != null || typeFilter !== '' || statusFilter !== '' || deferredSearch.trim() !== '';
+  const filterActive = siteId != null || typeFilter !== '' || statusFilter !== '' || connectionFilter !== '' || deferredSearch.trim() !== '';
   const resetFilters = () => {
     setSiteId(null);
     setStatusFilter('');
     setTypeFilter('');
     setSearch('');
+    updateFilters({ connection: '' });
   };
 
   // Aktuell sichtbare (gefilterte) Geräte – Bezugsmenge für „alle auswählen".
@@ -298,6 +304,7 @@ export function Devices() {
     });
   }
   if (typeFilter) activeFilters.push({ key: 'type', label: `Typ: ${equipmentTypes.data?.find(type => String(type.id) === typeFilter)?.name ?? typeFilter}`, onClear: () => setTypeFilter('') });
+  if (connectionFilter) activeFilters.push({ key: 'connection', label: `Anschluss: ${{ NO_SWITCH: 'Ohne Switch-Verbindung', CONNECTED: 'Mit Switch verbunden', INCOMPLETE: 'Unvollständige Strecke', FREE: 'Nicht zugeordnet', ERROR: 'Gestört', NOT_REQUIRED: 'Nicht vorgesehen' }[connectionFilter] ?? connectionFilter}`, onClear: () => updateFilters({ connection: '' }) });
   if (statusFilter !== '') {
     activeFilters.push({
       key: 'status',
@@ -379,7 +386,7 @@ export function Devices() {
               <TextField
                 select
                 size="small"
-                label="Status"
+                label="Betriebsstatus"
                 value={statusFilter}
                 sx={{ minWidth: 150 }}
                 onChange={(e) => setStatusFilter(e.target.value as DeviceStatus | '')}
@@ -399,8 +406,18 @@ export function Devices() {
                   search: viewText(search, setSearch),
                   type: viewText(typeFilter, setTypeFilter),
                   status: viewText(statusFilter, (v) => setStatusFilter(v as DeviceStatus | '')),
+                  connection: viewText(connectionFilter, value => updateFilters({ connection: value })),
                 }}
               />
+              <TextField select size="small" label="Anschlussstatus" value={connectionFilter} onChange={e => updateFilters({ connection: e.target.value })} sx={{ minWidth: 205 }}>
+                <MenuItem value="">Alle Anschlussstatus</MenuItem>
+                <MenuItem value="CONNECTED">Mit Switch verbunden</MenuItem>
+                <MenuItem value="NO_SWITCH">Ohne Switch-Verbindung</MenuItem>
+                <MenuItem value="INCOMPLETE">Unvollständige Strecke</MenuItem>
+                <MenuItem value="FREE">Nicht zugeordnet</MenuItem>
+                <MenuItem value="ERROR">Anschluss gestört</MenuItem>
+                <MenuItem value="NOT_REQUIRED">Kein Kabelanschluss vorgesehen</MenuItem>
+              </TextField>
             </>
           }
           activeFilters={activeFilters}
@@ -485,7 +502,7 @@ export function Devices() {
                       )}
                       <TableCell>Name</TableCell>
                       <TableCell>Typ</TableCell>
-                      <TableCell>Status</TableCell>
+                      <TableCell>Betriebsstatus</TableCell>
                       <TableCell>IP-Adresse</TableCell>
                       <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>MAC-Adresse</TableCell>
                       <TableCell>Raum</TableCell>
@@ -565,7 +582,7 @@ export function Devices() {
                                       {d.room ? <EntityLink to={`/rooms/${d.room.id}`}>{d.room.name}</EntityLink> : '-'}
                                     </TableCell>
                                     <TableCell>
-                                      <ConnectionCell d={d} />
+                                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}><DeviceConnection device={d} /><ConnectionCell d={d} /></Stack>
                                     </TableCell>
                                     <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                                       <Tooltip title="QR-Etikett">

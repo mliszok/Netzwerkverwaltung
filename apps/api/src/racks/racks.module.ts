@@ -54,6 +54,7 @@ import {
 } from './rack-layout';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { CurrentUser, type JwtUser } from '../common/decorators/current-user.decorator';
+import { portConnectionSelect, summarizeConnections } from '../common/port-status/connection-status';
 
 export const rackPhotoMetadata = {
   id: true, updatedAt: true, uploadedAt: true, capturedAt: true, uploadedByName: true,
@@ -128,17 +129,19 @@ export class RacksService {
     });
   }
 
-  findAll(roomId?: number) {
-    return this.prisma.rack.findMany({
+  async findAll(roomId?: number) {
+    const racks = await this.prisma.rack.findMany({
       where: { tenantId: this.tenant.requireTenantId(), roomId: roomId ?? undefined },
       orderBy: { name: 'asc' },
       include: {
         ...roomWithChainInclude,
         _count: { select: { switches: true, patchPanels: true } },
+        switches: { select: { ports: { select: portConnectionSelect } } },
         photo: { select: rackPhotoMetadata },
         photoChanges: { orderBy: { revision: 'desc' }, take: 1, select: { createdAt: true } },
       },
     });
+    return racks.map(({ switches, ...rack }) => ({ ...rack, connectionSummary: summarizeConnections(switches.flatMap(sw => sw.ports)) }));
   }
 
   async findOne(id: number) {
@@ -146,7 +149,7 @@ export class RacksService {
       where: { id, tenantId: this.tenant.requireTenantId() },
       include: {
         ...roomWithChainInclude,
-        switches: { orderBy: { rackPosition: 'asc' } },
+        switches: { orderBy: { rackPosition: 'asc' }, include: { ports: { select: portConnectionSelect } } },
         patchPanels: { orderBy: { rackPosition: 'asc' } },
         rackDevices: { orderBy: { rackPosition: 'asc' }, include: { category: true, equipmentProfile: { select: { id: true } } } },
         deviceMounts: { where: { deviceId: { not: null } }, orderBy: { rackPosition: 'asc' }, include: { device: true, type: true } },
@@ -156,7 +159,7 @@ export class RacksService {
       },
     });
     if (!rack) throw new NotFoundException('Rack nicht gefunden');
-    return rack;
+    return { ...rack, switches: rack.switches.map(({ ports, ...sw }) => ({ ...sw, connectionSummary: summarizeConnections(ports) })) };
   }
 
   /** Schlanker Stammdatensatz mit Mandantenpruefung. */

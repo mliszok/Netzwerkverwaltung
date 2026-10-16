@@ -1,7 +1,9 @@
-import { Chip, Stack } from '@mui/material';
-import { portStatusColor, portStatusLabel, statusColors } from '../../theme';
+import { Chip, Stack, Typography } from '@mui/material';
+import { statusColors } from '../../theme';
+import { connectionLabels, portConnection } from '../../lib/connectionStatus';
+import { ConnectionStatusChip } from '../ConnectionStatus';
 import { StatusChip } from '../StatusChip';
-import type { Port } from '../../types';
+import type { Port, ConnectionState } from '../../types';
 import { isSfpPort } from './portUtils';
 
 /**
@@ -12,9 +14,9 @@ import { isSfpPort } from './portUtils';
  * komplett freien oder komplett belegten Switch lesbar bleibt.
  */
 export function PortLegend({ ports }: { ports: Port[] }) {
-  const present = new Set<string>(['FREE', 'ACTIVE']);
-  for (const p of ports) present.add(p.status);
-  const statuses = Object.keys(portStatusLabel).filter((k) => present.has(k));
+  const present = new Set<ConnectionState>(['FREE', 'CONNECTED']);
+  for (const p of ports) present.add(portConnection(p).state);
+  const statuses = (Object.keys(connectionLabels) as ConnectionState[]).filter(k => present.has(k));
   const hasSfp = ports.some(isSfpPort);
   const hasLink = ports.some((p) => p.linkActive != null);
   return (
@@ -27,7 +29,7 @@ export function PortLegend({ ports }: { ports: Port[] }) {
       role="list"
     >
       {statuses.map((k) => (
-        <StatusChip key={k} label={portStatusLabel[k]} color={portStatusColor[k]} role="listitem" />
+        <span key={k} role="listitem"><ConnectionStatusChip count={ports.filter(port => portConnection(port).state === k).length} status={{ state: k, reason: 'Bewertung der dokumentierten Verkabelung; keine Aussage über die Erreichbarkeit.' }} /></span>
       ))}
       {hasSfp && (
         <Chip
@@ -40,10 +42,12 @@ export function PortLegend({ ports }: { ports: Port[] }) {
       )}
       {hasLink && (
         <>
-          <StatusChip variant="outlined" label="● Link aktiv" color={statusColors.link.up} role="listitem" />
-          <StatusChip variant="outlined" label="● kein Link" color={statusColors.link.down} role="listitem" />
+          <StatusChip label="● Link aktiv" color={statusColors.link.up} role="listitem" />
+          <StatusChip label="○ kein Link" color={statusColors.link.down} role="listitem" />
+          <StatusChip label="? Link unbekannt / veraltet" color="#616161" role="listitem" />
         </>
       )}
+      <Typography variant="caption" color="text.secondary" sx={{ flexBasis: '100%' }}>Flächenfarbe: Dokumentation · kleiner Punkt: SNMP-Link, nach 15 Minuten veraltet. Ein aktiver Link bestätigt nicht jedes Gerät an einer geteilten Dose.</Typography>
     </Stack>
   );
 }

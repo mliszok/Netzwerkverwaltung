@@ -4,6 +4,9 @@ export type Role = 'ADMIN' | 'TECHNICIAN' | 'READER';
 export type PortMode = 'ACCESS' | 'TRUNK';
 export type PortStatus = 'ACTIVE' | 'FREE' | 'PATCHED' | 'RESERVED' | 'ERROR' | 'UPLINK';
 export type PortMedium = 'COPPER' | 'SFP';
+export type ConnectionState = 'CONNECTED' | 'PATCHED' | 'INCOMPLETE' | 'ERROR' | 'FREE' | 'UPLINK' | 'NOT_REQUIRED' | 'EXTERNAL';
+export interface ConnectionStatus { state: ConnectionState; reason: string }
+export type ConnectionSummary = Partial<Record<ConnectionState, number>>;
 export type DeviceType =
   'PC' | 'NOTEBOOK' | 'PRINTER' | 'PHONE' | 'ACCESS_POINT' | 'CAMERA' | 'SERVER' | 'NAS' | 'IOT' | 'OTHER';
 export type DeviceStatus = 'PLANNED' | 'ACTIVE' | 'SPARE' | 'MAINTENANCE' | 'DEFECTIVE' | 'REPLACED' | 'RETIRED';
@@ -52,6 +55,7 @@ export interface Vlan {
 
 // Reichhaltige VLAN-Detailansicht (betroffene Ports, Subnetze, Endgeräte).
 export interface VlanDetailPort {
+  connectionStatus?: ConnectionStatus;
   id: number;
   name: string;
   status: PortStatus;
@@ -171,6 +175,7 @@ export interface Room {
 }
 
 export interface Rack {
+  connectionSummary?: ConnectionSummary;
   id: number;
   name: string;
   heightUnits: number;
@@ -238,6 +243,7 @@ export interface RackDevice {
 export type NodeKind = 'SWITCH' | 'SD_RED' | 'CUSTOM';
 
 export interface SwitchModel {
+  connectionSummary?: ConnectionSummary;
   displayName?: string | null;
   equipmentProfile?: { id: number; type: { name: string; icon: string; color: string; capabilities: { snmp: boolean; vlans: boolean; lldp: boolean } } } | null;
   id: number;
@@ -261,6 +267,7 @@ export interface SwitchModel {
 }
 
 export interface Port {
+  connectionStatus?: ConnectionStatus;
   equipmentEndpoint?: { connectionsA: { b: { name: string; profileId: number; profile: { switch?: { hostname: string } | null; rackDevice?: { name: string } | null; device?: { name: string } | null } } }[]; connectionsB: { a: { name: string; profileId: number; profile: { switch?: { hostname: string } | null; rackDevice?: { name: string } | null; device?: { name: string } | null } } }[] } | null;
   updatedAt?: string;
   id: number;
@@ -287,6 +294,7 @@ export interface Port {
   linkedPortId?: number | null;
   linkDiscoverySource?: string | null;
   linkedPort?: { id: number; name: string; switchId: number; switch?: { id: number; hostname: string } } | null;
+  linkedFrom?: Port['linkedPort'];
 }
 
 // SNMP-Status ohne Secrets (nur ob ein Secret hinterlegt ist).
@@ -405,6 +413,7 @@ export interface PatchPanel {
   _count?: { ports: number };
 }
 export interface PatchPanelPort {
+  connectionStatus?: ConnectionStatus;
   id: number;
   number: number;
   patchPanelId: number;
@@ -419,9 +428,11 @@ export interface PatchPanelPort {
   // Physische Strecke (z.B. LWL) zu einem anderen Patchfeld-Port.
   linkedPanelPortId?: number | null;
   linkedPanelPort?: (PatchPanelPort & { patchPanel?: Pick<PatchPanel, 'id' | 'name' | 'medium'> }) | null;
+  linkedFromPanelPort?: PatchPanelPort | null;
 }
 
 export interface Outlet {
+  connectionStatus?: ConnectionStatus;
   id: number;
   label: string;
   description?: string | null;
@@ -452,6 +463,9 @@ export interface DeviceRef {
   status: DeviceStatus;
 }
 export interface Device {
+  wiredConnectionExpected?: boolean;
+  connectionStatus?: ConnectionStatus;
+  connectionPorts?: { id: number; name?: string; switchId?: number; linkActive?: boolean | null; linkStatusAt?: string | null }[];
   equipmentProfile?: { id: number; typeId: number; type: import('./components/equipment/types').EquipmentType; values: Record<string, unknown>; updatedAt: string; rackId: number | null; rackPosition: number | null; rackUnits: number; rack?: Pick<Rack, 'id' | 'name'> | null } | null;
   updatedAt?: string;
   id: number;

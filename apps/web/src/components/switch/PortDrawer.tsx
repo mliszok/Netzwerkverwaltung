@@ -24,8 +24,10 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { api } from '../../api/client';
 import { requestLeave } from '../../lib/unsavedChanges';
 import { chainFromPort } from '../../lib/chain';
-import { errorMessage, formatDateTime, vlanText } from '../../lib/format';
-import { portStatusColor, portStatusLabel, statusColors } from '../../theme';
+import { errorMessage, vlanText } from '../../lib/format';
+import { statusColors } from '../../theme';
+import { ConnectionStatusChip, LinkStatus } from '../ConnectionStatus';
+import { portConnection } from '../../lib/connectionStatus';
 import { ConnectionChain } from '../ConnectionChain';
 import { OutletOccupancy } from '../outlet/OutletOccupancy';
 import { outletAtSwitchPort } from '../../lib/outletOccupancy';
@@ -156,32 +158,23 @@ export function PortDrawer({ sw, port, canEdit, vlans, onClose, onPrev, onNext }
           {outletAtSwitchPort(port) && <Box sx={{ mb: 1 }}><OutletOccupancy outlet={outletAtSwitchPort(port)!} onlyShared /></Box>}
           <Stack spacing={0.75} sx={{ mb: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-              <StatusChip label={portStatusLabel[port.status]} color={portStatusColor[port.status]} />
+              <ConnectionStatusChip status={portConnection(port)} />
               <Typography
                 variant="caption"
                 sx={{
                   color: 'text.secondary',
                 }}
               >
-                (automatisch)
+                (Dokumentation, automatisch)
               </Typography>
               <StatusChip
                 variant="outlined"
                 color={isSfpPort(port) ? statusColors.sfp : undefined}
                 label={isSfpPort(port) ? 'SFP (Glasfaser/DAC)' : 'Kupfer (RJ45)'}
               />
-              {port.linkActive != null && (
-                <Tooltip title={port.linkStatusAt ? `Stand ${formatDateTime(port.linkStatusAt)}` : ''}>
-                  <span>
-                    <StatusChip
-                      variant="outlined"
-                      label={port.linkActive ? '● Link aktiv' : '● kein Link'}
-                      color={port.linkActive ? statusColors.link.up : statusColors.link.down}
-                    />
-                  </span>
-                </Tooltip>
-              )}
+              <LinkStatus port={port} details />
             </Box>
+            <Typography variant="body2" color="text.secondary">{portConnection(port).reason}</Typography>
             <Typography
               variant="body2"
               sx={{

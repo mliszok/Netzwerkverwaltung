@@ -605,6 +605,7 @@ export class BackupService {
           type: d.type ?? 'OTHER',
           hostname: d.hostname ?? null, vendor: d.vendor ?? null, model: d.model ?? null, firmware: d.firmware ?? null,
           status: d.status ?? 'ACTIVE',
+          wiredConnectionExpected: d.wiredConnectionExpected ?? true,
           ipAddress: d.ipAddress ?? null,
           macAddress: d.macAddress ?? null,
           roomId: d.roomId != null ? room[d.roomId] : null,

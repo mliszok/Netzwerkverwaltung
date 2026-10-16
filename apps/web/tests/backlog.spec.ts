@@ -15,21 +15,21 @@ test('URL filters survive reload, Back and a conflicting browser preference', as
   await login(page, '/devices?filters=1&q=QA&status=PLANNED');
   const search = page.getByRole('searchbox', { name: 'Geräte durchsuchen', exact: true });
   await expect(search).toHaveValue('QA');
-  await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toHaveText('Geplant');
-  await page.getByRole('combobox', { name: 'Status', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Betriebsstatus', exact: true })).toHaveText('Geplant');
+  await page.getByRole('combobox', { name: 'Betriebsstatus', exact: true }).click();
   await page.getByRole('option', { name: 'Aktiv', exact: true }).click();
   await expect(page).toHaveURL(/status=ACTIVE/);
   await page.reload();
   await expect(search).toHaveValue('QA');
-  await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toHaveText('Aktiv');
+  await expect(page.getByRole('combobox', { name: 'Betriebsstatus', exact: true })).toHaveText('Aktiv');
   await page.goBack();
-  await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toHaveText('Geplant');
+  await expect(page.getByRole('combobox', { name: 'Betriebsstatus', exact: true })).toHaveText('Geplant');
   const context = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '192.0.2.211' } });
   try {
     const other = await context.newPage();
     await login(other, '/devices?filters=1&status=ACTIVE');
     await other.goto(page.url());
-    await expect(other.getByRole('combobox', { name: 'Status', exact: true })).toHaveText('Geplant');
+    await expect(other.getByRole('combobox', { name: 'Betriebsstatus', exact: true })).toHaveText('Geplant');
     await expect(other.getByRole('searchbox', { name: 'Geräte durchsuchen', exact: true })).toHaveValue('QA');
   } finally { await context.close(); }
   await page.goto('/outlets?filters=1&shared=1&q=QA');

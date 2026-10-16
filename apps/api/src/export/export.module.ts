@@ -10,7 +10,9 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
-import { PortStatus, PortMode } from '@prisma/client';
+import { PortMode } from '@prisma/client';
+import { assessPort, connectionStateLabels } from '../common/port-status/connection-status';
+import { portChainInclude } from '../ports/port-chain.include';
 import { Response } from 'express';
 import { DocumentationModule, DocumentationService } from '../documentation/documentation.module';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,29 +24,13 @@ import { toCabinetPdf } from './cabinet-pdf';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { inventoryReport } from './inventory-report';
 
-const statusLabel: Record<PortStatus, string> = {
-  ACTIVE: 'Aktiv',
-  FREE: 'Frei',
-  PATCHED: 'Gepatcht – ohne Endgerät',
-  RESERVED: 'Reserviert',
-  ERROR: 'Fehler',
-  UPLINK: 'Uplink',
-};
 const modeLabel: Record<PortMode, string> = { ACCESS: 'Access', TRUNK: 'Trunk' };
+type ExportOutlet = { label: string; room?: { name: string } | null; devices: { name: string; ipAddress?: string | null }[] };
 
 const portInclude = {
+  ...portChainInclude,
   // Standort-Kette des Verteilers (Switch -> Rack -> Raum -> Etage -> Gebäude -> Standort).
   switch: { include: rackLocationInclude },
-  vlan: true,
-  taggedVlans: { include: { vlan: true } },
-  device: true,
-  linkedPort: { include: { switch: { select: { hostname: true } } } },
-  patchPanelPort: {
-    include: {
-      patchPanel: { select: { name: true } },
-      outlet: { include: { devices: true, room: { select: { name: true } } } },
-    },
-  },
 };
 
 // Verteiler-Standort/-Etage eines Ports (über das Rack des Switches).
@@ -110,9 +96,13 @@ export class ExportService {
   /** Alle Endgeraete am Port: direkt angeschlossen oder ueber die Dose (mehrere möglich). */
   private devicesOf(p: {
     device: { name: string; ipAddress?: string | null } | null;
-    patchPanelPort: { outlet: { devices: { name: string; ipAddress?: string | null }[] } | null } | null;
+    patchPanelPort: { outlet: ExportOutlet | null; linkedPanelPort?: { outlet: ExportOutlet | null } | null; linkedFromPanelPort?: { outlet: ExportOutlet | null } | null } | null;
   }) {
-    return p.device ? [p.device] : (p.patchPanelPort?.outlet?.devices ?? []);
+    return p.device ? [p.device] : (this.outletOf(p)?.devices ?? []);
+  }
+  private outletOf(p: { patchPanelPort: { outlet: ExportOutlet | null; linkedPanelPort?: { outlet: ExportOutlet | null } | null; linkedFromPanelPort?: { outlet: ExportOutlet | null } | null } | null }) {
+    const panel = p.patchPanelPort;
+    return panel?.outlet ?? panel?.linkedPanelPort?.outlet ?? panel?.linkedFromPanelPort?.outlet;
   }
 
   async portsReport(switchId?: number): Promise<ExportReport> {
@@ -130,7 +120,7 @@ export class ExportService {
       columns: [
         { header: 'Switch', key: 'switch', width: 18 },
         { header: 'Port', key: 'port', width: 12 },
-        { header: 'Status', key: 'status', width: 10 },
+        { header: 'Status (Dokumentation)', key: 'status', width: 18 },
         { header: 'Modus', key: 'mode', width: 8 },
         { header: 'VLAN', key: 'vlan', width: 16 },
         { header: 'Beschreibung', key: 'description', width: 22 },
@@ -142,13 +132,13 @@ export class ExportService {
       rows: ports.map((p) => ({
         switch: p.switch.hostname,
         port: p.name,
-        status: statusLabel[p.status],
+        status: connectionStateLabels[assessPort(p).state],
         mode: modeLabel[p.mode],
         vlan: this.vlanText(p),
         description: p.description ?? '',
-        directLink: p.linkedPort ? `${p.linkedPort.switch.hostname}:${p.linkedPort.name}` : '',
+        directLink: (p.linkedPort ?? p.linkedFrom) ? `${(p.linkedPort ?? p.linkedFrom)!.switch.hostname}:${(p.linkedPort ?? p.linkedFrom)!.name}` : '',
         patch: p.patchPanelPort ? `${p.patchPanelPort.patchPanel.name}:${p.patchPanelPort.number}` : '',
-        outlet: p.patchPanelPort?.outlet?.label ?? '',
+        outlet: this.outletOf(p)?.label ?? '',
         device: this.devicesOf(p)
           .map((d) => d.name)
           .join(', '),
@@ -175,7 +165,7 @@ export class ExportService {
       orderBy: [{ switchId: 'asc' }, { id: 'asc' }],
       include: portInclude,
     });
-    const connected = ports.filter((p) => p.patchPanelPort || p.device || p.linkedPort);
+    const connected = ports.filter((p) => assessPort(p).state !== 'FREE');
     // Nach Verteiler-Standort -> Etage -> Switch -> Port sortieren (gruppierter Export).
     connected.sort((a, b) => {
       const la = switchLocation(a);
@@ -205,7 +195,7 @@ export class ExportService {
         { header: 'Etage', key: 'floor', width: 14 },
         { header: 'Switch', key: 'switch', width: 18 },
         { header: 'Port', key: 'port', width: 12 },
-        { header: 'Status', key: 'status', width: 10 },
+        { header: 'Status (Dokumentation)', key: 'status', width: 18 },
         { header: 'VLAN', key: 'vlan', width: 16 },
         { header: 'Direktlink', key: 'directLink', width: 22 },
         { header: 'Patchfeld', key: 'patch', width: 16 },
@@ -223,12 +213,12 @@ export class ExportService {
           floor: loc.floor,
           switch: p.switch.hostname,
           port: p.name,
-          status: statusLabel[p.status],
+          status: connectionStateLabels[assessPort(p).state],
           vlan: this.vlanText(p),
-          directLink: p.linkedPort ? `${p.linkedPort.switch.hostname}:${p.linkedPort.name}` : '',
+          directLink: (p.linkedPort ?? p.linkedFrom) ? `${(p.linkedPort ?? p.linkedFrom)!.switch.hostname}:${(p.linkedPort ?? p.linkedFrom)!.name}` : '',
           patch: p.patchPanelPort ? `${p.patchPanelPort.patchPanel.name}:${p.patchPanelPort.number}` : '',
-          outlet: p.patchPanelPort?.outlet?.label ?? '',
-          room: p.patchPanelPort?.outlet?.room?.name ?? '',
+          outlet: this.outletOf(p)?.label ?? '',
+          room: this.outletOf(p)?.room?.name ?? '',
           device: devs.map((d) => d.name).join(', '),
           ip: devs
             .map((d) => d.ipAddress)

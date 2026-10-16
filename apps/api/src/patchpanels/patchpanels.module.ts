@@ -17,6 +17,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
+import { withPanelConnection } from '../common/port-status/connection-status';
 import { BulkDescriptionDto } from '../common/bulk/metadata.dto';
 import {
   ArrayMaxSize,
@@ -159,6 +160,11 @@ const panelPortInclude = {
       switchPort: { include: { switch: { select: { id: true, hostname: true } }, vlan: true } },
     },
   },
+  linkedFromPanelPort: { include: {
+    patchPanel: { select: { id: true, name: true, medium: true } },
+    outlet: { include: { room: true, devices: { select: outletDeviceSelect } } },
+    switchPort: { include: { switch: { select: { id: true, hostname: true } }, vlan: true } },
+  } },
 };
 
 @Injectable()
@@ -198,7 +204,7 @@ export class PatchPanelsService {
       include: { ...rackLocationInclude, ports: { include: panelPortInclude, orderBy: { number: 'asc' } } },
     });
     if (!panel) throw new NotFoundException('Patchfeld nicht gefunden');
-    return panel;
+    return { ...panel, ports: panel.ports.map(withPanelConnection) };
   }
 
   /** Schlanker Stammdatensatz (ohne Ports) mit Mandantenpruefung. */

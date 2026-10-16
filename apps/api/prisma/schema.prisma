@@ -627,6 +627,7 @@ model Device {
   name       String
   type       DeviceType   @default(OTHER)
   status     DeviceStatus @default(ACTIVE)
+  wiredConnectionExpected Boolean @default(true)
   ipAddress  String?
   macAddress String?
   room       Room?        @relation(fields: [roomId], references: [id], onDelete: SetNull)

@@ -11,7 +11,8 @@ import {
   type Theme,
 } from '@mui/material';
 import { portModeLabel } from '../../lib/labels';
-import { portStatusColor, portStatusLabel } from '../../theme';
+import { connectionColors, connectionLabels, connectionSymbols, portConnection } from '../../lib/connectionStatus';
+import { contrastText } from '../../theme';
 import type { Port, PortMedium, PortMode, Vlan } from '../../types';
 import { isFieldChanged, portToForm, type PortField, type PortPatch, type SetPortCell } from './portDraft';
 import { DUPLEX_OPTIONS, portShortLabel } from './portUtils';
@@ -84,17 +85,18 @@ export const PortTableRow = memo(function PortTableRow({
     <Box
       component="span"
       role="img"
-      aria-label={portStatusLabel[port.status] ?? port.status}
-      title={portStatusLabel[port.status] ?? port.status}
+      aria-label={connectionLabels[portConnection(port).state]}
+      title={`${connectionLabels[portConnection(port).state]}: ${portConnection(port).reason}`}
       sx={{
         display: 'inline-block',
         width: 10,
         height: 10,
         borderRadius: '50%',
         mr: 1,
-        bgcolor: portStatusColor[port.status],
+        bgcolor: connectionColors[portConnection(port).state],
+        color: contrastText(connectionColors[portConnection(port).state]), fontSize: 9, lineHeight: '10px', textAlign: 'center',
       }}
-    />
+    >{connectionSymbols[portConnection(port).state]}</Box>
   );
   const numberCell = (
     <TableCell sx={{ whiteSpace: 'nowrap' }}>

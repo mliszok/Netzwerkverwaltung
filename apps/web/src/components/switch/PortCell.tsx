@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, type MouseEvent } from 'react';
 import { Box, ButtonBase, Tooltip, Typography, useTheme } from '@mui/material';
-import { contrastText, portStatusColor, portStatusLabel, statusColors } from '../../theme';
+import { contrastText, statusColors } from '../../theme';
+import { connectionColors, connectionLabels, connectionSymbols, observedLink, portConnection, useObservationTime } from '../../lib/connectionStatus';
 import { formatDateTime, vlanText } from '../../lib/format';
 import type { Port } from '../../types';
 import { isSfpPort, portAriaLabel, portShortLabel } from './portUtils';
@@ -42,7 +43,10 @@ export const PortCell = memo(function PortCell({
   reveal = false,
 }: PortCellProps) {
   const theme = useTheme();
-  const color = portStatusColor[port.status];
+  const connection = portConnection(port);
+  const color = connectionColors[connection.state];
+  const now = useObservationTime();
+  const link = observedLink(port, now);
   const sfp = isSfpPort(port);
   const outlet = outletAtSwitchPort(port);
   const ref = useRef<HTMLButtonElement>(null);
@@ -91,8 +95,9 @@ export const PortCell = memo(function PortCell({
           display: 'block',
         }}
       >
-        Status: {portStatusLabel[port.status]}
+        Dokumentation: {connectionLabels[connection.state]}
       </Typography>
+      <Typography variant="caption" sx={{ display: 'block' }}>{connection.reason}</Typography>
       <Typography
         variant="caption"
         sx={{
@@ -147,14 +152,14 @@ export const PortCell = memo(function PortCell({
           Endgerät (direkt): {port.device.name}
         </Typography>
       )}
-      {port.linkActive != null && (
+      {(
         <Typography
           variant="caption"
           sx={{
             display: 'block',
           }}
         >
-          Link: {port.linkActive ? 'aktiv (up)' : 'kein Link (down)'}
+          SNMP: {link.label}
           {port.linkStatusAt ? ` · ${formatDateTime(port.linkStatusAt)}` : ''}
         </Typography>
       )}
@@ -224,13 +229,14 @@ export const PortCell = memo(function PortCell({
               width: 6,
               height: 6,
               borderRadius: '50%',
-              bgcolor: port.linkActive ? statusColors.link.up : statusColors.link.down,
+              bgcolor: link.color,
               boxShadow: '0 0 0 1px rgba(0,0,0,0.45)',
             },
           }),
         })}
       >
         <span aria-hidden>{portShortLabel(port)}</span>
+        <Box component="span" aria-hidden sx={{ position: 'absolute', right: 2, bottom: 0, fontSize: 10, lineHeight: 1.2 }}>{connectionSymbols[connection.state]}</Box>
         <SharedOutletCount outlet={outlet} />
       </ButtonBase>
     </Tooltip>

@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.71.0",
+      "date": "2026-10-16",
+      "title": "Dokumentierte Anschlüsse und Betriebsstatus getrennt anzeigen",
+      "added": [
+        "Anschlussstatus und Filter für Endgeräte sowie der Schalter „Kabelanschluss vorgesehen“ für drahtlose Geräte.",
+        "Portbelegung je Switch und Rack mit Zählern für vollständige, unvollständige, freie und gestörte Anschlüsse."
+      ],
+      "changed": [
+        "Einheitliche Bewertung der Verkabelung in Switch-, Patchfeld-, Rack- und Gerätedetails; Direktanschlüsse, geteilte Datendosen und beide Richtungen einer Patchfeldstrecke werden berücksichtigt.",
+        "Orange kennzeichnet fehlende Zuordnungen; Rot bekannte Defekte oder Belegungskonflikte. Trunk/Uplink und Fremdnutzung bleiben gesondert gekennzeichnet.",
+        "SNMP-Linkanzeigen zeigen den Abfragezeitpunkt und werden nach 15 Minuten als veraltet dargestellt. Betriebsstatus wie „Aktiv“ oder „In Wartung“ bleiben unabhängig davon."
+      ]
+    },
+    {
       "version": "1.70.0",
       "date": "2026-10-16",
       "title": "Sammelbearbeitung für Datendosen, Racks und Patchfelder",

@@ -354,6 +354,17 @@ Zuordnung; es ist selbst kein Nachweis einer Mehrfachbelegung.
   zeigen die Belegung; eine Datendose kann mit **„Datendose mehrfach belegen"**
   (Durchschleifung, z. B. Telefon + PC) geteilt werden. Fehlt die Datendose,
   legt **„+ Neu anlegen"** sie direkt aus dem Feld an.
+- **Betriebsstatus und Anschlussstatus** werden getrennt geführt. „Aktiv“,
+  „In Wartung“ oder „Defekt“ bleiben Ihre Inventarangaben. Daneben zeigt der
+  Anschlussstatus automatisch, ob die dokumentierte Strecke bis zu einem
+  Switch reicht. Eine Datendose allein bedeutet noch keine vollständige
+  Switch-Verbindung. Der Listenfilter **Anschlussstatus** bietet unter anderem
+  „Ohne Switch-Verbindung“ und „Unvollständige Strecke“; er bleibt in URL und
+  gespeicherten Ansichten erhalten.
+- **Kabelanschluss vorgesehen**: bei einem ausschließlich drahtlos genutzten
+  Gerät ausschalten. Ohne zugeordnetes Kabel erscheint dann neutral
+  „Kein Kabelanschluss vorgesehen“. Vorhandene Verbindungen werden dadurch
+  nicht getrennt. Virtuelle Geräte benötigen ebenfalls keinen Kabelanschluss.
 - **Freie Datendosen außerhalb des Raums anzeigen:** Der Schalter ergänzt
   freie, intakte Dosen anderer Räume desselben Mandanten. Standort, Gebäude,
   Etage und Raum stehen in der Auswahl. Der Geräteraum bleibt beim Zuweisen
@@ -459,14 +470,24 @@ die Schnellansicht), um die **grafische Portansicht** zu öffnen:
   im Raster vorkommen); beim Überfahren erscheinen Details (VLAN, Datendose,
   Endgerät). SFP-Ports sind gestrichelt markiert; nach einem SNMP-Abruf zeigt
   ein Punkt den Link-Status.
-  **Gelb – „Gepatcht – ohne Endgerät“** bedeutet: Der Switch-Port ist mit einem
-  Patchfeld-Port verbunden, aber es ist kein Endgerät zugeordnet. Mit mindestens
-  einem Gerät an der Dose wird er grün; dies berücksichtigt auch mehrfach belegte
-  Dosen und Geräte am entfernten Ende einer Patchfeld-Strecke. Ohne Anschluss
-  bleibt der Port grau. Direkt verbundene Netzwerkknoten und Trunk-Ports bleiben
-  blaue Uplinks. Die Kennzeichnung gilt auch in Tabelle, Portdetails, Kette und
-  Exporten. Die Anzeige beschreibt die Dokumentation, nicht den gemessenen
-  SNMP-Linkstatus.
+  **Grün** bedeutet: bis zum Endgerät dokumentiert, direkt oder über die
+  Verkabelung. **Gelb**: Datendose erreicht, kein Endgerät zugeordnet.
+  **Orange**: Strecke unvollständig, beispielsweise Patchfeld ohne weitere
+  Zuordnung. **Rot**: bekannte defekte Datendose oder Belegungskonflikt.
+  **Grau**: laut Dokumentation frei. **Blau**: Trunk/Uplink, auch über eine
+  Patchfeldstrecke zu einem anderen Switch. Fremdnutzung wird gesondert
+  gekennzeichnet; eine absichtlich extern genutzte Strecke benötigt keine
+  interne Datendose. Direkt angeschlossene Endgeräte brauchen ebenfalls keine
+  Datendose. Mehrere Geräte an einer Dose zählen als ein belegter Switch-Port.
+  Die Kennzeichnung gilt in Raster, Tabelle, Portdetails, Verbindungskette und
+  Portlisten-/Verbindungsexporten; Patchfelder nutzen dieselben Regeln.
+  Rack- und Switchlisten zeigen kompakte Zähler. In der Rackansicht steht die
+  Zusammenfassung je Switch unter dem Rack; Einbauten behalten ihre Typfarben.
+  Die Anzeige beschreibt die Dokumentation, nicht die Erreichbarkeit.
+  Der separate **SNMP-Linkstatus** zeigt den Zeitpunkt der letzten Abfrage.
+  Nach 15 Minuten gilt sie als veraltet und wird neutral dargestellt; ohne
+  Abfrage ist der Link unbekannt. Ein aktiver Switch-Link bestätigt nicht jedes
+  einzelne Endgerät an einer geteilten Dose.
 - Ein Klick auf einen Port öffnet den **Port-Drawer** rechts. Er enthält:
   - **Bearbeiten** – Name, Beschreibung, Geschwindigkeit, Duplex (Enter
     speichert; doppelte Namen werden am Feld gemeldet),

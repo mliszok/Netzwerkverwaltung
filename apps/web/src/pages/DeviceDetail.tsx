@@ -11,6 +11,7 @@ import { chainFromDevice } from '../lib/chain';
 import { useRecentlyOpened } from '../lib/useRecentlyOpened';
 import { deviceStatusLabel, labelDeviceType } from '../lib/labels';
 import { deviceStatusColor } from '../theme';
+import { DeviceConnection } from '../components/ConnectionStatus';
 import { roomCrumbs } from '../components/Breadcrumbs';
 import { PageHeader } from '../components/PageHeader';
 import { QueryState } from '../components/QueryState';
@@ -78,11 +79,12 @@ export function DeviceDetail() {
                       <KeyValueRow label="Rackeinbau" value={d.equipmentProfile.rackUnits === 0 ? 'Seitlich / 0U' : `${d.equipmentProfile.rackUnits} HE · ${d.equipmentProfile.rackPosition ? `unterste HE ${d.equipmentProfile.rackPosition}` : 'Position noch offen'}`} />
                     </>}
                     <KeyValueRow
-                      label="Status"
+                      label="Betriebsstatus"
                       value={<StatusChip label={deviceStatusLabel[d.status]} color={deviceStatusColor[d.status]} />}
                     />
                     <KeyValueRow label="IP-Adresse" value={d.ipAddress} mono />
                     <KeyValueRow label="MAC-Adresse" value={d.macAddress} mono />
+                    <Box sx={{ my: 1.5, minWidth: 0 }}><Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Anschlussstatus (Dokumentation)</Typography><DeviceConnection device={d} details /></Box>
                     <KeyValueRow
                       label="Raum"
                       value={d.room ? <EntityLink to={`/rooms/${d.room.id}`}>{d.room.name}</EntityLink> : null}

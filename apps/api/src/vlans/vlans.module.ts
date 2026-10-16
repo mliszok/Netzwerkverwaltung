@@ -29,6 +29,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { portConnectionInclude, withPortConnection } from '../common/port-status/connection-status';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
@@ -116,19 +117,20 @@ export class VlansService {
       include: {
         ports: {
           include: {
+            ...portConnectionInclude,
             switch: { select: { id: true, hostname: true } },
             device: { select: { id: true, name: true, type: true, ipAddress: true, equipmentProfile: { select: { type: { select: { name: true } } } } } },
           },
           orderBy: [{ switchId: 'asc' }, { name: 'asc' }],
         },
         taggedPorts: {
-          include: { port: { include: { switch: { select: { id: true, hostname: true } } } } },
+          include: { port: { include: { ...portConnectionInclude, switch: { select: { id: true, hostname: true } } } } },
         },
         subnets: { orderBy: { cidr: 'asc' } },
       },
     });
     if (!vlan) throw new NotFoundException('VLAN nicht gefunden');
-    return vlan;
+    return { ...vlan, ports: vlan.ports.map(withPortConnection), taggedPorts: vlan.taggedPorts.map(tag => ({ ...tag, port: withPortConnection(tag.port) })) };
   }
 
   async create(dto: CreateVlanDto) {

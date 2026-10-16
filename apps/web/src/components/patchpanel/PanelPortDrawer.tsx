@@ -24,6 +24,7 @@ import { chainFromPanelPort, panelPortPath, portPath } from '../../lib/chain';
 import { toast } from '../../lib/toast';
 import { patchPanelMediumLabel } from '../../lib/labels';
 import { ConnectionChain } from '../ConnectionChain';
+import { ConnectionStatusChip } from '../ConnectionStatus';
 import { OutletOccupancy } from '../outlet/OutletOccupancy';
 import { outletAtPanelPort } from '../../lib/outletOccupancy';
 import { EntitySelect } from '../EntitySelect';
@@ -151,6 +152,7 @@ function PortPanelContent({
         </Alert>
       )}
       {outletAtPanelPort(port) && <Box sx={{ mb: 1 }}><OutletOccupancy outlet={outletAtPanelPort(port)!} onlyShared /></Box>}
+      {port.connectionStatus && <Stack spacing={0.75} sx={{ mb: 2 }}><ConnectionStatusChip status={port.connectionStatus} /><Typography variant="body2" color="text.secondary">{port.connectionStatus.reason}</Typography></Stack>}
 
       {/* Für die Rolle „Leser": Markierung/Notiz anzeigen (Editoren sehen die Felder unten).
           Auf Touch-Geräten der Ersatz für den Hover-Tooltip der Port-Kachel. */}

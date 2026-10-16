@@ -80,6 +80,57 @@ describe('Project review regressions', () => {
     expect((await db.outlet.findUniqueOrThrow({ where: { id: outlet } })).defective).toBe(false);
   });
 
+  it('evaluates wiring consistently in port, switch, rack and device responses without depending on cached port status', async () => {
+    const r = (await api('post', '/racks', { name: 'Connection states', roomId: room }).expect(201)).body;
+    const sw = (await api('post', '/switches', { hostname: 'Connection states ' + suffix, rackId: r.id, portCount: 2 }).expect(201)).body;
+    const panel = (await api('post', '/patchpanels', { name: 'Connection routes', rackId: r.id, portCount: 2 }).expect(201)).body;
+    const pid = sw.ports[0].id, near = panel.ports[0].id, far = panel.ports[1].id;
+    const dose = (await api('post', '/outlets', { label: 'Connection outlet', roomId: room }).expect(201)).body.id;
+    const check = async (state: string) => {
+      expect((await api('get', '/ports/' + pid).expect(200)).body.connectionStatus.state).toBe(state);
+      const switchDetail = (await api('get', '/switches/' + sw.id).expect(200)).body;
+      expect(switchDetail.ports[0].connectionStatus.state).toBe(state);
+      expect(switchDetail.connectionSummary[state]).toBe(state === 'FREE' ? 2 : 1);
+      expect((await api('get', '/switches').expect(200)).body.find((node: { id: number }) => node.id === sw.id).connectionSummary).toEqual(switchDetail.connectionSummary);
+      expect((await api('get', '/racks/' + r.id).expect(200)).body.switches[0].connectionSummary).toEqual(switchDetail.connectionSummary);
+      expect((await api('get', '/racks').expect(200)).body.find((rack: { id: number }) => rack.id === r.id).connectionSummary).toEqual(switchDetail.connectionSummary);
+      if (state !== 'FREE') expect((await api('get', '/patchpanels/' + panel.id).expect(200)).body.ports[0].connectionStatus.state).toBe(state);
+      if (['PATCHED', 'CONNECTED', 'ERROR'].includes(state)) expect((await api('get', '/outlets/' + dose).expect(200)).body.connectionStatus.state).toBe(state);
+    };
+    await check('FREE');
+    await api('patch', '/ports/' + pid, { patchPanelPortId: near }).expect(200); await check('INCOMPLETE');
+    expect((await api('get', '/export/switches/' + sw.id + '/ports?format=csv').expect(200)).text).toContain('Strecke unvollständig');
+    // Incoming-only link: inverse relations must work just as well as outgoing links.
+    await db.patchPanelPort.update({ where: { id: far }, data: { linkedPanelPortId: near, outletId: dose } });
+    await check('PATCHED');
+    const device = (await api('post', '/devices', { name: 'Connection endpoint', outletId: dose, status: 'MAINTENANCE' }).expect(201)).body;
+    await check('CONNECTED');
+    expect(device.connectionStatus.state).toBe('CONNECTED'); expect(device.status).toBe('MAINTENANCE');
+    expect(device.connectionPorts.map((port: { id: number }) => port.id)).toEqual([pid]);
+    expect((await api('get', '/devices').expect(200)).body.find((item: { id: number }) => item.id === device.id).connectionStatus).toEqual(device.connectionStatus);
+    await api('patch', '/outlets/bulk', { ids: [dose], data: { defective: true } }).expect(200); await check('ERROR');
+    expect((await api('get', '/devices/' + device.id).expect(200)).body.connectionStatus.state).toBe('ERROR');
+    await api('patch', '/outlets/bulk', { ids: [dose], data: { defective: false } }).expect(200);
+    await api('patch', '/ports/' + pid, { patchPanelPortId: null }).expect(200);
+    expect((await api('get', '/devices/' + device.id).expect(200)).body.connectionStatus.state).toBe('INCOMPLETE');
+  });
+
+  it('persists cable expectations separately from lifecycle, validates them, and includes them in restore', async () => {
+    const sw = (await api('post', '/switches', { hostname: 'Direct connection ' + suffix, portCount: 1 }).expect(201)).body;
+    const wired = (await api('post', '/devices', { name: 'Direct server', type: 'SERVER', status: 'MAINTENANCE', portId: sw.ports[0].id }).expect(201)).body;
+    expect(wired.connectionStatus.state).toBe('CONNECTED'); expect(wired.status).toBe('MAINTENANCE');
+    await api('patch', '/devices/' + wired.id, { wiredConnectionExpected: false }).expect(200);
+    expect((await api('get', '/devices/' + wired.id).expect(200)).body.connectionStatus.state).toBe('CONNECTED');
+    const wireless = (await api('post', '/devices', { name: 'Wireless endpoint ' + suffix, wiredConnectionExpected: false }).expect(201)).body;
+    expect(wireless.connectionStatus.state).toBe('NOT_REQUIRED'); expect(wireless.status).toBe('ACTIVE');
+    for (const value of [null, 'false', 0]) await api('patch', '/devices/' + wireless.id, { wiredConnectionExpected: value }).expect(400);
+    await api('patch', '/devices/' + wireless.id, { wiredConnectionExpected: true }, reader).expect(403);
+    await api('get', '/devices/' + wireless.id, undefined, admin, other).expect(404);
+    const backup = app.get(BackupService), doc = await backup.export(tenant);
+    const restored = await backup.import({ doc, photos: [], notes: [] });
+    expect((await db.device.findFirstOrThrow({ where: { tenantId: restored.tenantId, name: wireless.name } })).wiredConnectionExpected).toBe(false);
+  });
+
   it('distinguishes empty patches, shared devices, remote outlets and direct uplinks', async () => {
     const node = (await api('post', '/switches', { hostname: 'Patched status ' + suffix, rackId: rack, portCount: 2 }).expect(201)).body;
     const pid = node.ports[0].id;
