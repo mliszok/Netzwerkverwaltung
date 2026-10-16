@@ -2,6 +2,15 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.72.0",
+      "date": "2026-10-16",
+      "title": "Wartbarkeit der Netzwerkgeräte- und Patchfeldverwaltung verbessern",
+      "changed": [
+        "Netzwerkgeräte- und Patchfeldverwaltung intern in Controller, Geschäftslogik und Eingabevalidierung aufgeteilt. Bedienung, Schnittstellen und Datenhaltung bleiben unverändert.",
+        "Zusätzliche Regressionstests prüfen verschachtelte Eingaben, Berechtigungen und die Änderungshistorie bei Sammelaktionen und Probeläufen."
+      ]
+    },
+    {
       "version": "1.71.0",
       "date": "2026-10-16",
       "title": "Dokumentierte Anschlüsse und Betriebsstatus getrennt anzeigen",

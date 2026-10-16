@@ -43,6 +43,68 @@ describe('Project review regressions', () => {
   }, 60000);
   afterAll(async () => { if (app) await app.close(); });
 
+  it('validates nested switch port rows and audits only applied rows under the existing object type', async () => {
+    const sw = (await api('post', '/switches', { hostname: 'Port row audit ' + suffix, portCount: 2 }).expect(201)).body;
+    const port = sw.ports[0];
+    const route = `/switches/${sw.id}/ports`;
+    const payload = { items: [{ id: port.id, description: 'Updated via table' }] };
+    const logs = () => db.auditLog.findMany({ where: { objectType: 'Ports', objectId: String(port.id), action: 'UPDATE' } });
+    for (const items of [[], [{ id: 'invalid' }], [{ id: port.id, mode: 'INVALID' }], [{ id: port.id, unexpected: true }]]) {
+      await api('patch', route, { items }).expect(400);
+    }
+    await api('patch', route, payload, reader).expect(403);
+    await api('patch', route, { ...payload, dryRun: true }, technician).expect(200)
+      .expect(({ body }) => expect(body.applied).toBe(0));
+    expect((await db.port.findUniqueOrThrow({ where: { id: port.id } })).description).toBeNull();
+    expect(await logs()).toHaveLength(0);
+    await api('patch', route, payload, technician).expect(200)
+      .expect(({ body }) => expect(body.applied).toBe(1));
+    expect((await db.port.findUniqueOrThrow({ where: { id: port.id } })).description).toBe('Updated via table');
+    const written = await logs();
+    expect(written).toHaveLength(1);
+    expect(written[0].newValue).toEqual({ viaSwitchId: sw.id, items: payload.items });
+    expect((await api('get', `/audit/object?objectType=Ports&objectId=${port.id}`).expect(200)).body).toHaveLength(1);
+  });
+
+  it('validates nested panel outlet assignments and keeps dry runs free of writes and audit entries', async () => {
+    await api('post', '/patchpanels', { name: 'Invalid nested panel', outlets: [{ portNumber: 'invalid' }] }).expect(400);
+    const panel = (await api('post', '/patchpanels', { name: 'Assigned panel', portCount: 1 }).expect(201)).body;
+    const route = `/patchpanels/${panel.id}/assign-outlets`;
+    const payload = { items: [{ number: 1, newOutlet: { label: 'Nested assignment ' + suffix, roomId: room } }] };
+    const logs = () => db.auditLog.findMany({ where: { objectType: 'PatchPanels', objectId: String(panel.id), action: 'UPDATE' } });
+    for (const newOutlet of [{ label: 5, roomId: room }, { label: 'Invalid', roomId: 'invalid' }, { label: 'Invalid', roomId: room, unexpected: true }]) {
+      await api('post', route, { items: [{ number: 1, newOutlet }] }).expect(400);
+    }
+    await api('post', route, payload, reader).expect(403);
+    await api('post', route, { ...payload, dryRun: true }, technician).expect(200)
+      .expect(({ body }) => expect(body.applied).toBe(0));
+    expect(await db.outlet.count({ where: { tenantId: tenant, label: payload.items[0].newOutlet.label } })).toBe(0);
+    expect(await logs()).toHaveLength(0);
+    await api('post', route, payload, technician).expect(200)
+      .expect(({ body }) => expect(body.applied).toBe(1));
+    const linked = (await api('get', `/patchpanels/${panel.id}`).expect(200)).body.ports[0].outlet;
+    expect(linked).toMatchObject({ label: payload.items[0].newOutlet.label, roomId: room });
+    expect(await logs()).toHaveLength(1);
+  });
+
+  it('retains bulk patch permissions and separate port and panel audit entries', async () => {
+    const sw = (await api('post', '/switches', { hostname: 'Bulk patch audit ' + suffix, portCount: 1 }).expect(201)).body;
+    const panel = (await api('post', '/patchpanels', { name: 'Bulk patch audit', portCount: 1 }).expect(201)).body;
+    const route = `/patchpanels/${panel.id}/bulk-patch`;
+    const payload = { switchId: sw.id, panelPortFrom: 1, panelPortTo: 1, switchPortStart: 1 };
+    const logs = () => db.auditLog.findMany({ where: { objectType: 'PatchPanels', objectId: String(panel.id), action: 'UPDATE' } });
+    await api('post', route, payload, reader).expect(403);
+    await api('post', route, { ...payload, dryRun: true }, technician).expect(200)
+      .expect(({ body }) => expect(body.applied).toBe(0));
+    expect((await db.port.findUniqueOrThrow({ where: { id: sw.ports[0].id } })).patchPanelPortId).toBeNull();
+    expect(await logs()).toHaveLength(0);
+    await api('post', route, payload, technician).expect(200)
+      .expect(({ body }) => expect(body.applied).toBe(1));
+    expect(await logs()).toHaveLength(1);
+    expect(await db.auditLog.count({ where: { objectType: 'Port', objectId: String(sw.ports[0].id), action: 'UPDATE' } })).toBe(1);
+    expect((await api('get', `/switches/${sw.id}`).expect(200)).body.ports[0].patchPanelPort.patchPanel.id).toBe(panel.id);
+  });
+
   it.each([
     ['racks', 'name', 'Racks'], ['patchpanels', 'name', 'PatchPanels'], ['outlets', 'label', 'Outlets'],
   ])('bulk metadata for %s is atomic, tenant-scoped and audited', async (route, nameKey, objectType) => {

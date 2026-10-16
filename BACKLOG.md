@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-16 (Projektversion 1.71.0)
+Stand: 2026-10-16 (Projektversion 1.72.0)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -102,12 +102,15 @@ genannten Größen; Begründung in `docs/ENTSCHEIDUNG-2026-09-21.md`.
 
 ### Wartbarkeit (Analyse 1.4)
 
-- **Nest-Standardlayout der Module**: Controller, Service und DTOs je Modul in
-  eigene Dateien trennen. Die Voraussetzung ist seit v1.47 geschaffen (jeder
-  Controller trägt `@AuditObject` ausdrücklich, alle Services sind exportiert);
-  die Aufteilung selbst am besten modulweise, wenn ein Modul ohnehin größer
-  angefasst wird.
-- Verbleibende `any`-Stellen (Lint-Warnungen) abbauen.
+- **Nest-Standardlayout der großen Module**: Netzwerkgeräte (`switches`) und
+  Patchfelder sind ab v1.72 in Controller, Service und DTOs aufgeteilt. Routen,
+  Validierung, Rollen und Audit-Objekttypen bleiben erhalten; drei zusätzliche
+  API-Regressionstests sichern verschachtelte Eingaben und Bulk-Auditierung ab.
+  Weitere große Module, etwa Topologie und Import, bei der nächsten fachlichen
+  Änderung aufteilen. Kleine Module benötigen keinen rein formalen Umbau.
+- API-Lint ist aktuell ohne Fehler und Warnungen. Die ausdrücklich begründete
+  `any`-Grenze beim Einlesen generischer Backup-Zeilen bleibt bestehen; neue
+  untypisierte Stellen vermeiden und bei fachlichen Änderungen gezielt prüfen.
 - Die gemeinsame schlanke Standortabfrage für Geräte- und Dosenlisten liegt
   ab v1.70 in `locations/location-chain.include.ts`.
 
