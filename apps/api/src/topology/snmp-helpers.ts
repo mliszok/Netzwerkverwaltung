@@ -8,6 +8,15 @@ export function normPortName(name: string | null | undefined): string {
   return (name ?? '').trim().toLowerCase();
 }
 
+/** Discovery protocols may report Cisco's long or abbreviated interface name. */
+export function normDiscoveryPortName(name: string | null | undefined): string {
+  return normPortName(name)
+    .replace(/^gigabitethernet(?=\d)/, 'gi')
+    .replace(/^tengigabitethernet(?=\d)/, 'te')
+    .replace(/^fastethernet(?=\d)/, 'fa')
+    .replace(/^ethernet(?=\d)/, 'eth');
+}
+
 /**
  * Effektive SNMP-Zugangsdaten eines Switches: erbt der Switch den Mandanten-
  * Standard und ist einer hinterlegt, gilt dieser – sonst die eigenen Felder.

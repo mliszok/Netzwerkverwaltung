@@ -6,6 +6,7 @@ import { Box, Button, MenuItem, Stack, TextField, Typography, useTheme } from '@
 import { contrastText } from '../theme';
 import type { TopologyGraph } from '../types';
 import { usePersistentState } from '../lib/usePersistentState';
+import { discoveryLabel, isDiscovered } from '../lib/discovery';
 const EMPTY_POSITIONS: Record<string, { x: number; y: number }> = {};
 
 /**
@@ -64,11 +65,11 @@ export function TopologyGraphView({ graph }: { graph: TopologyGraph }) {
       id: `e${i}`,
       source: String(e.aSwitchId),
       target: String(e.bSwitchId),
-      label: `${e.aPort} ↔ ${e.bPort}`,
+      label: `${e.aPort} ↔ ${e.bPort} · ${discoveryLabel(e.source)}`,
       labelStyle: { fontSize: 10, fill: theme.palette.text.secondary },
       labelBgStyle: { fill: theme.palette.background.paper },
-      style: { stroke: e.source === 'LLDP' ? colors.lldp : colors.manual, strokeWidth: 2 },
-      animated: e.source === 'LLDP',
+      style: { stroke: isDiscovered(e.source) ? colors.lldp : colors.manual, strokeWidth: 2 },
+      animated: isDiscovered(e.source),
     }));
     return { nodes, edges };
   }, [graph, colors, theme.palette.text.secondary, theme.palette.background.paper, theme.palette.warning.main, focus, positions]);

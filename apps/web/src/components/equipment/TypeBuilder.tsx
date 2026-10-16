@@ -461,7 +461,7 @@ export function TypeBuilder({ value, onClose, initialTarget }: { value: Equipmen
         />
         <Alert severity="info">
           Typen gelten für den aktuellen Mandanten. Entfernte Felder behalten ihre gespeicherten Werte. Neue
-          Pflichtfelder bestehender Geräte werden als fehlende Angaben angezeigt. SNMP/LLDP verwenden die vorhandenen
+          Pflichtfelder bestehender Geräte werden als fehlende Angaben angezeigt. SNMP und LLDP/CDP verwenden die vorhandenen
           Netzwerkabfragen; Strom- und Sensorwerte werden mit Quelle und Zeitpunkt dokumentiert.
         </Alert>
         <Tabs

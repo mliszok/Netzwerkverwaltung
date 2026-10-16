@@ -104,7 +104,7 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
   networkPorts: 'Netzwerkports',
   vlans: 'VLAN-Zuordnung',
   snmp: 'SNMP-Portstatus',
-  lldp: 'LLDP-Erkennung',
+  lldp: 'LLDP-/CDP-Erkennung',
   power: 'Stromversorgung',
   kvm: 'KVM',
   console: 'Serielle Konsole',

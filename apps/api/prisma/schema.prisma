@@ -469,7 +469,7 @@ model Port {
   linkedPort          Port?     @relation("PortLink", fields: [linkedPortId], references: [id], onDelete: SetNull)
   linkedPortId        Int?      @unique
   linkedFrom          Port?     @relation("PortLink")
-  linkDiscoverySource String? // null = manuell, "LLDP" = automatisch erkannt
+  linkDiscoverySource String? // null = manuell; LLDP | CDP | LLDP_CDP = erkannt und bestaetigt
   linkLastSeenAt      DateTime? // letzter Scan, der diesen Uplink bestaetigt hat
 
   // Betriebsstatus aus SNMP (ifOperStatus): true=Link aktiv (up), false=kein Link
@@ -814,6 +814,8 @@ model NeighborLink {
   scanId   Int
   tenant   Tenant       @relation(fields: [tenantId], references: [id])
   tenantId Int
+
+  source String @default("LLDP") // LLDP | CDP | LLDP_CDP
 
   // Lokale Seite (das abgefragte Geraet)
   localSwitch   Switch  @relation("LocalSwitch", fields: [localSwitchId], references: [id], onDelete: Cascade)

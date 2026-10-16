@@ -690,6 +690,20 @@ Ablage.
 
 ## 13. Zeitgesteuerter Topologie-Scan
 
+Der Topologie-Scan liest LLDP- und CDP-Nachbarschaften über die vorhandenen
+SNMP-Zugangsdaten. Die Spalte **Erkennung** zeigt `LLDP`, `CDP` oder
+`LLDP + CDP`; eindeutig identische Meldungen werden zusammengefasst.
+CDP verwendet die Cisco-CDP-MIB. Nicht vorhandene Tabellen liefern keine
+zusätzlichen Nachbarn. Die Geräte-Konfiguration wird nicht verändert.
+
+Erkannte Uplinks zuerst prüfen und mit **Übernehmen** bestätigen. Bei teilweise
+fehlgeschlagenen Abfragen bleiben erkannte Nachbarn sichtbar; eine Warnung
+erläutert die fehlende Abdeckung. Für das betreffende Netzwerkgerät werden
+dann keine fehlenden Uplinks abgeleitet. Dasselbe gilt bei nicht eindeutig
+zugeordneten lokalen Ports. Cisco-Kurz- und Langnamen wie `Gi1/0/1` und
+`GigabitEthernet1/0/1` werden für den Abgleich gleich behandelt; mehrere mögliche
+Treffer erfordern eine manuelle Auswahl.
+
 Der Abgleich zwischen dokumentierter und tatsächlicher Verkabelung lässt sich
 automatisch laufen lassen, statt ihn von Hand anzustoßen.
 

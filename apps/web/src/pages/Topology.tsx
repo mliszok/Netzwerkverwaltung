@@ -38,7 +38,7 @@ import { EntityLink } from '../components/EntityLink';
 import { errorMessage, formatDateTime } from '../lib/format';
 import type { NeighborLink, SwitchModel, TopologyDrift, TopologyGraph, TopologyScan } from '../types';
 
-const normName = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
+import { discoveryLabel, discoveryPortName as normName, isDiscovered } from '../lib/discovery';
 
 type View = 'table' | 'graph' | 'drift';
 const VIEWS: View[] = ['table', 'graph', 'drift'];
@@ -69,6 +69,7 @@ function ConfirmUplinkDialog({
 
   const [localPortId, setLocalPortId] = useState('');
   const [remotePortId, setRemotePortId] = useState('');
+  const [portsEdited, setPortsEdited] = useState(false);
   const [error, setError] = useState<string>();
 
   // Lokalen Port vorbelegen: erkannte Zuordnung oder Treffer nach Portname.
@@ -79,16 +80,16 @@ function ConfirmUplinkDialog({
       setLocalPortId(String(link.localPortId));
       return;
     }
-    const hit = localSw?.ports?.find((p) => normName(p.name) === normName(link.localPortName));
-    if (hit) setLocalPortId(String(hit.id));
+    const hits = localSw?.ports?.filter((p) => normName(p.name) === normName(link.localPortName)) ?? [];
+    if (hits.length === 1) setLocalPortId(String(hits[0].id));
   }, [localSw, link, localPortId]);
 
   // Nachbar-Port vorbelegen: Treffer nach gemeldeter Port-ID.
   useEffect(() => {
     if (remotePortId) return;
-    const hit = remoteSw?.ports?.find((p) => normName(p.name) === normName(link.remotePortId));
+    const hits = remoteSw?.ports?.filter((p) => normName(p.name) === normName(link.remotePortId)) ?? [];
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Vorbelegung, sobald die Portliste des Netzwerkgerätes geladen ist
-    if (hit) setRemotePortId(String(hit.id));
+    if (hits.length === 1) setRemotePortId(String(hits[0].id));
   }, [remoteSw, link, remotePortId]);
 
   const mutation = useMutation({
@@ -110,6 +111,7 @@ function ConfirmUplinkDialog({
     <FormDialog
       open
       title="Uplink bestätigen"
+      dirty={portsEdited}
       submitLabel="Übernehmen"
       onCancel={onClose}
       loading={mutation.isPending}
@@ -143,7 +145,7 @@ function ConfirmUplinkDialog({
           }}
         >
           {link.localSwitch?.hostname ?? `#${link.localSwitchId}`} ↔ {link.matchedSwitch?.hostname ?? '?'}
-          {link.localPortId == null && (link.localPortName || link.remotePortId)
+          {(!localPortId || !remotePortId) && (link.localPortName || link.remotePortId)
             ? ' – Ports konnten nicht automatisch zugeordnet werden, bitte prüfen.'
             : ''}
         </Typography>
@@ -152,9 +154,9 @@ function ConfirmUplinkDialog({
           required
           fullWidth
           label={`Lokaler Port (${link.localSwitch?.hostname ?? ''})`}
-          helperText={link.localPortName ? `LLDP meldet: ${link.localPortName}` : undefined}
+          helperText={link.localPortName ? `${discoveryLabel(link.source ?? 'LLDP')} meldet: ${link.localPortName}` : undefined}
           value={localPorts.some((p) => String(p.id) === localPortId) ? localPortId : ''}
-          onChange={(e) => setLocalPortId(e.target.value)}
+          onChange={(e) => { setLocalPortId(e.target.value); setPortsEdited(true); }}
         >
           {localPorts.length === 0 && (
             <MenuItem value="" disabled>
@@ -172,9 +174,9 @@ function ConfirmUplinkDialog({
           required
           fullWidth
           label={`Nachbar-Port (${link.matchedSwitch?.hostname ?? ''})`}
-          helperText={link.remotePortId ? `LLDP meldet: ${link.remotePortId}` : undefined}
+          helperText={link.remotePortId ? `${discoveryLabel(link.source ?? 'LLDP')} meldet: ${link.remotePortId}` : undefined}
           value={remotePorts.some((p) => String(p.id) === remotePortId) ? remotePortId : ''}
-          onChange={(e) => setRemotePortId(e.target.value)}
+          onChange={(e) => { setRemotePortId(e.target.value); setPortsEdited(true); }}
         >
           {remotePorts.length === 0 && (
             <MenuItem value="" disabled>
@@ -311,14 +313,14 @@ export function Topology() {
     return [...map.values()].sort((a, b) => a.hostname.localeCompare(b.hostname));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [links, graph]);
-  const colSpan = canWrite ? 5 : 4;
+  const colSpan = canWrite ? 6 : 5;
 
   return (
     <Box>
       <PageHeader
         title="Topologie"
         icon={<HubIcon />}
-        subtitle="Switch-zu-Switch-Uplinks – per SNMP/LLDP erkannt oder manuell gepflegt"
+        subtitle="Switch-zu-Switch-Uplinks – per SNMP mit LLDP/CDP erkannt oder manuell gepflegt"
         actions={
           canWrite && (
             <Button
@@ -334,9 +336,9 @@ export function Topology() {
       />
 
       <Alert severity="info" sx={{ mb: 2 }}>
-        Der Scan fragt per SNMP/LLDP die Nachbarschaftstabellen aller Switche mit hinterlegten SNMP-Zugangsdaten ab.
+        Der Scan fragt per SNMP mit LLDP/CDP die Nachbarschaftstabellen aller Switche mit hinterlegten SNMP-Zugangsdaten ab.
         Erkannte Switch-zu-Switch-Uplinks werden hier zur Bestätigung vorgeschlagen – Patchfelder und Datendosen sind
-        über LLDP nicht sichtbar und bleiben manuell gepflegt.
+        über LLDP/CDP nicht sichtbar und bleiben manuell gepflegt.
       </Alert>
 
       {actionError && (
@@ -366,8 +368,8 @@ export function Topology() {
                 mb: 2,
               }}
             >
-              Bestätigte Switch-zu-Switch-Uplinks. Animierte Kanten stammen aus LLDP, graue aus manueller Pflege. Knoten
-              anklicken öffnet den Netzwerkgeräte.
+              Bestätigte Switch-zu-Switch-Uplinks. Animierte Kanten stammen aus LLDP/CDP, graue aus manueller Pflege. Knoten
+              per Doppelklick öffnen.
             </Typography>
             <QueryState query={graphQ} inline>
               {(g) => <TopologyGraphView graph={g} />}
@@ -401,7 +403,7 @@ export function Topology() {
                   <Chip
                     size="small"
                     variant="outlined"
-                    label={`Switche mit Daten: ${drift.coverage.switchesScanned}`}
+                    label={`Vollständig erfasst: ${drift.coverage.switchesScanned} Switche`}
                   />
                   <Chip
                     size="small"
@@ -559,7 +561,7 @@ export function Topology() {
                           mb: 2,
                         }}
                       >
-                        Per LLDP gemeldete Geräte, die keinem gepflegten Switch zugeordnet werden konnten (z. B. Access
+                        Per LLDP/CDP gemeldete Geräte, die keinem gepflegten Switch zugeordnet werden konnten (z. B. Access
                         Points, Telefone oder noch nicht erfasste Switche).
                       </Typography>
                       <ScrollTable size="small">
@@ -636,7 +638,7 @@ export function Topology() {
                         description={
                           activeScanId == null
                             ? 'Noch kein Scan durchgeführt. Voraussetzung sind SNMP-Zugangsdaten an den Switches.'
-                            : 'Der letzte Scan hat keine LLDP-Nachbarn gemeldet.'
+                            : 'Der letzte Scan hat keine LLDP-/CDP-Nachbarn gemeldet.'
                         }
                         action={
                           canWrite && (
@@ -658,6 +660,7 @@ export function Topology() {
                             <TableCell>Lokaler Port</TableCell>
                             <TableCell>Nachbar</TableCell>
                             <TableCell>Nachbar-Port</TableCell>
+                            <TableCell>Erkennung</TableCell>
                             <TableCell>Zuordnung</TableCell>
                             {canWrite && <TableCell align="right">Aktion</TableCell>}
                           </TableRow>
@@ -722,6 +725,7 @@ export function Topology() {
                                         )}
                                       </TableCell>
                                       <TableCell>{l.remotePortId ?? '–'}</TableCell>
+                                      <TableCell><Chip size="small" variant="outlined" label={discoveryLabel(l.source ?? 'LLDP')} /></TableCell>
                                       <TableCell>
                                         {isConfirmed ? (
                                           <Chip size="small" color="success" icon={<CheckIcon />} label="Übernommen" />
@@ -830,8 +834,8 @@ export function Topology() {
                             </TableCell>
                             <TableCell>{e.bPort}</TableCell>
                             <TableCell>
-                              {e.source === 'LLDP' ? (
-                                <Chip size="small" label="LLDP" color="info" />
+                              {isDiscovered(e.source) ? (
+                                <Chip size="small" label={discoveryLabel(e.source)} color="info" />
                               ) : (
                                 <Chip size="small" label="manuell" variant="outlined" />
                               )}

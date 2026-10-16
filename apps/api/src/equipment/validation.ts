@@ -34,8 +34,8 @@ export function definitionErrors(value: unknown): string[] {
         'Netzwerkknoten benötigen die Netzwerkport-Verwaltung; andere Bereiche nutzen ihre vorhandenen Geräteanschlüsse.',
       );
     if ((caps.vlans || caps.snmp || caps.lldp) && !caps.networkPorts)
-      errors.push('VLAN, SNMP und LLDP benötigen Netzwerkports.');
-    if (caps.lldp && !caps.snmp) errors.push('LLDP-Abfragen benötigen SNMP.');
+      errors.push('VLAN, SNMP und LLDP/CDP benötigen Netzwerkports.');
+    if (caps.lldp && !caps.snmp) errors.push('LLDP-/CDP-Abfragen benötigen SNMP.');
   }
   const fields = value.fields;
   const check = (raw: unknown, depth: number, path: string) => {

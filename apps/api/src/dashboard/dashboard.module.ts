@@ -5,7 +5,7 @@ import { TenantContext } from '../common/tenant/tenant-context.service';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
 // Nur der Typ der Scan-Zusammenfassung – reiner Typ-Import, damit das Dashboard
 // zur Laufzeit nicht vom Topologiemodul (und dessen SNMP-Abhaengigkeit) abhaengt.
-import type { TopologyScanSummary } from '../topology/topology.module';
+import type { TopologyScanSummary } from '../topology/topology.service';
 import { DocumentationModule, DocumentationService } from '../documentation/documentation.module';
 const roomLocation = { select: { floor: { select: { building: { select: { site: { select: { id: true, name: true } } } } } } } } as const;
 

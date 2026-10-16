@@ -8,6 +8,7 @@ import { TenantContext } from '../src/common/tenant/tenant-context.service';
 import { TenantContextMiddleware } from '../src/common/tenant/tenant-context.middleware';
 import { totp } from '../src/auth/totp';
 import { BackupService } from '../src/backup/backup.module';
+import * as discovery from '../src/topology/neighbor-discovery';
 describe('Project review regressions', () => {
   let app: INestApplication, db: PrismaService, tenant: number, other: number, room: number, rack: number, outlet: number, panelPort: number, switchId: number;
   let ports: number[], admin: string, technician: string, reader: string;
@@ -42,6 +43,61 @@ describe('Project review regressions', () => {
     await api('patch', '/patchpanels/ports/' + panelPort + '/link', { outletId: outlet }).expect(200);
   }, 60000);
   afterAll(async () => { if (app) await app.close(); });
+
+  it('scans CDP read-only, preserves provenance on confirmation and never infers missing uplinks from partial scans', async () => {
+    const a = (await api('post', '/switches', { hostname: 'CDP A ' + suffix, managementIp: '192.0.2.60', portCount: 2 }).expect(201)).body;
+    const b = (await api('post', '/switches', { hostname: 'CDP B ' + suffix, managementIp: '192.0.2.61', portCount: 2 }).expect(201)).body;
+    await api('put', '/topology/snmp-default', { version: 'v2c', community: 'test-only' }).expect(200);
+    const mock = jest.spyOn(discovery, 'discoverNeighbors').mockImplementation(async target => ({
+      complete: true, errors: [], neighbors: target.host === '192.0.2.60' ? [{
+        localPortNum: 101, localPortName: 'GigabitEthernet1/0/1', remotePortId: 'GigabitEthernet1/0/2',
+        remoteSysName: b.hostname, remoteMgmtIp: '192.0.2.61', source: 'CDP',
+      }] : [],
+    }));
+    const scan = async () => {
+      const started = (await api('post', '/topology/scan', {}).expect(201)).body;
+      for (let i = 0; i < 100; i++) {
+        const result = (await api('get', `/topology/scan/${started.id}`).expect(200)).body;
+        if (result.status !== 'RUNNING') return result;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw new Error('Mock topology scan did not finish');
+    };
+    try {
+      await api('post', '/topology/scan', {}, reader).expect(403);
+      const found = await scan();
+      expect(found).toMatchObject({ status: 'DONE', source: 'LLDP_CDP_SNMP', summary: { switchesScanned: 2, linksFound: 1 } });
+      expect(found.links[0]).toMatchObject({ source: 'CDP', localPortId: a.ports[0].id, matchedSwitchId: b.id, reviewState: 'PENDING' });
+      expect((await db.port.findUniqueOrThrow({ where: { id: a.ports[0].id } })).linkedPortId).toBeNull();
+      await api('get', `/topology/scan/${found.id}`, undefined, admin, other).expect(404);
+      await api('post', '/topology/links/confirm', { neighborLinkId: found.links[0].id }, reader).expect(403);
+      const ambiguous = await db.port.create({ data: { switchId: b.id, name: 'GigabitEthernet1/0/2' } });
+      await api('post', '/topology/links/confirm', { neighborLinkId: found.links[0].id }).expect(400);
+      expect((await db.port.findUniqueOrThrow({ where: { id: a.ports[0].id } })).linkedPortId).toBeNull();
+      await db.port.delete({ where: { id: ambiguous.id } });
+      await api('post', '/topology/links/confirm', { neighborLinkId: found.links[0].id }).expect(201);
+      const linked = await db.port.findMany({ where: { id: { in: [a.ports[0].id, b.ports[1].id] } } });
+      expect(linked.every(port => port.linkDiscoverySource === 'CDP' && port.status === 'UPLINK')).toBe(true);
+      expect(await db.auditLog.count({ where: { objectType: 'Ports', objectId: { in: linked.map(port => String(port.id)) }, action: 'UPDATE' } })).toBe(2);
+      expect((await api('get', '/topology/links').expect(200)).body.edges).toContainEqual(expect.objectContaining({ source: 'CDP' }));
+      expect((await scan()).links[0].reviewState).toBe('CONFIRMED');
+
+      mock.mockResolvedValue({ neighbors: [], complete: false, errors: ['LLDP: timeout'] });
+      const partial = await scan();
+      expect(partial).toMatchObject({ status: 'DONE', summary: { switchesScanned: 2, successfulSwitchIds: [] } });
+      const drift = (await api('get', '/topology/drift').expect(200)).body;
+      expect(drift.missing).toEqual([]);
+      expect(drift.coverage.uncoveredUplinks).toBeGreaterThanOrEqual(1);
+      expect(drift.coverage.errors).toHaveLength(2);
+      expect((await db.port.findUniqueOrThrow({ where: { id: a.ports[0].id } })).linkedPortId).toBe(b.ports[1].id);
+      mock.mockRejectedValue(new Error('LLDP: timeout; CDP: timeout'));
+      expect((await scan()).status).toBe('FAILED');
+    } finally {
+      mock.mockRestore();
+      await db.switch.deleteMany({ where: { id: { in: [a.id, b.id] } } });
+      await db.snmpDefault.deleteMany({ where: { tenantId: tenant } });
+    }
+  }, 30000);
 
   it('validates nested switch port rows and audits only applied rows under the existing object type', async () => {
     const sw = (await api('post', '/switches', { hostname: 'Port row audit ' + suffix, portCount: 2 }).expect(201)).body;

@@ -131,7 +131,7 @@ export function PortRenameDialog({ open, onClose, sw }: PortRenameDialogProps) {
         >
           Alle {dataPorts.length} Daten-Ports werden in der bestehenden Reihenfolge neu benannt
           {sw.kind === 'SD_RED' ? ' (WAN-Ports bleiben unverändert)' : ''}. Verbindungen, VLANs und Beschreibungen
-          bleiben erhalten. Hinweis: Die Topologieerkennung (LLDP) ordnet Nachbarn über den Portnamen zu – das Schema
+          bleiben erhalten. Hinweis: Die Topologieerkennung (LLDP/CDP) ordnet Nachbarn über den Portnamen zu – das Schema
           sollte den Namen auf dem Gerät entsprechen.
         </Typography>
 

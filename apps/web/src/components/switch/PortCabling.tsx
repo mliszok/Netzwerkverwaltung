@@ -1,3 +1,4 @@
+import { isDiscovered } from '../../lib/discovery';
 import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -665,7 +666,7 @@ export function PortCabling({ port, sw }: PortCablingProps) {
           )}
           {' · '}
           {port.linkedPort.name}
-          {port.linkDiscoverySource === 'LLDP' ? ' (automatisch erkannt)' : ''}
+          {isDiscovered(port.linkDiscoverySource) ? ' (automatisch erkannt)' : ''}
         </Connected>
       ) : directBlocked ? (
         <Typography

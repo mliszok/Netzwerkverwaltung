@@ -1,3 +1,4 @@
+import { discoveryLabel, isDiscovered } from './discovery';
 import { createElement, type ReactNode } from 'react';
 import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
 import LinkIcon from '@mui/icons-material/Link';
@@ -175,7 +176,7 @@ export function chainFromPort(port: Port, sw: SwitchRef): ChainStep[] {
     const peer = (port.linkedPort ?? port.linkedFrom)!;
     steps.push({
       icon: chainIcons.uplink,
-      label: port.linkDiscoverySource === 'LLDP' ? 'Uplink (LLDP)' : 'Uplink',
+      label: isDiscovered(port.linkDiscoverySource) ? `Uplink (${discoveryLabel(port.linkDiscoverySource)})` : 'Uplink',
       value: `${peer.switch?.hostname ?? 'Switch'} · ${peer.name}`,
       sub: 'Trunk/Uplink zum Nachbar-Switch',
       to: portPath(peer.switch?.id ?? peer.switchId, peer.id),

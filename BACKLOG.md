@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-16 (Projektversion 1.72.0)
+Stand: 2026-10-16 (Projektversion 1.73.0)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -106,8 +106,9 @@ genannten Größen; Begründung in `docs/ENTSCHEIDUNG-2026-09-21.md`.
   Patchfelder sind ab v1.72 in Controller, Service und DTOs aufgeteilt. Routen,
   Validierung, Rollen und Audit-Objekttypen bleiben erhalten; drei zusätzliche
   API-Regressionstests sichern verschachtelte Eingaben und Bulk-Auditierung ab.
-  Weitere große Module, etwa Topologie und Import, bei der nächsten fachlichen
-  Änderung aufteilen. Kleine Module benötigen keinen rein formalen Umbau.
+  Topologie ist bei der CDP-Erweiterung ab v1.73 ebenfalls aufgeteilt.
+  Weitere große Module, etwa Import, bei der nächsten fachlichen Änderung
+  aufteilen. Kleine Module benötigen keinen rein formalen Umbau.
 - API-Lint ist aktuell ohne Fehler und Warnungen. Die ausdrücklich begründete
   `any`-Grenze beim Einlesen generischer Backup-Zeilen bleibt bestehen; neue
   untypisierte Stellen vermeiden und bei fachlichen Änderungen gezielt prüfen.
@@ -206,7 +207,10 @@ Was dazugehört:
 
 ### Netzwerk und Monitoring
 
-- CDP-Unterstützung zusätzlich zu LLDP.
+- CDP ergänzt LLDP ab v1.73: gemeinsame SNMP-Erkennung, Quellenanzeige,
+  Zusammenführung eindeutig identischer Meldungen und konservativer Soll/Ist-Abgleich
+  bei Teilfehlern. Protokollauswertung und Abläufe sind mit Testdaten geprüft;
+  die Funktionsprüfung an realen Geräten im eigenen Netz bleibt ein Betriebsnachweis.
 - SSH-Konfigurationsimport für Cisco, Aruba, UniFi und weitere Hersteller.
 - Port- und VLAN-Import aus Switch-Konfigurationen.
 - Monitoring-Anbindungen für PRTG, Zabbix, Checkmk oder LibreNMS.

@@ -321,6 +321,7 @@ export interface SwitchSnmpConfig {
 // Automatische Topologieerkennung
 export interface NeighborLink {
   id: number;
+  source?: 'LLDP' | 'CDP' | 'LLDP_CDP';
   localSwitchId: number;
   localSwitch?: { id: number; hostname: string };
   localPortId: number | null;

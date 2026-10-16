@@ -253,7 +253,7 @@ export function SnmpConfigCard({ switchId, canEdit }: Props) {
                 </Typography>
                 {!configured && (
                   <Alert severity="info" sx={{ py: 0 }}>
-                    Ohne SNMP-Zugangsdaten sind Topologie-Scan (LLDP) und Link-Status nicht möglich. {SNMP_V2C_HINT}
+                    Ohne SNMP-Zugangsdaten sind Topologie-Scan (LLDP/CDP) und Link-Status nicht möglich. {SNMP_V2C_HINT}
                     {cfg.inherit && !cfg.tenantDefault.version && (
                       <>
                         {' '}

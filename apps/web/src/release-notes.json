@@ -2,6 +2,23 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.73.0",
+      "date": "2026-10-16",
+      "title": "CDP-Nachbarn in der Topologie erkennen",
+      "added": [
+        "CDP ergänzt die LLDP-Erkennung über die vorhandenen SNMP-Zugangsdaten; Vorschläge und bestätigte Uplinks zeigen die Erkennungsquelle.",
+        "Eindeutig identische LLDP-/CDP-Meldungen werden zusammengeführt. Cisco-Kurz- und Langnamen der Ports werden bei eindeutiger Zuordnung erkannt."
+      ],
+      "changed": [
+        "Teilweise fehlgeschlagene Abfragen und nicht eindeutig zugeordnete lokale Ports werden sichtbar gemacht; fehlende Uplinks werden für unvollständig erfasste Geräte nicht abgeleitet.",
+        "Topologieverwaltung in Controller, Geschäftslogik und Eingabevalidierung aufgeteilt. Erkannte Verbindungen werden weiterhin erst nach Bestätigung übernommen."
+      ],
+      "fixed": [
+        "LLDP-Management-Adressen werden über den vollständigen Nachbarindex zugeordnet, auch bei mehreren Nachbarn an einem lokalen Port.",
+        "Automatische Portvorbelegungen im Uplink-Dialog lösen keine Warnung über ungespeicherte Änderungen aus; eigene Änderungen bleiben geschützt."
+      ]
+    },
+    {
       "version": "1.72.0",
       "date": "2026-10-16",
       "title": "Wartbarkeit der Netzwerkgeräte- und Patchfeldverwaltung verbessern",

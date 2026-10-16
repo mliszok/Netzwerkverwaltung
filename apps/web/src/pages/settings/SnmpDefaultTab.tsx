@@ -214,7 +214,7 @@ export default function SnmpDefaultTab() {
               mb: 2,
             }}
           >
-            Zugangsdaten, die alle Netzwerkgeräte dieses Mandanten standardmäßig für die Topologieerkennung (LLDP via
+            Zugangsdaten, die alle Netzwerkgeräte dieses Mandanten standardmäßig für die Topologieerkennung (LLDP/CDP via
             SNMP) verwenden. Einzelne Netzwerkgeräte können auf ihrer Detailseite eigene Daten hinterlegen. Die
             Management-IP wird je Netzwerkgeräte gepflegt. Read-only; Secrets werden verschlüsselt gespeichert.
           </Typography>
