@@ -54,4 +54,15 @@ describe('System update audit versions', () => {
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it('requires password reauthentication for source changes and never forwards the account password', async () => {
+    const source = { mode: 'custom' as const, repository: 'example/network', registry: 'ghcr.io', namespace: 'example', verifyAttestations: true, token: 'PRIVATE_SOURCE_TOKEN', expectedFingerprint: 'a'.repeat(64), currentPassword: 'wrong' };
+    await expect(makeClient().saveSource(1, source)).rejects.toThrow(UnauthorizedException);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ source: { repository: source.repository, hasToken: true } }), { status: 200 }));
+    await makeClient().saveSource(1, { ...source, currentPassword: 'Test password' });
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://updater.test/v1/source/save');
+    expect(String(options?.body)).not.toContain('Test password');
+    expect(JSON.parse(String(options?.body))).toMatchObject({ token: source.token, expectedFingerprint: source.expectedFingerprint });
+  });
 });

@@ -16,6 +16,84 @@ with tempfile.TemporaryDirectory() as installation:
     spec.loader.exec_module(updater)
 
 
+class UpdateSourceTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        root = Path(self.temporary.name)
+        (root / '.env').write_text('APP_VERSION=1.74.0\nNV_SECRET_KEY=test-source-encryption-key-32-characters\nJWT_ACCESS_SECRET=keep-this-secret\n', encoding='utf-8')
+        self.previous = updater.source_snapshot()
+        self.patches = [patch.object(updater, 'INSTALL_DIR', root), patch.object(updater, 'SOURCE_FILE', root / '.update-source.json'), patch.object(updater, 'STATE_FILE', root / '.update-state.json')]
+        for item in self.patches:
+            item.start()
+        updater.activate_source({'mode': 'official', 'repository': 'mliszok/Netzwerkverwaltung', 'registry': 'ghcr.io', 'namespace': 'mliszok', 'token': '', 'verifyAttestations': True})
+        self.candidate = {'mode': 'custom', 'repository': 'example/network-copy', 'registry': 'ghcr.io', 'namespace': 'example', 'token': 'PRIVATE_SOURCE_TOKEN', 'verifyAttestations': True, 'expectedFingerprint': updater.public_source()['fingerprint']}
+
+    def tearDown(self):
+        updater.activate_source(self.previous)
+        for item in reversed(self.patches):
+            item.stop()
+        self.temporary.cleanup()
+
+    def test_saves_encrypted_token_and_restores_source_after_restart(self):
+        with patch.object(updater, 'github_latest', return_value={'version': '1.75.0'}):
+            result = updater.configure_source(self.candidate, True)
+        self.assertNotIn('PRIVATE_SOURCE_TOKEN', json.dumps(result))
+        stored = updater.SOURCE_FILE.read_text()
+        self.assertNotIn('PRIVATE_SOURCE_TOKEN', stored)
+        self.assertIn('tokenEnc', stored)
+        updater.activate_source(self.previous)
+        updater.load_source()
+        self.assertEqual(updater.GITHUB_REPOSITORY, 'example/network-copy')
+        self.assertEqual(updater.GITHUB_TOKEN, 'PRIVATE_SOURCE_TOKEN')
+        self.assertTrue(updater.public_source()['hasToken'])
+
+    def test_preview_and_failed_save_keep_previous_source(self):
+        original = updater.source_snapshot()
+        with patch.object(updater, 'github_latest', return_value={'version': '1.75.0'}):
+            updater.configure_source(self.candidate, False)
+        self.assertEqual(updater.source_snapshot(), original)
+        self.assertFalse(updater.SOURCE_FILE.exists())
+        with patch.object(updater, 'github_latest', side_effect=RuntimeError('Not accessible')):
+            with self.assertRaises(RuntimeError):
+                updater.configure_source(self.candidate, True)
+        self.assertEqual(updater.source_snapshot(), original)
+
+    def test_rejects_stale_configuration_and_invalid_source_without_network_access(self):
+        with patch.object(updater, 'github_latest') as latest:
+            with self.assertRaises(RuntimeError):
+                updater.configure_source({**self.candidate, 'expectedFingerprint': '0' * 64}, True)
+            with self.assertRaises(ValueError):
+                updater.configure_source({**self.candidate, 'repository': '../private'}, False)
+            with self.assertRaises(ValueError):
+                updater.configure_source({**self.candidate, 'registry': 'registry.example;touch-pwned'}, False)
+            latest.assert_not_called()
+
+    def test_environment_updates_preserve_secrets_and_roll_back_removed_keys(self):
+        updater.write_source_environment({'IMAGE_REGISTRY': 'ghcr.io', 'IMAGE_NAMESPACE': 'example'})
+        text = (updater.INSTALL_DIR / '.env').read_text()
+        self.assertIn('JWT_ACCESS_SECRET=keep-this-secret', text)
+        self.assertIn('IMAGE_NAMESPACE=example', text)
+        updater.write_source_environment({'IMAGE_NAMESPACE': None})
+        self.assertNotIn('IMAGE_NAMESPACE=', (updater.INSTALL_DIR / '.env').read_text())
+
+    def test_failed_state_write_restores_source_configuration(self):
+        original = updater.source_snapshot()
+        with patch.object(updater, 'github_latest', return_value={'version': '1.75.0'}), patch.object(updater, 'write_state', side_effect=OSError('disk full')):
+            with self.assertRaises(OSError):
+                updater.configure_source(self.candidate, True)
+        self.assertEqual(updater.source_snapshot(), original)
+        self.assertFalse(updater.SOURCE_FILE.exists())
+
+    def test_compose_environment_cannot_override_the_selected_source_file(self):
+        result = updater.subprocess.CompletedProcess(['sh'], 0, stdout='ok')
+        with patch.dict(os.environ, {'IMAGE_REGISTRY': 'old.registry', 'IMAGE_NAMESPACE': 'old-owner'}), patch.object(updater.subprocess, 'run', return_value=result) as execute:
+            self.assertEqual(updater.run(['sh', 'update.sh'], env={'IMAGE_REGISTRY': None, 'IMAGE_NAMESPACE': None, 'NV_ROLLBACK_NAMESPACE': 'old-owner'}), 'ok')
+        environment = execute.call_args.kwargs['env']
+        self.assertNotIn('IMAGE_REGISTRY', environment)
+        self.assertNotIn('IMAGE_NAMESPACE', environment)
+        self.assertEqual(environment['NV_ROLLBACK_NAMESPACE'], 'old-owner')
+
+
 class UpdaterSecurityTests(unittest.TestCase):
     def test_only_strict_semver_is_accepted(self):
         self.assertEqual(updater.semver_tuple('1.43.0'), (1, 43, 0))

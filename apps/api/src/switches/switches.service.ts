@@ -404,7 +404,11 @@ export class SwitchesService {
 
   async remove(id: number) {
     await this.own(id);
-    return this.prisma.switch.delete({ where: { id } });
+    return this.prisma.$transaction(async tx => {
+      const result = await tx.switch.delete({ where: { id } });
+      await tx.maintenanceRecord.deleteMany({ where: { OR: [{ key: `ssh-profile:${this.tenant.requireTenantId()}:${id}` }, { key: { startsWith: `ssh-capture:${this.tenant.requireTenantId()}:` }, value: { path: ['switchId'], equals: id } }] } });
+      return result;
+    });
   }
 
   private readonly snmpSelect = {

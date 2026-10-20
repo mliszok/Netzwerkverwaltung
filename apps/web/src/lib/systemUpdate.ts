@@ -22,6 +22,7 @@ export interface UpdateJob {
 }
 
 export interface UpdateStatus {
+  source?: { mode: string; repository: string; registry: string; namespace: string; verifyAttestations: boolean; hasToken: boolean };
   configured: boolean;
   currentVersion: string;
   updaterVersion?: string;

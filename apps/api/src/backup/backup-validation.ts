@@ -97,7 +97,7 @@ const SPECS: ListSpec[] = [
   { key: 'equipmentConnections', label: 'Geräteverbindung', refs: { aId: { list: 'equipmentEndpoints', required: true }, bId: { list: 'equipmentEndpoints', required: true } }, optionalStrings: ['cableId', 'note'] },
   { key: 'floorPlans', label: 'Etagenplan', referenced: true, strings: ['name', 'fileName', 'contentType', 'content', 'preview'], ints: ['page', 'width', 'height'], dates: ['createdAt'], refs: { floorId: { list: 'floors', required: true } } },
   { key: 'floorPlanAreas', label: 'Raumfläche', refs: { planId: { list: 'floorPlans', required: true }, roomId: { list: 'rooms', required: true } }, unique: [['planId', 'roomId', 'x', 'y', 'width', 'height']] },
-  { key: 'objectResources', label: 'Zusatzdaten', strings: ['kind', 'category', 'name'], ints: ['objectId'], optionalStrings: ['content', 'contentType'], enums: { kind: RESOURCE_KINDS, category: ['ATTACHMENT', 'CABLE', 'INTEGRATION'] } },
+  { key: 'objectResources', label: 'Zusatzdaten', strings: ['kind', 'category', 'name'], ints: ['objectId'], optionalStrings: ['content', 'contentType'], enums: { kind: RESOURCE_KINDS, category: ['ATTACHMENT', 'CABLE', 'INTEGRATION', 'COMMENT', 'TASK'] } },
   { key: 'issueWorkflows', label: 'Hinweiszuständigkeit', strings: ['key'], optionalStrings: ['assigneeEmail', 'reason'], dates: ['deferredUntil'], unique: [['key']] },
   { key: 'documentationRecords', label: 'Prüfstand', ints: ['objectId'], strings: ['kind'], enums: { kind: ['room', 'rack', 'switch'] }, optionalStrings: ['note', 'checkedFingerprint', 'exportedFingerprint'], dates: ['checkedAt', 'exportedAt'], unique: [['kind', 'objectId']] },
   { key: 'documentationEvents', label: 'Prüfereignis', ints: ['objectId'], strings: ['kind', 'objectName', 'fingerprint'], enums: { kind: ['room', 'rack', 'switch'] }, optionalStrings: ['note', 'checkedByName'], dates: ['checkedAt'] },
@@ -284,7 +284,7 @@ const SPECS: ListSpec[] = [
     key: 'ipReservations',
     label: 'IP-Reservierung',
     strings: ['ipAddress'],
-    optionalStrings: ['hostname', 'description'],
+    optionalStrings: ['hostname', 'description', 'macAddress'],
     unique: [['ipAddress']],
   },
 ];
@@ -471,8 +471,9 @@ export function validateBackupDocument(doc: unknown): BackupIssue[] {
         if (!isRec(row.data) || Buffer.byteLength(JSON.stringify(row.data)) > 32768) c.add(p('data'), 'Ungültige oder zu große Zusatzdaten.');
         else if (row.category === 'ATTACHMENT') { const error = validateAttachment(row.content, row.contentType); if (error) c.add(p('content'), error); }
         else if (row.category === 'CABLE') { const error = validateCable(row.data); if (error) c.add(p('data'), error); }
+        else if (['COMMENT', 'TASK'].includes(String(row.category)) && (typeof row.data.text !== 'string' || !row.data.text.trim() || row.data.text.length > 8000 || (row.category === 'TASK' && !['OPEN', 'IN_PROGRESS', 'DONE'].includes(String(row.data.status))))) c.add(p('data'), 'Ungültiger Kommentar / ungültige Aufgabe.');
         else if (row.category === 'INTEGRATION' && (row.kind !== 'tenant' || !['MONITORING', 'DHCP', 'DNS'].includes(String(row.data.source)) || !Array.isArray(row.data.ownedFields) || row.data.ownedFields.some(field => !['name', 'ipAddress'].includes(String(field))))) c.add(p('data'), 'Ungültige Quelle / Datenhoheit.');
-        const target = ({ device: 'devices', outlet: 'outlets', patchpanel: 'patchPanels', port: 'ports', panelport: 'patchPanelPorts', room: 'rooms', rack: 'racks', switch: 'switches', rackdevice: 'rackDevices' } as Record<string, BackupListKey>)[String(row.kind)];
+        const target = ({ device: 'devices', outlet: 'outlets', patchpanel: 'patchPanels', port: 'ports', panelport: 'patchPanelPorts', room: 'rooms', rack: 'racks', switch: 'switches', rackdevice: 'rackDevices', patchplan: 'patchPlans' } as Record<string, BackupListKey>)[String(row.kind)];
         if (target && !ids.get(target)?.has(row.objectId as number)) c.add(p('objectId'), 'Zusatzdaten verweisen auf ein fehlendes Objekt.');
       }
       if (spec.key === 'issueWorkflows' && typeof row.key === 'string' && !/^[A-Z_]+:[A-Za-z]+:\d+$/.test(row.key)) c.add(p('key'), 'Hinweisschlüssel ungültig.');

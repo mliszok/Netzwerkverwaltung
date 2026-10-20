@@ -25,7 +25,7 @@ services:
       retries: 10
 
   api:
-    image: ghcr.io/mliszok/netzwerkverwaltung-api:1.74.0   # <-- VERSION
+    image: ghcr.io/mliszok/netzwerkverwaltung-api:1.75.0   # <-- VERSION
     container_name: nv-api
     restart: unless-stopped
     depends_on:
@@ -33,7 +33,7 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
-      APP_VERSION: "1.74.0"
+      APP_VERSION: "1.75.0"
       API_PORT: 3000
       # Gleiches Passwort wie oben bei POSTGRES_PASSWORD:
       DATABASE_URL: postgresql://netadmin:CHANGE_ME_DB_PASSWORT@db:5432/netzwerkverwaltung?schema=public   # <-- AENDERN
@@ -70,7 +70,7 @@ services:
       start_period: 30s
 
   web:
-    image: ghcr.io/mliszok/netzwerkverwaltung-web:1.74.0   # <-- VERSION
+    image: ghcr.io/mliszok/netzwerkverwaltung-web:1.75.0   # <-- VERSION
     container_name: nv-web
     restart: unless-stopped
     depends_on:

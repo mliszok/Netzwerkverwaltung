@@ -28,7 +28,7 @@ export function useRole(): RolePermissions {
     isAdmin,
     isTechnician,
     isReader: role === 'READER',
-    canWrite: isAdmin || isTechnician,
+    canWrite: isAdmin || isTechnician || role === 'SITE_ADMIN',
     canDelete: isAdmin,
   };
 }

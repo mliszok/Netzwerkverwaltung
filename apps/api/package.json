@@ -1,6 +1,6 @@
 {
   "name": "@netzwerkverwaltung/api",
-  "version": "1.74.0",
+  "version": "1.75.0",
   "private": true,
   "description": "NestJS REST-API fuer das Netzwerkverwaltungssystem",
   "scripts": {
@@ -43,6 +43,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "saxes": "^6.0.0",
+    "ssh2": "^1.17.0",
     "write-excel-file": "^4.1.1"
   },
   "devDependencies": {
@@ -56,6 +57,7 @@
     "@types/passport-jwt": "^4.0.1",
     "@types/pdfkit": "^0.17.6",
     "@types/pg": "^8.23.1",
+    "@types/ssh2": "^1.15.6",
     "@types/supertest": "^7.2.1",
     "dotenv-cli": "^11.0.0",
     "jest": "^30.5.2",

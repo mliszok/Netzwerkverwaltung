@@ -21,6 +21,7 @@ import { api } from '../../api/client';
 import { errorMessage, formatDateTime } from '../../lib/format';
 import { systemUpdateQueryKey, isObsoleteFailure, useSystemUpdateStatus } from '../../lib/systemUpdate';
 import { APP_VERSION } from '../../version';
+import { UpdateSourceSettings } from '../../components/UpdateSourceSettings';
 
 /** Tab „Updates" (Admin): Prüfung und Installation über den internen Dienst nv-updater. */
 export default function SystemUpdateTab() {
@@ -200,9 +201,10 @@ export default function SystemUpdateTab() {
         </CardContent>
       </Card>
 
+      {data?.configured && <UpdateSourceSettings />}
       <Alert severity="warning">
-        nv-updater besitzt bewusst weitreichende Docker-Rechte. Sein Netzwerkzugriff ist intern, Update-Ziele sind fest
-        begrenzt und Images werden vor der Installation geprüft.
+        nv-updater besitzt bewusst weitreichende Docker-Rechte. Sein Netzwerkzugriff ist intern. Die konfigurierte
+        Update-Quelle und die Image-Digests werden vor der Installation geprüft.
       </Alert>
 
       <Dialog

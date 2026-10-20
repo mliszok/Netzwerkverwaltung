@@ -18,6 +18,9 @@ enum Role {
   ADMIN
   TECHNICIAN
   READER
+  SITE_ADMIN
+  AUDITOR
+  EXPORTER
 }
 
 model User {
@@ -26,6 +29,9 @@ model User {
   name               String
   passwordHash       String
   role               Role            @default(READER)
+  managedSiteIds     Int[]           @default([])
+  createdChanges     ChangeRequest[] @relation("ChangeCreator")
+  approvedChanges    ChangeRequest[] @relation("ChangeApprover")
   refreshToken       String? // gehashter aktueller Refresh-Token
   authVersion        Int             @default(0)
   sessions           AuthSession[]
@@ -66,6 +72,9 @@ model Tenant {
   name                 String               @unique
   // Optionales Tool "Patchplanung" pro Mandant einzeln aktivierbar (Admin).
   patchPlanningEnabled Boolean              @default(false)
+  changeApprovalEnabled Boolean             @default(false)
+  documentationRevision Int                @default(0)
+  changeRequests       ChangeRequest[]
   // Zeitgesteuerter Topologie-Scan (SNMP/LLDP). Standard aus: ein Scan
   // erzeugt Netzlast und braucht hinterlegte SNMP-Zugangsdaten.
   topologyScanEnabled  Boolean              @default(false)
@@ -113,6 +122,34 @@ model UserTenant {
   tenantId Int
 
   @@id([userId, tenantId])
+}
+
+model ChangeRequest {
+  id String @id @default(uuid())
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdById Int?
+  createdBy User? @relation("ChangeCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  creatorName String
+  approvedById Int?
+  approvedBy User? @relation("ChangeApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approverName String?
+  status String @default("PENDING")
+  method String
+  path String
+  reason String
+  decisionNote String?
+  summary Json
+  payloadEnc String
+  requestHash String
+  revision Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  decidedAt DateTime?
+  executedAt DateTime?
+  @@index([tenantId, status, createdAt])
+  @@index([createdById])
+  @@index([approvedById])
 }
 
 // ---------------------------------------------------------------------------
@@ -669,6 +706,7 @@ model Device {
 model IpReservation {
   id          Int      @id @default(autoincrement())
   ipAddress   String // reservierte IPv4-Adresse
+  macAddress  String?
   hostname    String? // vorgesehener Hostname / Verwendungszweck
   description String?
   tenant      Tenant   @relation(fields: [tenantId], references: [id])

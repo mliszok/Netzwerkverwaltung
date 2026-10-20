@@ -14,6 +14,7 @@ class CreateUserDto {
   @IsString() @IsStrongPassword() password!: string;
   @IsOptional() @IsEnum(Role) role?: Role;
   @IsOptional() @IsArray() @IsInt({ each: true }) tenantIds?: number[];
+  @IsOptional() @IsArray() @IsInt({ each: true }) managedSiteIds?: number[];
 }
 
 class UpdateUserDto {
@@ -22,6 +23,7 @@ class UpdateUserDto {
   @IsOptional() @IsEnum(Role) role?: Role;
   @IsOptional() @IsString() @IsStrongPassword() password?: string;
   @IsOptional() @IsArray() @IsInt({ each: true }) tenantIds?: number[];
+  @IsOptional() @IsArray() @IsInt({ each: true }) managedSiteIds?: number[];
 }
 
 // Selbst-Update: ohne Rolle (Benutzer darf seine eigene Rolle nicht ändern).
@@ -62,6 +64,7 @@ export class UsersController {
   findAll() {
     return this.users.findAll();
   }
+  @Roles(Role.ADMIN) @Get('site-options') siteOptions() { return this.users.siteOptions(); }
 
   @Roles(Role.ADMIN)
   @Post()

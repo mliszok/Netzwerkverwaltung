@@ -1,4 +1,4 @@
-export const RESOURCE_KINDS = ['device', 'outlet', 'patchpanel', 'port', 'panelport', 'room', 'rack', 'switch', 'rackdevice', 'tenant'] as const;
+export const RESOURCE_KINDS = ['device', 'outlet', 'patchpanel', 'port', 'panelport', 'room', 'rack', 'switch', 'rackdevice', 'patchplan', 'tenant'] as const;
 export function validateAttachment(content: unknown, contentType: unknown): string | null {
   if (typeof content !== 'string' || content.length > 2_800_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(content) || content.length % 4) return 'Ungültiger oder zu großer Dateiinhalt (maximal 2 MB).';
   const bytes = Buffer.from(content, 'base64');

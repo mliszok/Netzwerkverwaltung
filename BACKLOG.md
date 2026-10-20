@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-16 (Projektversion 1.74.0)
+Stand: 2026-10-20 (Projektversion 1.75.0)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -102,11 +102,7 @@ genannten Größen; Begründung in `docs/ENTSCHEIDUNG-2026-09-21.md`.
 
 ### Wartbarkeit (Analyse 1.4)
 
-- **Audit-Zuordnung von Patchfeld-Ports prüfen:** Einzelaktionen wie
-  `ports/:portId/link` liefern einen Port zurück, erben aber den Objekttyp
-  `PatchPanels`. Dadurch können Port-IDs im Verlauf eines gleich nummerierten
-  Patchfelds auftauchen. Korrekte Objekt-/Elternzuordnung und gegebenenfalls
-  den Umgang mit historischen Einträgen gesondert absichern.
+- **Audit-Zuordnung von Patchfeld-Ports umgesetzt:** Neue Einzelaktionen gehören zum Eltern-Patchfeld; eindeutige historische Portaktionen werden gesondert gekennzeichnet und bei vorhandener Elternzuordnung im passenden Verlauf berücksichtigt. Mehrdeutige Altbestände werden nicht geraten.
 - **Nest-Standardlayout der großen Module**: Netzwerkgeräte (`switches`) und
   Patchfelder sind ab v1.72 in Controller, Service und DTOs aufgeteilt. Routen,
   Validierung, Rollen und Audit-Objekttypen bleiben erhalten; drei zusätzliche
@@ -171,45 +167,16 @@ Offen bleiben ausschließlich die folgenden Entscheidungen oder externen Prüfun
 
 ## P3 - Erweiterungen
 
-### Updates aus einer eigenen Quelle (geplant, noch ohne Zeitplan)
+### Updates aus einer eigenen Quelle
 
-Das GitHub-Repository soll künftig öffentlich werden; die Updates laufen dann
-von dort. Anwender sollen das Repository aber auch klonen und ihre **eigenen**
-Updates einspielen können. Dafür braucht die Oberfläche einen Umschalter
-zwischen „offizielle Quelle" und „eigene Quelle" samt eigenem Token.
-
-Was dazugehört:
-
-- **Umschalter und Felder** in den Einstellungen (nur für Administratoren):
-  Repository (`besitzer/name`), Registry und Namensraum sowie ein Token.
-  Der Namensraum muss mitschaltbar sein: Die Images eines Klons liegen unter
-  dem GHCR-Konto des Klons, nicht unter dem Original.
-- **Speicherung des Tokens.** Heute stehen `GITHUB_REPOSITORY` und
-  `GITHUB_RELEASE_TOKEN` in der `.env` und werden von nv-updater **beim Start**
-  gelesen. Für eine Umstellung zur Laufzeit braucht es eine änderbare Quelle,
-  etwa eine eigene Konfigurationsdatei neben der Statusdatei. Der Token gehört
-  verschlüsselt abgelegt (wie die SNMP-Zugangsdaten über `NV_SECRET_KEY`), das
-  Feld nur beschreibbar, nie zurückgeliefert, jede Änderung ins Audit-Log.
-  Achtung: Damit wandert ein Zugang, der bisher nur auf dem Server lag, in die
-  Anwendung. Ein übernommenes Administratorkonto könnte ihn setzen. Deshalb
-  eng führen: Rolle ADMIN, erneute Passwortabfrage wie beim Update-Start.
-- **Docker-Anmeldung.** Für private Images eines Klons muss auch der
-  Registry-Login passen. Der liegt in `.docker-auth/config.json` auf dem
-  Server und lässt sich aus der Oberfläche heraus nicht setzen. Entweder
-  dokumentieren, dass dieser Schritt am Server bleibt, oder den Updater die
-  Anmeldung aus dem hinterlegten Token selbst herstellen lassen.
-- **Prüfungen anpassen.** `image-digests.json`, die Digest-Prüfung und die
-  optionale Attestierung beziehen sich auf das jeweilige Repository. Bei einer
-  eigenen Quelle greift die Attestierung des Originals nicht mehr; das muss
-  entweder mitschalten oder klar abschaltbar sein.
-- **Nach dem Öffentlichmachen:** Sind Repository und GHCR-Pakete öffentlich,
-  braucht die offizielle Quelle weder Release-Token noch Docker-Login. Der
-  Ablauf für Neuinstallationen wird dadurch deutlich kürzer; die Anleitung ist
-  entsprechend zu straffen.
-- **Absicherung gegen Fehlbedienung:** Beim Wechsel der Quelle vorher prüfen,
-  ob dort überhaupt ein passender Release liegt, und deutlich anzeigen, aus
-  welcher Quelle die Installation gerade versorgt wird.
-
+Umgesetzt im Backlogpaket vom 19.10.2026: Administratoroberfläche für offizielle
+und eigene Quelle, verschlüsselter GitHub-Token, erneute Passwortbestätigung,
+Quell-/Releaseprüfung vor dem Speichern, Herkunftsanzeige und passende
+Digest-/Attestierungsprüfung. Die Docker-Anmeldung für private Images bleibt
+am Server. [Bedienung und Grenzen](docs/BACKLOG-1-8-BEDIENUNG.md).
+Die Veröffentlichung und Installation dieses Pakets ist ein eigener Schritt.
+Das tatsächliche Öffentlichmachen von Repository und Images erfolgt durch
+den Betreiber; daraus ergibt sich kein automatischer Wechsel der Sichtbarkeit.
 
 ### Netzwerk und Monitoring
 
@@ -217,23 +184,23 @@ Was dazugehört:
   Zusammenführung eindeutig identischer Meldungen und konservativer Soll/Ist-Abgleich
   bei Teilfehlern. Protokollauswertung und Abläufe sind mit Testdaten geprüft;
   die Funktionsprüfung an realen Geräten im eigenen Netz bleibt ein Betriebsnachweis.
-- SSH-Konfigurationsimport für Cisco, Aruba, UniFi und weitere Hersteller.
+- SSH-Konfigurationsimport umgesetzt: fester Lesebefehl, gepinnter Hostschlüssel, verschlüsselte zeitlich begrenzte Abrufe und bestehende Vorschau/Übernahme. Hersteller- und Firmwaregrenzen bleiben ausdrücklich dokumentiert.
 - Offline-Port-/VLAN-Import ab v1.74: Cisco IOS/IOS-XE, Aruba AOS-S/HP und
   AOS-CX, LANCOM-Switches (LCOS SX), Sophos-CS-Switches sowie SFOS-VLANs
   aus XG/XGS-Exports. Mit Vorschau, ausdrücklicher Portzuordnung und atomarer
   Übernahme. Grenzen: [Konfigurationsimport](docs/KONFIGURATIONSIMPORT.md).
   Offen bleibt der Betriebsnachweis mit realen Exporten der eingesetzten
   Modell-/Firmwarestände; weitere Syntax nur anhand konkreter Beispiele ergänzen.
-- Monitoring-Anbindungen für PRTG, Zabbix, Checkmk oder LibreNMS.
-- DHCP-/DNS-Import und -Export.
+- Monitoring-Anbindungen für PRTG, Zabbix, Checkmk und LibreNMS umgesetzt: lesender Abruf, ausdrückliche Zuordnung, Feldhoheit, Vorschau und Beobachtungen mit Zeitstempel. Keine automatische periodische Synchronisation.
+- DHCP-/DNS-Dateiimport und -export umgesetzt: CSV, BIND-A und statische ISC-DHCP-Reservierungen mit Vorschau, Konflikten und Änderungsprüfung.
 
 ### Dokumentation und Governance
 
 - Anhänge sind bereits über das gemeinsame Ressourcen-System vorhanden;
   zusätzliche Dateitypen oder größere Limits erst bei konkretem Bedarf prüfen.
-- Kommentare und Aufgaben an Ports, Geräten und Patchplänen.
-- Erweiterter Change-Approval-Workflow.
-- Granulare Rollen wie Standort-Admin, Auditor oder Nur-Export.
+- Kommentare und Aufgaben an Ports, Geräten und Patchplänen umgesetzt, mit Autor, Zuständigkeit, Fälligkeit und Bearbeitungsstatus.
+- Optionaler Change-Approval-Workflow umgesetzt: Administratoraktivierung je Mandant, sämtliche Dokumentationsmutationen, unabhängige Genehmigung, Inhalts-/Versionsprüfung und einmalige atomare Ausführung.
+- Standortverwaltung, Auditor und Nur-Export umgesetzt. Standortverwaltung liest den gesamten zugewiesenen Mandanten und bearbeitet nur zugewiesene Standorte; beide Verbindungsseiten werden geprüft.
 - API-Tokens mit Scopes für Automatisierungen.
 
 ## Seit der Vollanalyse abgeschlossen

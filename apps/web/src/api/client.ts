@@ -2,6 +2,7 @@ import axios, { CanceledError } from 'axios';
 import { queryScope } from './queryScope';
 import { toast } from '../lib/toast';
 import { clearOfflineRooms } from '../lib/offlineWalkthrough';
+import { useApprovalProposal } from '../store/approvalProposal';
 
 const baseURL = (import.meta.env.VITE_API_URL ?? '') + '/api';
 let sessionChannel: BroadcastChannel | undefined;
@@ -97,6 +98,9 @@ api.interceptors.response.use(
     const original = error.config ?? {};
     if (axios.isCancel(error) || (original.scopeEpoch !== undefined && original.scopeEpoch !== queryScope.epoch)) return Promise.reject(new CanceledError("Kontext gewechselt"));
     const status: number | undefined = error.response?.status;
+    if (status === 428 && error.response?.data?.code === 'APPROVAL_REQUIRED') {
+      useApprovalProposal.getState().set({ method: error.response.data.method, path: error.response.data.path, payload: original.data, epoch: queryScope.epoch });
+    }
     const url: string = original.url ?? '';
     // Auth-Aufrufe (Login/Refresh) behandeln ihre Fehler selbst (inline) – hier
     // keine globalen Toasts/Redirects auslösen.

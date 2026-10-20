@@ -68,11 +68,17 @@ export class AuditService {
    * Verlauf eines einzelnen Objekts (Detailseiten). Mandantengefiltert und ohne
    * Aktor-E-Mail (nur Name) – daher auch für Techniker/Leser freigegeben.
    */
-  findForObject(objectType: string, objectId: string) {
+  async findForObject(objectType: string, objectId: string) {
     if (!objectType || !objectId) return [];
     const tenantId = this.tenant.requireTenantId();
+    const ports = objectType === 'PatchPanels' && /^\d+$/.test(objectId)
+      ? await this.prisma.patchPanelPort.findMany({ where: { patchPanelId: Number(objectId), patchPanel: { tenantId } }, select: { id: true } })
+      : [];
     return this.prisma.auditLog.findMany({
-      where: { objectType, objectId, tenantId },
+      where: { tenantId, OR: [
+        { objectType, objectId },
+        ...(ports.length ? [{ objectType: 'PatchPanelPortsLegacy', objectId: { in: ports.map(port => String(port.id)) } }] : []),
+      ] },
       orderBy: { createdAt: 'desc' },
       take: 50,
       select: {

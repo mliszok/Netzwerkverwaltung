@@ -1,6 +1,6 @@
 {
   "name": "netzwerkverwaltung",
-  "version": "1.74.0",
+  "version": "1.75.0",
   "private": true,
   "packageManager": "npm@12.2.0",
   "description": "Netzwerkdokumentations- und Patchmanagement-System",
@@ -53,6 +53,8 @@
     "prisma@7.10.0": true,
     "unrs-resolver@1.12.2": true,
     "@parcel/watcher@2.6.0": true,
-    "@prisma/engines@7.10.0": true
+    "@prisma/engines@7.10.0": true,
+    "ssh2@1.17.0": false,
+    "cpu-features@0.0.10": false
   }
 }

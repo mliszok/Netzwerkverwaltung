@@ -43,6 +43,9 @@ export const ROLES: { value: Role; label: string }[] = [
   { value: 'ADMIN', label: 'Administrator' },
   { value: 'TECHNICIAN', label: 'Techniker' },
   { value: 'READER', label: 'Leser' },
+  { value: 'SITE_ADMIN', label: 'Standortverwaltung' },
+  { value: 'AUDITOR', label: 'Auditor' },
+  { value: 'EXPORTER', label: 'Nur Export' },
 ];
 export const roleLabel: Record<Role, string> = Object.fromEntries(ROLES.map((r) => [r.value, r.label])) as Record<
   Role,
@@ -96,6 +99,9 @@ export const auditObjectTypeLabel: Record<string, string> = {
   Ports: 'Port',
   PatchPanels: 'Patchfeld',
   PatchPanelPorts: 'Patchfeld-Port',
+  PatchPanelPortsLegacy: 'Patchfeld-Port (historischer Eintrag)',
+  ChangeRequests: 'Änderungsfreigabe',
+  ChangeApprovalSettings: 'Freigabeeinstellung',
   Outlets: 'Datendose',
   Devices: 'Gerät',
   Vlans: 'VLAN',

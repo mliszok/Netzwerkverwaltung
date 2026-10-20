@@ -44,6 +44,148 @@ except ValueError:
     CHECK_INTERVAL = 21600
 state_lock = threading.Lock()
 operation_lock = threading.Lock()
+SOURCE_FILE = INSTALL_DIR / ".update-source.json"
+SOURCE_MODE = "environment"
+ENVIRONMENT_SOURCE = {"repository": GITHUB_REPOSITORY, "registry": REGISTRY, "namespace": NAMESPACE,
+                      "token": GITHUB_TOKEN, "verifyAttestations": VERIFY_ATTESTATIONS, "mode": "environment"}
+
+
+def source_snapshot() -> dict[str, Any]:
+    return {"mode": SOURCE_MODE, "repository": GITHUB_REPOSITORY, "registry": REGISTRY,
+            "namespace": NAMESPACE, "token": GITHUB_TOKEN, "verifyAttestations": VERIFY_ATTESTATIONS}
+
+
+def public_source() -> dict[str, Any]:
+    value = source_snapshot()
+    value["hasToken"] = bool(value.pop("token"))
+    value["fingerprint"] = hashlib.sha256(json.dumps(source_snapshot(), sort_keys=True).encode()).hexdigest()
+    return value
+
+
+def activate_source(value: dict[str, Any]) -> None:
+    global REGISTRY, NAMESPACE, GITHUB_REPOSITORY, GITHUB_TOKEN, VERIFY_ATTESTATIONS, SOURCE_MODE
+    REGISTRY, NAMESPACE = value["registry"], value["namespace"]
+    GITHUB_REPOSITORY, GITHUB_TOKEN = value["repository"], value["token"]
+    VERIFY_ATTESTATIONS, SOURCE_MODE = value["verifyAttestations"], value["mode"]
+
+
+def source_key() -> bytes:
+    secret = os.environ.get("NV_SECRET_KEY") or env_value("NV_SECRET_KEY")
+    if len(secret) < 16:
+        raise ValueError("NV_SECRET_KEY fehlt oder ist zu kurz. Update-Quelle wurde nicht gespeichert.")
+    return hashlib.scrypt(secret.encode(), salt=b"nv-snmp-secret", n=16384, r=8, p=1, dklen=32)
+
+
+def encrypt_source_token(token: str) -> str:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    iv = os.urandom(12)
+    encrypted = AESGCM(source_key()).encrypt(iv, token.encode(), None)
+    return ":".join(("v1", iv.hex(), encrypted[-16:].hex(), encrypted[:-16].hex()))
+
+
+def decrypt_source_token(value: str) -> str:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    prefix, iv, tag, ciphertext = value.split(":")
+    if prefix != "v1":
+        raise ValueError("Ungültiges Tokenformat.")
+    return AESGCM(source_key()).decrypt(bytes.fromhex(iv), bytes.fromhex(ciphertext + tag), None).decode()
+
+
+def load_source() -> None:
+    if not SOURCE_FILE.exists():
+        return
+    try:
+        value = json.loads(SOURCE_FILE.read_text(encoding="utf-8"))
+        value["token"] = decrypt_source_token(value.pop("tokenEnc")) if value.get("tokenEnc") else ""
+        activate_source(validate_source(value))
+    except Exception as error:
+        raise RuntimeError("Gespeicherte Update-Quelle kann nicht sicher geladen werden. NV_SECRET_KEY und Sicherung prüfen.") from error
+
+
+def validate_source(value: dict[str, Any]) -> dict[str, Any]:
+    mode = value.get("mode")
+    if mode not in {"official", "custom", "environment"}:
+        raise ValueError("Update-Quelle ungültig.")
+    repository = str(value.get("repository", ""))
+    registry, namespace = str(value.get("registry", "")).lower(), str(value.get("namespace", "")).lower()
+    if mode == "official":
+        repository, registry, namespace = "mliszok/Netzwerkverwaltung", "ghcr.io", "mliszok"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", repository):
+        raise ValueError("GitHub-Repository als Besitzer/Name angeben.")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*(?::[1-9][0-9]{0,4})?", registry) or not SAFE_IMAGE_PART.fullmatch(namespace):
+        raise ValueError("Registry oder Image-Namensraum ungültig.")
+    if not isinstance(value.get("verifyAttestations"), bool):
+        raise ValueError("Artefaktprüfung ausdrücklich festlegen.")
+    token = value.get("token", "")
+    if not isinstance(token, str) or len(token) > 2000 or any(char.isspace() for char in token):
+        raise ValueError("GitHub-Token ungültig.")
+    return {"mode": mode, "repository": repository, "registry": registry, "namespace": namespace,
+            "token": token, "verifyAttestations": value["verifyAttestations"]}
+
+
+def configure_source(body: dict[str, Any], save: bool) -> dict[str, Any]:
+    if not operation_lock.acquire(blocking=False):
+        raise RuntimeError("Es läuft bereits eine Update- oder Prüfoperation.")
+    previous = source_snapshot()
+    previous_file = None
+    persisted = False
+    try:
+        previous_file = SOURCE_FILE.read_bytes() if SOURCE_FILE.exists() else None
+        if save and body.get("expectedFingerprint") != public_source()["fingerprint"]:
+            raise RuntimeError("Die Update-Quelle wurde inzwischen geändert. Einstellungen neu laden.")
+        candidate = dict(body)
+        if "token" not in candidate:
+            candidate["token"] = previous["token"] if all(candidate.get(key) == previous[key] for key in ("repository", "registry", "namespace")) else ENVIRONMENT_SOURCE["token"] if candidate.get("mode") == "official" else ""
+        if candidate.pop("clearToken", False):
+            candidate["token"] = ""
+        candidate = validate_source(candidate)
+        activate_source(candidate)
+        latest = github_latest()
+        response = {"source": public_source(), "latest": latest}
+        if save:
+            stored = dict(candidate)
+            token = stored.pop("token")
+            stored["tokenEnc"] = encrypt_source_token(token) if token else None
+            temporary = SOURCE_FILE.with_suffix(".tmp")
+            temporary.write_text(json.dumps(stored), encoding="utf-8")
+            temporary.chmod(0o600)
+            temporary.replace(SOURCE_FILE)
+            persisted = True
+            state = read_state()
+            state.update({"latest": latest, "lastCheckedAt": now()})
+            write_state(state)
+        return response
+    except Exception:
+        if persisted:
+            if previous_file is None:
+                SOURCE_FILE.unlink(missing_ok=True)
+            else:
+                temporary = SOURCE_FILE.with_suffix('.rollback.tmp')
+                temporary.write_bytes(previous_file)
+                temporary.chmod(0o600)
+                temporary.replace(SOURCE_FILE)
+        activate_source(previous)
+        raise
+    finally:
+        if not save or not SOURCE_FILE.exists():
+            activate_source(previous)
+        elif save:
+            # On a failed validation/write keep the previous in-memory source.
+            try:
+                load_source()
+            except Exception:
+                activate_source(previous)
+        operation_lock.release()
+
+
+def write_source_environment(values: dict[str, str | None]) -> None:
+    path = INSTALL_DIR / ".env"
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not any(line.startswith(key + "=") for key in values)]
+    lines.extend(key + "=" + value for key, value in values.items() if value is not None)
+    temporary = path.with_name(".env.source.tmp")
+    temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    temporary.chmod(path.stat().st_mode & 0o777)
+    temporary.replace(path)
 
 
 def now() -> str:
@@ -129,10 +271,14 @@ def image(name: str, version: str) -> str:
     return f"{REGISTRY}/{NAMESPACE}/{name}:{version}"
 
 
-def run(command: list[str], timeout: int = COMMAND_TIMEOUT, env: dict[str, str] | None = None) -> str:
+def run(command: list[str], timeout: int = COMMAND_TIMEOUT, env: dict[str, str | None] | None = None) -> str:
     merged_env = os.environ.copy()
     if env:
-        merged_env.update(env)
+        for key, value in env.items():
+            if value is None:
+                merged_env.pop(key, None)
+            else:
+                merged_env[key] = value
     completed = subprocess.run(
         command,
         cwd=INSTALL_DIR,
@@ -221,6 +367,7 @@ def computed_status(state: dict[str, Any] | None = None) -> dict[str, Any]:
         "updateAvailable": available,
         "lastCheckedAt": state.get("lastCheckedAt"),
         "job": state.get("job"),
+        "source": public_source(),
     }
 
 
@@ -444,6 +591,9 @@ def update_job(job_id: str, version: str) -> None:
         write_state(current_state)
 
     rollback_dir = INSTALL_DIR / ".update-rollback" / job_id
+    source_keys = ["IMAGE_REGISTRY", "IMAGE_NAMESPACE", "GITHUB_REPOSITORY", "VERIFY_ATTESTATIONS"]
+    previous_environment = {key: env_value(key) or None for key in source_keys}
+    source_changed = False
     try:
         progress("verify", "Release und Artefakt-Herkunft werden geprüft.")
         latest = github_latest()
@@ -463,7 +613,20 @@ def update_job(job_id: str, version: str) -> None:
             install_deployment(staged)
 
         progress("backup", "Datenbankbackup und Containerupdate werden ausgeführt.")
-        output = run(["sh", str(INSTALL_DIR / "scripts" / "deploy" / "update.sh"), version], timeout=COMMAND_TIMEOUT)
+        write_source_environment({"IMAGE_REGISTRY": REGISTRY, "IMAGE_NAMESPACE": NAMESPACE,
+                                  "GITHUB_REPOSITORY": GITHUB_REPOSITORY,
+                                  "VERIFY_ATTESTATIONS": str(VERIFY_ATTESTATIONS).lower()})
+        source_changed = True
+        output = run(["sh", str(INSTALL_DIR / "scripts" / "deploy" / "update.sh"), version], timeout=COMMAND_TIMEOUT,
+                     env={"NV_ROLLBACK_REGISTRY": previous_environment["IMAGE_REGISTRY"] or "ghcr.io",
+                          "NV_ROLLBACK_NAMESPACE": previous_environment["IMAGE_NAMESPACE"] or "mliszok",
+                          "NV_ROLLBACK_REPOSITORY": previous_environment["GITHUB_REPOSITORY"] or "mliszok/Netzwerkverwaltung",
+                          "NV_ROLLBACK_VERIFY": previous_environment["VERIFY_ATTESTATIONS"] or "true",
+                          # Compose shell variables override --env-file. Do not let
+                          # the old updater container override the newly selected source.
+                          "IMAGE_REGISTRY": None, "IMAGE_NAMESPACE": None,
+                          "GITHUB_REPOSITORY": None, "VERIFY_ATTESTATIONS": None,
+                          "APP_VERSION": None})
         backup_path = next((line.strip() for line in output.splitlines() if line.strip().endswith(".dump")), None)
 
         final_state = read_state()
@@ -487,6 +650,11 @@ def update_job(job_id: str, version: str) -> None:
             )
             write_state(final_state)
     except Exception as error:  # Status muss auch bei externen CLI-Fehlern erhalten bleiben.
+        if source_changed:
+            try:
+                write_source_environment(previous_environment)
+            except Exception:
+                pass
         if rollback_dir.is_dir():
             try:
                 install_deployment(rollback_dir)
@@ -586,6 +754,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/status":
             self.send_json(HTTPStatus.OK, computed_status())
             return
+        if self.path == "/v1/source":
+            self.send_json(HTTPStatus.OK, public_source())
+            return
         self.send_json(HTTPStatus.NOT_FOUND, {"message": "Nicht gefunden."})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -594,6 +765,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             body = self.json_body()
+            if self.path in {"/v1/source/preview", "/v1/source/save"}:
+                self.send_json(HTTPStatus.OK, configure_source(body, self.path.endswith("/save")))
+                return
             if self.path == "/v1/check":
                 if not operation_lock.acquire(blocking=False):
                     raise RuntimeError("Es läuft bereits eine Update- oder Prüfoperation.")
@@ -622,6 +796,7 @@ def main() -> None:
         raise SystemExit("UPDATER_SHARED_SECRET muss mindestens 32 Zeichen lang sein.")
     if not INSTALL_DIR.is_dir() or not (INSTALL_DIR / ".env").is_file():
         raise SystemExit("Installationsverzeichnis oder .env fehlt.")
+    load_source()
     recover_interrupted_job()
     write_state(read_state())
     threading.Thread(target=scheduled_checks, daemon=True).start()

@@ -1,6 +1,6 @@
 // Gemeinsame Typdefinitionen, abgeleitet vom Prisma-Schema des Backends.
 
-export type Role = 'ADMIN' | 'TECHNICIAN' | 'READER';
+export type Role = 'ADMIN' | 'TECHNICIAN' | 'READER' | 'SITE_ADMIN' | 'AUDITOR' | 'EXPORTER';
 export type PortMode = 'ACCESS' | 'TRUNK';
 export type PortStatus = 'ACTIVE' | 'FREE' | 'PATCHED' | 'RESERVED' | 'ERROR' | 'UPLINK';
 export type PortMedium = 'COPPER' | 'SFP';
@@ -15,6 +15,7 @@ export interface Tenant {
   id: number;
   name: string;
   patchPlanningEnabled: boolean;
+  changeApprovalEnabled?: boolean;
   // Zeitgesteuerter Topologie-Scan (SNMP/LLDP); Intervall in Stunden (1–168).
   // `topologyScanLastRun` setzt ausschließlich der Planer im Backend.
   topologyScanEnabled?: boolean;
@@ -36,6 +37,7 @@ export interface Tenant {
 }
 
 export interface User {
+  managedSiteIds?: number[];
   id: number;
   email: string;
   name: string;
@@ -500,6 +502,7 @@ export interface Device {
 // IP-Reservierung (fest vorgemerkte Adresse); conflictWith = Name eines
 // Switch/Geräts, das dieselbe IP bereits belegt (nur in der Listenantwort).
 export interface IpReservation {
+  macAddress?: string | null;
   id: number;
   ipAddress: string;
   hostname?: string | null;

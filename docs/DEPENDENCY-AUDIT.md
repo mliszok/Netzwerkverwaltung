@@ -1,5 +1,18 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
+Nachtrag 2026-10-19, Backlogpaket 1–8: `ssh2` 1.17.0 für den ausdrücklich
+gestarteten lesenden SSH-Konfigurationsabruf aufgenommen; Hostschlüsselprüfung,
+feste Befehle und Abruflimits sind verpflichtend. Der produktive JavaScript-
+Paketbaum meldet mit `npm audit --omit=dev --audit-level=high` **0 Befunde**.
+Der Updater verwendet für AES-GCM das Distributionspaket `py3-cryptography`;
+Python-Tests laufen mit eigener virtueller Umgebung. Keine globale Python-
+Installation und keine Lockerung der SSH-/TLS-Prüfung.
+
+Releaseprüfung am 20.10.2026: Die optionalen nativen Installationsskripte von
+`ssh2` und `cpu-features` sind ausdrücklich gesperrt. Der geprüfte SSH-Abruf
+verwendet den JavaScript-/Node-Kryptographiepfad; zusätzliche native Compiler
+oder CPU-Erkennung werden für die NAS-Images nicht benötigt.
+
 Nachtrag 2026-10-16, v1.74.0: Für den SFOS-Konfigurationsimport wurde
 `saxes` 6.0.0 mit `xmlchars` 2.2.0 aufgenommen. XML-DTDs und zusätzliche
 Verarbeitungsanweisungen werden im Import ausdrücklich abgewiesen; Größen-,

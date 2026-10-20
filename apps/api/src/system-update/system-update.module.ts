@@ -14,7 +14,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Role } from '@prisma/client';
 import { Throttle } from '@nestjs/throttler';
-import { IsString, Matches, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -62,6 +62,20 @@ class ApplyUpdateDto {
   @IsString()
   @MinLength(1)
   currentPassword!: string;
+}
+
+class UpdateSourceDto {
+  @IsIn(['official', 'custom']) mode!: 'official' | 'custom';
+  @IsString() @MaxLength(201) @Matches(/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/) repository!: string;
+  @IsString() @MaxLength(255) @Matches(/^[a-z0-9][a-z0-9.-]*(?::[1-9][0-9]{0,4})?$/) registry!: string;
+  @IsString() @MaxLength(255) @Matches(/^[a-z0-9]+(?:[._/-][a-z0-9]+)*$/) namespace!: string;
+  @IsBoolean() verifyAttestations!: boolean;
+  @IsOptional() @IsString() @MaxLength(2000) token?: string;
+  @IsOptional() @IsBoolean() clearToken?: boolean;
+  @IsOptional() @IsString() @Matches(/^[a-f0-9]{64}$/) expectedFingerprint?: string;
+}
+class SaveUpdateSourceDto extends UpdateSourceDto {
+  @IsString() @MinLength(1) @MaxLength(512) currentPassword!: string;
 }
 
 @Injectable()
@@ -136,6 +150,15 @@ export class UpdaterClient {
     return (await this.request('/v1/check', { method: 'POST', body: '{}' }, 120_000)) as UpdateStatus;
   }
 
+  source() { return this.request('/v1/source'); }
+  previewSource(dto: UpdateSourceDto) { return this.request('/v1/source/preview', { method: 'POST', body: JSON.stringify(dto) }, 120000); }
+  async saveSource(userId: number, dto: SaveUpdateSourceDto) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+    if (!user || !await bcrypt.compare(dto.currentPassword, user.passwordHash)) throw new UnauthorizedException('Das aktuelle Passwort ist nicht korrekt.');
+    const { currentPassword: _password, ...source } = dto;
+    return this.request('/v1/source/save', { method: 'POST', body: JSON.stringify(source) }, 120000);
+  }
+
   async apply(userId: number, dto: ApplyUpdateDto): Promise<Record<string, unknown>> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
     if (!user || !(await bcrypt.compare(dto.currentPassword, user.passwordHash))) {
@@ -168,6 +191,13 @@ export class SystemUpdateController {
   status() {
     return this.updater.status();
   }
+
+  @NoAudit() @Get('source') source() { return this.updater.source(); }
+  @NoAudit() @Post('source/preview') @Throttle({ default: { ttl: 60000, limit: 6 } })
+  previewSource(@Body() dto: UpdateSourceDto) { return this.updater.previewSource(dto); }
+  @AuditAction('UPDATE') @AuditObject('UpdateSource', { idFrom: () => 'installation', newValueFrom: ({ result }) => (result as { source: unknown }).source })
+  @Post('source/save') @Throttle({ default: { ttl: 60000, limit: 3 } })
+  saveSource(@CurrentUser() user: JwtUser, @Body() dto: SaveUpdateSourceDto) { return this.updater.saveSource(user.id, dto); }
 
   @NoAudit()
   @Throttle({ default: { ttl: 60_000, limit: 6 } })

@@ -75,11 +75,12 @@ function toForm(s: Subnet): SubnetForm {
 }
 
 interface ReservationForm {
+  macAddress: string;
   ipAddress: string;
   hostname: string;
   description: string;
 }
-const EMPTY_RES: ReservationForm = { ipAddress: '', hostname: '', description: '' };
+const EMPTY_RES: ReservationForm = { ipAddress: '', hostname: '', macAddress: '', description: '' };
 type ReservationCrud = CrudDialog<IpReservation, ReservationForm>;
 
 function SubnetDetailRow({
@@ -318,6 +319,7 @@ function ReservationsCard({
             fullWidth
             onChange={(e) => patch({ hostname: e.target.value })}
           />
+          <TextField label="MAC-Adresse (für DHCP-Reservierung, optional)" value={form.macAddress} onChange={e => patch({ macAddress: e.target.value })} fullWidth />
           <TextField
             label="Beschreibung"
             value={form.description}
@@ -393,8 +395,8 @@ export function Ipam() {
     // Konflikte hängen auch an Subnetzen – deren Listen/Detailansichten mit aktualisieren.
     invalidate: [queryKeys.ipReservations.all, queryKeys.subnets.all, queryKeys.subnets.details],
     empty: EMPTY_RES,
-    toForm: (r) => ({ ipAddress: r.ipAddress, hostname: r.hostname ?? '', description: r.description ?? '' }),
-    toPayload: (f) => ({ ipAddress: f.ipAddress, hostname: f.hostname, description: f.description }),
+    toForm: (r) => ({ ipAddress: r.ipAddress, hostname: r.hostname ?? '', macAddress: r.macAddress ?? '', description: r.description ?? '' }),
+    toPayload: (f) => ({ ipAddress: f.ipAddress, hostname: f.hostname, macAddress: f.macAddress, description: f.description }),
     validate: (f) => (!f.ipAddress.trim() ? 'IP-Adresse ist erforderlich.' : null),
     entityLabel: 'Reservierung',
   });

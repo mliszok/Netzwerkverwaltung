@@ -9,6 +9,7 @@ import {
 } from './config-types';
 
 type InterfaceState = ConfigPort & {
+  members?: number[]; egressUntagged?: number[];
   switchMode?: string;
   access?: number;
   native?: number;
@@ -103,6 +104,12 @@ export function parseCliConfig(text: string, format: Exclude<ConfigFormat, 'SOPH
         continue;
       }
       let match: RegExpExecArray | null;
+      if (format === 'UBIQUITI_SWITCH' && (match = /^vlan name (\d+)\s+(.+)$/i.exec(command))) {
+        const ids = vlanList(match[1]), name = unquote(match[2]);
+        if (!ids || name.length > 100) error(line, 'VLAN-ID oder Name ungültig.');
+        else ensureVlan(ids[0], line).name = name;
+        activePorts = []; activeVlans = []; continue;
+      }
       if ((match = /^interface\s+(?:range\s+)?(.+)$/i.exec(command))) {
         activeVlans = [];
         activePorts = [];
@@ -180,6 +187,19 @@ export function parseCliConfig(text: string, format: Exclude<ConfigFormat, 'SOPH
         continue;
       }
       if (!activePorts.length) continue;
+      if (format === 'UBIQUITI_SWITCH' && (match = /^(vlan pvid|vlan participation include|vlan tagging|no vlan tagging)\s+(.+)$/i.exec(command))) {
+        const ids = vlanList(match[2]);
+        if (!ids) { error(line, 'Ubiquiti-VLAN-Liste ungültig.'); continue; }
+        for (const port of activePorts) {
+          const verb = match[1].toLowerCase();
+          if (verb === 'vlan pvid' && ids.length === 1) port.native = ids[0];
+          else if (verb === 'vlan participation include') port.members = [...new Set([...(port.members ?? []), ...ids])];
+          else if (verb === 'vlan tagging') port.tagged = [...new Set([...(port.tagged ?? []), ...ids])];
+          else if (verb === 'no vlan tagging') port.egressUntagged = [...new Set([...(port.egressUntagged ?? []), ...ids])];
+          else error(line, 'PVID muss genau eine VLAN-ID enthalten.');
+        }
+        continue;
+      }
       if ((match = /^(?:description|name)\s+(.+)$/i.exec(command))) {
         const description = unquote(match[1].trim());
         if (description.length > 1000) error(line, 'Portbeschreibung ist länger als 1000 Zeichen.');
@@ -286,7 +306,12 @@ export function parseCliConfig(text: string, format: Exclude<ConfigFormat, 'SOPH
       const { name, line, description } = port;
       const output: ConfigPort = { name, line, ...(description !== undefined ? { description } : {}) };
       if (!port.blockedVlans) {
-        if (format === 'ARUBA_AOS_S' || format === 'SOPHOS_SWITCH') {
+        if (format === 'UBIQUITI_SWITCH') {
+          if (port.native !== undefined && port.members?.includes(port.native) && port.egressUntagged?.includes(port.native)) output.untagged = port.native;
+          else if (port.native !== undefined) warn(line, 'Ubiquiti-PVID: Egress-Tagging nicht ausdrücklich belegt; ungetaggte Zuordnung bleibt erhalten.');
+          if (port.tagged && port.tagged.every(id => port.members?.includes(id))) output.tagged = port.tagged;
+          else if (port.tagged) warn(line, 'Ubiquiti: Getaggte VLANs ohne ausdrückliche Mitgliedschaft bleiben unverändert.');
+        } else if (format === 'ARUBA_AOS_S' || format === 'SOPHOS_SWITCH') {
           if (port.untagged !== undefined) output.untagged = port.untagged;
           if (port.tagged !== undefined) output.tagged = port.tagged;
           if (

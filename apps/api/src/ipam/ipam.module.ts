@@ -20,7 +20,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantContext } from '../common/tenant/tenant-context.service';
 import { intToIp, ipInCidr, ipToInt, parseCidr } from '../common/ip/ipv4';
-import { IsIpv4OrEmpty } from '../common/validators/network.validator';
+import { IsIpv4OrEmpty, IsMacOrEmpty } from '../common/validators/network.validator';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
 
 const NAME_MAX = 100;
@@ -341,11 +341,13 @@ class IpamLookupController {
 // ---------------------------------------------------------------------------
 
 class CreateReservationDto {
+  @IsOptional() @IsString() @IsMacOrEmpty() macAddress?: string | null;
   @IsString() @MaxLength(TEXT_MAX) ipAddress!: string;
   @IsOptional() @IsString() @MaxLength(NAME_MAX) hostname?: string | null;
   @IsOptional() @IsString() @MaxLength(DESC_MAX) description?: string | null;
 }
 class UpdateReservationDto {
+  @IsOptional() @IsString() @IsMacOrEmpty() macAddress?: string | null;
   @IsOptional() @IsString() @MaxLength(TEXT_MAX) ipAddress?: string;
   @IsOptional() @IsString() @MaxLength(NAME_MAX) hostname?: string | null;
   @IsOptional() @IsString() @MaxLength(DESC_MAX) description?: string | null;
@@ -409,7 +411,7 @@ export class IpReservationsService {
     this.validateIp(ip);
     await this.assertUniqueIp(ip, tenantId);
     return this.prisma.ipReservation.create({
-      data: { ipAddress: ip, hostname: dto.hostname, description: dto.description, tenantId },
+      data: { ipAddress: ip, hostname: dto.hostname, macAddress: dto.macAddress?.replace(/-/g, ':').toLowerCase() || null, description: dto.description, tenantId },
     });
   }
 
@@ -424,7 +426,7 @@ export class IpReservationsService {
     }
     return this.prisma.ipReservation.update({
       where: { id },
-      data: { ipAddress: ip, hostname: dto.hostname, description: dto.description },
+      data: { ipAddress: ip, hostname: dto.hostname, macAddress: dto.macAddress === undefined ? undefined : dto.macAddress?.replace(/-/g, ':').toLowerCase() || null, description: dto.description },
     });
   }
 

@@ -36,7 +36,7 @@ function isSecretKey(key: string): boolean {
 // (JSON bis 5 MB) duerfen nicht 1:1 im Auditlog landen. Rohdaten-Felder (csv)
 // werden nur als Zeichenzahl abgelegt, lange Strings gekuerzt und zu grosse
 // Gesamt-Payloads auf eine Zusammenfassung reduziert.
-const RAW_DATA_KEYS = new Set(['csv', 'content']);
+const RAW_DATA_KEYS = new Set(['csv', 'content', 'configuration', 'xml']);
 const MAX_STRING_LENGTH = 2_000;
 const MAX_PAYLOAD_CHARS = 16_000;
 

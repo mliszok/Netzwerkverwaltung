@@ -21,6 +21,7 @@ function lazyPage<M, K extends keyof M>(loader: () => Promise<M>, name: K) {
 }
 
 const Dashboard = lazyPage(() => import('./pages/Dashboard'), 'Dashboard');
+const ExportWorkspace = lazyPage(() => import('./pages/ExportWorkspace'), 'ExportWorkspace');
 const Sites = lazyPage(() => import('./pages/Sites'), 'Sites');
 const BuildingPlans = lazyPage(() => import('./pages/BuildingPlans'), 'BuildingPlans');
 const Switches = lazyPage(() => import('./pages/Switches'), 'Switches');
@@ -37,6 +38,7 @@ const Racks = lazyPage(() => import('./pages/Racks'), 'Racks');
 const RackDetail = lazyPage(() => import('./pages/RackDetail'), 'RackDetail');
 const PatchPlans = lazyPage(() => import('./pages/PatchPlans'), 'PatchPlans');
 const PatchPlanDetail = lazyPage(() => import('./pages/PatchPlanDetail'), 'PatchPlanDetail');
+const ChangeRequests = lazyPage(() => import('./pages/ChangeRequests'), 'ChangeRequests');
 const Outlets = lazyPage(() => import('./pages/Outlets'), 'Outlets');
 const PatchPanels = lazyPage(() => import('./pages/PatchPanels'), 'PatchPanels');
 const PatchPanelDetail = lazyPage(() => import('./pages/PatchPanelDetail'), 'PatchPanelDetail');
@@ -87,6 +89,7 @@ function ProtectedRoutes() {
       </Stack>
     );
   if (!tenantReady) return <FullscreenSpinner />;
+  if (user.role === 'EXPORTER') return <Suspense fallback={<PageSkeleton />}><ExportWorkspace /></Suspense>;
   const desired = Number(new URLSearchParams(location.search).get('tenant'));
   if (Number.isSafeInteger(desired) && desired > 0 && desired !== currentTenant?.id) {
     const target = tenants.find(t => t.id === desired);
@@ -132,6 +135,7 @@ function ProtectedRoutes() {
             <Route path="/search" element={<SearchPage />} />
             <Route path="/scan" element={<QrScan />} />
             <Route path="/changes" element={<Changes />} />
+            <Route path="/change-requests" element={<ChangeRequests />} />
             <Route path="/release-notes" element={<ReleaseNotes />} />
             <Route path="/consistency" element={<Consistency />} />
             <Route path="/documentation" element={<Documentation />} />

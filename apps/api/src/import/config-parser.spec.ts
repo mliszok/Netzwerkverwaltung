@@ -2,6 +2,15 @@ import { parseConfig } from './config-parser';
 import { configPortKey, portList, vlanList } from './config-types';
 
 describe('offline configuration parsers', () => {
+  it('requires explicit Ubiquiti membership and egress information rather than treating PVID as an untagged VLAN', () => {
+    const result = parseConfig('interface 0/1\n description Desk\n vlan pvid 10\n vlan participation include 10,20\n no vlan tagging 10\n vlan tagging 20\nexit', 'UBIQUITI_SWITCH');
+    expect(result.errors).toEqual([]);
+    expect(result.ports[0]).toMatchObject({ name: '0/1', untagged: 10, tagged: [20], description: 'Desk' });
+    expect(result.ports[0].mode).toBeUndefined();
+    const incomplete = parseConfig('interface 0/1\n vlan pvid 10\n vlan participation include 10', 'UBIQUITI_SWITCH');
+    expect(incomplete.ports[0].untagged).toBeUndefined();
+    expect(incomplete.warnings.length).toBeGreaterThan(0);
+  });
   it('reads Cisco access/voice and finite trunk lists in command order', () => {
     const result = parseConfig(
       `vlan 10\n name Data\n!\nvlan 20\n name Voice\n!\ninterface GigabitEthernet1/0/1\n description Workplace\n switchport mode access\n switchport access vlan 10\n switchport voice vlan 20\n!\ninterface Gi1/0/2\n switchport mode trunk\n switchport trunk native vlan 10\n switchport trunk allowed vlan 10,20-22\n switchport trunk allowed vlan add 30\n switchport trunk allowed vlan remove 21\n switchport nonegotiate\n!`,

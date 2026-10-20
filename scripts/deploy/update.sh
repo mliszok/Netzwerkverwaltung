@@ -29,6 +29,16 @@ undo_deploy_files() {
   restore_deploy_files "$rollback_dir/vorher" "$installed_list"
 }
 
+restore_source_for_rollback() {
+  # The updater may switch registries for this release. Rollback images belong
+  # to the previous source; values are passed as separate environment entries.
+  [ -n "${NV_ROLLBACK_REGISTRY:-}" ] || return 0
+  env_set IMAGE_REGISTRY "$NV_ROLLBACK_REGISTRY"
+  env_set IMAGE_NAMESPACE "$NV_ROLLBACK_NAMESPACE"
+  env_set GITHUB_REPOSITORY "$NV_ROLLBACK_REPOSITORY"
+  env_set VERIFY_ATTESTATIONS "$NV_ROLLBACK_VERIFY"
+}
+
 # Die Deployment-Dateien vor dem Containeraustausch erneuern, damit
 # `compose up` bereits die Compose-Datei der Zielversion verwendet. Ohne
 # diesen Schritt entsteht ein Mischstand aus neuen Images und alten
@@ -54,6 +64,7 @@ env_set APP_VERSION "$new_version"
 echo "Lade API und Web $new_version..."
 if ! compose pull api web; then
   env_set APP_VERSION "$old_version"
+  restore_source_for_rollback
   undo_deploy_files
   die "Download fehlgeschlagen; APP_VERSION wurde auf $old_version zurueckgesetzt."
 fi
@@ -84,6 +95,7 @@ fi
 
 echo "Update fehlgeschlagen; versuche Container-Rollback auf $old_version..." >&2
 env_set APP_VERSION "$old_version"
+restore_source_for_rollback
 undo_deploy_files
 compose pull api web || true
 compose up -d --wait --wait-timeout 240 || true

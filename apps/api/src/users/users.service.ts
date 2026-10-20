@@ -19,6 +19,7 @@ const publicSelect = {
   email: true,
   name: true,
   role: true,
+  managedSiteIds: true,
   defaultTenantId: true,
   createdAt: true,
   updatedAt: true,
@@ -38,6 +39,13 @@ function shape(u: RawUser) {
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService) {}
+  siteOptions() { return this.prisma.site.findMany({ select: { id: true, name: true, tenantId: true }, orderBy: { name: 'asc' } }); }
+  private async validateScope(role: Role, tenantIds: number[], managedSiteIds: number[]) {
+    if (new Set(tenantIds).size !== tenantIds.length || new Set(managedSiteIds).size !== managedSiteIds.length || tenantIds.length > 1000 || managedSiteIds.length > 1000) throw new BadRequestException('Ungültige oder doppelte Zuordnungen.');
+    if (await this.prisma.tenant.count({ where: { id: { in: tenantIds } } }) !== tenantIds.length) throw new BadRequestException('Mandantenzuordnung enthält unbekannte Mandanten.');
+    if (role !== Role.SITE_ADMIN && managedSiteIds.length) throw new BadRequestException('Standorte werden ausschließlich der Standortverwaltung zugewiesen.');
+    if (await this.prisma.site.count({ where: { id: { in: managedSiteIds }, tenantId: { in: tenantIds } } }) !== managedSiteIds.length) throw new BadRequestException('Verwaltete Standorte müssen zu einem zugewiesenen Mandanten gehören.');
+  }
 
   async findAll() {
     const users = await this.prisma.user.findMany({ select: publicSelect, orderBy: { id: 'asc' } });
@@ -58,13 +66,15 @@ export class UsersService {
     }
   }
 
-  async create(dto: { name: string; email: string; password: string; role?: Role; tenantIds?: number[] }) {
+  async create(dto: { name: string; email: string; password: string; role?: Role; tenantIds?: number[]; managedSiteIds?: number[] }) {
     await this.assertEmailFree(dto.email);
+    await this.validateScope(dto.role ?? Role.READER, dto.tenantIds ?? [], dto.managedSiteIds ?? []);
     const user = await this.prisma.user.create({
       data: {
         name: dto.name,
         email: dto.email,
         role: dto.role ?? Role.READER,
+        managedSiteIds: dto.managedSiteIds ?? [],
         passwordHash: await bcrypt.hash(dto.password, 10),
         tenants: dto.tenantIds?.length ? { create: dto.tenantIds.map((tenantId) => ({ tenantId })) } : undefined,
       },
@@ -96,12 +106,15 @@ export class UsersService {
       role?: Role;
       password?: string;
       tenantIds?: number[];
+      managedSiteIds?: number[];
       defaultTenantId?: number | null;
     },
     actingUserId?: number,
   ) {
-    const cur = await this.prisma.user.findUnique({ where: { id }, select: { email: true, role: true } });
+    const cur = await this.prisma.user.findUnique({ where: { id }, select: { email: true, role: true, managedSiteIds: true, tenants: { select: { tenantId: true } } } });
     if (!cur) throw new NotFoundException('Benutzer nicht gefunden');
+    const nextRole = dto.role ?? cur.role, managedSiteIds = nextRole === Role.SITE_ADMIN ? dto.managedSiteIds ?? cur.managedSiteIds : [];
+    if (dto.role !== undefined || dto.tenantIds !== undefined || dto.managedSiteIds !== undefined) await this.validateScope(nextRole, dto.tenantIds ?? cur.tenants.map(t => t.tenantId), managedSiteIds);
     if (dto.email !== undefined) await this.assertEmailFree(dto.email, id);
     if (dto.role !== undefined && cur.role === Role.ADMIN && dto.role !== Role.ADMIN) {
       if (actingUserId === id) {
@@ -110,6 +123,7 @@ export class UsersService {
       await this.assertNotLastAdmin('Der letzte Administrator kann nicht herabgestuft werden.');
     }
     const data: Record<string, unknown> = {};
+    if (dto.managedSiteIds !== undefined || dto.role !== undefined) data.managedSiteIds = managedSiteIds;
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.email !== undefined) data.email = dto.email;
     if (dto.role !== undefined) data.role = dto.role;
@@ -122,7 +136,9 @@ export class UsersService {
     const securityChange =
       !!dto.password ||
       (dto.email !== undefined && dto.email !== cur.email) ||
-      (dto.role !== undefined && dto.role !== cur.role);
+      (dto.role !== undefined && dto.role !== cur.role) ||
+      (dto.tenantIds !== undefined && JSON.stringify([...dto.tenantIds].sort((a, b) => a - b)) !== JSON.stringify(cur.tenants.map(t => t.tenantId).sort((a, b) => a - b))) ||
+      JSON.stringify([...managedSiteIds].sort((a, b) => a - b)) !== JSON.stringify([...cur.managedSiteIds].sort((a, b) => a - b));
     if (securityChange) { data.refreshToken = null; data.authVersion = { increment: 1 }; }
     // Mandanten-Zuordnung komplett ersetzen, wenn angegeben.
     if (dto.tenantIds !== undefined) {
@@ -199,7 +215,7 @@ export class UsersService {
       },
     });
     if (!user) throw new NotFoundException('Benutzer nicht gefunden');
-    const [auditLogs, patchPlans, sessions, securityEvents] = await Promise.all([
+    const [auditLogs, patchPlans, sessions, securityEvents, changeRequests, objectActivities] = await Promise.all([
       this.prisma.auditLog.findMany({
         where: { userId: id },
         orderBy: { createdAt: 'desc' },
@@ -221,6 +237,8 @@ export class UsersService {
       }),
       this.prisma.authSession.findMany({ where: { userId: id }, select: { createdAt: true, lastSeenAt: true, expiresAt: true, absoluteExpiresAt: true, userAgent: true, ipAddress: true, loginMethod: true } }),
       this.prisma.securityEvent.findMany({ where: { userId: id }, select: { kind: true, createdAt: true, ipAddress: true, actorUserId: true }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.changeRequest.findMany({ where: { OR: [{ createdById: id }, { approvedById: id }] }, select: { id: true, tenantId: true, status: true, reason: true, decisionNote: true, creatorName: true, approverName: true, method: true, path: true, summary: true, createdAt: true } }),
+      this.prisma.objectResource.findMany({ where: { category: { in: ['COMMENT', 'TASK'] }, OR: [{ data: { path: ['authorId'], equals: id } }, { data: { path: ['assigneeId'], equals: id } }] }, select: { kind: true, objectId: true, name: true, data: true, createdAt: true } }),
     ]);
     return {
       generatedAt: new Date().toISOString(),
@@ -229,7 +247,7 @@ export class UsersService {
         'Stammdaten und die von ihr ausgelösten Änderungen. Passwort-Hash und ' +
         'Session-Token sind bewusst nicht enthalten.',
       account: shape(user),
-      activity: { auditLogCount: auditLogs.length, patchPlanCount: patchPlans.length, auditLogs, patchPlans },
+      activity: { auditLogCount: auditLogs.length, patchPlanCount: patchPlans.length, auditLogs, patchPlans, changeRequests, objectActivities },
       security: { sessions, events: securityEvents },
     };
   }
@@ -256,6 +274,11 @@ export class UsersService {
     // Niemandem bekanntes Zufallspasswort -> Login dauerhaft unmöglich.
     const passwordHash = await bcrypt.hash(randomUUID(), 10);
     await this.prisma.$transaction([
+      this.prisma.changeRequest.updateMany({ where: { createdById: id }, data: { creatorName: name, reason: 'Anonymisiert', summary: REDACTED, payloadEnc: '' } }),
+      this.prisma.changeRequest.updateMany({ where: { approvedById: id }, data: { approverName: name, decisionNote: null } }),
+      this.prisma.changeRequest.updateMany({ where: { OR: [{ createdById: id }, { approvedById: id }], status: { in: ['PENDING', 'APPROVED'] } }, data: { status: 'CANCELLED', payloadEnc: '' } }),
+      this.prisma.$executeRaw`UPDATE "ObjectResource" SET "data" = jsonb_set(jsonb_set("data", '{authorId}', 'null'::jsonb), '{authorName}', to_jsonb(${name}::text)) WHERE "category" IN ('COMMENT', 'TASK') AND "data"->>'authorId' = ${String(id)}`,
+      this.prisma.$executeRaw`UPDATE "ObjectResource" SET "data" = jsonb_set("data", '{assigneeId}', 'null'::jsonb) WHERE "category" = 'TASK' AND "data"->>'assigneeId' = ${String(id)}`,
       this.prisma.authSession.deleteMany({ where: { userId: id } }),
       this.prisma.loginProtection.deleteMany({ where: { key: `user:${id}` } }),
       this.prisma.securityEvent.deleteMany({ where: { userId: id } }),
@@ -272,6 +295,7 @@ export class UsersService {
           lastLoginAt: null,
           defaultTenantId: null,
           role: Role.READER,
+          managedSiteIds: [],
         },
       }),
       // objectType wird vom AuditInterceptor aus dem Controllernamen abgeleitet:

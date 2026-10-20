@@ -36,6 +36,7 @@ import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
 import { api } from '../api/client';
 import { queryKeys, useSites } from '../api/queries';
 import { useRole } from '../lib/useRole';
+import { useAuth } from '../store/auth';
 import { useCrudDialog } from '../lib/useCrudDialog';
 import { countLabel, errorMessage } from '../lib/format';
 import { toast } from '../lib/toast';
@@ -409,7 +410,10 @@ function SiteRow({
   isLast: boolean;
   onMove: (siteId: number, dir: -1 | 1) => void;
 }) {
-  const { canWrite, isOpen, toggle } = useCtx();
+  const parentContext = useCtx();
+  const user = useAuth(s => s.user);
+  const { canWrite, isOpen, toggle } = parentContext;
+  const editable = canWrite && (user?.role !== 'SITE_ADMIN' || !!user.managedSiteIds?.includes(site.id));
   const key = nodeKey('site', site.id);
   const open = isOpen(key);
   const { data, isLoading, isError, error } = useQuery({
@@ -417,7 +421,7 @@ function SiteRow({
     queryFn: async () => (await api.get<Site>(`/sites/${site.id}`)).data,
     enabled: open,
   });
-  const moveButtons = canWrite && (
+  const moveButtons = canWrite && user?.role !== 'SITE_ADMIN' && (
     <>
       <Tooltip title="Nach oben">
         <span>
@@ -446,7 +450,7 @@ function SiteRow({
     </>
   );
   return (
-    <>
+    <Ctx.Provider value={{ ...parentContext, canWrite: editable }}>
       <TreeRow
         actions={
           <RowActions
@@ -501,7 +505,7 @@ function SiteRow({
           ))}
         </List>
       </Collapse>
-    </>
+    </Ctx.Provider>
   );
 }
 
@@ -521,6 +525,7 @@ function parseNames(text: string): string[] {
 export function Sites() {
   const [params] = useSearchParams();
   const { canWrite, canDelete } = useRole();
+  const isSiteAdmin = useAuth(s => s.user?.role === 'SITE_ADMIN');
   const qc = useQueryClient();
   const q = useSites();
   const data = q.data;
@@ -700,7 +705,7 @@ export function Sites() {
           title="Standorte"
           subtitle="Standort › Gebäude › Etage › Raum – Räume sind der Ort für Racks, Datendosen und Geräte."
           actionItems={
-            canWrite
+            canWrite && !isSiteAdmin
               ? [
                   {
                     key: 'create',

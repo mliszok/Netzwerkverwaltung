@@ -5,6 +5,7 @@ export const CONFIG_FORMATS = [
   'LANCOM_SX',
   'SOPHOS_SWITCH',
   'SOPHOS_SFOS',
+  'UBIQUITI_SWITCH',
 ] as const;
 export type ConfigFormat = (typeof CONFIG_FORMATS)[number];
 export const MAX_CONFIG_BYTES = 1_000_000;

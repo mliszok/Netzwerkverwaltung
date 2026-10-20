@@ -7,7 +7,9 @@ import { errorMessage } from '../../lib/format';
 import { useUnsavedChanges } from '../../lib/unsavedChanges';
 import { FormDialog } from '../../components/FormDialog';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-type Source = { id: number; name: string; category: string; data: { source: string; ownedFields: string[]; description: string }; updatedAt: string };
+import { AddressImportExport } from '../../components/AddressImportExport';
+import { MonitoringConnections } from '../../components/MonitoringConnections';
+type Source = { id: number; name: string; category: string; data: { source: string; provider?: string; ownedFields: string[]; description: string }; updatedAt: string };
 export default function IntegrationsTab() {
   const tenantId = useTenant(s => s.currentId);
   const q = useQuery({ queryKey: ['resources', 'tenant', tenantId], queryFn: async () => (await api.get<Source[]>(`/resources/tenant/${tenantId}`)).data, enabled: !!tenantId });
@@ -23,9 +25,10 @@ export default function IntegrationsTab() {
   useUnsavedChanges(!!json || !!email || !!subject, 'Abgleich / SSO-Zuordnung');
   if (!tenantId) return <Alert severity="info">Für Abgleichquellen einen Mandanten auswählen.</Alert>;
   return <Stack spacing={2}>
+    <MonitoringConnections /><AddressImportExport />
     <Card><CardContent><Typography variant="h6">Monitoring, DHCP und DNS</Typography><Typography sx={{ mb: 2 }}>Quellen dürfen ausschließlich ausdrücklich zugewiesene Felder ändern. Der Standardabgleich nimmt JSON-Gerätedaten entgegen, prüft Mandant, Version und IP-Konflikte und benötigt eine bewusste Übernahme. Vorhandene Systeme können dieselben Endpunkte über einen angemeldeten Administrator aufrufen.</Typography>
       <Button onClick={() => { save.reset(); setEditing(undefined); setName(''); setSource('MONITORING'); setFields([]); setOpen(true); }}>Abgleichquelle hinzufügen</Button>
-      <Stack spacing={2} sx={{ mt: 2 }}><TextField select label="Quelle" value={selected} onChange={e => { setSelected(e.target.value); setPreview(undefined); }}>{q.data?.filter(s => s.category === 'INTEGRATION').map(s => <MenuItem key={s.id} value={String(s.id)}>{s.name} · {s.data.source} · Datenhoheit: {s.data.ownedFields.join(', ') || 'Nur lesen'}</MenuItem>)}</TextField>
+      <Stack spacing={2} sx={{ mt: 2 }}><TextField select label="Quelle" value={selected} onChange={e => { setSelected(e.target.value); setPreview(undefined); }}>{q.data?.filter(s => s.category === 'INTEGRATION' && !s.data.provider).map(s => <MenuItem key={s.id} value={String(s.id)}>{s.name} · {s.data.source} · Datenhoheit: {s.data.ownedFields.join(', ') || 'Nur lesen'}</MenuItem>)}</TextField>
         <Stack direction="row" spacing={1}><Button disabled={!selected} onClick={() => { const entry = q.data?.find(item => String(item.id) === selected); if (!entry) return; save.reset(); setEditing(entry); setName(entry.name); setSource(entry.data.source); setFields(entry.data.ownedFields); setPreview(undefined); setOpen(true); }}>Quelle bearbeiten</Button><Button color="error" disabled={!selected} onClick={() => { deletion.reset(); setRemove(q.data?.find(item => String(item.id) === selected)); }}>Quelle löschen</Button></Stack>
         <TextField label="JSON-Gerätedaten" multiline rows={6} value={json} onChange={e => { setJson(e.target.value); setPreview(undefined); }} helperText={'Beispiel: [{"deviceId": 12, "expectedUpdatedAt": "2026-10-09T10:00:00.000Z", "ipAddress": "192.168.1.20"}]. IDs und Versionen stehen im Geräteexport und in GET /api/devices.'} />
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}><Button disabled={!selected || !json || feed.isPending} onClick={() => feed.mutate('preview')}>Abgleich vorschauen</Button><Button variant="contained" disabled={!preview || feed.isPending} onClick={() => feed.mutate('apply')}>Geprüfte Änderungen übernehmen</Button></Stack>

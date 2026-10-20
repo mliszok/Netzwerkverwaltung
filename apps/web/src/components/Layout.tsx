@@ -55,6 +55,7 @@ import { requestLeave } from '../lib/unsavedChanges';
 import { NavigationContext } from './NavigationContext';
 import { SessionNotice } from './SessionNotice';
 import { ContextResources } from './ContextResources';
+import { ApprovalProposalDialog } from './ApprovalProposalDialog';
 import { Notifications } from './Notifications';
 import { APP_VERSION_LABEL } from '../version';
 import { useSystemUpdateStatus } from '../lib/systemUpdate';
@@ -70,7 +71,7 @@ interface NavItem {
   icon: ReactNode;
   /** Weitere Pfad-Präfixe, die diesen Menüpunkt als aktiv markieren (z. B. /rooms → Standorte). */
   alsoMatches?: string[];
-  feature?: 'patchPlanning';
+  feature?: 'patchPlanning' | 'approval';
 }
 
 // Gruppen halten die lange Navigation auch bei täglicher Nutzung schnell erfassbar:
@@ -107,6 +108,7 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
       { label: 'Konsistenzprüfung', path: '/consistency', icon: <FactCheckIcon /> },
       { label: 'Dokumentation prüfen', path: '/documentation', icon: <AssignmentTurnedInIcon /> },
       { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
+      { label: 'Freigaben', path: '/change-requests', icon: <FactCheckIcon />, feature: 'approval' },
       { label: 'QR-Scan', path: '/scan', icon: <QrCodeScannerIcon /> },
     ],
   },
@@ -124,10 +126,12 @@ const isDetailRoute = (pathname: string) => /^\/[a-z-]+\/\d+/.test(pathname);
 const NavList = memo(function NavList({
   pathname,
   patchPlanning,
+  approval,
   onNavigate,
 }: {
   pathname: string;
   patchPlanning: boolean;
+  approval: boolean;
   onNavigate: () => void;
 }) {
   const isSelected = (item: NavItem) =>
@@ -137,7 +141,7 @@ const NavList = memo(function NavList({
   return (
     <List component="nav" aria-label="Hauptnavigation" sx={{ py: 0.5 }}>
       {navGroups.map((group, gi) => {
-        const items = group.items.filter((item) => (item.feature === 'patchPlanning' ? patchPlanning : true));
+        const items = group.items.filter((item) => item.feature === 'patchPlanning' ? patchPlanning : item.feature === 'approval' ? approval : true);
         if (items.length === 0) return null;
         return (
           <Box key={group.label ?? gi} component="li" sx={{ listStyle: 'none' }}>
@@ -196,6 +200,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const setCurrent = useTenant((s) => s.setCurrent);
   const currentTenant = useCurrentTenant();
   const patchPlanning = !!currentTenant?.patchPlanningEnabled;
+  const approval = !!currentTenant?.changeApprovalEnabled;
   const updateStatus = useSystemUpdateStatus(user?.role === 'ADMIN');
   const updateAvailable = updateStatus.data?.configured && updateStatus.data.updateAvailable;
   const roleText = labelRole(user?.role);
@@ -278,8 +283,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
   // Navigationsliste nur einmal bauen – beide Drawer (mobil/permanent) teilen sie.
   const navList = useMemo(
-    () => <NavList pathname={location.pathname} patchPlanning={patchPlanning} onNavigate={closeMobile} />,
-    [location.pathname, patchPlanning, closeMobile],
+    () => <NavList pathname={location.pathname} patchPlanning={patchPlanning} approval={approval} onNavigate={closeMobile} />,
+    [location.pathname, patchPlanning, approval, closeMobile],
   );
 
   const versionFooter = (
@@ -620,7 +625,7 @@ export function Layout({ children }: { children: ReactNode }) {
       >
         <Toolbar />
         <SessionNotice />
-        <NavigationContext />{children}<ContextResources />
+        <NavigationContext />{children}<ContextResources /><ApprovalProposalDialog />
       </Box>
     </Box>
   );

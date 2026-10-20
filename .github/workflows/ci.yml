@@ -120,7 +120,9 @@ jobs:
           docker compose -f docker-compose.cs.yml config --quiet
           docker compose -f docker-compose.updater.yml config --quiet
           python3 -m py_compile apps/updater/server.py
-          python3 -m unittest apps/updater/test_server.py
+          python3 -m venv /tmp/nv-updater-tests
+          /tmp/nv-updater-tests/bin/pip install -r apps/updater/requirements-test.txt
+          /tmp/nv-updater-tests/bin/python -m unittest apps/updater/test_server.py
 
       # Alle drei Images bauen (nicht pushen), damit ein Bruch im Dockerfile
       # oder im Produktions-Build nicht erst im Release auffaellt.

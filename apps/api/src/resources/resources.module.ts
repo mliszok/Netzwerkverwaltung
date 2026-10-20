@@ -8,7 +8,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { AuditObject } from '../common/decorators/audit-object.decorator';
 import { RESOURCE_KINDS, validateAttachment, validateCable } from './resource-validation';
 class ResourceDto {
-  @IsIn(['ATTACHMENT', 'CABLE', 'INTEGRATION']) category!: string;
+  @IsIn(['ATTACHMENT', 'CABLE', 'INTEGRATION', 'COMMENT', 'TASK']) category!: string;
   @IsString() @MaxLength(255) name!: string;
   @IsObject() data!: Record<string, unknown>;
   @IsOptional() @IsString() @MaxLength(100) contentType?: string;
@@ -41,6 +41,7 @@ export class ResourcesService {
       : kind === 'rack' ? await db.rack.findFirst({ where })
       : kind === 'switch' ? await db.switch.findFirst({ where })
       : kind === 'rackdevice' ? await db.rackDevice.findFirst({ where })
+      : kind === 'patchplan' ? await db.patchPlan.findFirst({ where })
       : kind === 'port' ? await db.port.findFirst({ where: { id, switch: { tenantId } }, include: { device: { select: { id: true } }, linkedFrom: { select: { id: true } } } })
       : kind === 'panelport' ? await db.patchPanelPort.findFirst({ where: { id, patchPanel: { tenantId } }, include: { switchPort: { select: { id: true } }, linkedFromPanelPort: { select: { id: true } } } })
       : id === tenantId ? await db.tenant.findUnique({ where: { id } }) : null;
@@ -86,6 +87,15 @@ export class ResourcesService {
       const error = validateCable(data);
       if (error) throw new BadRequestException(error);
       data = { ...data };
+    } else if (dto.category === 'COMMENT' || dto.category === 'TASK') {
+      if (kind === 'tenant') throw new BadRequestException('Kommentare und Aufgaben benötigen ein Dokumentationsobjekt.');
+      if (Object.keys(data).some(key => !['text', 'status', 'assigneeId', 'dueAt'].includes(key)) || typeof data.text !== 'string' || !data.text.trim() || data.text.length > 8000) throw new BadRequestException('Kommentar / Aufgabenbeschreibung mit 1 bis 8000 Zeichen eingeben.');
+      if (dto.category === 'TASK') {
+        if (!['OPEN', 'IN_PROGRESS', 'DONE'].includes(String(data.status))) throw new BadRequestException('Aufgabenstatus ungültig.');
+        if (data.dueAt != null && (typeof data.dueAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data.dueAt) || !Number.isFinite(Date.parse(data.dueAt)) || new Date(data.dueAt).toISOString().slice(0, 10) !== data.dueAt)) throw new BadRequestException('Fälligkeit als gültiges Datum angeben.');
+        if (data.assigneeId != null && (!Number.isInteger(data.assigneeId) || !await this.prisma.user.findFirst({ where: { id: data.assigneeId as number, OR: [{ role: Role.ADMIN }, { tenants: { some: { tenantId: this.tenant.requireTenantId() } } }] } }))) throw new BadRequestException('Zuständige Person besitzt keinen Mandantenzugriff.');
+      } else if (Object.keys(data).some(key => key !== 'text')) throw new BadRequestException('Unbekanntes Kommentarfeld.');
+      data = { ...data, text: data.text.trim() };
     } else {
       if (!this.tenant.isAdmin || kind !== 'tenant') throw new BadRequestException('Abgleichquellen werden durch Administratoren im Mandanten eingerichtet.');
       if (!['MONITORING', 'DHCP', 'DNS'].includes(String(data.source)) || !Array.isArray(data.ownedFields) || data.ownedFields.some(field => !['name', 'ipAddress'].includes(String(field)))) throw new BadRequestException('Quelle und Datenhoheit (Name / IP-Adresse) festlegen.');
@@ -98,7 +108,18 @@ export class ResourcesService {
         const existing = await tx.objectResource.findFirst({ where: { id: resourceId, tenantId: this.tenant.requireTenantId(), kind, objectId: id } });
         if (!existing) throw new NotFoundException('Eintrag nicht gefunden.');
         if (existing.category === 'INTEGRATION' && !this.tenant.isAdmin) throw new ForbiddenException('Abgleichquellen benötigen Administratorrechte.');
+        if (existing.category === 'INTEGRATION' && (existing.data as Record<string, unknown>).provider) throw new BadRequestException('Monitoring-Verbindungen im Bereich Monitoring bearbeiten.');
         if (existing.category !== dto.category) throw new BadRequestException('Der Eintragstyp kann nicht geändert werden.');
+        if (dto.category === 'COMMENT' || dto.category === 'TASK') {
+          const previous = existing.data as Record<string, unknown>;
+          if (dto.category === 'COMMENT' && previous.authorId !== this.tenant.userId && !this.tenant.isAdmin) throw new ForbiddenException('Kommentare anderer Personen können nur Administratoren bearbeiten.');
+          data = { ...data, authorId: previous.authorId, authorName: previous.authorName,
+            ...(dto.category === 'TASK' ? { completedAt: data.status === 'DONE' ? previous.completedAt ?? new Date().toISOString() : null } : {}) };
+        }
+      } else if (dto.category === 'COMMENT' || dto.category === 'TASK') {
+        const author = await tx.user.findUniqueOrThrow({ where: { id: this.tenant.userId! }, select: { name: true } });
+        data = { ...data, authorId: this.tenant.userId, authorName: author.name,
+          ...(dto.category === 'TASK' ? { completedAt: data.status === 'DONE' ? new Date().toISOString() : null } : {}) };
       }
       const values = { category: dto.category, name: dto.name.trim(), data: data as Prisma.InputJsonObject, content, contentType };
       if (resourceId) {
@@ -115,7 +136,9 @@ export class ResourcesService {
     await this.assertObject(kind, id);
     const where = { id: resourceId, tenantId: this.tenant.requireTenantId(), kind, objectId: id };
     const existing = await this.prisma.objectResource.findFirst({ where });
+    if (existing?.category === 'INTEGRATION' && (existing.data as Record<string, unknown>).provider) throw new BadRequestException('Monitoring-Verbindungen im Bereich Monitoring löschen.');
     if (existing?.category === 'INTEGRATION' && !this.tenant.isAdmin) throw new ForbiddenException('Abgleichquellen benötigen Administratorrechte.');
+    if (existing?.category === 'COMMENT' && (existing.data as { authorId?: number }).authorId !== this.tenant.userId && !this.tenant.isAdmin) throw new ForbiddenException('Kommentare anderer Personen können nur Administratoren löschen.');
     const result = await this.prisma.objectResource.deleteMany({ where });
     if (!result.count) throw new NotFoundException('Eintrag nicht gefunden.');
     return { success: true };
@@ -128,7 +151,7 @@ export class ResourcesService {
   }
   async workflows() {
     const tenantId = this.tenant.requireTenantId();
-    const [items, users] = await Promise.all([this.prisma.issueWorkflow.findMany({ where: { tenantId } }), this.prisma.user.findMany({ where: { OR: [{ role: Role.ADMIN }, { tenants: { some: { tenantId } } }] }, select: { email: true, name: true } })]);
+    const [items, users] = await Promise.all([this.prisma.issueWorkflow.findMany({ where: { tenantId } }), this.prisma.user.findMany({ where: { OR: [{ role: Role.ADMIN }, { tenants: { some: { tenantId } } }] }, select: { id: true, email: true, name: true } })]);
     return { items, users };
   }
   async workflow(dto: WorkflowDto) {

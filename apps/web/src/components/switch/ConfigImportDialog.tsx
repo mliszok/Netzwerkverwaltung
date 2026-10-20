@@ -27,15 +27,9 @@ import { errorMessage } from '../../lib/format';
 import { toast } from '../../lib/toast';
 import type { SwitchModel } from '../../types';
 
-const formats = [
-  ['CISCO_IOS', 'Cisco IOS / IOS-XE'],
-  ['ARUBA_AOS_S', 'Aruba AOS-S / HP ProCurve'],
-  ['ARUBA_AOS_CX', 'Aruba AOS-CX'],
-  ['LANCOM_SX', 'LANCOM-Switch (LCOS SX)'],
-  ['SOPHOS_SWITCH', 'Sophos-Switch (CS)'],
-  ['SOPHOS_SFOS', 'Sophos-Firewall (SFOS Entities.xml)'],
-] as const;
-type Format = (typeof formats)[number][0];
+import { configFormats } from './configFormats';
+type Format = (typeof configFormats)[number][0];
+export type SshCapture = { captureId: string; format: Format; expiresAt: string };
 type Values = { description: string | null; mode: string; untagged: number | null; tagged: number[] };
 type PortRow = {
   sourceName: string;
@@ -59,9 +53,9 @@ type Preview = {
 const vlanText = (value: Values) =>
   `${value.mode} · ungetaggt: ${value.untagged ?? '–'} · getaggt: ${value.tagged.join(', ') || '–'}`;
 
-export function ConfigImportDialog({ sw, onClose }: { sw: SwitchModel; onClose: () => void }) {
+export function ConfigImportDialog({ sw, onClose, capture }: { sw: SwitchModel; onClose: () => void; capture?: SshCapture }) {
   const qc = useQueryClient();
-  const [format, setFormat] = useState<Format>('CISCO_IOS');
+  const [format, setFormat] = useState<Format>(capture?.format ?? 'CISCO_IOS');
   const [configuration, setConfiguration] = useState(''),
     [filename, setFilename] = useState('');
   const [createMissingVlans, setCreate] = useState(true),
@@ -91,13 +85,13 @@ export function ConfigImportDialog({ sw, onClose }: { sw: SwitchModel; onClose: 
       : (sw.ports?.find((port) => port.id === selectedId(row))?.name ?? 'Bitte zuordnen');
   const submit = async () => {
     if (busy) return;
-    if (!configuration.trim()) {
+    if (!capture && !configuration.trim()) {
       setError('Bitte eine Textkonfiguration einfügen oder eine Datei auswählen.');
       return;
     }
     const payload = {
       format,
-      configuration,
+      ...(capture ? { captureId: capture.captureId } : { configuration, format }),
       createMissingVlans,
       updateVlanNames,
       replaceTaggedVlans,
@@ -108,13 +102,13 @@ export function ConfigImportDialog({ sw, onClose }: { sw: SwitchModel; onClose: 
     setError(undefined);
     try {
       if (!preview || mappingChanged) {
-        setPreview((await api.post<Preview>(`/import/switches/${sw.id}/configuration/preview`, payload)).data);
+        setPreview((await api.post<Preview>(`/import/switches/${sw.id}/${capture ? 'ssh' : 'configuration'}/preview`, capture ? { ...payload, format: undefined } : payload)).data);
         setMappingChanged(false);
       } else if (preview.canApply) {
         const result = (
           await api.post<{ appliedPorts: number; createdVlans: number; renamedVlans: number }>(
-            `/import/switches/${sw.id}/configuration/apply`,
-            { ...payload, previewToken: preview.previewToken },
+            `/import/switches/${sw.id}/${capture ? 'ssh' : 'configuration'}/apply`,
+            { ...payload, ...(capture ? { format: undefined } : {}), previewToken: preview.previewToken },
           )
         ).data;
         await qc.invalidateQueries({
@@ -177,6 +171,7 @@ export function ConfigImportDialog({ sw, onClose }: { sw: SwitchModel; onClose: 
   return (
     <>
       <FormDialog
+        hosted={!!capture}
         open
         title="Konfiguration importieren"
         maxWidth="lg"
@@ -184,32 +179,32 @@ export function ConfigImportDialog({ sw, onClose }: { sw: SwitchModel; onClose: 
         onSubmit={submit}
         loading={busy}
         error={error}
-        dirty={!!configuration.trim()}
+        dirty={!!capture || !!configuration.trim()}
         submitLabel={!preview || mappingChanged ? 'Vorschau erstellen' : 'Änderungen übernehmen'}
         submitDisabled={!!preview && !mappingChanged && !preview.canApply}
       >
         <Stack spacing={2} sx={{ mt: 1, minWidth: 0 }}>
           <Alert severity="info">
             Ziel: <strong>{sw.hostname}</strong>. Der Import ergänzt die Dokumentation. Verkabelungen und Portnamen
-            bleiben erhalten. Die Originaldatei wird nicht gespeichert und nicht an Geräte gesendet.
+            bleiben erhalten. {capture ? 'Der SSH-Abruf liegt verschlüsselt für höchstens sieben Tage vor.' : 'Bei aktivierten Freigaben wird der Antrag mit seinen Eingaben höchstens sieben Tage verschlüsselt bereitgehalten. Ohne Freigabe wird die Originaldatei nicht archiviert.'} Es werden keine Änderungen an Geräte gesendet.
           </Alert>
           <TextField
             select
             label="Konfigurationsformat"
             value={format}
-            disabled={busy}
+            disabled={busy || !!capture}
             onChange={(event) => {
               setFormat(event.target.value as Format);
               sourceChanged();
             }}
           >
-            {formats.map(([key, label]) => (
+            {configFormats.map(([key, label]) => (
               <MenuItem key={key} value={key}>
                 {label}
               </MenuItem>
             ))}
           </TextField>
-          <Button component="label" variant="outlined" disabled={busy} sx={{ alignSelf: 'flex-start' }}>
+          {!capture && <><Button component="label" variant="outlined" disabled={busy} sx={{ alignSelf: 'flex-start' }}>
             Datei auswählen
             <input
               type="file"
@@ -260,7 +255,7 @@ export function ConfigImportDialog({ sw, onClose }: { sw: SwitchModel; onClose: 
                 ? 'Entities.xml aus dem Sophos-Export entpacken. Unterstützt werden VLANs und deren physische Eltern-Ports.'
                 : 'Lesbarer CLI-/Running-Config-Export als UTF-8, maximal 1 MB. Verschlüsselte oder binäre Backups vorher als Text exportieren.'
             }
-          />
+          /></>}
           <Stack>
             <FormControlLabel
               control={

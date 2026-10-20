@@ -50,6 +50,7 @@ export class TenantGuard implements CanActivate {
     }
 
     this.ctx.set({ tenantId, isAdmin, userId: user.id });
+    if (user.role === Role.AUDITOR && /^\/api\/audit(?:\?|$)/.test(req.originalUrl) && tenantId == null) throw new BadRequestException('Für die Auditor-Historie einen Mandanten auswählen.');
     return true;
   }
 }

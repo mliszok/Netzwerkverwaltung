@@ -44,8 +44,9 @@ interface UserForm {
   role: Role;
   password: string;
   tenantIds: number[];
+  managedSiteIds: number[];
 }
-const EMPTY_USER: UserForm = { name: '', email: '', role: 'READER', password: '', tenantIds: [] };
+const EMPTY_USER: UserForm = { name: '', email: '', role: 'READER', password: '', tenantIds: [], managedSiteIds: [] };
 
 /**
  * Tab „Benutzer" (Admin). Serverseitige Schutzregeln erscheinen inline im jeweiligen
@@ -57,6 +58,7 @@ export default function UsersTab() {
   const qc = useQueryClient();
   const q = useUsers();
   const { data: tenants } = useTenants();
+  const sites = useQuery({ queryKey: ['users', 'site-options'], queryFn: async () => (await api.get<{ id: number; name: string; tenantId: number }[]>('/users/site-options')).data });
   const tenantName = (id: number) => tenants?.find((t) => t.id === id)?.name ?? `#${id}`;
   const [rowError, setRowError] = useState<string>();
   const [securityUser, setSecurityUser] = useState<User>();
@@ -74,6 +76,7 @@ export default function UsersTab() {
       role: u.role,
       password: '',
       tenantIds: u.tenants?.map((t) => t.id) ?? [],
+      managedSiteIds: u.managedSiteIds ?? [],
     }),
     // Leeres Passwort beim Bearbeiten = unverändert (undefined lässt das Feld weg).
     toPayload: (f) => ({
@@ -81,6 +84,7 @@ export default function UsersTab() {
       email: f.email,
       role: f.role,
       tenantIds: f.tenantIds,
+      managedSiteIds: f.role === 'SITE_ADMIN' ? f.managedSiteIds.filter(id => sites.data?.some(site => site.id === id && f.tenantIds.includes(site.tenantId))) : [],
       password: emptyToUndefined(f.password),
     }),
     validate: (f, { editing }) => {
@@ -268,6 +272,7 @@ export default function UsersTab() {
       </FormDialog>}
       <FormDialog {...crud.dialogProps} title={crud.isEdit ? 'Benutzer bearbeiten' : 'Neuer Benutzer'}>
         <Stack spacing={2} sx={{ mt: 1 }}>
+          {form.role === 'SITE_ADMIN' && <><Alert severity="info">Liest die zugewiesenen Mandanten. Bearbeitet ausschließlich die ausgewählten Standorte; mandantenweite Verwaltung und Löschaktionen bleiben der Administration vorbehalten. Beide Seiten einer Verbindung müssen im verwalteten Bereich liegen.</Alert><TextField select label="Verwaltete Standorte" value={form.managedSiteIds.filter(id => sites.data?.some(s => s.id === id && form.tenantIds.includes(s.tenantId)))} slotProps={{ select: { multiple: true } }} onChange={e => patch({ managedSiteIds: (e.target.value as unknown as number[]) })}>{sites.data?.filter(s => form.tenantIds.includes(s.tenantId)).map(s => <MenuItem key={s.id} value={s.id}>{tenantName(s.tenantId)} · {s.name}</MenuItem>)}</TextField></>}
           <TextField
             label="Name"
             value={form.name}

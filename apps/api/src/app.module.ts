@@ -38,6 +38,11 @@ import { HealthModule } from './health/health.module';
 import { MetricsModule } from './common/metrics/metrics.module';
 import { SystemUpdateModule } from './system-update/system-update.module';
 import { SavedViewsModule } from './saved-views/saved-views.module';
+import { ChangesModule } from './changes/changes.module';
+import { AddressImportModule } from './integrations/address-import';
+import { MonitoringModule } from './integrations/monitoring';
+import { ChangeApprovalInterceptor } from './changes/change-approval.interceptor';
+import { SiteScopeInterceptor } from './common/guards/site-scope.interceptor';
 
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -92,6 +97,9 @@ import { PrismaExceptionFilter } from './common/prisma/prisma-exception.filter';
     MetricsModule,
     SystemUpdateModule,
     SavedViewsModule,
+    ChangesModule,
+    AddressImportModule,
+    MonitoringModule,
   ],
   providers: [
     // Rate-Limit zuerst (greift auch fuer @Public-Routen wie /auth/login),
@@ -101,6 +109,8 @@ import { PrismaExceptionFilter } from './common/prisma/prisma-exception.filter';
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: TenantGuard },
     // Schreibende Anfragen zentral ins Auditlog schreiben
+    { provide: APP_INTERCEPTOR, useClass: SiteScopeInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: ChangeApprovalInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
     // Bekannte Prisma-Fehler (z.B. Doppelbelegung) sauber als HTTP-Status abbilden
     { provide: APP_FILTER, useClass: PrismaExceptionFilter },

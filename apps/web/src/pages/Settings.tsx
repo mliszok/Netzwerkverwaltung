@@ -17,9 +17,10 @@ const OperationsTab = lazy(() => import('./settings/OperationsTab'));
 const SystemUpdateTab = lazy(() => import('./settings/SystemUpdateTab'));
 const IntegrationsTab = lazy(() => import('./settings/IntegrationsTab'));
 const EquipmentTypesTab = lazy(() => import('./settings/EquipmentTypesTab'));
+const ChangeApprovalTab = lazy(() => import('./settings/ChangeApprovalTab'));
 
 /** Tab-Kennungen in der URL (`?tab=<name>`), stabil statt numerischem Index. */
-export type SettingsTabKey = 'account' | 'users' | 'tenants' | 'snmp' | 'backup' | 'audit' | 'operations' | 'updates' | 'integrations' | 'equipment-types';
+export type SettingsTabKey = 'account' | 'users' | 'tenants' | 'snmp' | 'backup' | 'audit' | 'operations' | 'updates' | 'integrations' | 'equipment-types' | 'change-approval';
 
 const TABS: { key: SettingsTabKey; label: string; adminOnly: boolean; render: () => JSX.Element }[] = [
   { key: 'account', label: 'Mein Konto', adminOnly: false, render: () => <AccountTab /> },
@@ -32,6 +33,7 @@ const TABS: { key: SettingsTabKey; label: string; adminOnly: boolean; render: ()
   { key: 'audit', label: 'Audit', adminOnly: true, render: () => <AuditRetentionTab /> },
   { key: 'operations', label: 'Betrieb', adminOnly: true, render: () => <OperationsTab /> },
   { key: 'updates', label: 'Updates', adminOnly: true, render: () => <SystemUpdateTab /> },
+  { key: 'change-approval', label: 'Freigaben', adminOnly: true, render: () => <ChangeApprovalTab /> },
 ];
 
 /**

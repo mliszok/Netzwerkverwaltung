@@ -1,4 +1,5 @@
 import { hashKey, QueryClient } from '@tanstack/react-query';
+import { useApprovalProposal } from '../store/approvalProposal';
 let userId: number | null = null;
 let tenantId: number | null = null;
 let epoch = 0;
@@ -27,6 +28,7 @@ export const queryScope = {
   set(user: number | null, tenant: number | null) {
     if (user === userId && tenant === tenantId) return;
     epoch++;
+    useApprovalProposal.getState().set(undefined);
     void client?.cancelQueries();
     client?.clear();
     userId = user; tenantId = tenant;

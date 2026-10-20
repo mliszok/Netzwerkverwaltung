@@ -6,6 +6,8 @@ import { errorMessage, errorStatus } from '../lib/format';
 import { useRole } from '../lib/useRole';
 import { FormDialog } from './FormDialog';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ObjectActivity } from './ObjectActivity';
+import { MonitoringObservations } from './MonitoringObservations';
 type Resource = { id: number; category: string; name: string; contentType?: string; data: Record<string, string | number>; updatedAt: string; connectionChanged: boolean };
 export function ObjectResources({ kind, objectId }: { kind: string; objectId: number }) {
   const { canWrite } = useRole();
@@ -29,11 +31,11 @@ export function ObjectResources({ kind, objectId }: { kind: string; objectId: nu
   const open = (category: 'ATTACHMENT' | 'CABLE', editing?: Resource) => { mutate.reset(); setDraft({ category, editing }); setName(editing?.name ?? ''); setData(editing?.data ?? {}); setFile(undefined); };
   const download = async (resource: Resource) => { try { setDownloadError(''); const response = await api.get(`${path}/${resource.id}/file`, { responseType: 'blob' }); const url = URL.createObjectURL(response.data); const a = document.createElement('a'); a.href = url; a.download = resource.name; a.click(); URL.revokeObjectURL(url); } catch (e) { setDownloadError(errorMessage(e)); } };
   if (q.isError && errorStatus(q.error) === 404) return null;
-  return <Card sx={{ mt: 2 }}><CardContent>
+  return <><Card sx={{ mt: 2 }}><CardContent>
     <Typography variant="h6">Anhänge{['port', 'panelport', 'outlet'].includes(kind) ? ' und Kabeldaten' : ''}</Typography>
     {q.isError && <Alert severity="error">{errorMessage(q.error)}</Alert>}{downloadError && <Alert severity="error">{downloadError}</Alert>}
     {!q.data?.length && !q.isLoading && <Typography color="text.secondary">Noch keine zusätzlichen Unterlagen hinterlegt.</Typography>}
-    <Stack spacing={1} sx={{ my: 1 }}>{q.data?.map(resource => <Stack key={resource.id} spacing={1}>
+    <Stack spacing={1} sx={{ my: 1 }}>{q.data?.filter(resource => ['ATTACHMENT', 'CABLE'].includes(resource.category)).map(resource => <Stack key={resource.id} spacing={1}>
       <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }} spacing={1}><Typography sx={{ overflowWrap: 'anywhere' }}>{resource.name}</Typography><Chip size="small" label={resource.category === 'CABLE' ? 'Kabel' : 'Anhang'} />
         {resource.category === 'ATTACHMENT' && <Button onClick={() => void download(resource)}>Herunterladen</Button>}
         {canWrite && resource.category === 'CABLE' && <Button onClick={() => open('CABLE', resource)}>Bearbeiten / neu zuordnen</Button>}{canWrite && <Button color="error" onClick={() => setRemove(resource)}>Löschen</Button>}</Stack>
@@ -46,5 +48,5 @@ export function ObjectResources({ kind, objectId }: { kind: string; objectId: nu
       </Stack>
     </FormDialog>
     <ConfirmDialog open={!!remove} title="Eintrag löschen?" message={`„${remove?.name ?? ''}“ wird dauerhaft entfernt.`} onCancel={() => setRemove(undefined)} onConfirm={() => deletion.mutateAsync()} loading={deletion.isPending} error={deletion.isError ? errorMessage(deletion.error) : undefined} />
-  </CardContent></Card>;
+  </CardContent></Card><MonitoringObservations kind={kind} objectId={objectId} /><ObjectActivity kind={kind} objectId={objectId} /></>;
 }

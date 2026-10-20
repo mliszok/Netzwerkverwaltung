@@ -352,19 +352,33 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - [BACKUP.md](BACKUP.md) – Datensicherung, Restore, Backup-Matrix
 - [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md) – DSGVO-Betriebskonzept (VVT, TOM, Betroffenenrechte)
 - [docs/DEPENDENCY-AUDIT.md](docs/DEPENDENCY-AUDIT.md) – Abhängigkeits-Audit & Ausnahmen
+- [Integrationen, Freigaben und neue Rollen](docs/BACKLOG-1-8-BEDIENUNG.md) – Bedienung des Backlogpakets 1–8
 
 ## Roadmap (laut Spezifikation, noch offen)
 
 Ausführlicher Arbeits-Backlog: [BACKLOG.md](BACKLOG.md).
 
-- Konfigurationsimport per SSH für Cisco/Aruba/UniFi u. a.
-- CDP-Unterstützung (zusätzlich zu LLDP) bei der Topologieerkennung
 - HTTPS-Zertifikat und -Aktivierung in der konkreten Zielumgebung
-- Monitoring-Integration (PRTG/Zabbix/Checkmk/LibreNMS)
+- API-Tokens mit Scopes für Automatisierungen
+- Zusätzliche Hersteller-/Firmwarevarianten nach konkreten Exportbeispielen
+
+SSH-Konfigurationsimport, Monitoring-Leseadapter und die optionalen Freigaben
+sind im Backlogpaket 1–8 umgesetzt. CDP ergänzt bereits die LLDP-Erkennung.
+Die Funktionsprüfung mit den tatsächlich betriebenen Geräten und externen
+Monitoring-Systemen bleibt ein Betriebsnachweis.
 
 ---
 
 ## Upgrade-Hinweise
+
+### Backlogpaket 1–8
+
+Die additiven Migrationen ergänzen drei Rollen, Standortzuweisungen, optionale
+Freigaben, Änderungsanträge und MAC-Adressen für IP-Reservierungen. Bestehende
+Rollen bleiben erhalten; Freigaben sind nach dem Upgrade deaktiviert und werden
+je Mandant ausdrücklich aktiviert. Eindeutig erkennbare historische
+Patchfeld-Portaktionen erhalten einen eigenen Objekttyp. Vor Veröffentlichung
+und Installation gelten die üblichen Backup-/Releaseprüfungen.
 
 ### Upgrade-Hinweis: Migration `20260921100000_unique_location_names_patchplan_done`
 

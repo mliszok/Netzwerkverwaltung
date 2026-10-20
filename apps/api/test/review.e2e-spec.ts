@@ -9,6 +9,9 @@ import { TenantContextMiddleware } from '../src/common/tenant/tenant-context.mid
 import { totp } from '../src/auth/totp';
 import { BackupService } from '../src/backup/backup.module';
 import * as discovery from '../src/topology/neighbor-discovery';
+import * as ssh from '../src/import/ssh-read';
+import * as monitoring from '../src/integrations/monitoring-read';
+import { readFileSync } from 'node:fs';
 describe('Project review regressions', () => {
   let app: INestApplication, db: PrismaService, tenant: number, other: number, room: number, rack: number, outlet: number, panelPort: number, switchId: number;
   let ports: number[], admin: string, technician: string, reader: string;
@@ -43,6 +46,210 @@ describe('Project review regressions', () => {
     await api('patch', '/patchpanels/ports/' + panelPort + '/link', { outletId: outlet }).expect(200);
   }, 60000);
   afterAll(async () => { if (app) await app.close(); });
+
+  it('imports DHCP reservations atomically, rejects inventory conflicts and stale previews, and exports DNS snippets', async () => {
+    const input = { format: 'CSV', text: 'ipAddress,hostname,macAddress\n192.0.2.88,printer-review,00:11:22:33:44:88', updateExisting: false };
+    const preview = (await api('post', '/integrations/address-preview', input, technician).expect(201)).body;
+    await api('post', '/integrations/address-apply', { ...input, previewToken: preview.previewToken }, technician).expect(201);
+    await api('post', '/integrations/address-apply', { ...input, previewToken: preview.previewToken }, technician).expect(409);
+    const reservation = await db.ipReservation.findFirstOrThrow({ where: { tenantId: tenant, ipAddress: '192.0.2.88' } });
+    expect(reservation.macAddress).toBe('00:11:22:33:44:88');
+    const keep = (await api('post', '/integrations/address-preview', input).expect(201)).body;
+    expect(keep.rows[0].action).toBe('KEEP');
+    await db.device.create({ data: { tenantId: tenant, name: 'Occupied', ipAddress: '192.0.2.89' } });
+    const conflictInput = { ...input, text: input.text.replace(/192\.0\.2\.88/g, '192.0.2.89').replace(/44:88/g, '44:89') };
+    const conflict = (await api('post', '/integrations/address-preview', conflictInput).expect(201)).body;
+    expect(conflict.rows[0].action).toBe('CONFLICT');
+    await api('post', '/integrations/address-apply', { ...conflictInput, previewToken: conflict.previewToken }).expect(400);
+    await api('post', '/integrations/address-preview', input, reader).expect(403);
+    const exported = (await api('get', '/integrations/address-export?format=BIND_A').expect(200)).body;
+    expect(exported.text).toContain('printer-review. IN A 192.0.2.88');
+    expect((await api('get', '/integrations/address-export?format=CSV', undefined, admin, other).expect(200)).body.text).not.toContain('printer-review');
+  });
+
+  it('keeps monitoring credentials private and applies only explicitly owned fields after a fresh tenant-scoped preview', async () => {
+    const device = await db.device.create({ data: { tenantId: tenant, roomId: room, name: 'Monitor target', ipAddress: '192.0.2.91' } });
+    const source = (await api('post', '/integrations/monitoring', { name: 'Zabbix review', provider: 'ZABBIX', baseUrl: 'https://monitor.example.test/', allowHttp: false, token: 'PRIVATE_MONITORING_TOKEN', ownedFields: ['name'] }).expect(201)).body;
+    expect(JSON.stringify(source)).not.toContain('PRIVATE_MONITORING_TOKEN');
+    const mock = jest.spyOn(monitoring, 'readMonitoring').mockResolvedValue([{ externalId: '91', name: 'Monitor imported', ipAddress: '192.0.2.91', observation: 'Überwachung aktiviert' }]);
+    try {
+      await api('post', `/integrations/${source.id}/fetch`, {}, technician).expect(403);
+      const capture = (await api('post', `/integrations/${source.id}/fetch`, {}).expect(201)).body;
+      expect(capture.mappings['91']).toEqual({ kind: 'device', id: device.id });
+      const input = { captureId: capture.captureId, mappings: capture.mappings };
+      const preview = (await api('post', `/integrations/${source.id}/preview`, input).expect(201)).body;
+      await api('post', `/integrations/${source.id}/apply`, { ...input, previewToken: preview.previewToken }).expect(201);
+      expect(await db.device.findUniqueOrThrow({ where: { id: device.id } })).toMatchObject({ name: 'Monitor imported', ipAddress: '192.0.2.91', status: 'ACTIVE' });
+      const observations = (await api('get', `/integrations/observations/device/${device.id}`, undefined, reader).expect(200)).body;
+      expect(observations[0]).toMatchObject({ observation: 'Überwachung aktiviert', sourceName: 'Zabbix review' });
+      await api('post', `/integrations/${source.id}/apply`, { ...input, previewToken: preview.previewToken }).expect(409);
+      await api('post', `/integrations/${source.id}/preview`, input, admin, other).expect(404);
+      expect(JSON.stringify(await db.auditLog.findMany({ where: { tenantId: tenant } }))).not.toContain('PRIVATE_MONITORING_TOKEN');
+      await api('delete', `/integrations/monitoring/${source.id}`).expect(200);
+      expect(await db.maintenanceRecord.count({ where: { key: `monitoring-secret:${tenant}:${source.id}` } })).toBe(0);
+    } finally { mock.mockRestore(); }
+  });
+
+  it('enforces site administration, auditor and export-only roles at the API boundary', async () => {
+    const site = await db.site.findFirstOrThrow({ where: { tenantId: tenant } });
+    const foreignSite = await db.site.create({ data: { tenantId: tenant, name: 'Other site' } });
+    const building = await db.building.create({ data: { tenantId: tenant, siteId: foreignSite.id, name: 'Foreign building' } });
+    const floor = await db.floor.create({ data: { tenantId: tenant, buildingId: building.id, name: 'EG' } });
+    const foreignRoom = await db.room.create({ data: { tenantId: tenant, floorId: floor.id, name: 'Foreign room' } });
+    const tokens: Record<string, string> = {};
+    for (const role of ['SITE_ADMIN', 'AUDITOR', 'EXPORTER'] as const) {
+      const email = role + suffix + '@review.test';
+      await api('post', '/users', { email, name: role, password: 'ReviewRoles2026!', role, tenantIds: [tenant], managedSiteIds: role === 'SITE_ADMIN' ? [site.id] : [] }).expect(201);
+      tokens[role] = (await request(app.getHttpServer()).post('/api/auth/login').send({ email, password: 'ReviewRoles2026!' }).expect(200)).body.accessToken;
+    }
+    await api('get', '/rooms', undefined, tokens.SITE_ADMIN).expect(200);
+    await api('patch', `/rooms/${room}`, { name: 'Managed room' }, tokens.SITE_ADMIN).expect(200);
+    await api('patch', `/rooms/${room}`, { name: 'Room' }, tokens.SITE_ADMIN).expect(200);
+    await api('patch', `/rooms/${foreignRoom.id}`, { name: 'Forbidden' }, tokens.SITE_ADMIN).expect(403);
+    await api('post', '/devices', { name: 'Move across scope', roomId: room, outletId: (await db.outlet.create({ data: { tenantId: tenant, roomId: foreignRoom.id, label: 'Forbidden socket' } })).id, keepRoom: true }, tokens.SITE_ADMIN).expect(403);
+    await api('patch', `/racks/${rack}`, { roomId: foreignRoom.id }, tokens.SITE_ADMIN).expect(403);
+    await api('post', '/devices', { name: 'Scoped endpoint', roomId: room, rackId: null }, tokens.SITE_ADMIN).expect(201);
+    await api('post', '/devices', { name: 'Unlocated endpoint', roomId: null, rackId: null }, tokens.SITE_ADMIN).expect(403);
+    await api('post', '/vlans', { name: 'Forbidden global', vid: 1777 }, tokens.SITE_ADMIN).expect(403);
+    await api('post', '/users', { email: 'bad-scope' + suffix + '@review.test', name: 'Bad', password: 'ReviewRoles2026!', role: 'SITE_ADMIN', tenantIds: [other], managedSiteIds: [site.id] }).expect(400);
+    await api('get', '/audit', undefined, tokens.AUDITOR).expect(200);
+    await request(app.getHttpServer()).get('/api/audit').set('Authorization', 'Bearer ' + tokens.AUDITOR).expect(400);
+    await api('post', '/outlets', { label: 'Auditor cannot write', roomId: room }, tokens.AUDITOR).expect(403);
+    await api('get', '/users', undefined, tokens.AUDITOR).expect(403);
+    await api('get', '/devices', undefined, tokens.EXPORTER).expect(403);
+    await api('get', '/dashboard', undefined, tokens.EXPORTER).expect(403);
+    await api('get', '/export/inventory?kind=devices&format=csv', undefined, tokens.EXPORTER).expect(200);
+    await api('get', '/users/me', undefined, tokens.EXPORTER).expect(200);
+    await api('get', '/export/inventory?kind=devices', undefined, tokens.EXPORTER, other).expect(403);
+    const siteUser = await db.user.findFirstOrThrow({ where: { email: 'SITE_ADMIN' + suffix + '@review.test' } });
+    await api('patch', '/users/' + siteUser.id, { name: 'Renamed site administrator', tenantIds: [tenant], managedSiteIds: [site.id] }).expect(200);
+    await api('get', '/rooms', undefined, tokens.SITE_ADMIN).expect(200);
+    await api('patch', '/users/' + siteUser.id, { managedSiteIds: [] }).expect(200);
+    await api('get', '/rooms', undefined, tokens.SITE_ADMIN).expect(401);
+  });
+
+  it('runs the historical audit migration without guessing ambiguous parent records', async () => {
+    const rollback = new Error('rollback audit migration test');
+    await expect(db.$transaction(async tx => {
+      const known = await tx.auditLog.create({ data: { tenantId: tenant, objectType: 'PatchPanels', objectId: String(panelPort), action: 'UPDATE', newValue: { outletId: outlet } } });
+      const empty = await tx.auditLog.create({ data: { tenantId: tenant, objectType: 'PatchPanels', objectId: 'ambiguous', action: 'UPDATE', newValue: {} } });
+      const parent = await tx.auditLog.create({ data: { tenantId: tenant, objectType: 'PatchPanels', objectId: 'parent', action: 'UPDATE', newValue: { description: 'Panel description' } } });
+      await tx.$executeRawUnsafe(readFileSync('prisma/migrations/20261019100000_patch_panel_port_audit/migration.sql', 'utf8'));
+      expect((await tx.auditLog.findUniqueOrThrow({ where: { id: known.id } })).objectType).toBe('PatchPanelPortsLegacy');
+      expect((await tx.auditLog.findUniqueOrThrow({ where: { id: empty.id } })).objectType).toBe('PatchPanels');
+      expect((await tx.auditLog.findUniqueOrThrow({ where: { id: parent.id } })).objectType).toBe('PatchPanels');
+      throw rollback;
+    })).rejects.toBe(rollback);
+  });
+
+  it('captures SSH configuration encrypted, scopes it to its owner and reuses the existing preview and apply path', async () => {
+    const sw = (await api('post', '/switches', { hostname: 'SSH test ' + suffix, managementIp: '192.0.2.71', portCount: 2 }).expect(201)).body;
+    const path = `/import/switches/${sw.id}/ssh`;
+    const source = 'username admin password DEVICE_CONFIG_SECRET\ninterface Gi1/0/1\n description SSH imported\n switchport mode access\n switchport access vlan 821';
+    const mock = jest.spyOn(ssh, 'readSshConfiguration').mockResolvedValue(source);
+    try {
+      const profile = (await api('post', path + '/profile', { format: 'CISCO_IOS', command: 'SHOW_RUNNING_CONFIG', port: 22, username: 'read-only', fingerprint: 'SHA256:' + 'a'.repeat(43), password: 'PRIVATE_SSH_PASSWORD' }).expect(201)).body;
+      expect(JSON.stringify(profile)).not.toContain('PRIVATE_SSH_PASSWORD');
+      await api('post', path + '/fetch', {}, reader).expect(403);
+      const capture = (await api('post', path + '/fetch', {}, technician).expect(201)).body;
+      expect(JSON.stringify(capture)).not.toContain('DEVICE_CONFIG_SECRET');
+      const payload = { captureId: capture.captureId, createMissingVlans: true, updateVlanNames: false, replaceTaggedVlans: false, includeVlans: true };
+      await api('post', path + '/preview', payload).expect(400);
+      const preview = (await api('post', path + '/preview', payload, technician).expect(201)).body;
+      expect(preview.canApply).toBe(true);
+      await api('post', path + '/apply', { ...payload, previewToken: preview.previewToken }, technician).expect(201);
+      expect((await db.port.findUniqueOrThrow({ where: { id: sw.ports[0].id } })).description).toBe('SSH imported');
+      const logs = await db.auditLog.findMany({ where: { tenantId: tenant } });
+      expect(JSON.stringify(logs)).not.toContain('PRIVATE_SSH_PASSWORD');
+      expect(JSON.stringify(logs)).not.toContain('DEVICE_CONFIG_SECRET');
+    } finally { mock.mockRestore(); await api('delete', '/switches/' + sw.id).expect(200); }
+  });
+
+  it('keeps comment authors server-owned, protects other authors and validates task assignments and versions', async () => {
+    const path = `/resources/port/${ports[0]}`;
+    const comment = (await api('post', path, { category: 'COMMENT', name: 'Kommentar', data: { text: 'Inspect this cable' } }, technician).expect(201)).body;
+    expect(comment.data).toMatchObject({ text: 'Inspect this cable', authorName: 'tech' });
+    await api('post', path, { category: 'COMMENT', name: 'Forged', data: { text: 'Spoof author', authorId: 1 } }, technician).expect(400);
+    const administrative = (await api('post', path, { category: 'COMMENT', name: 'Kommentar', data: { text: 'Admin note' } }).expect(201)).body;
+    await api('put', `${path}/${administrative.id}`, { category: 'COMMENT', name: 'Changed', expectedUpdatedAt: administrative.updatedAt, data: { text: 'Overwrite other author' } }, technician).expect(403);
+    await api('get', path, undefined, admin, other).expect(404);
+    await api('post', path, { category: 'TASK', name: 'Invalid assignment', data: { text: 'Cable task', status: 'OPEN', assigneeId: 2147483647 } }).expect(400);
+    const task = (await api('post', path, { category: 'TASK', name: 'Replace cable', data: { text: 'Use tested cable', status: 'OPEN', dueAt: '2026-11-01' } }).expect(201)).body;
+    await api('put', `${path}/${task.id}`, { category: 'TASK', name: task.name, expectedUpdatedAt: task.updatedAt, data: { text: task.data.text, status: 'DONE' } }, technician).expect(200);
+    await api('put', `${path}/${task.id}`, { category: 'TASK', name: task.name, expectedUpdatedAt: task.updatedAt, data: { text: 'Stale edit', status: 'OPEN' } }, technician).expect(409);
+    expect((await api('get', path).expect(200)).body).toContainEqual(expect.objectContaining({ id: task.id, data: expect.objectContaining({ status: 'DONE', completedAt: expect.any(String) }) }));
+  });
+
+  it('requires an independent approval for every documentation mutation when enabled, and applies a grant exactly once', async () => {
+    const photoRack = await db.rack.create({ data: { tenantId: tenant, roomId: room, name: 'Approval photo fixture' } });
+    const settings = (await api('get', '/change-requests/settings').expect(200)).body;
+    await api('put', '/change-requests/settings', { enabled: true, expectedRevision: settings.documentationRevision, currentPassword: 'Review123!' }).expect(200);
+    const body = { label: 'Awaiting approval ' + suffix, roomId: room };
+    const payload = { method: 'POST', path: '/api/outlets', reason: 'Document a new outlet', payload: body };
+    try {
+      await api('post', '/outlets', body, technician).expect(428);
+      expect(await db.outlet.count({ where: { tenantId: tenant, label: body.label } })).toBe(0);
+      const grant = (await api('post', '/change-requests', payload, technician).expect(201)).body;
+      expect(JSON.stringify(grant)).not.toContain('payloadEnc');
+      await api('post', `/change-requests/${grant.id}/approve`, { expectedUpdatedAt: grant.updatedAt }, technician).expect(403);
+      await api('post', `/change-requests/${grant.id}/approve`, { expectedUpdatedAt: grant.updatedAt }).expect(201);
+      await api('post', '/outlets', { ...body, label: 'Tampered' }, technician).set('X-Change-Request-Id', grant.id).expect(409);
+      await api('post', '/outlets', body, technician).set('X-Change-Request-Id', grant.id).expect(201);
+      await api('post', '/outlets', body, technician).set('X-Change-Request-Id', grant.id).expect(409);
+      expect(await db.outlet.count({ where: { tenantId: tenant, label: body.label } })).toBe(1);
+      expect((await db.changeRequest.findUniqueOrThrow({ where: { id: grant.id } })).status).toBe('APPLIED');
+      const own = (await api('post', '/change-requests', { ...payload, reason: 'Own request' }).expect(201)).body;
+      await api('post', `/change-requests/${own.id}/approve`, { expectedUpdatedAt: own.updatedAt }).expect(403);
+      const nestedBody = { hostname: 'Approved nested switch', rackId: rack, rackPosition: 10, portCount: 2 };
+      const nested = (await api('post', '/change-requests', { method: 'POST', path: '/api/switches', reason: 'Nested creation', payload: nestedBody }, technician).expect(201)).body;
+      await api('post', `/change-requests/${nested.id}/approve`, { expectedUpdatedAt: nested.updatedAt }).expect(201);
+      await app.listen(0, '127.0.0.1');
+      const oldPort = process.env.API_PORT; process.env.API_PORT = String((app.getHttpServer().address() as { port: number }).port);
+      try { await api('post', `/change-requests/${nested.id}/execute`, {}, technician).expect(201); } finally { if (oldPort) process.env.API_PORT = oldPort; else delete process.env.API_PORT; }
+      const created = await db.switch.findFirstOrThrow({ where: { tenantId: tenant, hostname: nestedBody.hostname }, include: { ports: true } });
+      expect(created.ports).toHaveLength(2);
+      await api('post', `/change-requests/${own.id}/approve`, { expectedUpdatedAt: own.updatedAt }, technician).expect(403);
+      expect((await api('get', '/change-requests').expect(200)).body.items).toContainEqual(expect.objectContaining({ id: own.id, status: 'STALE' }));
+      const invalidBody = { label: 'Must roll back', roomId: room, unsupportedField: true };
+      const invalid = (await api('post', '/change-requests', { method: 'POST', path: '/api/outlets', reason: 'Validation rollback', payload: invalidBody }, technician).expect(201)).body;
+      await api('post', `/change-requests/${invalid.id}/approve`, { expectedUpdatedAt: invalid.updatedAt }).expect(201);
+      await api('post', '/outlets', invalidBody, technician).set('X-Change-Request-Id', invalid.id).expect(400);
+      expect((await db.changeRequest.findUniqueOrThrow({ where: { id: invalid.id } })).status).toBe('APPROVED');
+      expect(await db.outlet.count({ where: { tenantId: tenant, label: invalidBody.label } })).toBe(0);
+      const configBody = { format: 'CISCO_IOS', configuration: 'username admin password REVIEW_CONFIG_SECRET\ninterface Gi1/0/1\n description Proposed import change\n switchport mode access\n switchport access vlan 821', createMissingVlans: true, updateVlanNames: false, replaceTaggedVlans: false, includeVlans: true, portMap: { 'Gi1/0/1': created.ports[0].id } };
+      const configPreview = (await api('post', `/import/switches/${created.id}/configuration/preview`, configBody, technician).expect(201)).body;
+      const importRequest = (await api('post', '/change-requests', { method: 'POST', path: `/api/import/switches/${created.id}/configuration/apply`, reason: 'Review concrete import changes', payload: { ...configBody, previewToken: configPreview.previewToken } }, technician).expect(201)).body;
+      expect(importRequest.summary.preview.ports).toContainEqual(expect.objectContaining({ after: expect.objectContaining({ description: 'Proposed import change' }) }));
+      expect(JSON.stringify(importRequest)).not.toContain('REVIEW_CONFIG_SECRET');
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+      const photoPath = `/api/racks/${photoRack.id}/photo`;
+      const upload = (await request(app.getHttpServer()).post('/api/change-requests/upload').set('Authorization', 'Bearer ' + technician).set('X-Tenant-Id', String(tenant)).field('__changeMeta', JSON.stringify({ method: 'POST', path: photoPath, reason: 'Photo approval' })).attach('file', png, { filename: 'approved.png', contentType: 'image/png' }).expect(201)).body;
+      await api('get', `/change-requests/${upload.id}/files/0`, undefined, reader).expect(403);
+      await api('get', `/change-requests/${upload.id}/files/0`, undefined, admin, other).expect(404);
+      const download = await api('get', `/change-requests/${upload.id}/files/0`).expect(200);
+      expect(download.headers['content-type']).toContain('application/octet-stream'); expect(download.body).toEqual(png);
+      await api('post', `/change-requests/${upload.id}/approve`, { expectedUpdatedAt: upload.updatedAt }).expect(201);
+      await request(app.getHttpServer()).post(photoPath).set('Authorization', 'Bearer ' + technician).set('X-Tenant-Id', String(tenant)).set('X-Change-Request-Id', upload.id).attach('file', Buffer.from('tampered'), { filename: 'approved.png', contentType: 'image/png' }).expect(409);
+      await request(app.getHttpServer()).post(photoPath).set('Authorization', 'Bearer ' + technician).set('X-Tenant-Id', String(tenant)).set('X-Change-Request-Id', upload.id).attach('file', png, { filename: 'approved.png', contentType: 'image/png' }).expect(201);
+      expect((await db.changeRequest.findUniqueOrThrow({ where: { id: upload.id }, select: { payloadEnc: true } })).payloadEnc).toBe('');
+    } finally {
+      const current = (await api('get', '/change-requests/settings').expect(200)).body;
+      await api('put', '/change-requests/settings', { enabled: false, expectedRevision: current.documentationRevision, currentPassword: 'Review123!' }).expect(200);
+      await api('delete', '/racks/' + photoRack.id).expect(200);
+    }
+  });
+
+  it('attributes single panel-port changes to their panel and separates identifiable legacy port IDs', async () => {
+    const panel = await db.patchPanel.create({ data: { tenantId: tenant, name: 'Audit parent' } });
+    const port = await db.patchPanelPort.create({ data: { patchPanelId: panel.id, number: 1 } });
+    await api('patch', `/patchpanels/ports/${port.id}`, { note: 'Parent history', color: '#123456' }).expect(200);
+    const written = await db.auditLog.findMany({ where: { tenantId: tenant, objectType: 'PatchPanels', action: 'UPDATE', newValue: { path: ['auditSource'], equals: 'patchpanel-port' } } });
+    expect(written).toContainEqual(expect.objectContaining({ objectId: String(panel.id), newValue: expect.objectContaining({ patchPanelPortId: port.id, portNumber: 1, note: 'Parent history' }) }));
+    const legacy = await db.auditLog.create({ data: { tenantId: tenant, objectType: 'PatchPanelPortsLegacy', objectId: String(port.id), action: 'UPDATE', newValue: { note: 'Legacy', legacyObjectType: 'PatchPanels' } } });
+    const history = (await api('get', `/audit/object?objectType=PatchPanels&objectId=${panel.id}`).expect(200)).body;
+    expect(history).toContainEqual(expect.objectContaining({ id: legacy.id }));
+    expect((await api('get', `/audit/object?objectType=PatchPanels&objectId=${panel.id}`, undefined, admin, other).expect(200)).body).toEqual([]);
+  });
 
   it('scans CDP read-only, preserves provenance on confirmation and never infers missing uplinks from partial scans', async () => {
     const a = (await api('post', '/switches', { hostname: 'CDP A ' + suffix, managementIp: '192.0.2.60', portCount: 2 }).expect(201)).body;
@@ -416,9 +623,10 @@ describe('Project review regressions', () => {
     await api('post', '/saved-views', { scope: 'devices', name: 'Review view', state: { search: 'Review', site: originalRoom.floor.building.siteId } }).expect(201);
     await db.issueWorkflow.create({ data: { tenantId: tenant, key: 'SCAN:Scan:987654', reason: 'Scan history is not part of a tenant backup' } });
     const exported = await request(app.getHttpServer()).get(`/api/backup/tenant/${tenant}/export`).set('Authorization', 'Bearer ' + admin).set('X-Tenant-Id', String(tenant)).buffer(true).parse((res, cb) => { const chunks: Buffer[] = []; res.on('data', (chunk: Buffer) => chunks.push(chunk)); res.on('end', () => cb(null, Buffer.concat(chunks))); }).expect(200);
-    const preview = await request(app.getHttpServer()).post('/api/backup/preview').set('Authorization', 'Bearer ' + admin).set('X-Tenant-Id', String(tenant)).attach('file', exported.body, 'backup.zip').expect(200); expect(preview.body.valid).toBe(true); expect(preview.body.counts.objectResources).toBe(2);
+    const expectedResources = await db.objectResource.count({ where: { tenantId: tenant } });
+    const preview = await request(app.getHttpServer()).post('/api/backup/preview').set('Authorization', 'Bearer ' + admin).set('X-Tenant-Id', String(tenant)).attach('file', exported.body, 'backup.zip').expect(200); expect(preview.body.valid).toBe(true); expect(preview.body.counts.objectResources).toBe(expectedResources);
     const imported = await request(app.getHttpServer()).post('/api/backup/import').set('Authorization', 'Bearer ' + admin).set('X-Tenant-Id', String(tenant)).attach('file', exported.body, 'backup.zip').expect(201);
-    const tid = imported.body.tenantId; expect(await db.objectResource.count({ where: { tenantId: tid } })).toBe(2); expect(await db.walkthroughDraft.count({ where: { tenantId: tid } })).toBe(1); expect(await db.documentationEvent.count({ where: { tenantId: tid } })).toBe(2); expect(await db.savedView.count({ where: { tenantId: tid } })).toBe(1);
+    const tid = imported.body.tenantId; expect(await db.objectResource.count({ where: { tenantId: tid } })).toBe(expectedResources); expect(await db.walkthroughDraft.count({ where: { tenantId: tid } })).toBe(1); expect(await db.documentationEvent.count({ where: { tenantId: tid } })).toBe(2); expect(await db.savedView.count({ where: { tenantId: tid } })).toBe(1);
     const newRoom = await db.room.findFirstOrThrow({ where: { tenantId: tid, name: 'Room' } });
     expect(imported.body.counts.savedViews).toBe(1); expect(imported.body.counts.issueWorkflows).toBe(0); expect(imported.body.skipped.issueWorkflows).toBe(1);
     const restored = await api('get', '/documentation/room/' + newRoom.id, undefined, admin, tid).expect(200);

@@ -7,6 +7,7 @@ export interface TenantStore {
   userId: number;
   /** Korrelations-ID des Requests (für strukturierte Logs / Fehlersuche). */
   requestId: string | null;
+  approvedChangeCreatorId?: number | null;
 }
 
 /**
@@ -44,6 +45,7 @@ export class TenantContext {
   get userId(): number | null {
     return this.als.getStore()?.userId || null;
   }
+  get approvedChangeCreatorId(): number | null { return this.als.getStore()?.approvedChangeCreatorId ?? null; }
 
   get requestId(): string | null {
     return this.als.getStore()?.requestId ?? null;

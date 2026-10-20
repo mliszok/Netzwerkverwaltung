@@ -207,7 +207,7 @@ export class BackupService {
       db.rackPhotoChange.findMany({ where: { rack: { tenantId } } }),
     ]);
 
-    const current: Record<string, Set<number>> = { room: new Set(rooms.map(x => x.id)), rack: new Set(racks.map(x => x.id)), switch: new Set(switches.map(x => x.id)), device: new Set(devices.map(x => x.id)), outlet: new Set(outlets.map(x => x.id)), patchpanel: new Set(patchPanels.map(x => x.id)), port: new Set(ports.map(x => x.id)), panelport: new Set(patchPanelPorts.map(x => x.id)), tenant: new Set([tenantId]) };
+    const current: Record<string, Set<number>> = { room: new Set(rooms.map(x => x.id)), rack: new Set(racks.map(x => x.id)), rackdevice: new Set(rackDevices.map(x => x.id)), patchplan: new Set(patchPlans.map(x => x.id)), switch: new Set(switches.map(x => x.id)), device: new Set(devices.map(x => x.id)), outlet: new Set(outlets.map(x => x.id)), patchpanel: new Set(patchPanels.map(x => x.id)), port: new Set(ports.map(x => x.id)), panelport: new Set(patchPanelPorts.map(x => x.id)), tenant: new Set([tenantId]) };
     // Restore allocates new IDs in export order. Preserve source order so room
     // checks/drafts that enumerate by ID do not change solely during restore.
     outlets.sort((a, b) => a.id - b.id);
@@ -661,6 +661,7 @@ export class BackupService {
       await tx.ipReservation.createMany({
         data: reservations.map((r) => ({
           ipAddress: r.ipAddress,
+          macAddress: r.macAddress ?? null,
           hostname: r.hostname ?? null,
           description: r.description ?? null,
           tenantId: tid,
@@ -676,7 +677,7 @@ export class BackupService {
     for (const a of list('floorPlanAreas')) {
       await tx.floorPlanArea.create({ data: { planId: floorPlan[a.planId], roomId: room[a.roomId], x: a.x, y: a.y, width: a.width, height: a.height } });
     }
-    const targets: Record<string, IdMap> = { room, rack, switch: sw, rackdevice: rackDevice, device, outlet, patchpanel: panel, port, panelport: panelPort };
+    const targets: Record<string, IdMap> = { room, rack, switch: sw, rackdevice: rackDevice, device, outlet, patchpanel: panel, port, panelport: panelPort, patchplan: plan };
     const equipmentType: IdMap = {}, equipmentProfile: IdMap = {}, equipmentEndpoint: IdMap = {}, equipmentConnection: IdMap = {};
     for (const t of list('equipmentTypes')) {
       const created = await tx.equipmentTypeDefinition.create({ data: { tenantId: tid, key: t.key, name: t.name, icon: t.icon, color: t.color, target: t.target, builtin: !!t.builtin, archived: !!t.archived, fields: t.fields, capabilities: t.capabilities } });
@@ -709,6 +710,10 @@ export class BackupService {
       const objectId = resource.kind === 'tenant' ? tid : targets[resource.kind]?.[resource.objectId];
       if (!objectId) continue;
       const data = { ...resource.data };
+      if (resource.category === 'COMMENT' || resource.category === 'TASK') {
+        data.authorId = null;
+        if (resource.category === 'TASK') data.assigneeId = null;
+      }
       if (resource.category === 'CABLE' && data.connectionKey) {
         try {
           const [kind, oldId, ...endpoints] = JSON.parse(data.connectionKey);

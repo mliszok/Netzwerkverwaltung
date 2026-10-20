@@ -5,9 +5,17 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { AuditAction } from '../common/decorators/audit-action.decorator';
 import { NoAudit } from '../common/decorators/no-audit.decorator';
 import { CurrentUser, JwtUser } from '../common/decorators/current-user.decorator';
-import { AuditObject } from '../common/decorators/audit-object.decorator';
+import { AuditObject, type AuditObjectOptions } from '../common/decorators/audit-object.decorator';
 import { CreatePatchPanelDto, UpdatePatchPanelDto, LinkPortDto, LinkPanelPortDto, UpdatePanelPortDto, BulkPatchDto, AssignOutletsDto } from './patchpanels.dto';
 import { PatchPanelsService } from './patchpanels.service';
+
+const panelPortAudit: AuditObjectOptions = {
+  idFrom: ({ result }) => (result as { patchPanelId?: number } | null)?.patchPanelId,
+  newValueFrom: ({ result, req }) => {
+    const port = result as { id: number; number: number };
+    return { ...(req.body as object), auditSource: 'patchpanel-port', patchPanelPortId: port.id, portNumber: port.number };
+  },
+};
 
 // Audit-Objekttyp festgeschrieben (= bisher aus dem Klassennamen abgeleitet) – nicht umbenennen.
 @AuditObject('PatchPanels')
@@ -60,16 +68,19 @@ export class PatchPanelsController {
   }
   @Roles(Role.ADMIN, Role.TECHNICIAN)
   @Patch('ports/:portId/link')
+  @AuditObject('PatchPanels', panelPortAudit)
   linkPort(@Param('portId', ParseIntPipe) portId: number, @Body() dto: LinkPortDto) {
     return this.svc.linkPort(portId, dto);
   }
   @Roles(Role.ADMIN, Role.TECHNICIAN)
   @Patch('ports/:portId/panel-link')
+  @AuditObject('PatchPanels', panelPortAudit)
   linkPanelPort(@Param('portId', ParseIntPipe) portId: number, @Body() dto: LinkPanelPortDto) {
     return this.svc.linkPanelPort(portId, dto);
   }
   @Roles(Role.ADMIN, Role.TECHNICIAN)
   @Patch('ports/:portId')
+  @AuditObject('PatchPanels', panelPortAudit)
   updatePort(@Param('portId', ParseIntPipe) portId: number, @Body() dto: UpdatePanelPortDto) {
     return this.svc.updatePort(portId, dto);
   }

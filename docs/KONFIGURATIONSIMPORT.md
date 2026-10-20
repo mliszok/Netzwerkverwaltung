@@ -3,7 +3,9 @@
 Ab Version 1.74.0 steht auf der Detailseite eines Netzwerkgeräts für
 Administratoren und Techniker **Konfiguration importieren** bereit. Der Import
 aktualisiert die Dokumentation eines bereits angelegten Geräts. Er stellt keine
-Verbindung zum echten Gerät her und ändert dessen Konfiguration nicht.
+Verbindung zum echten Gerät her und ändert dessen Konfiguration nicht. Ergänzend
+gibt es den getrennten lesenden SSH-Abruf mit anschließender identischer Vorschau;
+Einrichtung und Grenzen: [Integrationen und Freigaben](BACKLOG-1-8-BEDIENUNG.md#konfiguration-per-ssh).
 
 ## Unterstützte Exporte
 
@@ -19,7 +21,8 @@ Verbindung zum echten Gerät her und ändert dessen Konfiguration nicht.
 Lesbaren UTF-8-Text exportieren und als Datei auswählen oder einfügen. Bei
 SFOS den Export entpacken und die darin enthaltene `Entities.xml` wählen.
 Binäre, verschlüsselte oder komprimierte Backups, LCOS-Routerkonfigurationen
-und automatische SSH-Abfragen sind nicht Bestandteil dieses Imports.
+sind nicht Bestandteil des Dateiimports. Der optionale SSH-Abruf ist ein eigener,
+ausdrücklich gestarteter Lesevorgang; SFOS bleibt ein XML-Dateiimport.
 Maximal 1 MB, 512 physische Ports und 512 VLANs pro Import.
 
 Die Unterstützung betrifft die genannten Befehle, keine vollständige
