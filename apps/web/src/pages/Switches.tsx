@@ -45,7 +45,7 @@ import { PageHeader, type ActiveFilter, type HeaderAction } from '../components/
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { EntityLink } from '../components/EntityLink';
-import { ConnectionCounts } from '../components/ConnectionStatus';
+import { SwitchConnectionSummary } from '../components/switch/SwitchConnectionSummary';
 import { ScrollTable } from '../components/ScrollTable';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { errorMessage, roomLabel } from '../lib/format';
@@ -312,30 +312,35 @@ export function Switches() {
                                     key={sw.id}
                                     hover
                                     selected={previewId === sw.id}
-                                    sx={{ cursor: 'pointer' }}
+                                    sx={{
+                                      cursor: 'pointer',
+                                      '& > td:first-of-type': {
+                                        boxShadow: previewId === sw.id ? (theme) => `inset 3px 0 ${theme.palette.primary.main}` : undefined,
+                                      },
+                                    }}
                                     onClick={() => navigate(`/switches/${sw.id}`)}
                                   >
                                     <TableCell>
                                       <ReachChip r={reach[sw.id]} />
                                     </TableCell>
-                                    <TableCell>
-                                      <Stack
-                                        direction="row"
-                                        spacing={1}
-                                        sx={{
-                                          alignItems: 'center',
-                                        }}
-                                      >
+                                    <TableCell data-sort-value={sw.hostname} sx={{ minWidth: 220, verticalAlign: 'top' }}>
+                                      <Box sx={{ display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr)', columnGap: 1, rowGap: 0.5, py: 0.5 }}>
                                         {sw.kind === 'SD_RED' ? (
-                                          <LanIcon fontSize="small" color="secondary" titleAccess="SD-RED" />
+                                          <LanIcon fontSize="small" color="secondary" titleAccess="SD-RED" sx={{ mt: 0.25 }} />
                                         ) : (
-                                          <RouterIcon fontSize="small" color="primary" titleAccess="Switch" />
+                                          <RouterIcon fontSize="small" color="primary" titleAccess="Switch" sx={{ mt: 0.25 }} />
                                         )}
-                                        <EntityLink to={`/switches/${sw.id}`} fontWeight={600}>
+                                        <EntityLink
+                                          to={`/switches/${sw.id}`}
+                                          fontWeight={700}
+                                          sx={{ color: 'text.primary', fontSize: '0.9375rem', lineHeight: 1.5, overflowWrap: 'anywhere' }}
+                                        >
                                           {sw.hostname}
                                         </EntityLink>
-                                      </Stack>
-                                      <Box sx={{ mt: 0.75, maxWidth: 350 }}><ConnectionCounts counts={sw.connectionSummary} compact /></Box>
+                                        <Box sx={{ gridColumn: 2, maxWidth: 350 }}>
+                                          <SwitchConnectionSummary counts={sw.connectionSummary} />
+                                        </Box>
+                                      </Box>
                                     </TableCell>
                                     <TableCell>{sw.managementIp ?? '–'}</TableCell>
                                     <TableCell>{[sw.vendor, sw.model].filter(Boolean).join(' ') || '–'}</TableCell>

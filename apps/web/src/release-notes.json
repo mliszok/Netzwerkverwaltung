@@ -2,6 +2,16 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.75.1",
+      "date": "2026-10-20",
+      "title": "Lesbarere Netzwerkgeräteübersicht",
+      "changed": [
+        "Hostnamen stehen in der Netzwerkgeräteübersicht größer und fett auf einer eigenen Zeile. Freie Ports und Uplinks erscheinen als kompakte Textzeile statt großer farbiger Badges.",
+        "Verbindungsstatus und Probleme bleiben mit kleinen Symbolen und im hellen und dunklen Design lesbaren Farben sichtbar. Lange Namen und Hinweise können umbrechen.",
+        "Das in der Schnellansicht geöffnete Netzwerkgerät erhält einen schmalen Auswahlrand in der Liste."
+      ]
+    },
+    {
       "version": "1.75.0",
       "date": "2026-10-20",
       "title": "Integrationen, Aufgaben und optionale Änderungsfreigaben",
