@@ -61,7 +61,8 @@ test('connection colors describe the documented route, keep lifecycle separate a
   await page.screenshot({ path: testInfo.outputPath('switch-status-dark.png'), fullPage: true });
   await page.getByRole('button', { name: 'Zu Light Mode wechseln', exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('switch-status-light.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Mehrfachauswahl', exact: true }).click();
+  await page.getByRole('button', { name: 'Portaktionen', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Mehrfachauswahl', exact: true }).click();
   await page.getByRole('button', { name: 'Alle mit Endgerät', exact: true }).click();
   await expect(port(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(port(5)).toHaveAttribute('aria-pressed', 'true');
@@ -84,7 +85,9 @@ test('connection colors describe the documented route, keep lifecycle separate a
   await expect(port(1)).toHaveCSS('background-color', 'rgb(198, 40, 40)');
   await page.goto('/racks/' + rack.id);
   await expect(page.getByRole('heading', { name: 'Dokumentierte Portbelegung', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Dokumentierte Portbelegung')).toContainText('Defekt / Konflikt');
+  const faulty = page.getByLabel('Dokumentierte Portbelegung').locator('.MuiChip-root').filter({ hasText: '1 gestörter Port' });
+  await expect(faulty).toBeVisible();
+  await expect(faulty).toHaveCSS('background-color', 'rgb(198, 40, 40)');
   await page.screenshot({ path: testInfo.outputPath('rack-connections-tablet.png'), fullPage: true });
 });
 

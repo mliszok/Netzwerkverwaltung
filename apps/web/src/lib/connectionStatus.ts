@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { ConnectionState, ConnectionStatus, Port } from '../types';
 
 export const connectionLabels: Record<ConnectionState, string> = {
-  CONNECTED: 'Bis Endgerät dokumentiert',
+  CONNECTED: 'Vollständig zugeordnet',
   PATCHED: 'Ohne Endgerät',
   INCOMPLETE: 'Strecke unvollständig',
   ERROR: 'Defekt / Konflikt',
@@ -11,6 +11,20 @@ export const connectionLabels: Record<ConnectionState, string> = {
   NOT_REQUIRED: 'Kein Kabelanschluss vorgesehen',
   EXTERNAL: 'Fremdnutzung',
 };
+export function connectionCountLabel(state: ConnectionState, count: number): string {
+  const singular = count === 1;
+  const labels: Record<ConnectionState, string> = {
+    CONNECTED: singular ? 'vollständig zugeordneter Port' : 'vollständig zugeordnete Ports',
+    PATCHED: singular ? 'Port ohne Endgerät' : 'Ports ohne Endgerät',
+    INCOMPLETE: singular ? 'unvollständiger Port' : 'unvollständige Ports',
+    ERROR: singular ? 'gestörter Port' : 'gestörte Ports',
+    FREE: singular ? 'freier Port' : 'freie Ports',
+    UPLINK: singular ? 'Uplink' : 'Uplinks',
+    NOT_REQUIRED: singular ? 'Port ohne Kabelbedarf' : 'Ports ohne Kabelbedarf',
+    EXTERNAL: singular ? 'fremdgenutzter Port' : 'fremdgenutzte Ports',
+  };
+  return `${count} ${labels[state]}`;
+}
 export const deviceConnectionLabels: Record<ConnectionState, string> = {
   ...connectionLabels,
   CONNECTED: 'Mit Switch verbunden',

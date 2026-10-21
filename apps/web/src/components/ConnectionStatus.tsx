@@ -2,6 +2,7 @@ import { Box, Stack, Tooltip, Typography } from '@mui/material';
 import type { ConnectionStatus, ConnectionSummary, Device, Port } from '../types';
 import {
   connectionColors,
+  connectionCountLabel,
   connectionLabels,
   connectionSymbols,
   deviceConnectionLabels,
@@ -27,12 +28,23 @@ export function ConnectionStatusChip({
         <StatusChip
           icon={
             <Box component="span" aria-hidden sx={{ fontSize: 13, ml: '7px !important', color: 'inherit !important' }}>
-              {connectionSymbols[status.state]}
+              {count === 0 ? '–' : connectionSymbols[status.state]}
             </Box>
           }
-          label={count == null ? label : `${count} ${label}`}
-          sx={{ maxWidth: '100%', height: 'auto', minHeight: 24, '& .MuiChip-label': { whiteSpace: 'normal', py: 0.25 } }}
-          color={device && status.state === 'INCOMPLETE' ? connectionColors.PATCHED : connectionColors[status.state]}
+          label={count == null ? label : device ? `${count} ${label}` : connectionCountLabel(status.state, count)}
+          sx={{
+            maxWidth: '100%',
+            height: 'auto',
+            minHeight: 24,
+            '& .MuiChip-label': { whiteSpace: 'normal', py: 0.25 },
+          }}
+          color={
+            count === 0
+              ? connectionColors.FREE
+              : device && status.state === 'INCOMPLETE'
+                ? connectionColors.PATCHED
+                : connectionColors[status.state]
+          }
         />
       </Box>
     </Tooltip>
@@ -48,7 +60,7 @@ export function ConnectionCounts({ counts, compact = false }: { counts?: Connect
         .map((state) => (
           <StatusChip
             key={state}
-            label={`${connectionSymbols[state]} ${counts[state]} ${compact ? { CONNECTED: 'verbunden', PATCHED: 'ohne Gerät', INCOMPLETE: 'unvollständig', ERROR: 'gestört', FREE: 'frei', UPLINK: 'Uplinks', NOT_REQUIRED: 'nicht vorgesehen', EXTERNAL: 'extern' }[state] : connectionLabels[state]}`}
+            label={`${connectionSymbols[state]} ${compact ? `${counts[state]} ${{ CONNECTED: 'zugeordnet', PATCHED: 'ohne Gerät', INCOMPLETE: 'unvollständig', ERROR: 'gestört', FREE: 'frei', UPLINK: 'Uplinks', NOT_REQUIRED: 'nicht vorgesehen', EXTERNAL: 'extern' }[state]}` : connectionCountLabel(state, counts[state]!)}`}
             color={connectionColors[state]}
           />
         ))}

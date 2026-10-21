@@ -9,7 +9,7 @@ import { queryScope } from '../api/queryScope';
  */
 const APP_PREFIX = 'nv_';
 const PERSISTENT_KEYS = new Set(['nv_tenant', 'nv_mode']);
-const PERSISTENT_PREFIXES = ['nv_recent_', 'nv_walkthrough_', 'nv_offline_', 'nv_notifications_', 'nv_plan_zoom_'];
+const PERSISTENT_PREFIXES = ['nv_recent_', 'nv_walkthrough_', 'nv_offline_', 'nv_notifications_', 'nv_plan_zoom_', 'nv_navigation_'];
 const memory = new Map<string, string | null>();
 const readRaw = (key: string) => {
   if (memory.has(key)) return memory.get(key) ?? null;

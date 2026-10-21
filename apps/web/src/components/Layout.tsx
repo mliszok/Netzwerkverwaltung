@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation, Link as RouterLink } from 'react-router-dom';
 import {
   AppBar,
@@ -6,6 +6,7 @@ import {
   Avatar,
   Box,
   CircularProgress,
+  Collapse,
   Drawer,
   FormControl,
   GlobalStyles,
@@ -15,7 +16,6 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  ListSubheader,
   MenuItem,
   Select,
   TextField,
@@ -36,7 +36,7 @@ import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
 import DevicesIcon from '@mui/icons-material/Devices';
 import HistoryIcon from '@mui/icons-material/History';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
-import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import SearchIcon from '@mui/icons-material/Search';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
@@ -48,6 +48,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import { useUi } from '../store/ui';
+import { usePersistentState } from '../lib/usePersistentState';
 import { useAuth } from '../store/auth';
 import { useTenant, useCurrentTenant } from '../store/tenant';
 import { api } from '../api/client';
@@ -74,17 +75,18 @@ interface NavItem {
   feature?: 'patchPlanning' | 'approval';
 }
 
-// Gruppen halten die lange Navigation auch bei täglicher Nutzung schnell erfassbar:
-// physische Verkabelung, logisches Netzwerk, Betrieb. Die Suche steckt in der Kopfzeile.
+// Direkte Einstiege und flache, aufklappbare Arbeitsbereiche.
 const navGroups: { label: string | null; items: NavItem[] }[] = [
   {
     label: null,
-    items: [{ label: 'Dashboard', path: '/', icon: <DashboardIcon /> }],
+    items: [
+      { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
+      { label: 'Standorte & Räume', path: '/sites', icon: <PlaceIcon />, alsoMatches: ['/rooms', '/buildings'] },
+    ],
   },
   {
-    label: 'Standorte & Verkabelung',
+    label: 'Verkabelung',
     items: [
-      { label: 'Standorte', path: '/sites', icon: <PlaceIcon />, alsoMatches: ['/rooms', '/buildings'] },
       { label: 'Racks', path: '/racks', icon: <DnsIcon /> },
       { label: 'Patchfelder', path: '/patchpanels', icon: <SettingsInputComponentIcon /> },
       { label: 'Datendosen', path: '/outlets', icon: <SettingsInputHdmiIcon /> },
@@ -92,27 +94,32 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
     ],
   },
   {
-    label: 'Netzwerk',
+    label: 'Geräte',
     items: [
       { label: 'Netzwerkgeräte', path: '/switches', icon: <RouterIcon /> },
       { label: 'Endgeräte', path: '/devices', icon: <DevicesIcon /> },
+      { label: 'Infrastruktur & Inventar', path: '/equipment', icon: <SettingsEthernetIcon /> },
+    ],
+  },
+  {
+    label: 'Netzwerk',
+    items: [
       { label: 'Topologie', path: '/topology', icon: <HubIcon /> },
       { label: 'VLANs', path: '/vlans', icon: <LanIcon /> },
       { label: 'IP-Adressen', path: '/ipam', icon: <SettingsEthernetIcon /> },
-      { label: 'Infrastruktur & Inventar', path: '/equipment', icon: <SettingsEthernetIcon /> },
     ],
   },
   {
     label: 'Betrieb',
     items: [
-      { label: 'Konsistenzprüfung', path: '/consistency', icon: <FactCheckIcon /> },
-      { label: 'Dokumentation prüfen', path: '/documentation', icon: <AssignmentTurnedInIcon /> },
+      { label: 'Prüfungen', path: '/consistency', icon: <FactCheckIcon />, alsoMatches: ['/documentation'] },
       { label: 'Änderungen', path: '/changes', icon: <HistoryIcon /> },
       { label: 'Freigaben', path: '/change-requests', icon: <FactCheckIcon />, feature: 'approval' },
-      { label: 'QR-Scan', path: '/scan', icon: <QrCodeScannerIcon /> },
     ],
   },
+  { label: null, items: [{ label: 'QR-Scan', path: '/scan', icon: <QrCodeScannerIcon /> }] },
 ];
+const DEFAULT_NAV_GROUPS: Record<string, boolean> = { Verkabelung: true, Geräte: true, Netzwerk: false, Betrieb: false };
 
 const startsWithPath = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
@@ -134,10 +141,22 @@ const NavList = memo(function NavList({
   approval: boolean;
   onNavigate: () => void;
 }) {
+  const id = useId();
+  const [storedGroups, setGroups] = usePersistentState('nv_navigation_groups', DEFAULT_NAV_GROUPS);
+  const groups = storedGroups && typeof storedGroups === 'object' ? storedGroups : DEFAULT_NAV_GROUPS;
+  const previousPath = useRef<string | undefined>(undefined);
   const isSelected = (item: NavItem) =>
     item.path === '/'
       ? pathname === '/'
       : startsWithPath(pathname, item.path) || (item.alsoMatches ?? []).some((p) => startsWithPath(pathname, p));
+  const activeGroup = navGroups.find(group => group.label && group.items.some(isSelected))?.label;
+  // Nur ein tatsächlicher Seitenwechsel öffnet die aktive Gruppe erneut.
+  // Manuelles Einklappen bleibt auf der aktuellen Seite möglich.
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    if (activeGroup && groups[activeGroup] === false) setGroups({ ...groups, [activeGroup]: true });
+  }, [pathname, activeGroup, groups, setGroups]);
   return (
     <List component="nav" aria-label="Hauptnavigation" sx={{ py: 0.5 }}>
       {navGroups.map((group, gi) => {
@@ -146,21 +165,14 @@ const NavList = memo(function NavList({
         return (
           <Box key={group.label ?? gi} component="li" sx={{ listStyle: 'none' }}>
             {group.label && (
-              <ListSubheader
-                disableSticky
-                sx={{
-                  bgcolor: 'transparent',
-                  color: 'text.secondary',
-                  fontSize: 11,
-                  fontWeight: 600,
-                  lineHeight: '32px',
-                  textTransform: 'uppercase',
-                  letterSpacing: 0.4,
-                }}
-              >
-                {group.label}
-              </ListSubheader>
+              <ListItemButton component="button" aria-expanded={groups[group.label] !== false}
+                aria-controls={`${id}-group-${gi}`} onClick={() => setGroups({ ...groups, [group.label!]: groups[group.label!] === false })}
+                sx={{ width: '100%', minHeight: 44, color: 'text.secondary', bgcolor: activeGroup === group.label ? 'action.hover' : undefined }}>
+                <ListItemText primary={group.label} slotProps={{ primary: { sx: { fontSize: 12, fontWeight: 700 } } }} />
+                <ExpandMoreIcon fontSize="small" sx={{ transform: groups[group.label] === false ? 'rotate(-90deg)' : undefined }} />
+              </ListItemButton>
             )}
+            <Collapse in={!group.label || groups[group.label] !== false} timeout="auto" unmountOnExit id={`${id}-group-${gi}`}>
             <List disablePadding>
               {items.map((item) => {
                 const selected = isSelected(item);
@@ -172,7 +184,7 @@ const NavList = memo(function NavList({
                     selected={selected}
                     aria-current={selected ? 'page' : undefined}
                     onClick={onNavigate}
-                    sx={{ minHeight: 44 }}
+                    sx={{ minHeight: 44, pl: group.label ? 2.5 : 2 }}
                   >
                     <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
                     <ListItemText primary={item.label} />
@@ -180,6 +192,7 @@ const NavList = memo(function NavList({
                 );
               })}
             </List>
+            </Collapse>
           </Box>
         );
       })}

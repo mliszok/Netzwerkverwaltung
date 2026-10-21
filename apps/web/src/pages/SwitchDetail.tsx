@@ -46,6 +46,7 @@ import { SnmpConfigCard } from '../components/SnmpConfigCard';
 import { SwitchFormDialog } from '../components/SwitchFormDialog';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { PageHeader, type HeaderAction } from '../components/PageHeader';
+import { ActionMenu } from '../components/ActionMenu';
 import { DocumentationCard } from '../components/DocumentationCard';
 import { QueryState } from '../components/QueryState';
 import { EntityLink } from '../components/EntityLink';
@@ -108,9 +109,8 @@ export function SwitchDetail() {
 }
 
 /**
- * Formatwahl für den Portlisten-Export. Als Dialog statt Menü, weil die Aktion
- * im Seitenkopf auf schmalen Bildschirmen aus dem ⋮-Menü kommt – dort gibt es
- * keinen Anker-Knopf mehr, an dem ein zweites Menü hängen könnte.
+ * Formatwahl für den Portlisten-Export als Dialog; kein verschachteltes Menü,
+ * damit die Auswahl auch mit Tastatur und auf dem Tablet erreichbar bleibt.
  */
 function PortListExportDialog({ open, onClose, sw }: { open: boolean; onClose: () => void; sw: SwitchModel }) {
   const [busy, setBusy] = useState(false);
@@ -354,7 +354,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
       disabled: cabinetBusy || portDraft.dirty,
       disabledReason: portDraft.dirty ? 'Erst die Änderungen der Portliste speichern oder verwerfen.' : undefined,
     },
-    { key: 'print', label: 'Drucken', icon: <PrintIcon />, onClick: () => window.print(), variant: 'text' },
+    { key: 'print', label: 'Ansicht drucken', icon: <PrintIcon />, onClick: () => window.print(), dividerBefore: true },
     {
       key: 'export',
       label: 'Portliste exportieren',
@@ -364,12 +364,12 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
     ...(canEdit
       ? [
           {
-            key: 'configuration-import', label: 'Konfiguration importieren', icon: <UploadFileIcon />,
+            key: 'configuration-import', label: 'Aus Datei importieren …', icon: <UploadFileIcon />,
             onClick: () => setConfigImportOpen(true), disabled: portDraft.dirty,
             disabledReason: portDraft.dirty ? 'Erst die Änderungen der Portliste speichern oder verwerfen.' : undefined,
           } satisfies HeaderAction,
           {
-            key: 'ssh-import', label: 'Per SSH importieren', icon: <UploadFileIcon />,
+            key: 'ssh-import', label: 'Per SSH abrufen …', icon: <UploadFileIcon />,
             onClick: () => setSshImportOpen(true), disabled: portDraft.dirty,
             disabledReason: portDraft.dirty ? 'Erst die Änderungen der Portliste speichern oder verwerfen.' : undefined,
           } satisfies HeaderAction,
@@ -382,7 +382,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
             disabledReason: portDraft.dirty
               ? 'Erst die ungespeicherten Änderungen der Portliste speichern oder verwerfen.'
               : portCount === 0
-                ? 'Dieser Netzwerkgeräte hat noch keine Ports.'
+                ? 'Dieses Netzwerkgerät hat noch keine Ports.'
                 : undefined,
             variant: 'text',
           } satisfies HeaderAction,
@@ -396,6 +396,11 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
         ]
       : []),
   ];
+  const portActions = headerActions.filter(action => action.key === 'rename');
+  if (canEdit && view === 'grid' && portCount > 0 && !multiMode) {
+    portActions.push({ key: 'select', label: 'Mehrfachauswahl', icon: <DoneAllIcon />,
+      onClick: () => { setMultiMode(true); setMultiIds(new Set()); } });
+  }
 
   // Die drei Blöcke tragen feste keys: React ordnet sie beim Breitenwechsel nur um,
   // statt sie neu aufzubauen – Klappzustand, Formular und Auswahl bleiben erhalten.
@@ -452,7 +457,8 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
               </ToggleButton>
             </ToggleButtonGroup>
           )}
-          {canEdit && view === 'grid' && portCount > 0 && (
+          {canEdit && <ActionMenu label="Portaktionen" items={portActions} />}
+          {canEdit && view === 'grid' && portCount > 0 && multiMode && (
             <Button
               size="small"
               variant={multiMode ? 'contained' : 'outlined'}
@@ -483,7 +489,7 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
               color: 'text.secondary',
             }}
           >
-            Dieser Netzwerkgeräte hat noch keine Ports. Die Portanzahl lässt sich über „Bearbeiten" setzen.
+            Dieses Netzwerkgerät hat noch keine Ports. Die Portanzahl lässt sich über „Bearbeiten" setzen.
           </Typography>
         ) : view === 'table' ? (
           <PortTable sw={sw} ports={ordered} vlans={vlans} canEdit={canEdit} draft={portDraft} />
@@ -521,7 +527,11 @@ function SwitchDetailView({ sw }: { sw: SwitchModel }) {
         title={sw.displayName || sw.hostname}
         meta={sw.equipmentProfile ? <Chip size="small" label={sw.equipmentProfile.type.name} /> : isRed ? <Chip size="small" color="secondary" label="SD-RED" /> : undefined}
         subtitle={subtitle}
-        actionItems={headerActions}
+        actionItems={headerActions.filter(action => action.key !== 'rename')}
+        actionGroups={[
+          { label: 'Export & Druck', keys: ['cabinet', 'export', 'inventory-export', 'print'] },
+          { label: 'Konfiguration', keys: ['configuration-import', 'ssh-import'] },
+        ]}
       />
 
       {editOpen && sw.kind === 'CUSTOM' && sw.equipmentProfile ? <EquipmentEditBridge id={sw.equipmentProfile.id} onClose={() => setEditOpen(false)} /> : <SwitchFormDialog open={editOpen} value={sw} onClose={() => setEditOpen(false)} />}

@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-21 (Projektversion 1.76.0)
+Stand: 2026-10-21 (Projektversion 1.77.0)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter

@@ -8,7 +8,7 @@ export interface ConnectionStatus {
   reason: string;
 }
 export const connectionStateLabels: Record<ConnectionState, string> = {
-  CONNECTED: 'Bis Endgerät dokumentiert',
+  CONNECTED: 'Vollständig zugeordnet',
   PATCHED: 'Ohne Endgerät',
   INCOMPLETE: 'Strecke unvollständig',
   ERROR: 'Defekt / Konflikt',

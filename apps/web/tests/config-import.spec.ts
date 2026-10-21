@@ -28,7 +28,8 @@ test('configuration preview, explicit mapping and apply work without losing exis
   const dark = page.getByRole('button', { name: 'Zu Dark Mode wechseln', exact: true });
   if (await dark.isVisible()) await dark.click();
   await expect(page.getByRole('button', { name: 'Zu Light Mode wechseln', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Konfiguration importieren', exact: true }).click();
+  await page.getByRole('button', { name: 'Konfiguration', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Aus Datei importieren …', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Konfiguration importieren', exact: true });
   await dialog.getByRole('combobox', { name: 'Konfigurationsformat', exact: true }).click();
   for (const name of [
@@ -79,7 +80,8 @@ test('configuration preview, explicit mapping and apply work without losing exis
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: 'Zu Light Mode wechseln', exact: true }).click();
-  await page.getByRole('button', { name: 'Konfiguration importieren', exact: true }).click();
+  await page.getByRole('button', { name: 'Konfiguration', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Aus Datei importieren …', exact: true }).click();
   await dialog.getByRole('combobox', { name: 'Konfigurationsformat', exact: true }).click();
   await page.getByRole('option', { name: 'Sophos-Firewall (SFOS Entities.xml)', exact: true }).click();
   await dialog.locator('input[type="file"]').setInputFiles({
@@ -105,7 +107,8 @@ test('configuration preview, explicit mapping and apply work without losing exis
   expect((await detail()).ports[1].taggedVlans).toEqual([
     expect.objectContaining({ vlan: expect.objectContaining({ vlanId: 733 }) }),
   ]);
-  await page.getByRole('button', { name: 'Konfiguration importieren', exact: true }).click();
+  await page.getByRole('button', { name: 'Konfiguration', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Aus Datei importieren …', exact: true }).click();
   await dialog
     .getByRole('textbox', { name: 'Textkonfiguration', exact: true })
     .fill('interface Gi1/0/2\n description Unsaved import');

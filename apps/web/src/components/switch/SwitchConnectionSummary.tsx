@@ -27,7 +27,7 @@ const icons = {
 const labels: Record<ConnectionState, (count: number) => string> = {
   FREE: count => `${count} frei`,
   UPLINK: count => `${count} ${count === 1 ? 'Uplink' : 'Uplinks'}`,
-  CONNECTED: count => `${count} verbunden`,
+  CONNECTED: count => `${count} zugeordnet`,
   PATCHED: count => `${count} ohne Gerät`,
   EXTERNAL: count => `${count} extern`,
   NOT_REQUIRED: count => `${count} ohne Kabelbedarf`,

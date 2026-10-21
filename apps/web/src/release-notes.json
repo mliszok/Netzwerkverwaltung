@@ -2,6 +2,22 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.77.0",
+      "date": "2026-10-21",
+      "title": "Übersichtlichere Navigation und Aktionen an Netzwerkgeräten",
+      "changed": [
+        "Am Netzwerkgerät sind Export und Druck sowie Konfigurationsimporte in flachen Menüs gebündelt. Bearbeiten bleibt direkt erreichbar; Umbenennen und Mehrfachauswahl stehen unter Portaktionen an der Portliste.",
+        "Die Hauptnavigation trennt Verkabelung, Geräte, Netzwerk und Betrieb. Aufgeklappte Bereiche werden je Benutzer und Mandant gespeichert; beim Seitenwechsel öffnet sich der aktive Bereich.",
+        "Technische Konsistenz und Dokumentationsstand sind unter Prüfungen über gemeinsame Reiter erreichbar. Bestehende Adressen, Filter und Berechtigungen bleiben erhalten.",
+        "Inventardaten exportieren ersetzt die unklare Bezeichnung Exportauswahl. Die vorhandenen Exportumfänge und Dateiformate bleiben verfügbar."
+      ],
+      "fixed": [
+        "Die Portanzeige zählt ausdrücklich vollständig zugeordnete Ports. Nullwerte erscheinen neutral grau statt als grüner Erfolg. Belegungszahlen und Farblegende sind getrennt.",
+        "Die aufklappbare Erklärung unterscheidet dokumentierte Zuordnung, gemeinsam genutzte Datendosen, Uplinks und separat beobachtete SNMP-Links. Eine Zuordnung ist keine Erreichbarkeitsprüfung.",
+        "Menüs sind per Tastatur und Touch sowie auf schmalen Bildschirmen erreichbar. Sperren und Hinweise bei ungespeicherten Portänderungen bleiben wirksam."
+      ]
+    },
+    {
       "version": "1.76.0",
       "date": "2026-10-21",
       "title": "Technische Wartung und aktualisierte Testwerkzeuge",

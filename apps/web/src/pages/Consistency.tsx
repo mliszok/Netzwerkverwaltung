@@ -21,6 +21,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { useConsistency, useSites } from '../api/queries';
 import { PageHeader } from '../components/PageHeader';
+import { ChecksNavigation } from '../components/ChecksNavigation';
 import { QueryState } from '../components/QueryState';
 import { EmptyState } from '../components/EmptyState';
 import { labelConsistencyType } from '../lib/labels';
@@ -90,8 +91,9 @@ export function Consistency() {
 
   return (
     <Box>
+      <ChecksNavigation current="consistency" />
       <PageHeader
-        title="Konsistenzprüfung"
+        title="Technische Konsistenz"
         subtitle="Dokumentationslücken und Widersprüche – jeder Hinweis führt zum betroffenen Objekt."
         search={
           <TextField

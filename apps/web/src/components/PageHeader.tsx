@@ -23,6 +23,7 @@ import PrintIcon from '@mui/icons-material/Print';
 import { Breadcrumbs, type Crumb } from './Breadcrumbs';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { ExportDialog, type ExportContext } from './ExportDialog';
+import { ActionMenu } from './ActionMenu';
 
 /**
  * Eine Aktion im Seitenkopf. Auf breiten Bildschirmen wird jede als Knopf
@@ -47,6 +48,7 @@ export interface HeaderAction {
   ariaLabel?: string;
   /** Erklärt einen deaktivierten Knopf (wird als Tooltip gezeigt). */
   disabledReason?: string;
+  dividerBefore?: boolean;
 }
 
 /** Ein gesetzter Filter, als abwählbarer Chip unter der Filterzeile. */
@@ -77,6 +79,8 @@ export interface PageHeaderProps {
   activeFilters?: ActiveFilter[];
   /** Strukturierte Aktionen – bevorzugt; erlauben das ⋮-Menü auf schmalen Bildschirmen. */
   actionItems?: HeaderAction[];
+  /** Optional gebündelte Aktionen; alle übrigen Aktionen behalten ihr Verhalten. */
+  actionGroups?: { label: string; keys: string[] }[];
   exportContext?: ExportContext;
   /**
    * Freie Aktionen (Menüs, Umschalter …) – werden immer gezeigt. Nur für das,
@@ -106,6 +110,7 @@ export function PageHeader({
   filters,
   activeFilters = [],
   actionItems = [],
+  actionGroups = [],
   exportContext,
   actions,
   hideOnPrint = false,
@@ -118,13 +123,15 @@ export function PageHeader({
   const location = useLocation();
   const objectMatch = /^\/(devices|outlets|racks|switches|patchpanels)(?:\/(\d+))?$/.exec(location.pathname);
   const exportOptions = exportContext ?? (objectMatch ? { kind: objectMatch[1], objectId: objectMatch[2] ? Number(objectMatch[2]) : undefined } : undefined);
-  if (exportOptions) actionItems = [...actionItems, { key: 'inventory-export', label: 'Exportauswahl', onClick: () => setExportOpen(true) }];
+  if (exportOptions) actionItems = [...actionItems, { key: 'inventory-export', label: 'Inventardaten exportieren …', onClick: () => setExportOpen(true) }];
   if ((exportOptions || ['/', '/sites', '/equipment', '/patchplans', '/vlans'].includes(location.pathname)) && !actionItems.some(action => action.key === 'print')) {
     actionItems = [...actionItems, { key: 'print', label: 'Ansicht drucken', icon: <PrintIcon />, onClick: () => window.print() }];
   }
 
-  const visible = narrow ? actionItems.filter((a) => a.primary || a.keepVisible) : actionItems;
-  const inMenu = narrow ? actionItems.filter((a) => !a.primary && !a.keepVisible) : [];
+  const groupedKeys = new Set(actionGroups.flatMap(group => group.keys));
+  const standalone = actionItems.filter(action => !groupedKeys.has(action.key));
+  const visible = narrow ? standalone.filter((a) => a.primary || a.keepVisible) : standalone;
+  const inMenu = narrow ? standalone.filter((a) => !a.primary && !a.keepVisible) : [];
   // Hauptaktion immer rechts außen, unabhängig von der Reihenfolge im Array.
   const ordered = [...visible.filter((a) => !a.primary), ...visible.filter((a) => a.primary)];
   const hasFilters = Boolean(filters);
@@ -195,7 +202,7 @@ export function PageHeader({
             </Typography>
           )}
         </Box>
-        {(ordered.length > 0 || inMenu.length > 0 || actions) && (
+        {(ordered.length > 0 || inMenu.length > 0 || actionGroups.length > 0 || actions) && (
           <Box
             sx={{
               display: 'flex',
@@ -211,6 +218,8 @@ export function PageHeader({
             }}
           >
             {actions}
+            {actionGroups.map(group => <ActionMenu key={group.label} label={group.label}
+              items={group.keys.flatMap(key => actionItems.filter(action => action.key === key))} />)}
             {ordered.map(renderButton)}
             {inMenu.length > 0 && (
               <>

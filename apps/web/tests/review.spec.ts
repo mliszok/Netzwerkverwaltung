@@ -211,7 +211,8 @@ test('patched ports are yellow and switch unlinking preserves the outlet wiring'
   await page.goto('/switches/' + sw.id);
   const port = page.getByRole('button', { name: /^Port Gi1\/0\/1:/ });
   await expect(port).toHaveCSS('background-color', 'rgb(232, 117, 0)');
-  await expect(page.getByRole('list', { name: 'Legende' })).toContainText('Strecke unvollständig');
+  await page.getByText('Farblegende & Erklärung', { exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Farblegende', exact: true })).toContainText('Strecke unvollständig');
   await page.getByRole('button', { name: 'Tabelle', exact: true }).click();
   await expect(page.getByRole('img', { name: 'Strecke unvollständig', exact: true })).toHaveCSS('background-color', 'rgb(232, 117, 0)');
   await page.getByRole('button', { name: 'Raster', exact: true }).click();
@@ -813,10 +814,10 @@ test('all major menus render at the requested screen widths; export remains acce
   for (const width of [320, 375, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 }); await expect(page.getByRole('heading', { name: 'QA Rack', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-    if (width < 900) { await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click(); await expect(page.getByRole('menuitem', { name: 'Exportauswahl', exact: true })).toBeVisible(); await page.keyboard.press('Escape'); }
+    if (width < 900) { await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click(); await expect(page.getByRole('menuitem', { name: 'Inventardaten exportieren …', exact: true })).toBeVisible(); await page.keyboard.press('Escape'); }
     if (width === 375 || width === 1440) await page.screenshot({ path: testInfo.outputPath('rack-' + width + '.png'), fullPage: true });
   }
-  await page.getByRole('button', { name: 'Exportauswahl', exact: true }).click(); const exportDialog = page.getByRole('dialog', { name: 'Exportauswahl', exact: true }); await exportDialog.getByRole('combobox', { name: 'Dateiformat', exact: true }).click(); await page.getByRole('option', { name: 'CSV', exact: true }).click(); const downloaded = page.waitForEvent('download'); await exportDialog.getByRole('button', { name: 'Export herunterladen', exact: true }).click(); expect((await downloaded).suggestedFilename()).toContain('.csv');
+  await page.getByRole('button', { name: 'Inventardaten exportieren …', exact: true }).click(); const exportDialog = page.getByRole('dialog', { name: 'Inventardaten exportieren', exact: true }); await exportDialog.getByRole('combobox', { name: 'Dateiformat', exact: true }).click(); await page.getByRole('option', { name: 'CSV', exact: true }).click(); const downloaded = page.waitForEvent('download'); await exportDialog.getByRole('button', { name: 'Export herunterladen', exact: true }).click(); expect((await downloaded).suggestedFilename()).toContain('.csv');
   const routes = ['/sites', '/racks', '/switches', '/switches/' + seed.switchId, '/patchpanels', '/patchpanels/' + seed.panelId, '/patchplans', '/outlets', '/outlets/' + seed.outletId, '/devices', '/vlans', '/ipam', '/topology?view=graph', '/documentation', '/consistency', '/changes', '/search', '/scan', '/release-notes', '/settings', ...['users', 'tenants', 'snmp', 'integrations', 'backup', 'audit', 'operations', 'updates'].map(tab => '/settings?tab=' + tab)];
   for (const path of routes) {
     await page.goto(path); await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
