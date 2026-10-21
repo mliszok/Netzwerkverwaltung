@@ -1,5 +1,5 @@
 {
   "// Zweck": "Produktions-Build (nest build). Unit-Tests (*.spec.ts) werden nicht mit ausgeliefert.",
   "extends": "./tsconfig.json",
-  "exclude": ["node_modules", "dist", "test", "jest.config.ts", "src/**/*.spec.ts"]
+  "exclude": ["node_modules", "dist", "test", "src/**/*.spec.ts"]
 }

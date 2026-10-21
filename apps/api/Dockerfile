@@ -33,7 +33,7 @@ RUN npx prisma generate --schema apps/api/prisma/schema.prisma \
 # ---------------------------------------------------------------------------
 # Statt das komplette Build-node_modules zu kopieren und zu prunen, werden die
 # produktiven Abhaengigkeiten hier frisch aus dem Lockfile installiert
-# (`npm ci --omit=dev`): Nest-CLI, TypeScript-Toolchain, Jest, ESLint, Vite usw.
+# (`npm ci --omit=dev`): Nest-CLI, TypeScript-Toolchain, Vitest, ESLint, Vite usw.
 # fehlen damit im Image. Die Prisma-CLI ist eine regulaere Abhaengigkeit der API
 # (Entrypoint: `prisma migrate deploy`) und braucht keine Sonderbehandlung mehr.
 # `-w apps/api --include-workspace-root` beschraenkt die Installation auf den

@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
   RackDb,
@@ -18,9 +19,9 @@ const item = (type: RackPlacement['type'], id: number, position: number, units: 
 });
 
 /** Minimaler Prisma-Ersatz: nur rack.findUnique wird von rack-layout benutzt. */
-function mockDb(rack: unknown): RackDb & { rack: { findUnique: jest.Mock } } {
-  return { rack: { findUnique: jest.fn().mockResolvedValue(rack) } } as unknown as RackDb & {
-    rack: { findUnique: jest.Mock };
+function mockDb(rack: unknown): RackDb & { rack: { findUnique: import("vitest").Mock } } {
+  return { rack: { findUnique: vi.fn().mockResolvedValue(rack) } } as unknown as RackDb & {
+    rack: { findUnique: import("vitest").Mock };
   };
 }
 

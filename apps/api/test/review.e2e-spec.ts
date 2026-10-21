@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -71,7 +72,7 @@ describe('Project review regressions', () => {
     const device = await db.device.create({ data: { tenantId: tenant, roomId: room, name: 'Monitor target', ipAddress: '192.0.2.91' } });
     const source = (await api('post', '/integrations/monitoring', { name: 'Zabbix review', provider: 'ZABBIX', baseUrl: 'https://monitor.example.test/', allowHttp: false, token: 'PRIVATE_MONITORING_TOKEN', ownedFields: ['name'] }).expect(201)).body;
     expect(JSON.stringify(source)).not.toContain('PRIVATE_MONITORING_TOKEN');
-    const mock = jest.spyOn(monitoring, 'readMonitoring').mockResolvedValue([{ externalId: '91', name: 'Monitor imported', ipAddress: '192.0.2.91', observation: 'Überwachung aktiviert' }]);
+    const mock = vi.spyOn(monitoring, 'readMonitoring').mockResolvedValue([{ externalId: '91', name: 'Monitor imported', ipAddress: '192.0.2.91', observation: 'Überwachung aktiviert' }]);
     try {
       await api('post', `/integrations/${source.id}/fetch`, {}, technician).expect(403);
       const capture = (await api('post', `/integrations/${source.id}/fetch`, {}).expect(201)).body;
@@ -146,7 +147,7 @@ describe('Project review regressions', () => {
     const sw = (await api('post', '/switches', { hostname: 'SSH test ' + suffix, managementIp: '192.0.2.71', portCount: 2 }).expect(201)).body;
     const path = `/import/switches/${sw.id}/ssh`;
     const source = 'username admin password DEVICE_CONFIG_SECRET\ninterface Gi1/0/1\n description SSH imported\n switchport mode access\n switchport access vlan 821';
-    const mock = jest.spyOn(ssh, 'readSshConfiguration').mockResolvedValue(source);
+    const mock = vi.spyOn(ssh, 'readSshConfiguration').mockResolvedValue(source);
     try {
       const profile = (await api('post', path + '/profile', { format: 'CISCO_IOS', command: 'SHOW_RUNNING_CONFIG', port: 22, username: 'read-only', fingerprint: 'SHA256:' + 'a'.repeat(43), password: 'PRIVATE_SSH_PASSWORD' }).expect(201)).body;
       expect(JSON.stringify(profile)).not.toContain('PRIVATE_SSH_PASSWORD');
@@ -255,7 +256,7 @@ describe('Project review regressions', () => {
     const a = (await api('post', '/switches', { hostname: 'CDP A ' + suffix, managementIp: '192.0.2.60', portCount: 2 }).expect(201)).body;
     const b = (await api('post', '/switches', { hostname: 'CDP B ' + suffix, managementIp: '192.0.2.61', portCount: 2 }).expect(201)).body;
     await api('put', '/topology/snmp-default', { version: 'v2c', community: 'test-only' }).expect(200);
-    const mock = jest.spyOn(discovery, 'discoverNeighbors').mockImplementation(async target => ({
+    const mock = vi.spyOn(discovery, 'discoverNeighbors').mockImplementation(async target => ({
       complete: true, errors: [], neighbors: target.host === '192.0.2.60' ? [{
         localPortNum: 101, localPortName: 'GigabitEthernet1/0/1', remotePortId: 'GigabitEthernet1/0/2',
         remoteSysName: b.hostname, remoteMgmtIp: '192.0.2.61', source: 'CDP',

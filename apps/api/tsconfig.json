@@ -1,5 +1,5 @@
 {
-  "// types": "Global sichtbare Typpakete werden ausdruecklich benannt. Ohne die Angabe verliess sich der Build auf die automatische Einbindung aller @types-Pakete; die griff nach der Umstellung auf NestJS 12 nicht mehr, und saemtliche *.spec.ts kannten describe/it/expect nicht. Paketeigene Typen (express, pg, pdfkit, ...) kommen weiterhin ueber die Importe.",
+  "// types": "Node und Vitest-Testglobals ausdruecklich einbinden. Die separate Typpruefung umfasst Unit- und API-Tests, weil SWC selbst keine Typpruefung ausfuehrt. Paketeigene Typen kommen weiterhin ueber Importe.",
   "compilerOptions": {
     "module": "commonjs",
     "target": "ES2021",
@@ -18,8 +18,8 @@
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": false,
     "resolveJsonModule": true,
-    "types": ["node", "jest"]
+    "types": ["node", "vitest/globals"]
   },
-  "include": ["src/**/*", "prisma/**/*"],
+  "include": ["src/**/*", "prisma/**/*", "test/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

@@ -55,8 +55,8 @@ export class DocumentationService {
   ) {}
   async snapshot(kind: string, id: number, db: Prisma.TransactionClient | PrismaService = this.prisma) {
     const tenantId = this.tenant.requireTenantId();
-    let name = '';
-    let location = '';
+    let name: string;
+    let location: string;
     let overview: string[] = [];
     let reports: CabinetReport[] = [];
     let data: unknown;

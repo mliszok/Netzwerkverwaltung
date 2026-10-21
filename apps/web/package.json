@@ -1,6 +1,6 @@
 {
   "name": "@netzwerkverwaltung/web",
-  "version": "1.75.1",
+  "version": "1.76.0",
   "private": true,
   "type": "module",
   "description": "React-Frontend fuer das Netzwerkverwaltungssystem",
@@ -17,7 +17,7 @@
     "@fontsource/inter": "^5.3.0",
     "@mui/icons-material": "^9.5.0",
     "@mui/material": "^9.5.0",
-    "@tanstack/react-query": "^5.104.3",
+    "@tanstack/react-query": "^5.104.5",
     "@xyflow/react": "^12.12.0",
     "axios": "^1.20.0",
     "jsqr": "^1.4.0",
@@ -32,6 +32,7 @@
     "@playwright/test": "^1.64.1",
     "@vitejs/plugin-react": "^6.1.2",
     "typescript": "~6.0.3",
-    "vite": "^8.3.4"
+    "vite": "^8.3.4",
+    "yaml": "^2.9.1"
   }
 }

@@ -74,7 +74,7 @@ function sanitizeValue(value: unknown): unknown {
 export function sanitizeAuditPayload(body: unknown): unknown {
   if (!body || typeof body !== 'object') return undefined;
   const cleaned = sanitizeValue(body);
-  let size = 0;
+  let size: number;
   try {
     size = JSON.stringify(cleaned)?.length ?? 0;
   } catch {
@@ -143,7 +143,7 @@ export class AuditInterceptor implements NestInterceptor {
         // Mit idFrom ist ausschliesslich dessen Ergebnis massgeblich: undefined/leer
         // -> kein Eintrag, einzelne ID -> ein Eintrag, Array -> ein Eintrag je ID.
         // Ohne idFrom: result.id, sonst Routen-Parameter :id, sonst kein Eintrag.
-        let objectIds: Array<string | number> = [];
+        let objectIds: Array<string | number>;
         if (meta?.options.idFrom) {
           try {
             objectIds = toIdList(meta.options.idFrom(ctx));

@@ -225,22 +225,28 @@ Suche** nutzen (`D-214-02`, `10.10.120.42`, `VLAN 120`).
 
 ## 8. Tests, Lint und Typprüfung
 
-**Unit-Tests** (Jest, ohne Datenbank) prüfen die reinen Helfer des Backends:
+**Unit-Tests** (Vitest/SWC, ohne Datenbank) prüfen die reinen Helfer des Backends:
 
 ```bash
 npm test                                 # = npm run test:unit --workspace apps/api
+npm run test:unit --workspace apps/api -- --coverage # optionaler V8-Bericht
 ```
 
-**Lint/Format** (ESLint 9 Flat Config + Prettier) und **Typprüfung**:
+Die regulären Unit- und API-Testbefehle führen zuerst `npm run typecheck`
+im API-Workspace aus. Diese Typprüfung umfasst auch sämtliche Testdateien;
+SWC allein prüft keine Typen. Nest-/DTO-Decorator-Metadaten bleiben aktiviert.
+
+**Lint/Format** (ESLint 10 Flat Config + Prettier) und **Typprüfung**:
 
 ```bash
 npm run lint:api       # Backend (in der CI)
-npm run lint:web       # Frontend (bekannte Altlasten, noch nicht in der CI)
-npm run format:check   # Prettier-Prüfung apps/api (npm run format wendet an)
-npx tsc --noEmit -p apps/api/tsconfig.json   # Backend kompiliert mit strict: true
+npm run lint:web       # Frontend (in der CI)
+npm run test:lint-rules # Regressionstests der Barrierefreiheitsregeln
+npm run format:check   # Prettier-Prüfung API und Web (npm run format wendet an)
+npm run typecheck --workspace apps/api  # API, Prisma und sämtliche API-Tests
 ```
 
-**End-to-end-Tests** (Jest + Supertest) laufen gegen eine **eigene Testdatenbank**
+**End-to-end-Tests** (Vitest/SWC + Supertest) laufen gegen eine **eigene Testdatenbank**
 (`.env.test`); die Entwicklungsdaten bleiben unberührt.
 
 ```bash

@@ -191,30 +191,42 @@ Verbindungskette bis zum „Telefon Empfang" verfolgen. Alternativ oben die
 
 Die reinen Helfer des Backends (IPv4/CIDR, CSV-Parser, Secret-Verschlüsselung,
 Port-Namensschema, Rack-Belegung, Netzwerk-Validatoren, Audit-Payload-Kürzung,
-ENV-Startprüfung) sind mit Jest getestet (`apps/api/src/**/*.spec.ts`). Sie
+ENV-Startprüfung) sind mit Vitest/SWC getestet (`apps/api/src/**/*.spec.ts`). Sie
 brauchen weder Datenbank noch laufende API:
 
 ```bash
 npm test                                 # = Unit-Tests der API
 npm run test:unit --workspace apps/api   # dasselbe direkt im Workspace
+npm run test:unit --workspace apps/api -- --coverage # optionaler V8-Bericht
 ```
+
+Beide regulären API-Testbefehle prüfen zuerst mit TypeScript alle API-,
+Prisma- und Testquellen. SWC erhält die Nest-/DTO-Decorator-Metadaten,
+übernimmt selbst aber keine Typprüfung. Die Konfiguration liegt in
+`apps/api/vitest.config.mjs`; API-Tests haben eine eigene Dateiauswahl in
+`apps/api/vitest.e2e.config.mjs` und laufen nacheinander.
 
 ### Lint und Formatierung
 
-ESLint 9 (Flat Config in `eslint.config.mjs`, getrennte Blöcke für API und
+ESLint 10 (Flat Config in `eslint.config.mjs`, getrennte Blöcke für API und
 Web) und Prettier (`.prettierrc`). Das Backend kompiliert mit `strict: true`.
 
 ```bash
 npm run lint           # API + Web
 npm run lint:api       # nur Backend (läuft in der CI)
-npm run lint:web       # nur Frontend (bekannte Altlasten, noch nicht in der CI)
-npm run format         # Prettier auf apps/api anwenden
-npm run format:check   # Prettier-Prüfung für apps/api
+npm run lint:web       # nur Frontend (läuft in der CI)
+npm run test:lint-rules # A11y-Regeln einschließlich dynamischem Autofokus
+npm run format         # Prettier auf API und Web anwenden
+npm run format:check   # Prettier-Prüfung für API und Web
 ```
+
+Der ESLint-10-kompatible A11y-Fork bleibt unter dem Regelpräfix `jsx-a11y`
+eingebunden. Eine ergänzende Regel erhält die konservative Autofokus-Prüfung
+auch für dynamische MUI-Ausdrücke; bewusste Ausnahmen bleiben begründet.
 
 ### End-to-end-Tests (mit Testdatenbank)
 
-End-to-end-Tests (Jest + Supertest) sichern die kritischen Mechanismen ab:
+End-to-end-Tests (Vitest/SWC + Supertest) sichern die kritischen Mechanismen ab:
 Auth/RBAC, Mandanten-Isolation und die automatische Port-Status-Ableitung.
 Sie laufen gegen eine **eigene Testdatenbank** (`.env.test`), die Dev-Daten
 bleiben unberührt.
@@ -329,7 +341,7 @@ TECHNICIAN/ADMIN, Löschen nur für ADMIN.
 - ✅ Einstellungen: eigenes Konto, Benutzer- (mit Letzter-Administrator-Schutz) und Mandantenverwaltung,
   SNMP-Standard, Sicherung mit Strukturprüfung, Audit-Aufbewahrung, Betrieb, Updates
 - ✅ Dokumenten-Export (Portliste & Verbindungsliste als CSV/Excel/PDF) und Druckansichten
-- ✅ e2e-Testsuite (Jest) + CI (GitHub Actions)
+- ✅ e2e-Testsuite (Vitest/SWC) + CI (GitHub Actions)
 - ✅ Grafische Rack-Editoransicht (Drag & Drop oder Tastatur, Höheneinheiten, freie HE beim Anlegen, Rack-Foto)
 - ✅ Rack-Geräte (Firewall/USV/…) mit farbigen Kategorien
 - ✅ QR-Code-Etiketten (Netzwerkknoten/Datendosen/Geräte/Racks) mit Deep-Link, Druckansicht und QR-Scan
@@ -462,7 +474,7 @@ Erstinstallation ist weiterhin `bootstrap-admin` der vorgesehene Weg.
   `npm run db:migrate` ausführen.
 - **Prisma Studio** (DB im Browser ansehen): `npm run db:studio`.
 - **Vor dem Commit:** `npm run lint:api`, `npm test` und
-  `npx tsc --noEmit -p apps/api/tsconfig.json` müssen grün sein (die CI prüft
+  `npm run typecheck --workspace apps/api` müssen grün sein (die CI prüft
   dasselbe). Neue reine Helfer bitte mit einer `*.spec.ts` daneben absichern.
 - Das Backend ist auf `strict: true` umgestellt; DTO-Pflichtfelder werden mit
   `!` (definite assignment) deklariert, da class-validator sie zur Laufzeit füllt.

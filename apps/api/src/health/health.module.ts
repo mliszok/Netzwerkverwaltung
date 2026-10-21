@@ -19,7 +19,7 @@ export class HealthService {
   constructor(private prisma: PrismaService) {}
 
   async check(): Promise<HealthResult> {
-    let db: 'up' | 'down' = 'down';
+    let db: 'up' | 'down';
     try {
       // Leichte Verbindungspruefung gegen die Datenbank.
       await this.prisma.$queryRaw`SELECT 1`;

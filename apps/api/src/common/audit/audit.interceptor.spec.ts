@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { lastValueFrom, of } from 'rxjs';
@@ -103,7 +104,7 @@ describe('AuditInterceptor – @AuditObject und SKIP_CONTROLLERS', () => {
     req: Record<string, unknown>,
     result: unknown = { id: 7 },
   ) => {
-    const log = jest.fn().mockResolvedValue(undefined);
+    const log = vi.fn().mockResolvedValue(undefined);
     const interceptor = new AuditInterceptor({ log } as unknown as AuditService, new Reflector());
     const context = {
       getType: () => 'http',

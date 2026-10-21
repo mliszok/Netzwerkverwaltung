@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { createHash } from 'crypto';
 import type { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
@@ -7,8 +8,8 @@ import { AuthService } from './auth.service';
 import { AccountSecurityService } from './account-security.service';
 import { encryptSecret } from '../common/crypto/secret-crypto';
 
-const grant = jest.fn();
-jest.mock('openid-client', () => ({ authorizationCodeGrant: grant }));
+const { grant } = vi.hoisted(() => ({ grant: vi.fn() }));
+vi.mock('openid-client', () => ({ authorizationCodeGrant: grant }));
 const originalSecret = process.env.NV_SECRET_KEY;
 
 describe('SSO-Identitätsbestätigung', () => {
@@ -29,10 +30,10 @@ describe('SSO-Identitätsbestätigung', () => {
     verifierEnc: string;
     nonce: string;
   };
-  const prisma = { ssoLoginState: { findUnique: jest.fn(), deleteMany: jest.fn() }, user: { findFirst: jest.fn() } };
-  const security = { confirm: jest.fn() },
-    auth = { issueTokens: jest.fn() };
-  const response = { clearCookie: jest.fn(), redirect: jest.fn() };
+  const prisma = { ssoLoginState: { findUnique: vi.fn(), deleteMany: vi.fn() }, user: { findFirst: vi.fn() } };
+  const security = { confirm: vi.fn() },
+    auth = { issueTokens: vi.fn() };
+  const response = { clearCookie: vi.fn(), redirect: vi.fn() };
   const req = {
     headers: { cookie: 'nv_sso=browser-cookie' },
     originalUrl: '/api/auth/sso/callback?state=state',

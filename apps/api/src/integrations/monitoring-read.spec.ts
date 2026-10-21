@@ -1,5 +1,11 @@
+import { vi } from 'vitest';
 import { monitoringUrl, normalizeMonitoring, readMonitoring } from './monitoring-read';
 import http from 'node:http';
+vi.mock('node:http', async () => {
+  const actual = await vi.importActual<typeof import('node:http')>('node:http');
+  const request = vi.fn(() => { throw new Error('Unexpected real HTTP request in test'); });
+  return { ...actual, request, default: { ...actual, request } };
+});
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';
 describe('Monitoring adapters', () => {
@@ -22,7 +28,7 @@ describe('Monitoring adapters', () => {
   });
   it('pins the validated target and rejects redirects without following them or exposing API tokens', async () => {
     let statusCode = 200;
-    const spy = jest.spyOn(http, 'request').mockImplementation(((url: URL, options: http.RequestOptions, callback: (response: http.IncomingMessage) => void) => {
+    const spy = vi.mocked(http.request).mockImplementation(((url: URL, options: http.RequestOptions, callback: (response: http.IncomingMessage) => void) => {
       expect(url.hostname).toBe('192.0.2.4'); expect(options.family).toBe(4);
       const lookup = options.lookup as (host: string, options: object, cb: (error: Error | null, ip: string, family: number) => void) => void;
       lookup('ignored.example', {}, (error, ip, family) => { expect(error).toBeNull(); expect(ip).toBe('192.0.2.4'); expect(family).toBe(4); });

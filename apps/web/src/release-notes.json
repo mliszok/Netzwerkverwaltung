@@ -2,6 +2,22 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.76.0",
+      "date": "2026-10-21",
+      "title": "Technische Wartung und aktualisierte Testwerkzeuge",
+      "changed": [
+        "Prisma auf 7.10.1, NestJS auf 12.2.0 sowie zugehörige Werkzeuge und React Query auf kompatible aktuelle Versionen angehoben.",
+        "ESLint 10 mit erhaltenen Barrierefreiheitsprüfungen eingeführt. Dynamischer Autofokus bleibt ausdrücklich abgesichert.",
+        "Unit- und API-Tests auf Vitest/SWC umgestellt. Separate Typprüfungen, Nest-Metadaten, Mocks und die bisherigen Testzeitgrenzen bleiben erhalten."
+      ],
+      "security": [
+        "follow-redirects auf 1.16.1 aktualisiert, um Fehler beim Entfernen sensibler Header nach Weiterleitungen zu beheben.",
+        "Die bisherige Jest-/ts-jest-Abhängigkeitskette mit 20 moderaten Entwicklungsbefunden ist entfernt. Produktiver und vollständiger Paket-Audit sind ohne Befund.",
+        "Prisma enthält die korrigierten Unterabhängigkeiten selbst; die bisherigen temporären Sicherheits-Overrides sind entfernt.",
+        "CI und Release-Prüfung kontrollieren zusätzlich den vollständigen Paket-Audit einschließlich Entwicklungs- und Testwerkzeugen."
+      ]
+    },
+    {
       "version": "1.75.1",
       "date": "2026-10-20",
       "title": "Lesbarere Netzwerkgeräteübersicht",

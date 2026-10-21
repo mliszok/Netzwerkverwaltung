@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { UnauthorizedException } from '@nestjs/common';
@@ -7,7 +8,7 @@ import { AUDIT_OBJECT_KEY, type AuditObjectMeta } from '../common/decorators/aud
 import { SystemUpdateController, UpdaterClient } from './system-update.module';
 
 describe('System update audit versions', () => {
-  let fetchMock: jest.SpiedFunction<typeof fetch>;
+  let fetchMock: import("vitest").MockInstance<typeof fetch>;
   const passwordHash = bcrypt.hashSync('Test password', 4);
   const makeClient = () =>
     new UpdaterClient(
@@ -17,10 +18,10 @@ describe('System update audit versions', () => {
         UPDATER_URL: 'http://updater.test',
         UPDATER_SHARED_SECRET: 'test-only',
       }),
-      { user: { findUnique: jest.fn().mockResolvedValue({ passwordHash }) } } as unknown as PrismaService,
+      { user: { findUnique: vi.fn().mockResolvedValue({ passwordHash }) } } as unknown as PrismaService,
     );
   beforeEach(() => {
-    fetchMock = jest.spyOn(globalThis, 'fetch');
+    fetchMock = vi.spyOn(globalThis, 'fetch');
   });
   afterEach(() => {
     fetchMock.mockRestore();

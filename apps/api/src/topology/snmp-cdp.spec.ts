@@ -1,11 +1,12 @@
+import { vi } from 'vitest';
 import type { Session, Varbind } from 'net-snmp';
 import * as client from './snmp-client';
 import { fetchCdpNeighbors, parseCdpNeighbors } from './snmp-cdp';
 import { fetchIfStatus, fetchLldpNeighbors } from './snmp-lldp';
 
-jest.mock('./snmp-client', () => ({
-  ...jest.requireActual<typeof import('./snmp-client')>('./snmp-client'),
-  createSession: jest.fn(), walk: jest.fn(),
+vi.mock('./snmp-client', async () => ({
+  ...(await vi.importActual<typeof import('./snmp-client')>('./snmp-client')),
+  createSession: vi.fn(), walk: vi.fn(),
 }));
 const CACHE = '1.3.6.1.4.1.9.9.23.1.2.1.1';
 const vb = (oid: string, value: Varbind['value']): Varbind => ({ oid, value, type: 4 });
@@ -13,11 +14,11 @@ const column = (n: number, value: Varbind['value'], row = '101.1') => vb(`${CACH
 const target: client.SnmpTarget = { host: '192.0.2.1', port: 161, version: 'v2c' };
 
 describe('CDP SNMP reader', () => {
-  const close = jest.fn();
+  const close = vi.fn();
   beforeEach(() => {
     close.mockReset();
-    jest.mocked(client.createSession).mockReturnValue({ close } as unknown as Session);
-    jest.mocked(client.walk).mockReset();
+    vi.mocked(client.createSession).mockReturnValue({ close } as unknown as Session);
+    vi.mocked(client.walk).mockReset();
   });
   it('joins by ifIndex and device index, prefers ifName/sysName and primary IPv4', () => {
     const rows = parseCdpNeighbors([
@@ -43,18 +44,18 @@ describe('CDP SNMP reader', () => {
     expect(parseCdpNeighbors([column(7, 'Gi1/0/2'), column(6, 'x', '101.2.extra'), column(6, 'x', '-1.1'), column(6, 'x', '0.1'), vb('1.2.3.6.101.1', 'x')], [], [])).toEqual([]);
   });
   it('skips interface walks for an unsupported CDP MIB and closes the session', async () => {
-    jest.mocked(client.walk).mockResolvedValue([]);
+    vi.mocked(client.walk).mockResolvedValue([]);
     expect(await fetchCdpNeighbors(target)).toEqual([]);
     expect(client.walk).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);
   });
   it('closes the session on a CDP walk failure', async () => {
-    jest.mocked(client.walk).mockRejectedValue(new Error('timeout'));
+    vi.mocked(client.walk).mockRejectedValue(new Error('timeout'));
     await expect(fetchCdpNeighbors(target)).rejects.toThrow('timeout');
     expect(close).toHaveBeenCalledTimes(1);
   });
   it('retains CDP neighbors when optional interface naming tables are inaccessible', async () => {
-    jest.mocked(client.walk).mockImplementation(async (_session, oid) => {
+    vi.mocked(client.walk).mockImplementation(async (_session, oid) => {
       if (oid === CACHE) return [column(6, 'neighbor')];
       throw new Error('not permitted');
     });
@@ -62,7 +63,7 @@ describe('CDP SNMP reader', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
   it('keeps the existing LLDP reader working after the shared session helpers move', async () => {
-    jest.mocked(client.walk).mockImplementation(async (_session, oid) => {
+    vi.mocked(client.walk).mockImplementation(async (_session, oid) => {
       const values: Record<string, Varbind[]> = {
         '1.0.8802.1.1.2.1.4.1.1.5': [vb(oid + '.0.1.1', Buffer.from('chassis'))],
         '1.0.8802.1.1.2.1.4.1.1.7': [vb(oid + '.0.1.1', Buffer.from('Gi1/0/2'))],
@@ -74,12 +75,12 @@ describe('CDP SNMP reader', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
   it('keeps IF-MIB link status and ifName priority unchanged', async () => {
-    jest.mocked(client.walk).mockImplementation(async (_session, oid) => [vb(oid + '.101', oid === client.IF_OID.ifOperStatus ? 1 : Buffer.from(oid === client.IF_OID.ifName ? 'Gi1/0/1' : 'GigabitEthernet1/0/1'))]);
+    vi.mocked(client.walk).mockImplementation(async (_session, oid) => [vb(oid + '.101', oid === client.IF_OID.ifOperStatus ? 1 : Buffer.from(oid === client.IF_OID.ifName ? 'Gi1/0/1' : 'GigabitEthernet1/0/1'))]);
     expect(await fetchIfStatus(target)).toEqual([{ ifIndex: 101, name: 'Gi1/0/1', up: true }]);
     expect(close).toHaveBeenCalledTimes(1);
   });
   it('reads LLDP management addresses by full neighbor index, not just the local port', async () => {
-    jest.mocked(client.walk).mockImplementation(async (_session, oid) => {
+    vi.mocked(client.walk).mockImplementation(async (_session, oid) => {
       if (oid.endsWith('.1.4.1.1.5')) return [vb(oid + '.0.1.1', 'first'), vb(oid + '.0.1.2', 'second')];
       if (oid.endsWith('.1.4.2.1')) return [vb(oid + '.3.0.1.1.1.4.192.0.2.10', 2), vb(oid + '.3.0.1.2.1.4.192.0.2.20', 2)];
       return [];

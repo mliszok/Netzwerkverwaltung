@@ -111,7 +111,7 @@ export function AddPlanItemForm({ planId, items, onAdded }: AddPlanItemFormProps
         const occ = switchPortOccupancy(p);
         const inPlanConnect = planned.connectSwitchPorts.has(p.id);
         const inPlanDisconnect = planned.disconnectSwitchPorts.has(p.id);
-        let disabled = false;
+        let disabled: boolean;
         let sub = occ;
         if (action === 'CONNECT') {
           // Belegt, außer der Plan trennt den Port vorher.

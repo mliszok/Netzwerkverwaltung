@@ -52,8 +52,18 @@ jobs:
         run: npm install --global npm@12.2.0
       - name: Dependencies installieren
         run: npm ci
+      - name: Barrierefreiheitsregeln absichern
+        run: npm run test:lint-rules
       - name: Prisma-Client generieren
         run: npx prisma generate --schema apps/api/prisma/schema.prisma
+      - name: Dependency-Audit einschließlich Testwerkzeugen
+        run: npm audit --audit-level=moderate
+      - name: Lint (API und Web)
+        run: |
+          npm run lint:api
+          npm run lint:web
+      - name: Unit-Tests einschließlich Typprüfung
+        run: npm run test:unit --workspace apps/api
       - name: Migrationen auf Testdatenbank anwenden
         run: npm run test:e2e:deploy --workspace apps/api
       - name: E2E-Tests

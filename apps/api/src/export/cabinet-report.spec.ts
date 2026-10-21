@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { buildCabinetReport, CabinetSwitch, cabinetSwitchSelect } from './cabinet-report';
 import { ExportService } from './export.module';
@@ -189,7 +190,7 @@ describe('Schrankdokumentation: Anschlusswege', () => {
 
 describe('Schrankdokumentation: Mandantentrennung', () => {
   it('fragt ausschließlich im aktiven Mandanten ab und liefert bei fremder/unbekannter ID 404', async () => {
-    const findFirst = jest.fn().mockResolvedValue(null);
+    const findFirst = vi.fn().mockResolvedValue(null);
     const svc = new ExportService(
       { switch: { findFirst } } as never,
       { requireTenantId: () => 7 } as never,
@@ -200,7 +201,7 @@ describe('Schrankdokumentation: Mandantentrennung', () => {
   });
   it('erzeugt den Bericht für den gefundenen Switch', async () => {
     const svc = new ExportService(
-      { switch: { findFirst: jest.fn().mockResolvedValue(sw([])) } } as never,
+      { switch: { findFirst: vi.fn().mockResolvedValue(sw([])) } } as never,
       { requireTenantId: () => 7 } as never,
       {} as never,
     );
@@ -210,7 +211,7 @@ describe('Schrankdokumentation: Mandantentrennung', () => {
 
 describe('Schrankdokumentation: Schrank mit mehreren Switches', () => {
   it('erstellt Berichte mit Zeitstempel und einem zeitunabhängigen Fingerabdruck', async () => {
-    const findFirst = jest.fn().mockResolvedValue({
+    const findFirst = vi.fn().mockResolvedValue({
       name: 'NV-OG2-01',
       heightUnits: 42,
       room,
@@ -221,13 +222,13 @@ describe('Schrankdokumentation: Schrank mit mehreren Switches', () => {
     const service = new DocumentationService(
       {
         rack: { findFirst },
-        switch: { findMany: jest.fn().mockResolvedValue([]) },
+        switch: { findMany: vi.fn().mockResolvedValue([]) },
       } as never,
       { requireTenantId: () => 7 } as never,
     );
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
-      jest.setSystemTime(new Date('2026-10-09T08:00:00Z'));
+      vi.setSystemTime(new Date('2026-10-09T08:00:00Z'));
       const first = await service.snapshot('rack', 42);
       expect(first.reports).toHaveLength(2);
       expect(first.reports.map((report) => report.createdAt)).toEqual([
@@ -235,10 +236,10 @@ describe('Schrankdokumentation: Schrank mit mehreren Switches', () => {
         new Date('2026-10-09T08:00:00Z'),
       ]);
       expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 42, tenantId: 7 } }));
-      jest.setSystemTime(new Date('2026-10-09T09:00:00Z'));
+      vi.setSystemTime(new Date('2026-10-09T09:00:00Z'));
       expect((await service.snapshot('rack', 42)).fingerprint).toBe(first.fingerprint);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 });

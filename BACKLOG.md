@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-20 (Projektversion 1.75.1)
+Stand: 2026-10-21 (Projektversion 1.76.0)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -33,27 +33,27 @@ Offen:
 - Zertifikat auf den Clients als vertrauenswürdig verteilen.
 - Login, Sitzungswiederherstellung und Logout über die produktive URL testen.
 
-### Verbleibende Dependency-Findings beobachten
+### Dependency-Audits fortführen
 
-Die Prisma-CLI-Kette wird seit 2026-10-15 durch gezielte Overrides für
-`deepmerge-ts` 8.0.2 und `mysql2` 3.24.6 abgesichert. Prisma bleibt auf 7.10.0.
-Die zuvor vier hohen produktiven Paketbefunde sind damit behoben. Offen
-bleiben 20 moderate Meldungen für Entwicklungs- und Testwerkzeuge über
-`sprintf-js`.
+Erneut geprüft am 2026-10-20: Prisma, Client und PostgreSQL-Adapter sind lokal
+auf 7.10.1 aktualisiert. Die CLI bringt die korrigierten Unterabhängigkeiten
+`deepmerge-ts` 8.0.2 und `mysql2` 3.24.4 selbst mit; die beiden temporären
+Overrides sind entfernt. Vitest/SWC ersetzt nun auch im regulären Testweg
+Jest und ts-jest; damit entfällt die bisherige Kette zu `sprintf-js`.
+Der produktive und der vollständige Audit sind ohne Befund.
 Begründung und betroffene Einsatzwege stehen in
 [`docs/DEPENDENCY-AUDIT.md`](docs/DEPENDENCY-AUDIT.md).
 
 Offen:
 
-- Die temporären Overrides entfernen, sobald Prisma selbst korrigierte
-  Versionen der beiden Pakete mitbringt; danach Audit, Konfigurationsladen
-  und Migrationen erneut prüfen.
-- Auf kompatible Upstream-Fixes für die Entwicklungs-/Testwerkzeuge warten.
+- Bei künftigen Prisma-Updates den produktiven Audit, das Laden der
+  Konfiguration, Client-Generierung und Migrationen erneut prüfen.
 - Audit-Bericht und dokumentierte Ausnahmen nach jedem Paketupdate abgleichen.
-  Kein `npm audit fix --force`: aktuell angebotene Lösungen enthalten
-  inkompatible Downgrades auf Prisma 6, Jest 25 bzw. ts-jest 27.
+  Keine inkompatiblen Paketwechsel mit `npm audit fix --force` erzwingen.
 - `npm audit --omit=dev` regelmäßig nachhalten; der Schritt läuft in der CI
   und blockiert seit v1.67 neue hohe oder kritische Befunde.
+- Der vollständige Audit einschließlich Entwicklungs-/Testwerkzeugen läuft
+  jetzt in CI und Release-Prüfung; neue Befunde ab Moderate blockieren.
 
 ## P1 - Sicherheit und Betrieb
 
@@ -117,7 +117,7 @@ genannten Größen; Begründung in `docs/ENTSCHEIDUNG-2026-09-21.md`.
 - Die gemeinsame schlanke Standortabfrage für Geräte- und Dosenlisten liegt
   ab v1.70 in `locations/location-chain.include.ts`.
 
-### Updates: verbleibende Arbeiten (Prüfung 2026-10-15, v1.67.0)
+### Updates: verbleibende Arbeiten (erneute Prüfung 2026-10-20)
 
 Die kompatiblen Paketupdates, TypeScript 6.0.3, NestJS CLI/Schematics 12,
 Supertest-Typen 7, npm 12.2.0 für CI/Images und die Node-24-Artifact-Action
@@ -126,22 +126,35 @@ vereinheitlicht und die Container-Station-Vorlage mit einer Versionsprüfung
 abgesichert. Einzelstände und Nachweise stehen in
 [`docs/DEPENDENCY-AUDIT.md`](docs/DEPENDENCY-AUDIT.md).
 
+Die erneute Kompatibilitätsprüfung auf Basis von v1.75.1 übernimmt lokal
+Prisma 7.10.1, NestJS 12.2.0, Nest-CLI/Schematics 12.0.9, React Query 5.104.5
+und typescript-eslint 8.72.0. Prisma ersetzt die bisherigen Sicherheits-
+Overrides durch eigene korrigierte Abhängigkeiten. Die globale Node-/npm-
+Installation und die Container auf dem NAS werden dabei nicht verändert.
+
+ESLint 10.13.0 ist ebenfalls lokal eingeführt: Der kompatible A11y-Fork
+behält alle 31 aktiven Regeln. Eine ergänzende Autofokus-Regel erhält das
+bisherige Verhalten einschließlich dynamischer MUI-Ausdrücke; eigene
+Regressionstests laufen auch in CI und Release-Prüfung. API- und Web-Lint
+sind ohne Fehler oder Warnungen. Vite und sein YAML-2-Peer sind ausdrücklich
+auch im Root als gemeinsam benötigte Web-/Testwerkzeuge angegeben; der
+Paketbaum ist konfliktfrei.
+
+Vitest 5.0.5 mit SWC ist nach dem vollständigen Piloten als regulärer
+Testweg eingeführt. Unit- und API-Befehle prüfen vor jedem Lauf separat
+die Typen aller API-, Prisma- und Testquellen. Mocks, Timer, Nest-/DTO-
+Metadaten und die bisherigen Testzeitgrenzen bleiben abgesichert. Jest,
+ts-jest und die alte `sprintf-js`-Kette sind aus dem Lockfile entfernt.
+
 Offen bleiben ausschließlich die folgenden Entscheidungen oder externen Prüfungen:
 
-- **ESLint 10 (P1):** `eslint-plugin-jsx-a11y@6.10.2` erlaubt weiterhin nur
-  ESLint 3–9. ESLint 10.12.0 erst übernehmen, wenn das Plugin kompatibel ist
-  oder ein gleichwertiger, geprüfter Ersatz der Barrierefreiheitsregeln
-  vorliegt. ESLint 9.39.5 ist außerhalb des regulären Supports; keine
-  erzwungene Peer-Auflösung und kein Entfernen der Zugänglichkeitsprüfung.
 - **TypeScript 7 (P2):** TypeScript 6.0.3 und NestJS-Werkzeuge 12 sind jetzt
-  eingeführt. `typescript-eslint@8.71.2` verlangt noch TypeScript <6.1;
-  TypeScript 7.0.2 bleibt deshalb zurückgestellt.
+  eingeführt. Auch `typescript-eslint@8.72.0` verlangt noch TypeScript <6.1;
+  TypeScript 7.0.2 bleibt deshalb zurückgestellt. Die frühere ts-jest-Grenze
+  entfällt mit dem Wechsel zu Vitest.
 - **Prisma 8 (P2):** `latest` zeigt auf 8.0.0-rc.23. Bis zu einer stabilen,
   geprüften Veröffentlichung bleiben CLI, Client und PostgreSQL-Adapter auf
-  7.10.0. Die beiden Sicherheits-Overrides bleiben notwendig.
-- **Testwerkzeuge (P2):** Für `sprintf-js <=1.1.3` gibt es weiterhin keinen
-  veröffentlichten Fix. 20 abgeleitete moderate Befunde bleiben offen;
-  keine Downgrades auf Jest 25 oder ts-jest 27.
+  7.10.1. Die beiden Sicherheits-Overrides sind damit nicht mehr notwendig.
 - **Produktionscontainer (P1):** aktuelle Basen sind bezogen und geprüft:
   Node 24.22.0, nginx 1.31.7 und PostgreSQL 16.15. Die lokale bestehende
   Entwicklungsdatenbank läuft noch auf 16.14 und wurde nicht angefasst.

@@ -1,5 +1,410 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
+## Releaseprüfung 1.76.0 vom 2026-10-21
+
+Die Paket-, Lockfile-, UI- und Container-Station-Versionen sind für 1.76.0
+abgeglichen. Die erneute Registry-Prüfung meldete einen neuen hohen Befund
+für `follow-redirects` 1.16.0 über Axios im Web-Workspace. Die kompatible
+Korrektur 1.16.1 ist ohne Override oder erzwungene Peer-Auflösung übernommen;
+die tatsächlich aufgelöste Version steht im Lockfile. Der vollständige Audit
+meldet danach wieder **0 Befunde**.
+
+Quellen: [Array-Header bei Weiterleitungen](https://github.com/advisories/GHSA-q3jh-wrc6-jgq8)
+und [Maskierung sensibler Headernamen](https://github.com/advisories/GHSA-8r9p-f939-6h3c).
+Beide Hinweise nennen 1.16.1 als korrigierte Version. Die folgenden Abschnitte
+dokumentieren die vorangehende Kompatibilitäts- und Testwerkzeugprüfung.
+
+## Aktuelle Prüfung vom 2026-10-20 (auf Basis von v1.75.1)
+
+Die zurückgestellten Paketupdates wurden erneut mit der npm-Registry und
+den Herstellerangaben abgeglichen. Kompatible Updates sind lokal übernommen;
+eine neue Projektversion, Commit und Veröffentlichung sind davon getrennte
+Schritte. Historische Prüfstände stehen weiter unten.
+
+**Aktueller Fortsetzungsstand:** ESLint 10 und Vitest/SWC sind inzwischen
+als reguläre Werkzeuge eingeführt. Jest/ts-jest und die alte sprintf-js-Kette
+sind entfernt. Sowohl produktiver als auch vollständiger Projekt-Audit
+melden **0 Befunde**. Der erste Update-Schritt und der isolierte Pilot sind
+unten als zeitlich vorangehende Prüfstände dokumentiert; maßgeblich ist der
+Abschnitt „Reguläre Vitest-Umstellung“.
+
+| Paketgruppe | Vorher | Übernommen |
+|---|---|---|
+| Prisma CLI / Client / PostgreSQL-Adapter | 7.10.0 | 7.10.1 |
+| NestJS Common / Core / Platform Express / Testing | 12.1.3 | 12.2.0 |
+| Nest-CLI / Schematics | 12.0.8 / 12.0.7 | 12.0.9 / 12.0.9 |
+| TanStack React Query / Query Core | 5.104.3 | 5.104.5 |
+| typescript-eslint und zugehörige Pakete | 8.71.2 | 8.72.0 |
+| ESLint / @eslint/js | 9.39.5 / 9.39.5 | 10.13.0 / 10.0.1 |
+| JSX-Barrierefreiheitsplugin | eslint-plugin-jsx-a11y 6.10.2 | eslint-plugin-jsx-a11y-x 0.2.0 mit ergänzter Autofokus-Regel |
+| YAML-Peer für Vite (Web-Entwicklung) | indirekter, unpassender Fallback auf 1.10.3 | ausdrücklich yaml 2.9.1 |
+| Testwerkzeuge | Jest 30.5.2 / ts-jest 29.4.15 | Vitest / Coverage V8 5.0.5, SWC 1.16.18, unplugin-swc 2.0.0 |
+
+### Prisma: Sicherheits-Overrides entfallen
+
+[Prisma 7.10.1](https://github.com/prisma/orm/releases/tag/7.10.1) korrigiert
+unter anderem den Umgang mit wiederverwendeten Optionen verschachtelter
+Transaktionen und aktualisiert betroffene Unterabhängigkeiten.
+`@prisma/config` bringt jetzt `deepmerge-ts` 8.0.2 mit, die CLI `mysql2`
+3.24.4. Damit sind beide bisherigen Overrides entfernt. Die direkte
+Upstream-Bindung an mysql2 3.24.4 ersetzt den bisherigen Override auf 3.24.6;
+auch dieser Upstream-Stand ist laut erneutem produktivem Audit ohne Befund.
+Die Anwendung verwendet weiterhin den PostgreSQL-Adapter.
+
+Die versionsgenauen Skriptfreigaben für `prisma` und `@prisma/engines` sind
+auf 7.10.1 angepasst. Vorher wurden die npm-Tarballs über ihre SHA512-
+Integritätswerte geprüft und die Pre-/Postinstall-Einstiege einschließlich
+der aufgerufenen Skripte mit 7.10.0 verglichen: bytegleich. SSH-/CPU-Skripte
+bleiben gesperrt. Installation mit npm 12.2.0 und `--strict-peer-deps`, ohne
+`--force` oder `--legacy-peer-deps`. Die globale npm-Installation bleibt
+unverändert.
+
+### Entscheidungen zu den Hauptversionssprüngen
+
+| Kandidat | Prüfung am 20.10.2026 | Entscheidung |
+|---|---|---|
+| ESLint 10.13.0 / @eslint/js 10.0.1 | Der alte A11y-Plugin-Peer blockiert 10; der geprüfte Fork unterstützt 10 | Lokal eingeführt; alle 31 Regeln und konservative Autofokus-Prüfung erhalten, siehe Umsetzungsnachweis unten |
+| TypeScript 7.0.2 | typescript-eslint 8.72.0 / typescript-estree verlangen `>=4.8.4 <6.1.0`; die frühere ts-jest-Grenze entfällt mit der Vitest-Umstellung | TypeScript 6.0.3 behalten |
+| Prisma 8.0.0-rc.23 | npm-Tag `latest` der CLI zeigt weiter auf eine Vorabversion; Client/Adapter sind stabil auf 7.10.1 | CLI, Client und Adapter zusammen auf 7.10.1 halten |
+| Jest / ts-jest / sprintf-js | Kein korrigierter sprintf-js-Release; vollständiger Vitest-Pilot erfolgreich | Regulär durch Vitest/SWC ersetzt; die alte Kette entfällt |
+| Node-Typen 26.6.5 | Projekt und Images verwenden Node 24 | @types/node 24.19.2 behalten |
+
+Quellen: [Plugin-Peer-Anforderungen](https://registry.npmjs.org/eslint-plugin-jsx-a11y/6.10.2),
+[TypeScript-Unterstützung](https://typescript-eslint.io/users/dependency-versions/),
+[typescript-eslint 8.72.0](https://registry.npmjs.org/typescript-eslint/8.72.0),
+[ts-jest 29.4.15](https://registry.npmjs.org/ts-jest/29.4.15),
+[Prisma-CLI 7.10.1](https://registry.npmjs.org/prisma/7.10.1),
+[Prisma-Konfiguration](https://registry.npmjs.org/@prisma/config/7.10.1),
+[offener sprintf-js-Befund](https://github.com/advisories/GHSA-hp3w-g68c-fv3c).
+Die Peer-Grenzen stammen aus den tatsächlich veröffentlichten Paketen;
+ein `latest`-Tag allein ist keine Freigabe für eine stabile Hauptversion.
+
+### Prüfstand des ersten Wartungsschritts vor der Vitest-Umstellung
+
+- Produktiver Audit nach Entfernen der Overrides: **0 Befunde**.
+- Vollständiger Audit: **20 moderate Entwicklungsbefunde**, keine hohen oder
+  kritischen Befunde. Die Kette läuft über Jest/Babel, load-nyc-config,
+  js-yaml und argparse zu sprintf-js. Kein kompatibler Upstream-Fix.
+- Workspace-Paketbaum ohne npm-Problemmeldungen. Bei allen Paketen innerhalb
+  der freigegebenen Bereiche entspricht `current` jetzt `wanted`.
+- Client-Generierung, Migrationen und Schemaabgleich ohne Abweichung.
+- API-/Web-Build und Lint einschließlich API-Tests und Prisma erfolgreich;
+  zusätzliche TypeScript-Prüfung der vollständigen API ohne Fehler.
+- 309 Unit-Tests und 153 API-Integrationstests erfolgreich.
+- Alle 57 Browserabläufe erfolgreich, darunter Kontosicherheit, Freigaben,
+  Integrationen, Uploads, Geräteanlage und Ansichten in mehreren Breiten.
+- API- und Web-Produktionsimages mit `--pull` frisch unter Linux/AMD64 gebaut.
+  Der API-Laufzeitbaum wird dabei mit `npm ci --omit=dev` neu installiert;
+  Prisma CLI/Client melden 7.10.1 unter Node 24.22.0.
+- Produktionsstart mit nginx und einer separaten, leeren Testdatenbank:
+  Migrationen erfolgreich, Oberfläche erreichbar, `/api/health` über nginx
+  meldet `status: ok` und `db: up`. Kein Server-Release veröffentlicht.
+- Die drei eigenen Testcontainer, ihr Datenbankvolume, das Testnetz und die
+  beiden eigens gebauten Testimages sind nach den Prüfungen entfernt.
+
+HTTPS, globale Werkzeuge sowie laufende NAS- und Entwicklungscontainer
+sind nicht Bestandteil dieses Paketupdates. ARM64 und NAS-Kompatibilität
+werden durch einen lokalen AMD64-Build nicht nachgewiesen.
+
+## Alternativenprüfung vom 2026-10-20
+
+Ziel ist gleichwertige Absicherung der vorhandenen Anwendung. Ein ähnlicher
+Funktionsumfang oder ein moderner Versionsstand allein genügt nicht. Für diese
+erste Prüfung wurden keine Projektpakete zusätzlich ausgetauscht und keine
+Anwendungs- oder Testquellen geändert. Die folgende Bewertung dokumentiert
+den damaligen Entscheidungsstand. Die anschließend beauftragte Umsetzung
+von ESLint 10 und der Vitest-Pilot sind weiter unten gesondert nachgewiesen.
+
+### Ergebnis und Empfehlung
+
+| Bereich | Alternative, geprüfter Veröffentlichungsstand | Funktionsumfang und Grenze | Empfehlung für dieses Projekt |
+|---|---|---|---|
+| JSX-Barrierefreiheit / ESLint 10 | eslint-plugin-jsx-a11y-x 0.2.0 mit ESLint 10.13.0 | Alle 31 bisher aktivierten Regeln samt Preset-Optionen vorhanden; dynamischer Autofokus wird aber anders bewertet | Bester kurzfristiger Kandidat; erst mit ergänzter Autofokus-Prüfung und bereinigten neuen Lint-Meldungen übernehmen |
+| Gesamter Linter / TypeScript 7 | Oxlint 1.89.0 + oxlint-tsgolint 7.0.2004 | JSX-a11y, React und typgestützte Regeln einschließlich no-floating-promises vorhanden; laut Hersteller 59 von 61 typgestützten typescript-eslint-Regeln | Für einen späteren TS-7-Pilot geeignet; vollständige Regel-/Optionszuordnung und Kommentar-Migration erforderlich |
+| Linter und Formatierung | Biome 2.5.15 | A11y-, Hooks- und Formatierungsregeln; noFloatingPromises ist in der aktuellen Dokumentation noch als experimentelle nursery-Regel ausgewiesen | Zurzeit kein belegter gleichwertiger Ersatz unserer typgestützten Backend-Prüfung; kein zusätzlicher Formatter nur für dieses Updateproblem |
+| Jest / ts-jest | Vitest 5.0.5 mit unplugin-swc 2.0.0 und @swc/core 1.16.18 | Assertions, Mocks, Timer, Snapshots, Coverage, Unit- und API-Tests; SWC für Nest-Decorators/Metadaten vorsehen | Sinnvoller eigener Pilot, anschließend komplette Testsuite und Audit vergleichen |
+| Nur ts-jest ersetzen | @swc/jest 0.2.39 mit @swc/core 1.16.18 | Jest-Tests und Mock-API bleiben, Decorator-Metadaten konfigurierbar; SWC führt keine Typprüfung aus | Kleinerer Umbau, beseitigt aber die bestehende Jest-/Babel-Kette zu sprintf-js nicht allein |
+| Prisma | Drizzle ORM 0.45.4 / Kit 0.31.11, TypeORM 1.1.2 oder Kysely 0.29.7 | PostgreSQL, Transaktionen und Migrationen möglich; Kysely ist ein Query Builder und kein gleichwertiger ORM-Client | Gegenwärtig nicht wechseln: hoher fachlicher Migrationsaufwand ohne notwendigen Nutzen für das behobene Sicherheitsproblem |
+| Anderer A11y-Plugin-Ansatz | eslint-plugin-a11y 1.4.0 | React-/Vue-/JSX-Prüfungen und zusätzliche Laufzeitprüfung; andere Regelstruktur | Nachrangig gegenüber dem gezielt verglichenen Fork; Gleichwertigkeit der 31 Projektregeln nicht nachgewiesen |
+
+Die Bewertungen zum Umstellungsaufwand sind Schlussfolgerungen aus den
+Herstellerangaben und der tatsächlichen Projektkonfiguration, keine pauschale
+Aussage über die Qualität der jeweiligen Werkzeuge.
+
+### Isolierter Nachweis: ESLint 10 und jsx-a11y-x
+
+ESLint 10.13.0, @eslint/js 10.0.1 und der Fork wurden in einem separaten
+temporären Paket mit strikter Peer-Prüfung und deaktivierten Installations-
+skripten installiert. Dessen eigener Audit meldet 0 Befunde. Das ist kein
+erneuter Audit des gesamten Projekts und ändert die 20 Jest-Befunde nicht.
+
+- Original- und Fork-Preset aktivieren dieselben 31 A11y-Regeln mit denselben
+  Optionen; keine dieser Implementierungen fehlt im Fork.
+- Vergleich an 14 kleinen JSX-Beispielen: 11 gleiche Ergebnisse. Bei Bildern,
+  Beschriftungen, ARIA, Rollen, Tastaturbedienung, Tab-Reihenfolge und Links
+  melden die geprüften Beispiele dieselben Regelverletzungen.
+- Drei Unterschiede betreffen Autofokus: Der Fork meldet `autoFocus={false}`
+  nicht, was für sich plausibel ist. Er meldet in den geprüften Fällen aber
+  auch `autoFocus={!enabled}` und `autoFocus={preset === CUSTOM}` nicht.
+  Daraus folgt ausdrücklich **keine vollständige funktionale Gleichwertigkeit**.
+- Lauf über 387 API-/Web-Dateien einschließlich API-Tests und Prisma-Konfiguration
+  mit der bisherigen Regelauswahl: 0 Fehler, 3 Warnungen zu nun ungenutzten
+  Autofokus-Ausnahmen in DeviceFormDialog, PatchPanelFormFields und PortRenameDialog.
+- Zusätzlicher Lauf mit beiden auf @eslint/js 10 umgestellten Recommended-
+  Presets: 6 Fehler (`no-useless-assignment`) und dieselben 3 Warnungen.
+  Betroffen sind AuditInterceptor (2), DocumentationService (2), HealthService
+  (1) und AddPlanItemForm (1). Die Meldungen wurden für diese Analyse nicht behoben.
+- Für den Vergleich blieb das Regelpräfix `jsx-a11y` als Alias erhalten, damit
+  vorhandene Ausnahmen tatsächlich bewertet werden. Bei einer Einführung
+  müssen Präfixe, Ausnahmen und die ergänzte Autofokus-Prüfung zusammenpassen.
+
+Einführungsvorschlag: Fork übernehmen, dynamische Autofokus-Attribute weiterhin
+konservativ prüfen und die drei bewussten Dialogausnahmen erhalten; danach die
+sechs neuen Zuweisungsbefunde bereinigen, die Regel aktiv lassen und den
+vollständigen Lint-/Build-/Browserlauf wiederholen. Die fehlende ESLint-10-
+Freigabe des alten Plugins muss dann nicht erzwungen werden.
+
+### Testwerkzeuge: funktionsgleicher Ersatz mit eigenem Pilot
+
+Nest dokumentiert sowohl Jest mit SWC als auch Vitest mit SWC. Im Projekt
+werden `jest.mock`, `jest.requireActual`, Spies, Fake Timer und `jest.*`-Typen
+verwendet. Bei Vitest sind Modul-Mocks und deren Hoisting, `vi.importActual`,
+Typimporte, Hook-Reihenfolge und Datenbank-Testreihenfolge bewusst anzupassen.
+Die 309 Unit- und 153 API-Tests müssen dabei erhalten bleiben. Playwright mit
+den 57 Browserabläufen bleibt ein eigenständiger Testweg.
+
+SWC muss die für Nest und DTOs benötigten Decorator-Metadaten erzeugen;
+separate TypeScript-Prüfung weiterführen. Ein reiner Austausch von ts-jest
+gegen SWC lässt Jest/Babel im Paketbaum. Eine vollständige Vitest-Umstellung
+kann diese konkrete alte Abhängigkeitskette ablösen, ist aber erst nach neuem
+Lockfile-/Audit-Abgleich als Behebung der 20 Meldungen nachgewiesen.
+Vitest/SWC wurde hier anhand von Dokumentation und Peer-Anforderungen bewertet,
+nicht als bereits erfolgreich migrierte Testsuite ausgegeben.
+
+### Datenbankschicht: kein Update als Paketwechsel tarnen
+
+73 produktive Quelldateien verwenden PrismaService oder @prisma/client direkt.
+Darunter liegen Mandantenabgrenzung, globale Geheimnis-Ausblendung, der
+Transaktionskontext für Freigaben, verschachtelte Schreibvorgänge, Fehlercodes,
+Backups und SQL-Sperren. Bei Drizzle oder TypeORM wären diese Verhaltensweisen,
+Typen und der Migrations-/Restore-Pfad nachzubauen und vollständig zu prüfen.
+Kysely bietet typisierte SQL-Abfragen, jedoch keine identische Prisma-API.
+Die stabile Prisma-7-Reihe ist nach dem Patch produktiv ohne Audit-Befund;
+ein ORM-Wechsel ist daher keine Empfehlung für diese Wartungsaufgabe.
+
+### Reihenfolge und Freigabekriterien
+
+1. ESLint-10-Wechsel mit gezieltem A11y-Ersatz vorbereiten; Autofokus-Lücke,
+   neue Recommended-Regeln und kommentierte Ausnahmen absichern.
+2. Vitest/SWC separat erproben: repräsentative reine Unit-Tests, Modul-Mocks,
+   Nest-DI/DTOs und DB-Transaktionen, danach alle 462 API-/Unit-Tests und Audit.
+3. TypeScript 7 erst mit belegter Compiler-, Linter- und Test-Kompatibilität
+   einführen. Oxlint ist ein möglicher Weg, aber kein zusätzlicher Pflichtumbau.
+4. Prisma 7.10.1 beibehalten; kein paralleler ORM-Wechsel.
+
+Quellen (am 20.10.2026 abgerufen):
+
+- [jsx-a11y-x: Migration und Konfiguration](https://github.com/es-tooling/eslint-plugin-jsx-a11y-x)
+  und [veröffentlichtes Paket](https://registry.npmjs.org/eslint-plugin-jsx-a11y-x/0.2.0).
+- [Oxlint: typgestützte Regeln und TS-7-Anforderungen](https://oxc.rs/docs/guide/usage/linter/type-aware.html),
+  [Regelverzeichnis](https://oxc.rs/docs/guide/usage/linter/rules.html).
+- [Biome: Regelzuordnungen](https://biomejs.dev/linter/javascript/sources/) und
+  [Status von noFloatingPromises](https://biomejs.dev/linter/rules/no-floating-promises/javascript/).
+- [NestJS: Jest/SWC und Vitest/SWC](https://docs.nestjs.com/recipes/swc),
+  [Vitest: Unterschiede zu Jest](https://vitest.dev/guide/migration/jest),
+  [SWC für Jest](https://swc.rs/docs/usage/jest).
+- [Drizzle: Transaktionen](https://orm.drizzle.team/docs/transactions) und
+  [Migrationen](https://orm.drizzle.team/docs/migrations),
+  [Kysely: Relationen](https://www.kysely.dev/docs/recipes/relations),
+  [NestJS: Datenbankintegration](https://docs.nestjs.com/techniques/database).
+
+## Umsetzung nach der Alternativenprüfung (2026-10-20)
+
+### ESLint 10 mit erhaltener Barrierefreiheitsprüfung
+
+ESLint 10.13.0 und @eslint/js 10.0.1 sind im Projekt installiert. Der
+ESLint-10-kompatible Fork `eslint-plugin-jsx-a11y-x` 0.2.0 ersetzt das alte
+Plugin. `scripts/eslint/a11y.mjs` bindet ihn unter dem zulässigen bisherigen
+Namespace `jsx-a11y` ein. Dadurch bleiben die vorhandenen begründeten
+Ausnahmen im Quellcode wirksam; Regeln werden nicht pauschal abgeschaltet.
+
+Alle 31 Recommended-Regeln bleiben aktiv. Die lokale `no-autofocus`-Regel
+erkennt zusätzlich wie bisher jedes `autoFocus`-Attribut, insbesondere
+dynamische Ausdrücke bei MUI-Komponenten. Bewusste Dialogausnahmen benötigen
+weiter ihren begründeten Kommentar. `npm run test:lint-rules` sichert diese
+Fälle sowie Beispiele für Alt-Texte, Beschriftungen, ARIA, Rollen,
+Tastaturbedienung und Links ab. Beide Tests sind in CI und Release-Prüfung
+eingebunden. Die Plugin-Aliasbildung folgt der
+[ESLint-Plugin-Konfiguration](https://eslint.org/docs/latest/use/configure/plugins).
+
+Die sechs neuen `no-useless-assignment`-Befunde sind durch Entfernen jeweils
+überschriebener Anfangswerte behoben. Alle Kontrollpfade setzen die Werte
+weiter vor ihrer Verwendung. Die Regel bleibt aktiv. API- und Web-Lint
+laufen ohne Fehler und Warnungen.
+
+Die neue Paketauflösung machte außerdem einen optionalen Peer-Konflikt
+sichtbar: Vite verlangt YAML `^2.4.2`, fand aber die YAML-1-Version eines
+älteren Werkzeugs. `apps/web` nennt nun YAML 2.9.1 ausdrücklich als
+Entwicklungsabhängigkeit. Die andere Version wird nicht per Override
+erzwungen. `npm ls --all` bestätigt den konfliktfreien Baum.
+
+### Vitest/SWC: vollständiger Pilot, regulärer Testweg bleibt Jest
+
+Der Pilot liegt getrennt unter `tmp/vitest-pilot`. Verwendet werden Vitest
+5.0.5, @vitest/coverage-v8 5.0.5, unplugin-swc 2.0.0 und @swc/core 1.16.18.
+Die Installation erfolgte mit strikten Peers und deaktivierten
+Installationsskripten. Projekt-Testdateien, Jest-Konfiguration und normale
+Testbefehle bleiben unverändert. Es wird kein schnellerer Testlauf behauptet:
+Messungen unter unterschiedlicher paralleler Systemlast sind nicht vergleichbar.
+
+Die Kopie enthält API-Quellen, Prisma-Schema/Migrationen sowie alle 41
+Testdateien. Keine produktive `.env`, Uploads oder Nutzerdaten werden kopiert.
+Eine eigene PostgreSQL-Testdatenbank trennt sie vom regulären Testlauf.
+Vitest läuft unter Node mit `globals: true`, `environment: 'node'`,
+`clearMocks: true`, `fileParallelism: false`, `maxWorkers: 1` und
+`sequence.hooks: 'list'`. Die Unit-Auswahl lautet `src/**/*.spec.ts`, die
+API-Auswahl `test/**/*.e2e-spec.ts`. Keine Tests sind übersprungen oder entfernt.
+
+SWC nutzt den TypeScript-Parser mit `decorators: true` und
+`transform: { legacyDecorator: true, decoratorMetadata: true }`, Ziel
+`es2021` und ESM-Ausgabe. Weil SWC keine Typprüfung ausführt, läuft zusätzlich
+`tsc --noEmit` über sämtliche API-, Prisma- und Testquellen mit den Typen
+`node` und `vitest/globals`.
+
+Erforderliche Anpassungen ausschließlich in der Pilotkopie:
+
+- `jest.*` durch `vi.*` ersetzen; Mock-/Spy-Typen ausdrücklich aus Vitest
+  beziehen. Die bestehenden Timer- und Assertion-Prüfungen bleiben erhalten.
+- Den SSO-Modul-Mock mit `vi.hoisted` initialisieren. Beim SNMP-Modul-Mock
+  `jest.requireActual` durch eine asynchrone Factory mit `vi.importActual`
+  ersetzen.
+- Den HTTP-Mock im Monitoring-Test als hoisted `vi.mock('node:http', …)` mit
+  derselben Mock-Funktion für Default- und Namespace-Export aufbauen. Ein
+  Spy auf den Default-Export allein ersetzt unter ESM den Namespace-Aufruf
+  nicht. Der Test prüft weiterhin Zielbindung, verbotene Redirects und
+  Fehlertexte ohne Token; echte HTTP-Aufrufe werden im Mock abgefangen.
+- Keine Assertions abschwächen, keine Zeitlimits erhöhen und keine Nest-
+  oder DTO-Metadaten abschalten.
+
+Ergebnis: **309/309 Unit-Tests**, **153/153 API-Integrationstests** und die
+gesonderte Typprüfung erfolgreich. Damit sind unter anderem Nest-DI,
+DTO-Validierung, Rollen/Mandanten, Freigabe-Transaktionen, Modul-Mocks und
+Timer durch die vorhandenen Testfälle abgedeckt. Das ist ein erfolgreicher
+Pilot unter Windows/Node 24, noch keine reguläre Migration oder Linux-/ARM64-
+Freigabe. Coverage ist als Werkzeug enthalten; eine gleichwertige Coverage-
+Konfiguration oder prozentuale Abdeckung wurde hier nicht nachgewiesen.
+
+Der Audit des kleinen Vitest-Pakets meldet 0 Befunde. Zusätzlich wurde eine
+Kopie **aller Workspace-Manifeste** mit dem aktuellen Lockfile angelegt,
+Jest, ts-jest und @types/jest daraus entfernt und Vitest/SWC hinzugefügt.
+`npm install --package-lock-only --ignore-scripts --strict-peer-deps` löst
+diesen vollständigen Kandidaten mit **0 Befunden** auf. Das belegt das
+Entfallen der betroffenen Kette für diesen Kandidaten, verändert aber nicht
+den wirklichen Projektbaum: Dort bleiben vorerst **20 moderate
+Entwicklungsbefunde**, der produktive Audit bleibt bei **0**.
+
+Nächster sinnvoller Schritt: Konfiguration und die genannten Testanpassungen
+gemeinsam in den regulären Testweg übernehmen, CI unter Linux prüfen,
+Typprüfung ausdrücklich beibehalten, anschließend Jest entfernen und den
+tatsächlichen Workspace-Audit erneut bestätigen. TypeScript 7 bleibt auch
+danach durch die Linter-Peer-Grenze blockiert. Prisma bleibt auf 7.10.1.
+
+### Abschlussnachweise des lokalen Umsetzungsstands
+
+- Frische Installation aller Workspace-Manifeste mit dem finalen Lockfile,
+  npm 12.2.0, `npm ci --ignore-scripts --strict-peer-deps`: erfolgreich.
+- Regulärer API-/Web-Produktionsbuild erfolgreich; API-/Web-Lint ohne Fehler
+  oder Warnungen. Die zwei A11y-Regressionstests bestehen.
+- Regulärer Jest-Testweg: 309 Unit- und 153 API-Tests erfolgreich.
+- Browserprüfung: alle 57 Abläufe erfolgreich, ohne Wiederholungen oder
+  übersprungene Tests. Geräteanlage, Rack-Kontext, Touch-Auswahl, Kontoschutz,
+  Darkmodus und verschiedene Bildschirmbreiten sind darunter.
+- Migrationen auf der separaten Testdatenbank und Schemaabgleich erfolgreich.
+  CI-/Release-YAML und bestehende Release-Metadaten validiert.
+- Der eigens angelegte PostgreSQL-Testcontainer einschließlich seines
+  anonymen Volumes ist nach den Tests entfernt. Kein Commit, Push,
+  Image-Release oder Update auf dem NAS ist Bestandteil dieses lokalen Stands.
+
+## Reguläre Vitest-Umstellung (Fortsetzung am 2026-10-20)
+
+Der erfolgreiche Pilot ist jetzt in den tatsächlichen Testweg übernommen.
+Jest, ts-jest und @types/jest sind aus dem API-Manifest entfernt. Der reale
+Lockfile-Baum enthält auch `sprintf-js` nicht mehr. **Produktiver und
+vollständiger Projekt-Audit: jeweils 0 Befunde, Exit 0.** Der bisherige
+Ausnahmestand mit 20 moderaten Entwicklungsbefunden ist damit erledigt.
+
+### Konfiguration und erhaltene Prüfungen
+
+- `apps/api/vitest.config.mjs` startet ausschließlich die 34 Unit-Testdateien.
+  `vitest.e2e.config.mjs` übernimmt die gemeinsamen Einstellungen und ersetzt
+  die Dateiauswahl durch die sieben API-Testdateien. Die alten Jest-
+  Konfigurationen und der erforderliche experimentelle Node-Aufruf entfallen.
+- Beide regulären Testbefehle starten zuerst `npm run typecheck` im API-
+  Workspace. `tsconfig.json` enthält ausdrücklich Node-/Vitest-Typen und
+  sämtliche API-, Prisma- sowie Unit-/API-Testquellen. Der Produktionsbuild
+  schließt Testdateien weiter aus. SWC erhält Legacy-Decorators und
+  `decoratorMetadata`; es ersetzt keine Typprüfung.
+- Die zehn Testdateien mit Jest-Aufrufen verwenden nun `vi`. SSO-Hoisting,
+  asynchrone SNMP-Modul-Mocks und der gemeinsame Default-/Namespace-HTTP-Mock
+  übernehmen die geprüften Pilotanpassungen. Assertions, Timer und Fälle
+  bleiben erhalten. Keine Tests sind entfernt, übersprungen oder exklusiv
+  ausgewählt. Die übrigen Testdateien benötigen keine Quelltextänderung.
+- Die bisherigen Standardgrenzen von fünf Sekunden für Tests und Hooks
+  bleiben erhalten; vorhandene ausdrückliche Ausnahmen für aufwendige
+  API-Fixtures bleiben im jeweiligen Test. Testdateien laufen nacheinander,
+  Hook-Reihenfolge ist `list`, Mocks werden zwischen Tests geleert.
+- Vite 8.3.4 und YAML 2.9.1 sind zusätzlich im Root als gemeinsam benötigte
+  Web-/Testwerkzeuge angegeben. Das behebt die tatsächlich aufgetretene
+  Workspace-Auflösung: Ein hoisted `@vitest/mocker` konnte ein nur im API-
+  Workspace liegendes Vite nicht laden. `npm ls --all` ist fehlerfrei.
+- Das Postinstall-Skript von @swc/core 1.16.18 bleibt ausdrücklich gesperrt.
+  Sein dynamischer WASM-Nachinstallationspfad ist nicht erforderlich: Die
+  passenden nativen Pakete kommen aus dem Lockfile. Die tatsächliche
+  Kompilierung wurde unter Windows und Linux/AMD64 geprüft. Kein pauschales
+  Freigeben neuer Installationsskripte, kein ungeprüfter WASM-Nachdownload.
+- V8-Coverage ist mit @vitest/coverage-v8 5.0.5 verfügbar und im vollständigen
+  Unit-Lauf geprüft. Aufruf: `npm run test:unit --workspace apps/api -- --coverage`.
+  Der Bericht umfasst ausdrücklich die produktiven `src/**/*.ts` und
+  schließt Testdateien aus. Eine prozentuale Gleichheit zu einem früheren
+  Jest-Bericht wird nicht behauptet; ein solcher Vergleich liegt nicht vor.
+
+### CI und Release-Prüfung
+
+CI verwendet die normalen Vitest-Befehle einschließlich vorgeschalteter
+Typprüfung. Die Release-Prüfung führt nun zusätzlich Unit-Tests und API-/Web-
+Lint aus. Beide Workflows prüfen den vollständigen Audit mit
+`npm audit --audit-level=moderate`; der bestehende produktive Audit bleibt
+in der CI ebenfalls erhalten. Neue Entwicklungsbefunde werden damit nicht
+mehr als dauerhafte Ausnahme mitgeführt. Workflow-YAML und bestehende
+Release-Metadaten sind lokal validiert. Ein GitHub-Workflow wurde für diesen
+noch uncommitteten Stand nicht gestartet.
+
+### Nachweise
+
+- Windows/Node 24.16.0: 309 Unit- und 153 API-Tests mit separater Typprüfung
+  erfolgreich; Unit-Coverage sowie API-/Web-Produktionsbuild erfolgreich.
+- Linux/AMD64 mit Node 24.22.0 und npm 12.2.0: frisches
+  `npm ci --strict-peer-deps`, Prisma-Generierung und Migrationen auf einer
+  eigenen PostgreSQL-Datenbank; 309 Unit- und 153 API-Tests, Typprüfung,
+  API-/Web-Lint, beide A11y-Regressionstests, Unit-Coverage, vollständiger
+  Audit und Produktionsbuild erfolgreich. Die Unit-Tests laufen dabei auch
+  ohne Datenbank-URL oder Anmeldeschlüssel in der Umgebung.
+- Der Linux-Lauf verwendet die tatsächliche Projektkonfiguration und
+  Quellen, keine erneut angepasste Pilotkopie. Keine Tests gelockert und
+  keine Peer-Fehler ignoriert. ARM64 und das NAS sind damit nicht zusätzlich
+  geprüft; Installation und Release bleiben getrennte Schritte.
+- Abschließende Browserprüfung mit dem nach der Umstellung gebauten Stand:
+  **57/57 erfolgreich**, ohne Wiederholungen oder übersprungene Abläufe.
+  Im Produktionsbuild liegen keine Testdateien. Die eigenen Testcontainer,
+  ihr Datenbankvolume, das Testnetz und das temporäre Linux-Testimage sind
+  nach Abschluss entfernt. Kein Commit, Push oder Release veröffentlicht.
+
+Die frühere Empfehlung „Vitest als eigenen Schritt übernehmen“ ist hiermit
+umgesetzt. TypeScript 7 bleibt durch die Peer-Grenze von typescript-eslint
+blockiert, Prisma bleibt auf der stabilen Version 7.10.1.
+
+## Historische Prüfstände
+
 Nachtrag 2026-10-19, Backlogpaket 1–8: `ssh2` 1.17.0 für den ausdrücklich
 gestarteten lesenden SSH-Konfigurationsabruf aufgenommen; Hostschlüsselprüfung,
 feste Befehle und Abruflimits sind verpflichtend. Der produktive JavaScript-
@@ -20,8 +425,8 @@ Knoten- und Tiefenlimits begrenzen die Verarbeitung. Der erneute Lauf von
 `npm audit --omit=dev --audit-level=high` meldet **0 Befunde** im produktiven
 Paketbaum. Die zuvor dokumentierten Entwicklungsbefunde bleiben unverändert.
 
-Aktueller Prüfstand: 2026-10-15 (v1.69.0). Die Nachträge am Ende enthalten die
-aktuellen Ergebnisse; ältere Abschnitte dokumentieren frühere Paketstände.
+Historischer Prüfstand: 2026-10-15 (v1.69.0). Die folgenden Abschnitte
+dokumentieren frühere Paketstände; maßgeblich ist die aktuelle Prüfung oben.
 
 Grundlage: `npm audit --omit=dev` (nur produktive Abhaengigkeiten – Dev-Tools
 wie Jest/ts-node sind nicht Teil des ausgelieferten Containers).

@@ -1,4 +1,4 @@
-// ESLint 9 Flat Config für das Monorepo.
+// ESLint 10 Flat Config für das Monorepo.
 // Zwei getrennte Blöcke: apps/api (Node/NestJS mit Decorators, keine React-Regeln)
 // und apps/web (Browser/React mit react-hooks, jsx-a11y, react-refresh).
 // Prettier übernimmt die Formatierung; eslint-config-prettier schaltet alle
@@ -6,7 +6,7 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
-import jsxA11y from 'eslint-plugin-jsx-a11y';
+import { accessibleJsxRecommended } from './scripts/eslint/a11y.mjs';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
@@ -46,7 +46,7 @@ export default tseslint.config(
   },
 
   // ---------------------------------------------------------------------------
-  // Backend: apps/api (NestJS, CommonJS, Decorators, Jest-Tests)
+  // Backend: apps/api (NestJS, CommonJS, Decorators, Vitest-Tests)
   // ---------------------------------------------------------------------------
   {
     files: ['apps/api/**/*.ts'],
@@ -54,11 +54,11 @@ export default tseslint.config(
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
-      globals: { ...globals.node, ...globals.jest },
+      globals: { ...globals.node, ...globals.vitest },
       parserOptions: {
         // Typinformationen für Regeln wie no-floating-promises (nur apps/api).
         projectService: {
-          allowDefaultProject: ['apps/api/prisma.config.ts', 'apps/api/jest.config.ts'],
+          allowDefaultProject: ['apps/api/prisma.config.ts'],
         },
         tsconfigRootDir: import.meta.dirname,
       },
@@ -77,7 +77,7 @@ export default tseslint.config(
   },
 
   // ---------------------------------------------------------------------------
-  // Frontend: apps/web (React 18, Vite, Browser)
+  // Frontend: apps/web (React 19, Vite, Browser)
   // ---------------------------------------------------------------------------
   {
     files: ['apps/web/**/*.{ts,tsx}'],
@@ -85,7 +85,7 @@ export default tseslint.config(
       js.configs.recommended,
       ...tseslint.configs.recommended,
       reactHooks.configs.flat.recommended,
-      jsxA11y.flatConfigs.recommended,
+      accessibleJsxRecommended,
       reactRefresh.configs.vite,
     ],
     languageOptions: {

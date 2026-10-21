@@ -42,14 +42,16 @@ jobs:
 
       # Der produktive Paketbaum ist frei von bekannten Befunden. Neue hohe
       # oder kritische Befunde sollen vor dem Release auffallen und blockieren.
-      # Verbleibende Entwicklungsbefunde stehen in docs/DEPENDENCY-AUDIT.md.
       - name: Dependency-Audit (npm audit, produktive Abhaengigkeiten)
         run: npm audit --omit=dev --audit-level=high
+
+      - name: Dependency-Audit einschließlich Testwerkzeugen
+        run: npm audit --audit-level=moderate
 
       - name: Prisma-Client generieren
         run: npx prisma generate --schema apps/api/prisma/schema.prisma
 
-      # Statische Pruefung des Backends (ESLint 9 Flat Config, typinformierte
+      # Statische Pruefung des Backends (ESLint 10 Flat Config, typinformierte
       # Regeln wie no-floating-promises; braucht den generierten Prisma-Client).
       - name: Lint (API)
         run: npm run lint:api
@@ -60,7 +62,10 @@ jobs:
       - name: Lint (Web)
         run: npm run lint:web
 
-      # Unit-Tests der reinen Helfer (Jest, ohne Datenbank) – schnell, daher
+      - name: Barrierefreiheitsregeln absichern
+        run: npm run test:lint-rules
+
+      # Unit-Tests der reinen Helfer (Vitest/SWC, ohne Datenbank) – daher
       # vor Migrationen und e2e-Tests.
       - name: Unit-Tests (API)
         run: npm run test:unit --workspace apps/api
@@ -97,7 +102,7 @@ jobs:
 
       - name: TypeScript-Prüfung (API + Web)
         run: |
-          npx tsc --noEmit -p apps/api/tsconfig.json
+          npm run typecheck --workspace apps/api
           npx tsc --noEmit -p apps/web/tsconfig.json
 
       - name: Release-Metadaten pruefen

@@ -1,6 +1,6 @@
 {
   "name": "netzwerkverwaltung",
-  "version": "1.75.1",
+  "version": "1.76.0",
   "private": true,
   "packageManager": "npm@12.2.0",
   "description": "Netzwerkdokumentations- und Patchmanagement-System",
@@ -15,6 +15,7 @@
     "lint": "eslint apps/api/src apps/web/src",
     "lint:api": "eslint apps/api/src apps/api/prisma apps/api/test",
     "lint:web": "eslint apps/web/src",
+    "test:lint-rules": "node --test scripts/eslint/a11y.test.mjs",
     "format": "prettier --write apps/api apps/web",
     "format:check": "prettier --check apps/api apps/web",
     "db:generate": "npm run prisma:generate --workspace apps/api",
@@ -31,30 +32,29 @@
   "devDependencies": {
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@eslint/js": "^9.39.5",
-    "eslint": "^9.39.5",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.13.0",
     "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-jsx-a11y-x": "^0.2.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.7",
     "globals": "^17.13.0",
     "npm-run-all": "^4.1.5",
     "prettier": "^3.9.10",
-    "typescript-eslint": "^8.71.2"
+    "typescript-eslint": "^8.72.0",
+    "vite": "^8.3.4",
+    "yaml": "^2.9.1"
   },
   "engines": {
     "node": ">=24.15.0"
   },
-  "overrides": {
-    "deepmerge-ts": "8.0.2",
-    "mysql2": "3.24.6"
-  },
   "allowScripts": {
-    "prisma@7.10.0": true,
+    "prisma@7.10.1": true,
     "unrs-resolver@1.12.2": true,
     "@parcel/watcher@2.6.0": true,
-    "@prisma/engines@7.10.0": true,
+    "@prisma/engines@7.10.1": true,
     "ssh2@1.17.0": false,
-    "cpu-features@0.0.10": false
+    "cpu-features@0.0.10": false,
+    "@swc/core@1.16.18": false
   }
 }
