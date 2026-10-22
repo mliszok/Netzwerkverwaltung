@@ -24,7 +24,7 @@ Produktivbetrieb. Eine Kurzfassung findet sich in der [README](README.md).
 
 | Software       | Version       | Zweck                                  |
 | -------------- | ------------- | -------------------------------------- |
-| **Node.js**    | ≥ 24.15.0 LTS | Laufzeit für API & Frontend |
+| **Node.js**    | 24 LTS, ≥ 24.22.1 | API-Laufzeit und Build-Werkzeuge |
 | **npm**        | 12.2.0        | Paketverwaltung; im Projekt festgelegt |
 | **Git**        | aktuell       | Repository klonen / Versionsverwaltung |
 | **PostgreSQL** | 16            | Datenbank – wahlweise per Docker oder nativ |
@@ -33,7 +33,7 @@ Produktivbetrieb. Eine Kurzfassung findet sich in der [README](README.md).
 Prüfen, ob die Werkzeuge verfügbar sind:
 
 ```bash
-node -v    # erwartet die aktuelle 24er-LTS-Reihe, mindestens 24.15.0
+node -v    # erwartet die aktuelle 24er-LTS-Reihe, mindestens 24.22.1 (Sicherheitsupdate)
 npm -v
 git --version
 docker -v  # nur bei Variante Docker

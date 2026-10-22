@@ -1,6 +1,6 @@
 # Backlog
 
-Stand: 2026-10-21 (Projektversion 1.77.0)
+Stand: 2026-10-22 (Projektversion 1.77.1)
 
 Dieser Backlog enthält nur noch offene Arbeiten. Die ursprüngliche
 Vollanalyse vom 2026-06-29 bleibt unter
@@ -156,7 +156,7 @@ Offen bleiben ausschließlich die folgenden Entscheidungen oder externen Prüfun
   geprüften Veröffentlichung bleiben CLI, Client und PostgreSQL-Adapter auf
   7.10.1. Die beiden Sicherheits-Overrides sind damit nicht mehr notwendig.
 - **Produktionscontainer (P1):** aktuelle Basen sind bezogen und geprüft:
-  Node 24.22.0, nginx 1.31.7 und PostgreSQL 16.15. Die lokale bestehende
+  Node 24.22.1 (Sicherheitsupdate vom 21.10.2026), nginx 1.31.7 und PostgreSQL 16.15. Die lokale bestehende
   Entwicklungsdatenbank läuft noch auf 16.14 und wurde nicht angefasst.
   Backup/Restore wurde am 2026-10-16 vom Betreiber bestätigt. Produktionsstände
   auf dem NAS separat erfassen und ausstehende Containerupdates im
@@ -173,8 +173,9 @@ Offen bleiben ausschließlich die folgenden Entscheidungen oder externen Prüfun
   Architektur. Der GitHub-Release-Lauf und der QNAP-Funktionstest bleiben
   gesonderte Nachweise. QEMU bleibt auf `qemu-v10.2.3`; kein Wechsel auf
   `latest`. Docker-Builds beziehen ihre Basisimages jetzt ausdrücklich neu.
-- **Lokale Werkzeuge (P2):** Auf diesem Rechner bleiben das global installierte
-  Node 24.16.0 und npm 11.13.0 erhalten. Das Projekt verlangt Node >=24.15.0;
+- **Lokale Werkzeuge (P2):** Die lokale Node-Installation ist mit ausdrücklicher
+  Freigabe auf den Sicherheitsstand 24.22.1 aktualisiert. Das Projekt verlangt
+  die 24er-LTS-Reihe ab 24.22.1;
   npm 12.2.0 kann ohne globales Update über `npx --yes npm@12.2.0` verwendet
   werden. CI und Image-Builds richten npm 12.2.0 ausdrücklich ein.
 

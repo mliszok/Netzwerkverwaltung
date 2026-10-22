@@ -1,6 +1,6 @@
 {
   "name": "netzwerkverwaltung",
-  "version": "1.77.0",
+  "version": "1.77.1",
   "private": true,
   "packageManager": "npm@12.2.0",
   "description": "Netzwerkdokumentations- und Patchmanagement-System",
@@ -27,7 +27,10 @@
     "test:unit": "npm run test:unit --workspace apps/api",
     "test:e2e": "npm run test:e2e --workspace apps/api",
     "release:validate": "node scripts/validate-release-notes.mjs",
-    "test:browser": "node scripts/run-browser-tests.mjs"
+    "test:browser": "node scripts/run-browser-tests.mjs",
+    "preinstall": "node scripts/check-node-version.mjs",
+    "runtime:check": "node scripts/check-node-version.mjs",
+    "test:runtime": "node --test scripts/check-node-version.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
@@ -46,7 +49,7 @@
     "yaml": "^2.9.1"
   },
   "engines": {
-    "node": ">=24.15.0"
+    "node": ">=24.22.1 <25"
   },
   "allowScripts": {
     "prisma@7.10.1": true,

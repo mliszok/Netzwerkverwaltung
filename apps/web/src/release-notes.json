@@ -2,6 +2,16 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.77.1",
+      "date": "2026-10-22",
+      "title": "Node.js-Sicherheitsupdate vom Oktober 2026",
+      "security": [
+        "Node.js in API-Laufzeit und Build-Umgebungen auf den Sicherheitsstand 24.22.1 aktualisiert. Enthalten sind unter anderem Korrekturen für Brotli-Speicherfehler, DNS-Validierung, TLS-Hostnamenprüfung und HTTP-Keep-alive.",
+        "CI, Release-Prüfung, Paketinstallation und API-Containerstart weisen ungepatchte Node-Versionen zurück. Die geprüfte 24er-LTS-Reihe ist in .nvmrc und den Systemvoraussetzungen festgelegt.",
+        "Node-basierte Images beziehen zusätzlich aktuelle Alpine-Paketkorrekturen innerhalb ihrer bestehenden Reihe. Die PHP-Meldungen betreffen den eigenen Anwendungsstack nicht: Er enthält keine PHP-Laufzeit."
+      ]
+    },
+    {
       "version": "1.77.0",
       "date": "2026-10-21",
       "title": "Übersichtlichere Navigation und Aktionen an Netzwerkgeräten",

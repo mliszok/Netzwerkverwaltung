@@ -3,11 +3,12 @@
 # ---------------------------------------------------------------------------
 # Build-Stage: Frontend mit Vite bauen
 # ---------------------------------------------------------------------------
-FROM node:24-alpine AS build
-RUN npm install --global npm@12.2.0
+FROM node:24.22.1-alpine AS build
+RUN apk upgrade --no-cache && npm install --global npm@12.2.0
 WORKDIR /app
 
 COPY package.json package-lock.json ./
+COPY scripts/check-node-version.mjs ./scripts/check-node-version.mjs
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/updater/package.json apps/updater/

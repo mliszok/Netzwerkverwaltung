@@ -1,6 +1,8 @@
 #!/bin/sh
 set -e
 
+node /app/scripts/check-node-version.mjs
+
 cd /app/apps/api
 
 echo "[entrypoint] Wende Datenbank-Migrationen an (prisma migrate deploy)..."

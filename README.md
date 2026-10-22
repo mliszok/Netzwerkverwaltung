@@ -44,7 +44,7 @@ Neue Mandantensicherungen verwenden Format 4 und erhalten diese Rackzuordnung.
 
 Version 1.67 aktualisiert die Laufzeitpakete sowie TypeScript 6 und die
 NestJS-Entwicklungswerkzeuge. CI und Image-Builds verwenden npm 12.2.0;
-lokal wird Node 24 ab 24.15.0 benötigt. React-Typen liegen gemeinsam im
+lokal wird Node 24 ab 24.22.1 benötigt (Sicherheitsupdate vom 21.10.2026; `.nvmrc`). React-Typen liegen gemeinsam im
 Workspace-Root, damit hochgezogene UI-Bibliotheken dieselben Typen verwenden.
 
 Die dauerhafte Browserprüfung läuft mit `npm run test:browser`. Sie baut die
@@ -115,7 +115,7 @@ und Portainer steht unter
 
 | Software       | Version       | Zweck                                  |
 | -------------- | ------------- | -------------------------------------- |
-| Node.js        | ≥ 24.15.0 LTS | Laufzeit für API & Frontend |
+| Node.js        | 24 LTS, ≥ 24.22.1 | API-Laufzeit und Build-Werkzeuge |
 | npm            | 12.2.0        | Paketverwaltung; im Projekt festgelegt |
 | Git            | aktuell       | Repository klonen                      |
 | PostgreSQL     | 16            | Datenbank – per Docker oder nativ      |

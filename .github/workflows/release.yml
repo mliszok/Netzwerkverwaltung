@@ -40,8 +40,12 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: '.nvmrc'
           cache: npm
+      - name: Node-Sicherheitsstand absichern
+        run: |
+          node scripts/check-node-version.mjs
+          node --test scripts/check-node-version.test.mjs
       - name: Tag, Paketversion und Release-Notizen vergleichen
         shell: bash
         run: |
@@ -166,6 +170,16 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
           provenance: true
           sbom: true
+      - name: Node-Sicherheitsstand beider API-Plattformen prüfen
+        if: matrix.name == 'API'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            docker run --rm --pull always --platform "linux/${arch}" --entrypoint node \
+              "ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${RELEASE_TAG#v}" \
+              /app/scripts/check-node-version.mjs
+          done
       - name: Oeffentliches Image attestieren
         if: ${{ github.event.repository.private == false }}
         uses: actions/attest-build-provenance@v4

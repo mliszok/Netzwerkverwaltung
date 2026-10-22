@@ -31,8 +31,13 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: '.nvmrc'
           cache: npm
+
+      - name: Node-Sicherheitsstand absichern
+        run: |
+          node scripts/check-node-version.mjs
+          node --test scripts/check-node-version.test.mjs
 
       - name: Projektversion von npm verwenden
         run: npm install --global npm@12.2.0
@@ -133,6 +138,9 @@ jobs:
       # oder im Produktions-Build nicht erst im Release auffaellt.
       - name: API-Image bauen
         run: docker build --pull -f apps/api/Dockerfile -t nv-api:test .
+
+      - name: Node-Sicherheitsstand im API-Image prüfen
+        run: docker run --rm --entrypoint node nv-api:test /app/scripts/check-node-version.mjs
 
       - name: Web-Image bauen
         run: docker build --pull -f apps/web/Dockerfile -t nv-web:test .

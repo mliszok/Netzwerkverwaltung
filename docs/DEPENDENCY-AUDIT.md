@@ -1,5 +1,90 @@
 # Dependency-Audit & akzeptierte Ausnahmen
 
+## Sicherheitsprüfung PHP und Node.js vom 2026-10-22 – v1.77.1
+
+### Ergebnis und nachgewiesene Ausgangslage
+
+- Die veröffentlichten API-Images von **1.77.0** enthalten auf AMD64 und
+  ARM64 **Node.js 24.22.0**. Nachgewiesen über die Konfigurationen der
+  unveränderlichen Registry-Manifeste, nicht nur über den beweglichen
+  Docker-Basistag. Damit ist ein Laufzeitupdate erforderlich.
+- Der eigene Anwendungsstack verwendet **kein PHP**: API mit Node/NestJS,
+  statisches Web-Frontend mit nginx, Updater mit Python/Docker-CLI. Es gibt
+  weder PHP-FPM noch eine FastCGI-Konfiguration oder Composer-Abhängigkeiten.
+  Der Testinhalt `<?php … ?>` im Sicherungstest ist eine absichtlich ungültige
+  Bilddatei. `api_jsonrpc.php` ist ein externer Zabbix-Endpunkt, keine lokal
+  ausgeführte PHP-Datei.
+- Die bisherige lokale Windows-Laufzeit **24.16.0** wurde mit ausdrücklicher
+  Freigabe auf **24.22.1** aktualisiert. Installer-Prüfsumme und gültige
+  OpenJS-Authenticode-Signatur wurden vor der Installation geprüft;
+  anschließend Installer-Ergebnis 0 und tatsächliche Node-Version bestätigt.
+- Der vollständige npm-Audit meldet **0 Befunde**. Dies ersetzt keine
+  Laufzeitprüfung: Die aktuellen Node-Schwachstellen liegen auch in
+  eingebauten Komponenten und werden nicht durch ein npm-Lockfile behoben.
+
+### Relevante Herstellerkorrekturen
+
+Die [Node-Sicherheitsmeldung vom 21.10.2026](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)
+und die [Release-Notizen zu 24.22.1](https://nodejs.org/en/blog/release/v24.22.1)
+nennen für die verwendete 24er-Reihe insbesondere:
+
+| Bereich | Kennungen | Einordnung für die Netzwerkverwaltung |
+| --- | --- | --- |
+| Brotli-Speicherfehler | CVE-2026-111497 | Laufzeitkorrektur erforderlich; kein Nachweis einer konkreten Ausnutzung in der Anwendung. |
+| DNS-Eingabeprüfung | CVE-2026-105482 | Eingebaute DNS-Komponente wird korrigiert. Der Monitoring-Code verwendet direkt `lookup`; daraus folgt keine Entwarnung für alle Abhängigkeiten. |
+| TLS-Hostnamenprüfung | CVE-2026-105483, CVE-2026-106069, CVE-2026-106072 | Ausgehende HTTPS-Verbindungen, unter anderem Monitoring und Update-Quellen, machen korrekte Zertifikatsprüfung relevant. Diese bleibt aktiv. |
+| HTTP-Keep-alive | CVE-2026-105481 | Korrektur des eingebauten HTTP-Clients übernehmen. |
+| Zufallszahl-Caches in Snapshots/SEA | CVE-2026-106074 | Das Projekt erzeugt keine eigenen Node-Startup-Snapshots oder SEA-Anwendungen; die Korrektur wird mitgeliefert. |
+| Permission-Model/realpath | CVE-2026-106073 | Das experimentelle Node-Permission-Model wird im Projekt nicht als Schutzgrenze verwendet; die Korrektur wird mitgeliefert. |
+
+Node 24.22.1 enthält außerdem aktualisierte Zertifikate sowie OpenSSL
+3.5.9, c-ares 1.34.9 und Undici 7.30.1. Diese Versionen sind auch im neu
+gebauten API-Testimage tatsächlich geprüft, einschließlich fehlender
+PHP-Laufzeit. Die Änderung wechselt keine Node-Hauptversion.
+
+Die [PHP-Sicherheitsmeldung](https://www.php.net/archive/2026.php#2026-10-21-5)
+behandelt CVE-2026-109618 und CVE-2026-109619. Korrigiert sind PHP 8.2.35,
+8.3.36, 8.4.27 und 8.5.12. Da PHP nicht Bestandteil dieser Anwendung ist,
+ist hier kein PHP-Paket zu ersetzen. Andere PHP-Anwendungen, NAS-Webdienste
+oder angebundene Monitoring-Server gehören nicht zu diesem Nachweis und
+müssen durch deren Betreiber mit den jeweiligen Herstellerupdates geprüft
+werden. Ein neues Netzwerkverwaltungs-Image aktualisiert diese Dienste nicht.
+
+### Umsetzung
+
+- API-Build, API-Laufzeit und Web-Build verwenden `node:24.22.1-alpine`.
+  Alpine-Pakete werden beim Build innerhalb der Basisreihe aktualisiert.
+- `.nvmrc` und beide GitHub-Workflows legen 24.22.1 fest; `engines.node`
+  begrenzt die geprüfte Reihe auf `>=24.22.1 <25`. Installationsanleitung
+  und README nennen dieselbe Sicherheitsuntergrenze.
+- Eine gemeinsame Prüfung läuft vor der Paketinstallation, in CI und
+  Release-Prüfung sowie beim API-Containerstart vor Datenbankmigrationen.
+  Vorabversionen und andere, hier ungeprüfte Node-Hauptversionen werden
+  zurückgewiesen. Zehn Prozessprüfungen sichern die Versionsgrenzen ab.
+- CI prüft die Node-Laufzeit im gebauten API-Image. Der Release-Workflow
+  führt die Prüfung zusätzlich in den veröffentlichten AMD64- und
+  ARM64-API-Images aus, bevor er das Installationspaket veröffentlicht.
+- Projektversion **1.77.1** mit konsistentem Lockfile, Anzeigeversion,
+  Container-Station-Vorlage und Release-Notizen vorbereitet. Bestehende
+  Versionstags und Images werden nicht überschrieben.
+
+### Lokale Nachweise
+
+- Node 24.22.1 unter Windows: 309 Unit-Tests und 153 API-Integrationstests
+  einschließlich Typprüfung erfolgreich; Lint für API und Web erfolgreich.
+- Zehn Grenzprüfungen der Sicherheitsuntergrenze erfolgreich, einschließlich
+  der Zurückweisung von 24.22.0 und einer 24.22.1-Vorabversion.
+- API-Image mit neuer Basis gebaut; `npm ci` führt die Sicherheitsprüfung
+  sowohl im Build- als auch im Laufzeitimage erfolgreich aus.
+- Eigener API-Testcontainer startet mit der neuen Laufzeit, wendet die
+  vorhandenen Migrationen an und liefert auf `/api/health` Status `ok`,
+  Datenbank `up` und Version `1.77.1`. Ausschließlich isolierte Testdatenbank
+  und Testgeheimnisse verwendet; die bestehende Entwicklungsdatenbank wurde
+  nicht aktualisiert.
+- Release-Metadaten sind konsistent. Die ergänzenden Browser- und
+  Plattformprüfungen laufen auf demselben Stand in den automatisierten
+  Prüfwegen; ihre Ergebnisse sind im jeweiligen CI-/Release-Lauf dokumentiert.
+
 ## Releaseprüfung 1.76.0 vom 2026-10-21
 
 Die Paket-, Lockfile-, UI- und Container-Station-Versionen sind für 1.76.0
